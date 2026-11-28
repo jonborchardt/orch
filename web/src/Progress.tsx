@@ -248,7 +248,7 @@ export function ProgressSection({
           No stage has started yet.
         </Typography>
       ) : (
-        <Table size="small" aria-label="Timeline">
+        <Table aria-label="Timeline">
           <TableBody>
             {timeline.entries.map((e, i) => {
               const tab = stepTab(tabs, e.step);

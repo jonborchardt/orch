@@ -80,6 +80,7 @@ describe('dashboard theme', () => {
     expect(theme.components?.MuiChip?.defaultProps?.size).toBe('small');
     expect(theme.components?.MuiButton?.defaultProps?.size).toBe('small');
     expect(theme.components?.MuiTextField?.defaultProps?.size).toBe('small');
+    expect(theme.components?.MuiTable?.defaultProps?.size).toBe('small');
     expect(theme.components?.MuiTableCell?.styleOverrides?.root).toEqual({ padding: '4px 8px' });
   });
 

@@ -559,7 +559,7 @@ export function JobBoard({
         </Typography>
       ) : (
         <TableContainer sx={{ overflowX: 'auto' }}>
-          <Table size="small" aria-label="Factory jobs" stickyHeader>
+          <Table aria-label="Factory jobs" stickyHeader>
             <TableHead>
               <TableRow>
                 {columns.map((c) => {

@@ -144,7 +144,7 @@ function TrustTables({ data }: { data: RunsView }) {
         Trust and cost
       </Typography>
       <TableContainer>
-        <Table size="small" aria-label="Trust and cost">
+        <Table aria-label="Trust and cost">
           <TableHead>
             <TableRow>
               <TableCell>Metric</TableCell>
@@ -172,7 +172,7 @@ function TrustTables({ data }: { data: RunsView }) {
         Merged tickets
       </Typography>
       <TableContainer>
-        <Table size="small" aria-label="Merged tickets">
+        <Table aria-label="Merged tickets">
           <TableHead>
             <TableRow>
               {TICKET_COLUMNS.map(([name]) => (
@@ -221,7 +221,7 @@ export function RunsPage({ refreshMs = 4000 }: { refreshMs?: number }) {
   return (
     <Polled label="Runs" error={error} loaded={data !== null}>
       <TableContainer>
-        <Table size="small" aria-label="Runs">
+        <Table aria-label="Runs">
           <TableBody>
             {rows.map(([k, v]) => (
               <TableRow key={k}>

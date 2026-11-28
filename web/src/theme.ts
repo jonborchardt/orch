@@ -82,6 +82,7 @@ export const theme = createTheme({
   spacing: 8,
   shape: { borderRadius: 4 },
   components: {
+    MuiTable: { defaultProps: { size: 'small' } },
     MuiTableCell: { styleOverrides: { root: { padding: '4px 8px' } } },
     MuiChip: { defaultProps: { size: 'small' } },
     MuiButton: { defaultProps: { size: 'small' } },

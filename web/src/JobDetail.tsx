@@ -563,7 +563,7 @@ export function JobDetail({
         {tab === 'Decision' && content('decision.md')}
         {tab === 'Verification' && <Verification detail={detail} />}
         {tab === 'Artifacts' && (
-          <Table size="small" aria-label="Artifacts">
+          <Table aria-label="Artifacts">
             <TableHead>
               <TableRow>
                 <TableCell>Path</TableCell>
@@ -721,7 +721,6 @@ function EventsTab({ events }: { events: JobDetailView['events'] }) {
         size="small"
       />
       <Table
-        size="small"
         aria-label="Events"
         sx={{ tableLayout: 'fixed', width: '100%', '& td': { overflowWrap: 'anywhere' } }}
       >
@@ -1108,7 +1107,7 @@ type Run = JobDetailView['verificationRuns'][number];
 /** One run's checks; a log is a link only when the server listed it in `links.logs`. */
 function ChecksTable({ run, logs }: { run: Run; logs: JobDetailView['links']['logs'] }) {
   return (
-    <Table size="small" aria-label={`Verification checks of run ${String(run.id)}`} sx={{ mt: 1 }}>
+    <Table aria-label={`Verification checks of run ${String(run.id)}`} sx={{ mt: 1 }}>
       <TableHead>
         <TableRow>
           <TableCell>Check</TableCell>

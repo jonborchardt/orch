@@ -312,7 +312,7 @@ export function UsagePage() {
             </Alert>
           )}
           <TableContainer sx={{ mb: 3 }}>
-            <Table size="small" aria-label="Usage total">
+            <Table aria-label="Usage total">
               <TableBody>
                 {KINDS.map((k, j) => (
                   <TableRow key={k.key}>
@@ -357,7 +357,7 @@ export function UsagePage() {
             Hourly, local time. Hatched: a job&apos;s transcript could not be read.
           </Typography>
           <TableContainer>
-            <Table size="small" aria-label="Usage per job">
+            <Table aria-label="Usage per job">
               <TableHead>
                 <TableRow>
                   <TableCell>Job</TableCell>

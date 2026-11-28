@@ -42,9 +42,7 @@ where the page body is chosen.
 
 **Look.** `web/src/theme.ts` is the one place the look is set: the three heading treatments
 (page title, section, sub-heading), chip, button, and field size, and table density, so
-every section reads the same. Components set none of these themselves. `ORCH_SCREENSHOT_DIR=<dir>
-npx playwright test e2e/screenshots.spec.ts` (after `npm run build`) writes full-page screenshots of
-every section, light and dark, at 800px and 1440px; without the variable that spec is skipped.
+every section reads the same. Components set none of these themselves.
 
 **Help.** After the Sections nav, on every section, a `?` button (accessible name `Help`,
 `web/src/Help.tsx`) opens a short popover: the refresh interval (`every 4s` by default, from `refreshMs`),

@@ -493,7 +493,7 @@ export function TicketsPage({
         </Typography>
       ) : (
         <TableContainer>
-          <Table size="small" aria-label="Tickets">
+          <Table aria-label="Tickets">
             <TableHead>
               <TableRow>
                 <TableCell align="right">

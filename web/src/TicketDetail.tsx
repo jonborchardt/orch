@@ -756,7 +756,7 @@ export function TicketDetail({
             No job has worked on this ticket. <code>orch do {key}</code> runs it.
           </Typography>
         ) : (
-          <Table size="small" aria-label="Jobs of this ticket">
+          <Table aria-label="Jobs of this ticket">
             <TableHead>
               <TableRow>
                 <TableCell>Job</TableCell>
