@@ -12,21 +12,32 @@ import {
   useTheme,
 } from '@mui/material';
 
-import type { Progress, StepState, Timeline } from '../../src/server/types.ts';
+import type {
+  BoardRow,
+  Progress,
+  StepId,
+  StepState,
+  TicketStatus,
+  Timeline,
+} from '../../src/server/types.ts';
 import { ago, localTime } from './format.ts';
 import { type DetailTab, type TabName, stepTab } from './tabs.ts';
 import { textSize, weight } from './theme.ts';
 
 /** Glyph and words per step state, so colour is never the only cue. */
-const STEP: Record<StepState, { glyph: string; words: string }> = {
+/** A flow node's state: a step state, or `skipped` for a stage a fast job never visits. */
+type FlowState = StepState | 'skipped';
+
+const STEP: Record<FlowState, { glyph: string; words: string }> = {
   done: { glyph: '✓', words: 'done' },
   current: { glyph: '▶', words: 'current' },
   stopped: { glyph: '■', words: 'stopped' },
   'not-started': { glyph: '○', words: 'not started' },
+  skipped: { glyph: '⊘', words: 'skipped' },
 };
 
 /** Step colours as CSS variables that follow the active light or dark scheme. */
-function useStepColor(): Record<StepState, string> {
+function useStepColor(): Record<FlowState, string> {
   // `theme.palette` is the light scheme only; `theme.vars` holds the scheme-following variables.
   const theme = useTheme();
   const palette = (theme.vars ?? theme).palette;
@@ -35,6 +46,7 @@ function useStepColor(): Record<StepState, string> {
     current: palette.primary.main,
     stopped: palette.error.main,
     'not-started': palette.text.secondary,
+    skipped: palette.text.disabled,
   };
 }
 
@@ -270,5 +282,133 @@ export function ProgressSection({
         </Table>
       )}
     </Stack>
+  );
+}
+
+/**
+ * The ticket flow's nodes, in order, following the flowchart in docs/workflow.md. Presentation
+ * only: `step` maps a server `StepId` to its node, `edge` is the loop that leaves the node, and
+ * `full` marks a node a fast job never visits.
+ */
+const FLOW: readonly { label: string; step?: StepId; edge?: string; full?: true }[] = [
+  { label: 'Queued' },
+  { label: 'Spec', step: 'spec', full: true },
+  { label: 'Spec challenge', edge: 'Spec challenge CHANGES → Spec', full: true },
+  { label: 'Build', step: 'build' },
+  { label: 'Simplify', step: 'simplify', full: true },
+  { label: 'Review', step: 'review', edge: 'Review rework → Build', full: true },
+  { label: 'Approve', step: 'approve', edge: 'Approve rework → Build or Spec', full: true },
+  { label: 'PR', step: 'pr' },
+  { label: 'CI', step: 'ci', edge: 'CI repair → Build' },
+  { label: 'Merge' },
+  { label: 'Done', step: 'done' },
+];
+const flowIndex = (label: string) => FLOW.findIndex((n) => n.label === label);
+
+/** The highlighted node with its state and words, or `at: -1` and what to say instead. */
+function flowPosition(
+  status: TicketStatus,
+  stateLabel: string,
+  job: BoardRow | undefined,
+): { at: number; state: FlowState; words: string } {
+  if (status === 'done') return { at: flowIndex('Done'), state: 'done', words: stateLabel };
+  if (status === 'dropped' || status === 'duplicate') {
+    const what = status === 'dropped' ? 'dropped' : 'a duplicate';
+    return { at: -1, state: 'not-started', words: `No current step: the ticket is ${what}.` };
+  }
+  if (!job) return { at: flowIndex('Queued'), state: 'current', words: stateLabel };
+  const { steps, position, label } = job.progress;
+  const step = steps[position];
+  if (step) {
+    return {
+      at: FLOW.findIndex((n) => n.step === step.id),
+      state: step.state,
+      words: step.state === 'stopped' ? `stopped (${label})` : STEP[step.state].words,
+    };
+  }
+  if (position === steps.length) {
+    return { at: flowIndex('Merge'), state: 'current', words: stateLabel };
+  }
+  return { at: -1, state: 'not-started', words: label };
+}
+
+/**
+ * The ticket's pipeline as an ordered list with its current step highlighted
+ * (`aria-current="step"`). `stateLabel` is `ticketState(...).label`, `job` the ticket's board row;
+ * an open ticket is back in the queue, so its last job says nothing about it.
+ */
+export function TicketFlow({
+  status,
+  stateLabel,
+  job,
+}: {
+  status: TicketStatus;
+  stateLabel: string;
+  job: BoardRow | undefined;
+}) {
+  const color = useStepColor();
+  const row = status === 'open' ? undefined : job;
+  const { at, state, words } = flowPosition(status, stateLabel, row);
+  const edgeOf = (edge: string): string => {
+    if (!row) return edge;
+    if (edge.startsWith('Review') && row.round > 1) {
+      return `${edge}, round ${String(row.round)} of ${String(row.maxRounds)}`;
+    }
+    if (edge.startsWith('CI') && row.ci.repairs > 0) {
+      return `${edge}, repairs ${String(row.ci.repairs)} of ${String(row.ci.maxRepairs)}`;
+    }
+    return edge;
+  };
+  return (
+    <>
+      {at === -1 && <Typography color="text.secondary">{words}</Typography>}
+      <Box
+        component="ol"
+        aria-label="Ticket flow"
+        sx={{ m: 0, p: 0, listStyle: 'none', overflowWrap: 'anywhere' }}
+      >
+        {FLOW.map((n, i) => {
+          const here = i === at;
+          const s: FlowState =
+            row?.mode === 'fast' && n.full
+              ? 'skipped'
+              : here
+                ? state
+                : i < at
+                  ? 'done'
+                  : 'not-started';
+          return (
+            <li key={n.label} aria-current={here ? 'step' : undefined} data-flow-state={s}>
+              {i > 0 && (
+                <Box aria-hidden sx={{ color: 'text.secondary', pl: 1 }}>
+                  ↓
+                </Box>
+              )}
+              <Box
+                sx={{
+                  display: 'inline-block',
+                  border: here ? 2 : 1,
+                  borderColor: here ? color[s] : 'divider',
+                  borderRadius: 1,
+                  px: 1,
+                  py: 0.5,
+                  fontWeight: here ? weight.bold : weight.regular,
+                }}
+              >
+                <Box component="span" aria-hidden sx={{ color: color[s], mr: 0.5 }}>
+                  {STEP[s].glyph}
+                </Box>
+                {n.label}: {here ? words : STEP[s].words}
+                {n.edge && s !== 'skipped' && (
+                  <Typography variant="body2" color="text.secondary">
+                    {edgeOf(n.edge)}
+                  </Typography>
+                )}
+              </Box>
+            </li>
+          );
+        })}
+      </Box>
+    </>
   );
 }
