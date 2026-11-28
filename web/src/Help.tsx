@@ -22,7 +22,7 @@ const STAGES: Record<StepId, string> = {
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box component="section" sx={{ mt: 1.5 }}>
-      <Typography variant="subtitle2" component="h2">
+      <Typography variant="subtitle1" component="h2">
         {title}
       </Typography>
       <Typography variant="body2" component="div">

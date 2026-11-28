@@ -3,7 +3,7 @@ import type { Palette, Theme } from '@mui/material';
 import { describe, expect, it } from 'vitest';
 
 import { STATE } from './format.ts';
-import { fonts, statusColor, theme, weight } from './theme.ts';
+import { fonts, heading, statusColor, theme, weight } from './theme.ts';
 
 // Values captured from the theme on main before it moved out of main.tsx (ticket 0166): the move
 // states MUI's defaults explicitly and must not change what the dashboard renders.
@@ -64,6 +64,24 @@ describe('dashboard theme', () => {
 
   it('sets buttons, tabs, and toggles in sentence case', () => {
     expect(theme.typography.button.textTransform).toBe('none');
+  });
+
+  it('defines the three heading treatments once: same weight, MUI sizes', () => {
+    expect(heading).toEqual({ page: 'h6', section: 'subtitle1', sub: 'subtitle2' });
+    for (const variant of Object.values(heading)) {
+      expect(theme.typography[variant].fontWeight).toBe(weight.semibold);
+    }
+    // 13/14 of MUI's sizes, as before: only the weight is the dashboard's own.
+    expect(theme.typography.h6.fontSize).toBe('1.1607142857142858rem');
+    expect(theme.typography.subtitle1.fontSize).toBe('0.9285714285714286rem');
+    expect(theme.typography.subtitle2.fontSize).toBe('0.8125rem');
+  });
+
+  it('sets chip, button, and field size and table density for every page', () => {
+    expect(theme.components?.MuiChip?.defaultProps?.size).toBe('small');
+    expect(theme.components?.MuiButton?.defaultProps?.size).toBe('small');
+    expect(theme.components?.MuiTextField?.defaultProps?.size).toBe('small');
+    expect(theme.components?.MuiTableCell?.styleOverrides?.root).toEqual({ padding: '4px 8px' });
   });
 
   it('maps the four job states to the colours they have always had', () => {

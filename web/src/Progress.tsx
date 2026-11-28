@@ -192,7 +192,7 @@ export function ProgressSection({
     timeline.entries.findLast((e) => e.step === id && e.kind === kind)?.at;
   return (
     <Stack spacing={1} data-testid="progress-section">
-      <Typography variant="subtitle2" component="h2">
+      <Typography variant="subtitle1" component="h2">
         Progress
       </Typography>
       <Box component="ol" aria-label="Workflow steps" sx={{ m: 0, pl: 3 }}>

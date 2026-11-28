@@ -376,7 +376,7 @@ export function TicketsPage({
         {error}
       </Alert>
     ) : (
-      <Box sx={{ p: 3 }}>
+      <Box sx={{ p: 2 }}>
         <LinearProgress aria-label="Loading tickets" />
       </Box>
     );

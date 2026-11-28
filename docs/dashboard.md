@@ -40,6 +40,12 @@ elsewhere, ticket detail included; the icon is an inline SVG, so nothing request
 A further section is one entry in `SECTIONS` in `web/src/App.tsx` and one branch
 where the page body is chosen.
 
+**Look.** `web/src/theme.ts` is the one place the look is set: the three heading treatments
+(`heading`: page title, section, sub-heading), chip, button, and field size, and table density, so
+every section reads the same. Components set none of these themselves. `ORCH_SCREENSHOT_DIR=<dir>
+npx playwright test e2e/screenshots.spec.ts` (after `npm run build`) writes full-page screenshots of
+every section, light and dark, at 800px and 1440px; without the variable that spec is skipped.
+
 **Help.** After the Sections nav, on every section, a `?` button (accessible name `Help`,
 `web/src/Help.tsx`) opens a short popover: the refresh interval (`every 4s` by default, from `refreshMs`),
 then **Stages** (the eight progress-strip steps; needs human is a pause, not a stage),
@@ -316,7 +322,8 @@ Branch / worktree, Elapsed, Started, Updated, Round, and Reviews, and below 900p
 PR / CI, and Actions are never hidden by width; the Status cell wraps, and below 1024px the PR /
 CI cell wraps too and Job narrows, so they and every Archive, Copy resume, and PR control stay on screen at 800px.
 The table still scrolls sideways if real content is wider. The Actions column holds **Archive** on each finished,
-unarchived row and **Unarchive** on each archived row (so under Show: archived). Either opens a
+unarchived row and **Unarchive** on each archived row (so under Show: archived). Both are compact
+text buttons, styled like Copy resume, with a tooltip saying what they do. Either opens a
 plain Cancel / Archive (or Unarchive) confirm. Only finished jobs qualify; finishing releases a job,
 but a session may have claimed it again (to observe CI), so the board always sends `force` to take
 it over; the server decides as for any action, and the board reloads afterwards.

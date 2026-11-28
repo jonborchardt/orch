@@ -257,7 +257,7 @@ function eventText(payload: Record<string, unknown>): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box component="section" aria-label={title} sx={{ mt: 2 }}>
-      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: weight.semibold }}>
+      <Typography variant="subtitle1" component="h2">
         {title}
       </Typography>
       {children}

@@ -15,6 +15,13 @@ export const fonts = {
 /** The three weights in use. MUI has no 600 token (its `fontWeightMedium` is 500). */
 export const weight = { regular: 400, semibold: 600, bold: 700 } as const;
 
+/**
+ * The three heading treatments, by typography variant: a page's title, a section of it, and a
+ * heading inside a section. Their look is set once, in `typography` below; a heading takes one of
+ * these as its `variant` and adds no size or weight of its own.
+ */
+export const heading = { page: 'h6', section: 'subtitle1', sub: 'subtitle2' } as const;
+
 /** Sizes outside the typography variants: code blocks, the progress line, inline code. */
 export const textSize = { code: '12px', progress: '0.875rem', inlineCode: '0.92em' } as const;
 
@@ -73,6 +80,9 @@ export const theme = createTheme({
     fontWeightMedium: 500,
     fontWeightBold: weight.bold,
     button: { textTransform: 'none' },
+    [heading.page]: { fontWeight: weight.semibold },
+    [heading.section]: { fontWeight: weight.semibold },
+    [heading.sub]: { fontWeight: weight.semibold },
   },
   spacing: 8,
   shape: { borderRadius: 4 },

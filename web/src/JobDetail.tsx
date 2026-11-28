@@ -382,7 +382,7 @@ export function JobDetail({
           <Stack spacing={1}>
             {job.description && (
               <Box data-testid="overview-request">
-                <Typography variant="subtitle2" component="h2">
+                <Typography variant="subtitle1" component="h2">
                   Request
                 </Typography>
                 <Typography sx={{ whiteSpace: 'pre-wrap' }}>{job.description}</Typography>
@@ -422,7 +422,7 @@ export function JobDetail({
               aria-labelledby="agent-session-heading"
               sx={{ color: 'text.secondary' }}
             >
-              <Typography variant="subtitle2" component="h2" id="agent-session-heading">
+              <Typography variant="subtitle1" component="h2" id="agent-session-heading">
                 For the agent session
               </Typography>
               {detail.plan ? (
@@ -465,7 +465,7 @@ export function JobDetail({
                   useFlexGap
                   sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                 >
-                  <Typography variant="subtitle1" sx={{ fontWeight: weight.semibold }}>
+                  <Typography variant="subtitle1">
                     Round {r.round}
                     {r.round === job.round && ' (current)'}
                     {r.blocking !== null && (
@@ -553,9 +553,7 @@ export function JobDetail({
           (consolidatedRounds.length > 0 ? (
             consolidatedRounds.map((r) => (
               <Box key={r.round} sx={{ mb: 3 }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: weight.semibold }}>
-                  Round {r.round} consolidated findings
-                </Typography>
+                <Typography variant="subtitle1">Round {r.round} consolidated findings</Typography>
                 {content(r.consolidated)}
               </Box>
             ))
@@ -649,7 +647,6 @@ function ReviewsLine({ detail }: { detail: JobDetailView }) {
       <b>Reviews:</b> Round {job.round} of {job.maxRounds}{' '}
       {rollup && (
         <Chip
-          size="small"
           label={rollup.label}
           color={rollup.color}
           variant={rollup.color === 'default' ? 'outlined' : 'filled'}
@@ -659,7 +656,7 @@ function ReviewsLine({ detail }: { detail: JobDetailView }) {
       {blocking > 0 && (
         <>
           {' '}
-          <Chip size="small" label={`${String(blocking)} blocking`} color="error" />
+          <Chip label={`${String(blocking)} blocking`} color="error" />
         </>
       )}
     </Typography>
@@ -679,8 +676,7 @@ function VerificationLine({ detail }: { detail: JobDetailView }) {
   }
   return (
     <Typography component="div" data-testid="summary-verification">
-      <b>Verification:</b>{' '}
-      <Chip size="small" label={v.run.status} color={v.valid ? 'success' : 'default'} /> at{' '}
+      <b>Verification:</b> <Chip label={v.run.status} color={v.valid ? 'success' : 'default'} /> at{' '}
       {commitRef(detail)(v.run.head, 10)}, {v.valid ? 'valid for HEAD' : `stale: ${v.reason ?? ''}`}
     </Typography>
   );
@@ -1136,7 +1132,6 @@ function ChecksTable({ run, logs }: { run: Run; logs: JobDetailView['links']['lo
             </TableCell>
             <TableCell>
               <Chip
-                size="small"
                 label={c.status}
                 color={
                   c.status === 'passed' ? 'success' : c.status === 'pending' ? 'default' : 'error'
@@ -1172,9 +1167,7 @@ function EarlierRuns({
 }) {
   return (
     <Box data-testid="earlier-runs">
-      <Typography variant="subtitle1" sx={{ fontWeight: weight.semibold }}>
-        Earlier runs
-      </Typography>
+      <Typography variant="subtitle1">Earlier runs</Typography>
       {runs.map((r) => (
         <Accordion
           key={r.id}
@@ -1191,7 +1184,7 @@ function EarlierRuns({
           >
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography sx={{ fontWeight: weight.semibold }}>#{r.id}</Typography>
-              <Chip size="small" label={r.status} />
+              <Chip label={r.status} />
               <Typography variant="body2" color="text.secondary">
                 {r.completedAt ? (
                   <>
@@ -1236,7 +1229,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
     <>
       <Typography variant="body2" sx={{ mt: 1 }}>
         Latest run: #{latest.id}{' '}
-        <Chip size="small" label={latest.status} color={v?.valid ? 'success' : 'default'} /> at{' '}
+        <Chip label={latest.status} color={v?.valid ? 'success' : 'default'} /> at{' '}
         {commit(latest.head, 10)}
         {v ? `, ${v.valid ? 'valid for HEAD' : `stale: ${v.reason ?? ''}`}` : ''}
       </Typography>
@@ -1247,9 +1240,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
     <Stack spacing={2}>
       {v ? (
         <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: weight.semibold }}>
-            Policy
-          </Typography>
+          <Typography variant="subtitle1">Policy</Typography>
           <Typography variant="body2">
             Source: <b>{v.policy.source}</b>
             {v.policy.head ? <> at {commit(v.policy.head, 10)}</> : null}, fingerprint{' '}
@@ -1294,7 +1285,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
       {s &&
         (s.changes.length > 0 || s.scan.disabled.length > 0 || s.scan.removedTests.length > 0) && (
           <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: weight.semibold }}>
+            <Typography variant="subtitle1">
               Sensitive changes {s.needsReview ? '(review required)' : '(new tests only)'}
             </Typography>
             <ul>
@@ -1318,7 +1309,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
         )}
       {integ && (
         <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: weight.semibold }}>
+          <Typography variant="subtitle1">
             Base integration #{integ.id}: {integ.status}
           </Typography>
           <Typography variant="body2">

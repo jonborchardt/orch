@@ -24,7 +24,7 @@ import { NO_FILTERS, type TicketFilters, TicketsPage } from './Tickets.tsx';
 import { UsagePage } from './Usage.tsx';
 import { failureText, fetchBoard, fetchRepos, fetchRunner } from './api.ts';
 import { tabOf } from './tabs.ts';
-import { statusColor, weight } from './theme.ts';
+import { statusColor } from './theme.ts';
 
 function useHashRoute(): string {
   const [hash, setHash] = useState(() => window.location.hash);
@@ -354,7 +354,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
             variant="subtitle1"
             component="a"
             href={boardHref}
-            sx={{ fontWeight: weight.bold, color: 'inherit', textDecoration: 'none' }}
+            sx={{ color: 'inherit', textDecoration: 'none' }}
           >
             orch factory
           </Typography>
@@ -490,7 +490,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
         ) : rows === null ? (
           // A failed first load shows only the error alert above, not a bar that never ends.
           !error && (
-            <Box sx={{ p: 3 }}>
+            <Box sx={{ p: 2 }}>
               <LinearProgress aria-label="Loading jobs" />
             </Box>
           )
