@@ -610,7 +610,7 @@ export function TicketDetail({
       </Box>
 
       {t.blockedBy.length > 0 && (
-        <Alert severity="warning" role="note" sx={{ mt: 1 }} data-testid="ticket-blockers">
+        <Alert severity="warning" role="note" sx={{ mt: 2 }} data-testid="ticket-blockers">
           <Reasons reasons={t.blockedBy} />
         </Alert>
       )}
@@ -618,7 +618,7 @@ export function TicketDetail({
         <Alert
           severity="error"
           role="alert"
-          sx={{ mt: 1 }}
+          sx={{ mt: 2 }}
           onClose={() => {
             setError(null);
           }}
@@ -632,7 +632,7 @@ export function TicketDetail({
           severity="warning"
           role="region"
           aria-label="Needs a person"
-          sx={{ mt: 1 }}
+          sx={{ mt: 2 }}
           data-testid="ticket-finish"
         >
           <Typography sx={{ fontWeight: weight.semibold }}>
@@ -687,7 +687,7 @@ export function TicketDetail({
         </Stack>
       ) : (
         <>
-          <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: 'wrap' }}>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 2, flexWrap: 'wrap' }}>
             <Button variant="outlined" onClick={edit}>
               Edit
             </Button>

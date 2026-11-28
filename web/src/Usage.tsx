@@ -178,7 +178,7 @@ function Chart({
     </svg>
   );
   return (
-    <Box sx={{ mb: 2 }}>
+    <Box sx={{ mb: 1 }}>
       <Typography variant="caption" color="text.secondary" component="div">
         Weight (input-token equivalents)
       </Typography>
@@ -274,7 +274,7 @@ export function UsagePage() {
   const missingHours = data?.buckets.filter((b) => b.missing.length > 0).length ?? 0;
   return (
     <Polled label="Usage" error={error} loaded={data !== null}>
-      <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: 'center' }}>
+      <Stack direction="row" spacing={1} sx={{ mb: 3, alignItems: 'center' }}>
         <ToggleButtonGroup
           size="small"
           exclusive
@@ -311,7 +311,7 @@ export function UsagePage() {
                 : `${String(missingHours)} hours with missing data are hatched in the chart.`}
             </Alert>
           )}
-          <TableContainer sx={{ mb: 2 }}>
+          <TableContainer sx={{ mb: 3 }}>
             <Table size="small" aria-label="Usage total">
               <TableBody>
                 {KINDS.map((k, j) => (
@@ -347,13 +347,13 @@ export function UsagePage() {
               </TableBody>
             </Table>
           </TableContainer>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
             Weight is an estimated cost in input-token equivalents: input x {WEIGHTS.input} + cache
             creation x {WEIGHTS.cacheCreation} + cache read x {WEIGHTS.cacheRead} + output x{' '}
             {WEIGHTS.output}. The multipliers are approximate API price ratios, not a bill.
           </Typography>
           <Chart buckets={data.buckets} fills={fills} hatch={palette.error.main} />
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 3 }}>
             Hourly, local time. Hatched: a job&apos;s transcript could not be read.
           </Typography>
           <TableContainer>

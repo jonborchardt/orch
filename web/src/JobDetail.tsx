@@ -458,7 +458,7 @@ export function JobDetail({
             <Typography color="text.secondary">No review rounds yet.</Typography>
           ) : (
             detail.rounds.map((r) => (
-              <Box key={r.round} id={`review-round-${String(r.round)}`} sx={{ mb: 3 }}>
+              <Box key={r.round} id={`review-round-${String(r.round)}`} sx={{ mb: 2 }}>
                 <Stack
                   direction="row"
                   spacing={1}
@@ -552,7 +552,7 @@ export function JobDetail({
         {tab === 'Findings' &&
           (consolidatedRounds.length > 0 ? (
             consolidatedRounds.map((r) => (
-              <Box key={r.round} sx={{ mb: 3 }}>
+              <Box key={r.round} sx={{ mb: 2 }}>
                 <Typography variant="subtitle1">Round {r.round} consolidated findings</Typography>
                 {content(r.consolidated)}
               </Box>

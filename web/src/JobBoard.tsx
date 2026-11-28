@@ -624,6 +624,7 @@ export function JobBoard({
                   <TableCell>
                     {(r.archivedAt !== null || finished(r)) && (
                       <Tooltip
+                        describeChild
                         title={
                           r.archivedAt !== null
                             ? "Return this job to the board's default views"
