@@ -66,7 +66,7 @@ function AgentTable<R extends Row>({
         {label}
       </Typography>
       <TableContainer>
-        <Table size="small" aria-label={label}>
+        <Table aria-label={label}>
           <TableHead>
             <TableRow>
               <TableCell>Role</TableCell>
@@ -197,7 +197,7 @@ function ModelTable<R>({
         {label}
       </Typography>
       <TableContainer>
-        <Table size="small" aria-label={label}>
+        <Table aria-label={label}>
           <TableHead>
             <TableRow>
               {columns.map(([name], i) => (

@@ -73,10 +73,16 @@ export const theme = createTheme({
     fontWeightMedium: 500,
     fontWeightBold: weight.bold,
     button: { textTransform: 'none' },
+    // The three heading treatments: a page's title, a section of it, and a heading inside a
+    // section. A heading takes one of these as its `variant` and adds no size or weight of its own.
+    h6: { fontWeight: weight.semibold },
+    subtitle1: { fontWeight: weight.semibold },
+    subtitle2: { fontWeight: weight.semibold },
   },
   spacing: 8,
   shape: { borderRadius: 4 },
   components: {
+    MuiTable: { defaultProps: { size: 'small' } },
     MuiTableCell: { styleOverrides: { root: { padding: '4px 8px' } } },
     MuiChip: { defaultProps: { size: 'small' } },
     MuiButton: { defaultProps: { size: 'small' } },

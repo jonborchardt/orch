@@ -230,12 +230,8 @@ export function SessionLog({ detail }: { detail: JobDetailView }) {
                 <Typography variant="caption" color="text.secondary">
                   <When iso={e.at} />
                 </Typography>
-                <Chip size="small" variant="outlined" label={agentLabel(e.agent)} />
-                <Chip
-                  size="small"
-                  label={e.kind}
-                  color={e.kind === 'error' ? 'error' : 'default'}
-                />
+                <Chip variant="outlined" label={agentLabel(e.agent)} />
+                <Chip label={e.kind} color={e.kind === 'error' ? 'error' : 'default'} />
               </Stack>
               <Text entry={e} />
             </Box>

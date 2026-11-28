@@ -66,6 +66,24 @@ describe('dashboard theme', () => {
     expect(theme.typography.button.textTransform).toBe('none');
   });
 
+  it('defines the three heading treatments once: same weight, MUI sizes', () => {
+    for (const variant of ['h6', 'subtitle1', 'subtitle2'] as const) {
+      expect(theme.typography[variant].fontWeight).toBe(weight.semibold);
+    }
+    // 13/14 of MUI's sizes, as before: only the weight is the dashboard's own.
+    expect(theme.typography.h6.fontSize).toBe('1.1607142857142858rem');
+    expect(theme.typography.subtitle1.fontSize).toBe('0.9285714285714286rem');
+    expect(theme.typography.subtitle2.fontSize).toBe('0.8125rem');
+  });
+
+  it('sets chip, button, and field size and table density for every page', () => {
+    expect(theme.components?.MuiChip?.defaultProps?.size).toBe('small');
+    expect(theme.components?.MuiButton?.defaultProps?.size).toBe('small');
+    expect(theme.components?.MuiTextField?.defaultProps?.size).toBe('small');
+    expect(theme.components?.MuiTable?.defaultProps?.size).toBe('small');
+    expect(theme.components?.MuiTableCell?.styleOverrides?.root).toEqual({ padding: '4px 8px' });
+  });
+
   it('maps the four job states to the colours they have always had', () => {
     expect(statusColor).toEqual({
       needsHuman: 'error',

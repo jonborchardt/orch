@@ -2694,6 +2694,45 @@ describe('Board grid: columns, sort, filter, row archive', () => {
     expect(await within(dialog).findByText('OwnershipError: held by claude-9')).toBeInTheDocument();
   });
 
+  it('draws the row Archive and Unarchive as compact text buttons, never outlined', async () => {
+    data.rows = [...rows, row({ id: 'job-00000009', archivedAt: '2026-11-14T00:00:00.000Z' })];
+    mockFetch();
+    mount();
+    await screen.findByRole('table', { name: 'Factory jobs' });
+    const archive = within(boardRow('job-00000004')).getByRole('button', { name: /^Archive / });
+    expect(archive).toHaveClass('MuiButton-text');
+    expect(archive).not.toHaveClass('MuiButton-outlined');
+    await show('archived');
+    const unarchive = await screen.findByRole('button', {
+      name: /^Unarchive .+ [(]job-00000009[)]$/,
+    });
+    expect(unarchive).toHaveClass('MuiButton-text');
+    expect(unarchive).not.toHaveClass('MuiButton-outlined');
+  });
+
+  it('says in a tooltip what the row Archive and Unarchive do, keeping their names', async () => {
+    data.rows = [...rows, row({ id: 'job-00000009', archivedAt: '2026-11-14T00:00:00.000Z' })];
+    mockFetch();
+    mount();
+    await screen.findByRole('table', { name: 'Factory jobs' });
+    const archive = within(boardRow('job-00000004')).getByRole('button', {
+      name: /^Archive .+ [(]job-00000004[)]$/,
+    });
+    archive.focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      "Hide this finished job from the board's default views; Show: archived lists it",
+    );
+    archive.blur();
+    await show('archived');
+    const unarchive = await screen.findByRole('button', {
+      name: /^Unarchive .+ [(]job-00000009[)]$/,
+    });
+    unarchive.focus();
+    expect(
+      await screen.findByText("Return this job to the board's default views"),
+    ).toBeInTheDocument();
+  });
+
   it('Show: archived lists Unarchive on each row; after it the row returns to current', async () => {
     const archived = row({
       id: 'job-00000009',

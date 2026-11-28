@@ -146,8 +146,8 @@ const COLUMNS: Column[] = [
           sx={{ alignItems: 'center', flexWrap: 'wrap' }}
         >
           <StatusChip state={r.liveness} outcome={r.outcome} />
-          {r.mode === 'fast' && <FastChip size="small" />}
-          {r.archivedAt !== null && <Chip label="archived" size="small" />}
+          {r.mode === 'fast' && <FastChip />}
+          {r.archivedAt !== null && <Chip label="archived" />}
           {r.resume?.command && (
             <CopyResume id={r.id} command={r.resume.command} checkout={r.repoPath} compact />
           )}
@@ -559,7 +559,7 @@ export function JobBoard({
         </Typography>
       ) : (
         <TableContainer sx={{ overflowX: 'auto' }}>
-          <Table size="small" aria-label="Factory jobs" stickyHeader>
+          <Table aria-label="Factory jobs" stickyHeader>
             <TableHead>
               <TableRow>
                 {columns.map((c) => {
@@ -623,16 +623,25 @@ export function JobBoard({
                   ))}
                   <TableCell>
                     {(r.archivedAt !== null || finished(r)) && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        aria-label={`${r.archivedAt !== null ? 'Unarchive' : 'Archive'} ${r.title} (${r.id})`}
-                        onClick={() => {
-                          setTarget(r);
-                        }}
+                      <Tooltip
+                        describeChild
+                        title={
+                          r.archivedAt !== null
+                            ? "Return this job to the board's default views"
+                            : "Hide this finished job from the board's default views; Show: archived lists it"
+                        }
                       >
-                        {r.archivedAt !== null ? 'Unarchive' : 'Archive'}
-                      </Button>
+                        <Button
+                          variant="text"
+                          aria-label={`${r.archivedAt !== null ? 'Unarchive' : 'Archive'} ${r.title} (${r.id})`}
+                          onClick={() => {
+                            setTarget(r);
+                          }}
+                          sx={{ px: 0.5, minWidth: 0 }}
+                        >
+                          {r.archivedAt !== null ? 'Unarchive' : 'Archive'}
+                        </Button>
+                      </Tooltip>
                     )}
                   </TableCell>
                 </TableRow>
