@@ -3,7 +3,7 @@ import type { Palette, Theme } from '@mui/material';
 import { describe, expect, it } from 'vitest';
 
 import { STATE } from './format.ts';
-import { fonts, heading, statusColor, theme, weight } from './theme.ts';
+import { fonts, statusColor, theme, weight } from './theme.ts';
 
 // Values captured from the theme on main before it moved out of main.tsx (ticket 0166): the move
 // states MUI's defaults explicitly and must not change what the dashboard renders.
@@ -67,8 +67,7 @@ describe('dashboard theme', () => {
   });
 
   it('defines the three heading treatments once: same weight, MUI sizes', () => {
-    expect(heading).toEqual({ page: 'h6', section: 'subtitle1', sub: 'subtitle2' });
-    for (const variant of Object.values(heading)) {
+    for (const variant of ['h6', 'subtitle1', 'subtitle2'] as const) {
       expect(theme.typography[variant].fontWeight).toBe(weight.semibold);
     }
     // 13/14 of MUI's sizes, as before: only the weight is the dashboard's own.

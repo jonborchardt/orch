@@ -10,7 +10,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { type E2eState, STATE_ENV } from './global-setup.ts';
 
-const dir = process.env['ORCH_SCREENSHOT_DIR'];
+const dir = process.env['ORCH_SCREENSHOT_DIR'] ?? '';
 
 const state = (): E2eState => {
   const file = process.env[STATE_ENV];
@@ -25,13 +25,12 @@ for (const scheme of ['light', 'dark'] as const) {
   for (const width of [800, 1440]) {
     test(`screenshots: ${scheme} at ${String(width)}px`, async ({ page }) => {
       test.setTimeout(180_000);
-      const out = dir ?? '';
-      mkdirSync(out, { recursive: true });
+      mkdirSync(dir, { recursive: true });
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 900 });
       const shot = async (name: string): Promise<void> => {
         await page.screenshot({
-          path: join(out, `${name}-${scheme}-${String(width)}.png`),
+          path: join(dir, `${name}-${scheme}-${String(width)}.png`),
           fullPage: true,
           animations: 'disabled',
         });

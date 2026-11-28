@@ -41,7 +41,7 @@ A further section is one entry in `SECTIONS` in `web/src/App.tsx` and one branch
 where the page body is chosen.
 
 **Look.** `web/src/theme.ts` is the one place the look is set: the three heading treatments
-(`heading`: page title, section, sub-heading), chip, button, and field size, and table density, so
+(page title, section, sub-heading), chip, button, and field size, and table density, so
 every section reads the same. Components set none of these themselves. `ORCH_SCREENSHOT_DIR=<dir>
 npx playwright test e2e/screenshots.spec.ts` (after `npm run build`) writes full-page screenshots of
 every section, light and dark, at 800px and 1440px; without the variable that spec is skipped.
