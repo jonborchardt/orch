@@ -287,19 +287,41 @@ export function ProgressSection({
 
 /**
  * The ticket flow's nodes, in order, following the flowchart in docs/workflow.md. Presentation
- * only: `step` maps a server `StepId` to its node, `edge` is the loop that leaves the node, and
- * `full` marks a node a fast job never visits.
+ * only: `step` maps a server `StepId` to its node, `edge` is the loop that leaves the node,
+ * `count` what to add to that edge once the loop has been taken, and `full` marks a node a fast
+ * job never visits.
  */
-const FLOW: readonly { label: string; step?: StepId; edge?: string; full?: true }[] = [
+const FLOW: readonly {
+  label: string;
+  step?: StepId;
+  edge?: string;
+  count?: (row: BoardRow) => string;
+  full?: true;
+}[] = [
   { label: 'Queued' },
   { label: 'Spec', step: 'spec', full: true },
   { label: 'Spec challenge', edge: 'Spec challenge CHANGES → Spec', full: true },
   { label: 'Build', step: 'build' },
   { label: 'Simplify', step: 'simplify', full: true },
-  { label: 'Review', step: 'review', edge: 'Review rework → Build', full: true },
+  {
+    label: 'Review',
+    step: 'review',
+    edge: 'Review rework → Build',
+    count: (row) =>
+      row.round > 1 ? `, round ${String(row.round)} of ${String(row.maxRounds)}` : '',
+    full: true,
+  },
   { label: 'Approve', step: 'approve', edge: 'Approve rework → Build or Spec', full: true },
   { label: 'PR', step: 'pr' },
-  { label: 'CI', step: 'ci', edge: 'CI repair → Build' },
+  {
+    label: 'CI',
+    step: 'ci',
+    edge: 'CI repair → Build',
+    count: (row) =>
+      row.ci.repairs > 0
+        ? `, repairs ${String(row.ci.repairs)} of ${String(row.ci.maxRepairs)}`
+        : '',
+  },
   { label: 'Merge' },
   { label: 'Done', step: 'done' },
 ];
@@ -349,16 +371,6 @@ export function TicketFlow({
   const color = useStepColor();
   const row = status === 'open' ? undefined : job;
   const { at, state, words } = flowPosition(status, stateLabel, row);
-  const edgeOf = (edge: string): string => {
-    if (!row) return edge;
-    if (edge.startsWith('Review') && row.round > 1) {
-      return `${edge}, round ${String(row.round)} of ${String(row.maxRounds)}`;
-    }
-    if (edge.startsWith('CI') && row.ci.repairs > 0) {
-      return `${edge}, repairs ${String(row.ci.repairs)} of ${String(row.ci.maxRepairs)}`;
-    }
-    return edge;
-  };
   return (
     <>
       {at === -1 && <Typography color="text.secondary">{words}</Typography>}
@@ -401,7 +413,8 @@ export function TicketFlow({
                 {n.label}: {here ? words : STEP[s].words}
                 {n.edge && s !== 'skipped' && (
                   <Typography variant="body2" color="text.secondary">
-                    {edgeOf(n.edge)}
+                    {n.edge}
+                    {row && n.count?.(row)}
                   </Typography>
                 )}
               </Box>
