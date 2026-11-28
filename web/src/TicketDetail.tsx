@@ -39,6 +39,7 @@ import type {
   TicketView,
 } from '../../src/server/types.ts';
 import { Markdown } from './Markdown.tsx';
+import { TicketFlow } from './Progress.tsx';
 import { usePolled } from './Runs.tsx';
 import { ApiFailure, errorText, fetchTicket, fetchTicketHistory, ticketAction } from './api.ts';
 import { ago, httpsHref } from './format.ts';
@@ -743,6 +744,10 @@ export function TicketDetail({
             </Button>
           ))}
         </Stack>
+      </Section>
+
+      <Section title="Flow">
+        <TicketFlow status={t.status} stateLabel={state.label} job={jobs.get(t.id)} />
       </Section>
 
       <Section title="Jobs">

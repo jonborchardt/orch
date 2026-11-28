@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   BoardRow,
   ControllerStatus,
+  Progress,
   RunnerStatus,
   TicketEvent,
   TicketFinish,
@@ -60,6 +61,28 @@ function ticket(over: Partial<TicketView> & { id: number }): TicketView {
   };
 }
 
+const STEP_IDS = ['spec', 'build', 'simplify', 'review', 'approve', 'pr', 'ci', 'done'] as const;
+/** A progress model as the server builds it; a fast job has only build, pr, ci, done. */
+function progress(
+  id: (typeof STEP_IDS)[number] | 'completed',
+  at: 'current' | 'stopped',
+  label: string,
+  fast = false,
+): Progress {
+  const ids = STEP_IDS.filter((s) => !fast || ['build', 'pr', 'ci', 'done'].includes(s));
+  const position = id === 'completed' ? ids.length : ids.indexOf(id);
+  return {
+    steps: ids.map((s, i) => ({
+      id: s,
+      label: s,
+      state: i < position ? 'done' : i === position ? at : 'not-started',
+    })),
+    position,
+    label,
+    specChallenge: null,
+  };
+}
+
 /** Only what the Tickets section reads of a board row. */
 function job(n: number, over: Partial<BoardRow> = {}): BoardRow {
   return {
@@ -74,6 +97,11 @@ function job(n: number, over: Partial<BoardRow> = {}): BoardRow {
     outcome: null,
     updatedAt: '2026-11-20T09:00:00.000Z',
     pr: { url: null, state: null, phase: 'no-pr', refreshable: false },
+    mode: 'full',
+    round: 0,
+    maxRounds: 3,
+    ci: { repairs: 0, maxRepairs: 2 },
+    progress: progress('build', 'current', 'Build'),
     ...over,
   } as BoardRow;
 }
@@ -1228,6 +1256,156 @@ describe('ticket detail', () => {
       'Job job-00000003 is still working on ticket 0003; let it finish or cancel it first.',
     );
     expect(stateOf(screen.getByTestId('ticket-header'))).toBe('running');
+  });
+});
+
+describe('ticket flow', () => {
+  const NODES = [
+    'Queued',
+    'Spec',
+    'Spec challenge',
+    'Build',
+    'Simplify',
+    'Review',
+    'Approve',
+    'PR',
+    'CI',
+    'Merge',
+    'Done',
+  ];
+  /** The Flow region of ticket `n`, its list items, and the text of each highlighted one. */
+  async function flow(n: number) {
+    mount(`#/tickets/${String(n)}`);
+    await header();
+    const region = screen.getByRole('region', { name: 'Flow' });
+    const items = within(region).getAllByRole('listitem');
+    // Each item starts with its arrow (none on the first) and glyph; then "Label: words".
+    expect(items.map((li) => /([A-Z][A-Za-z ]*):/.exec(li.textContent)?.[1])).toEqual(NODES);
+    const node = (label: string) => {
+      const li = items[NODES.indexOf(label)];
+      if (!li) throw new Error(`no node ${label}`);
+      return li;
+    };
+    const current = items.filter((li) => li.getAttribute('aria-current') === 'step');
+    return { region, items, node, current: current.map((li) => li.textContent) };
+  }
+  const states = (items: HTMLElement[]) => items.map((li) => li.getAttribute('data-flow-state'));
+  const CI = { repairs: 1, maxRepairs: 2 } as BoardRow['ci'];
+
+  it('highlights Queued for a ticket with no job, before the Jobs section, with every loop edge', async () => {
+    const { region, items, node, current } = await flow(1);
+    expect(current).toEqual(['▶Queued: ready']);
+    expect(items.slice(1).every((li) => li.textContent.startsWith('↓'))).toBe(true);
+    expect(states(items.slice(1))).toEqual(NODES.slice(1).map(() => 'not-started'));
+    expect(node('Spec challenge')).toHaveTextContent(/Spec challenge CHANGES → Spec$/);
+    expect(node('Review')).toHaveTextContent(/Review rework → Build$/);
+    expect(node('Approve')).toHaveTextContent(/Approve rework → Build or Spec$/);
+    expect(node('CI')).toHaveTextContent(/CI repair → Build$/);
+    const jobs = screen.getByRole('region', { name: 'Jobs' });
+    expect(region.compareDocumentPosition(jobs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    go('#/tickets/2');
+    await waitFor(() => {
+      expect(screen.getByTestId('ticket-header')).toHaveTextContent('Add export');
+    });
+    expect(
+      within(screen.getByRole('region', { name: 'Flow' })).getByText(/Queued: blocked/),
+    ).toBeInTheDocument();
+  });
+
+  it('highlights Review for a job in review and shows the round after the first', async () => {
+    db.rows = [
+      job(3, { stage: 'review', round: 2, progress: progress('review', 'current', 'Review') }),
+    ];
+    const { items, node, current } = await flow(3);
+    expect(current).toEqual(['↓▶Review: currentReview rework → Build, round 2 of 3']);
+    expect(states(items)).toEqual([
+      ...NODES.slice(0, 5).map(() => 'done'),
+      'current',
+      ...NODES.slice(6).map(() => 'not-started'),
+    ]);
+    // No count without a repair, and never one on the spec loop.
+    expect(node('CI')).toHaveTextContent(/CI repair → Build$/);
+    expect(node('Spec challenge')).toHaveTextContent(/Spec challenge CHANGES → Spec$/);
+  });
+
+  it('highlights CI for a CI repair and shows the repairs', async () => {
+    db.rows = [
+      job(3, { stage: 'ci', round: 1, ci: CI, progress: progress('ci', 'current', 'CI') }),
+    ];
+    const { node, current } = await flow(3);
+    expect(current).toEqual(['↓▶CI: currentCI repair → Build, repairs 1 of 2']);
+    // Round 1 is the first pass, not a rework.
+    expect(node('Review')).toHaveTextContent(/Review rework → Build$/);
+  });
+
+  it('marks the step of a needs-human stop as stopped, in the words of the server', async () => {
+    db.rows = [
+      job(5, {
+        stage: 'needs-human',
+        status: 'blocked',
+        liveness: 'blocked',
+        progress: progress('review', 'stopped', 'Review, needs human'),
+      }),
+    ];
+    const { node, current } = await flow(5);
+    expect(current).toEqual(['↓■Review: stopped (Review, needs human)Review rework → Build']);
+    expect(node('Review')).toHaveAttribute('data-flow-state', 'stopped');
+  });
+
+  it('highlights Merge for a completed job whose PR is not merged', async () => {
+    db.rows = [
+      job(8, {
+        stage: 'completed',
+        status: 'completed',
+        liveness: 'completed',
+        progress: progress('completed', 'current', 'Done'),
+      }),
+    ];
+    const { node, current } = await flow(8);
+    expect(current).toEqual(['↓▶Merge: awaiting integration']);
+    expect(node('CI')).toHaveAttribute('data-flow-state', 'done');
+    expect(node('Done')).toHaveAttribute('data-flow-state', 'not-started');
+  });
+
+  it('highlights Done for a done ticket', async () => {
+    const { node, current } = await flow(4);
+    expect(current).toEqual(['↓✓Done: done']);
+    expect(node('Merge')).toHaveAttribute('data-flow-state', 'done');
+  });
+
+  it('shows the stages a fast job never visits as skipped, without their loop edges', async () => {
+    db.rows = [job(3, { mode: 'fast', progress: progress('build', 'current', 'Build', true) })];
+    const { items, current } = await flow(3);
+    expect(current).toEqual(['↓▶Build: current']);
+    expect(
+      items
+        .filter((li) => li.getAttribute('data-flow-state') === 'skipped')
+        .map((li) => li.textContent),
+    ).toEqual([
+      '↓⊘Spec: skipped',
+      '↓⊘Spec challenge: skipped',
+      '↓⊘Simplify: skipped',
+      '↓⊘Review: skipped',
+      '↓⊘Approve: skipped',
+    ]);
+  });
+
+  it('highlights nothing for a dropped or duplicate ticket, and says so', async () => {
+    db.tickets.push(
+      ticket({ id: 10, status: 'dropped' }),
+      ticket({ id: 11, status: 'duplicate', duplicateOf: 1 }),
+    );
+    const { region, current } = await flow(10);
+    expect(current).toEqual([]);
+    expect(region).toHaveTextContent('No current step: the ticket is dropped.');
+    go('#/tickets/11');
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Flow' })).toHaveTextContent(
+        'No current step: the ticket is a duplicate.',
+      );
+    });
+    expect(document.querySelector('[aria-current="step"]')).toBeNull();
   });
 });
 
