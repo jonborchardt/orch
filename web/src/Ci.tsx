@@ -69,7 +69,6 @@ export function PrPhaseChip({
       }
       color={p.color}
       variant="outlined"
-      size="small"
       data-phase={phase}
       title={onClick ? `${p.title} Click to refresh the PR state from GitHub.` : p.title}
       onClick={onClick}
