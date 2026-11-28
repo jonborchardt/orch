@@ -70,6 +70,7 @@ describe('formatStatus build line', () => {
     last: null,
     build,
     waiting: [],
+    parked: [],
   });
   const build = {
     builtFrom: 'a',

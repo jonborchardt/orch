@@ -685,12 +685,13 @@ server validates.
 
 - **Factory status** is the shared header's box (above), on this and every section: what
   `orch status` prints, from `GET /api/runner` (`runnerStatus`, read-only). The body is
-  `{ controllers: ControllerStatus[], last, build, waiting }`: `controllers` has one entry per
+  `{ controllers: ControllerStatus[], last, build, waiting, parked }`: `controllers` has one entry per
   open controller slot (one per repository, or the whole-queue one), live ones first, then by
   `startedAt`, each with `scope` (the repository as shown), `state` (`running` or
   `interrupted`), `pid`, `mode`, `repo`, `startedAt`, `stop`, `current`, and `next`; `last` is
   the session that ended last over every slot, with its `scope`; `build` appears once; `waiting`
-  is the union over every slot's session, once per job. With no open slot `controllers` is `[]`
+  is the union over every slot's session, once per job; `parked` is the same tickets whose job
+  waits on other tickets now (`orch status` prints a `waiting on` line for each, no `needs you`). With no open slot `controllers` is `[]`
   and the strip shows one `idle` line. The strip shows one line per controller: whether it is
   `running` or `interrupted`; its mode (one ticket for `orch do`, or the queue of one repository
   or of every repository); the ticket key, job, stage, status, and repository in flight (links to
@@ -723,8 +724,9 @@ server validates.
 - **State** is derived, never stored. An open ticket is `ready` or `blocked`, and a blocked one
   lists the server's reasons in Blocked by, with the ticket or job each names as a link. A ticket
   in progress shows what its job is doing, from the job's own liveness on the board (`running`,
-  `stale`, `idle`, `needs human`, `failed`, `interrupted`), or `awaiting CI` while that job is in
-  the ci stage. With no unfinished job it is `awaiting integration` (the last job finished and
+  `stale`, `idle`, `needs human`, `failed`, `interrupted`), `waiting on NNNN` while that job waits
+  on other tickets (`waitingOn`, computed by the server; the job's blocker then reads `Waiting on
+NNNN; no person needed`), or `awaiting CI` while that job is in the ci stage. With no unfinished job it is `awaiting integration` (the last job finished and
   its PR is not merged), `merged, not closed` (the PR merged but did not close the ticket: an
   unchecked checklist item or an unverified merge), or plain `in progress` (marked by hand).
   `done`, `dropped`, and `duplicate` are the lifecycle status. The Job column names the job the

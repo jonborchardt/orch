@@ -94,6 +94,7 @@ describe('orch ticket', () => {
         'title',
         'type',
         'updatedAt',
+        'waitingOn',
       ].sort(),
     );
     expect(t).toMatchObject({

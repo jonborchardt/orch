@@ -92,7 +92,7 @@ credential for this job), `job.worktreePath`, `job.branch`, and `plan`. Tell the
 
 ## 3. The loop
 
-Repeat until `plan.step` is `done`, `needs-human`, or `cancelled`:
+Repeat until `plan.step` is `done`, `needs-human`, `waiting`, or `cancelled`:
 
 ```sh
 orch factory next <job-id> --json
@@ -134,6 +134,9 @@ Then read `plan.reason` and act on `plan.step`:
 - `create-worktree`: run the listed command, then `next` again.
 - `needs-human`: release the job (`orch job release <id> --token <t>`), report
   `plan.blockedReason`, the job id, and the exact resume command; stop.
+- `waiting`: the job's ticket depends on `plan.waitingOn`, which are not done; no person is
+  needed. Run `plan.commands` (a release when you hold the job, else nothing), report the tickets
+  it waits on, and stop. It continues from the same stage once they are done.
 - `done`: run `orch gh pr status <id> --json`; report the PR URL and the CI state `orch` recorded
   for the delivered head; stop.
 - `cancelled`: report it; stop.
@@ -150,6 +153,16 @@ Failures:
   missing section or marker. If it fails again, run
   `orch job transition <id> fail --reason "<what was malformed>" --token <t>` and escalate
   (`orch job transition <id> escalate --reason "..." --token <t>`).
+
+When the blocker is another ticket, a person has nothing to decide: the job cannot pass until that
+ticket lands (a flaky test it tracks, a stall it fixes; an existing ticket, or one you just filed
+with log-todo). Do not escalate. Run
+`orch job wait <id> --on <ticket> [--on <ticket> ...] --reason "<why>" --token <t>` instead: the
+job's ticket then depends on each, and the job is parked in its stage, released and not in
+needs-human; the controller passes over it and continues it from that stage once they are done,
+integrating base first so their merge is in the branch. It refuses a ticket that is done, dropped,
+or a duplicate, the job's own ticket, a cycle, and a job with no ticket (escalate then). Stop
+after it succeeds.
 
 When an escalation's question has a few concrete answers, offer them: add one
 `--choice "<kind>[:<stage>]=<label>"` per answer (1 to 5) to the escalate command. `<kind>` is

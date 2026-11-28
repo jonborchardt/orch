@@ -129,6 +129,7 @@ describe('skill', () => {
       'orch job review record',
       'orch job artifact add',
       'orch job limit <id> --model',
+      'orch job wait <id> --on',
       'orch gh pr status',
       'orch gh ci',
     ]) {

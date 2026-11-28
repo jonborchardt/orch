@@ -30,6 +30,7 @@ import {
   type TicketType,
   uncheckedItems,
   validateFields,
+  waitsOn,
 } from '../core/tickets.ts';
 import { now, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Db, Store } from './client.ts';
@@ -581,14 +582,7 @@ export function setTicketLink(
       if (target === id) throw new ValidationError(`A ticket cannot be its own ${name}.`);
       requireTickets(tx, [target], name);
       if (exists) throw new ValidationError(`${ticketKey(id)} already has that ${name}.`);
-      if (kind === 'depends_on') {
-        const path = dependencyPath(dependencyMap(tx), target, id);
-        if (path) {
-          throw new ValidationError(
-            `Dependency cycle: ${[id, ...path].map(ticketKey).join(' -> ')}. Nothing was changed.`,
-          );
-        }
-      }
+      if (kind === 'depends_on') assertNoCycle(tx, id, target);
       tx.insert(ticketLinks).values({ ticketId: id, targetId: target, kind }).run();
     } else {
       if (!exists) throw new ValidationError(`${ticketKey(id)} has no such ${name}.`);
@@ -601,6 +595,57 @@ export function setTicketLink(
       ],
     };
   });
+}
+
+/** Inside the caller's transaction: refuse "`id` depends on `target`" when it would close a cycle. */
+function assertNoCycle(tx: Db, id: number, target: number): void {
+  const path = dependencyPath(dependencyMap(tx), target, id);
+  if (path) {
+    throw new ValidationError(
+      `Dependency cycle: ${[id, ...path].map(ticketKey).join(' -> ')}. Nothing was changed.`,
+    );
+  }
+}
+
+/**
+ * Inside the transaction that parks job `jobId` (`waitJob`): "`ticketId` depends on" each of `on`,
+ * with its `ticket.dependency-added`; a link that already exists is kept. Throws on a cycle, so
+ * the job's write rolls back with it.
+ */
+export function addWaitDependencies(
+  tx: Db,
+  ticketId: number,
+  on: readonly number[],
+  actor: string | null,
+  ts: string,
+): void {
+  const ticket = getTicket(tx, ticketId);
+  const have = new Set(linksOf(tx, ticketId, 'depends_on'));
+  const events: TicketEventInput[] = [];
+  for (const target of on) {
+    if (have.has(target)) continue;
+    assertNoCycle(tx, ticketId, target);
+    tx.insert(ticketLinks).values({ ticketId, targetId: target, kind: 'depends_on' }).run();
+    have.add(target);
+    events.push({ type: 'ticket.dependency-added', payload: { ticket: target } });
+  }
+  if (events.length > 0) applyTicket(tx, ticket, {}, events, actor, ts);
+}
+
+/** The tickets job `job` waits on (core `waitsOn`); empty when it does not wait. */
+export function waitingOn(db: Db, job: Pick<Job, 'ticketId' | 'status' | 'stage'>): number[] {
+  // Finished, unlinked, and needs-human jobs never wait: no query for them (the board asks per job).
+  if (
+    job.ticketId === null ||
+    TERMINAL_STATUSES.includes(job.status) ||
+    job.stage === 'needs-human'
+  )
+    return [];
+  const deps = linksOf(db, job.ticketId, 'depends_on');
+  return waitsOn(
+    job,
+    deps.map((id) => ({ id, status: getTicket(db, id).status })),
+  );
 }
 
 /** Append a dated note to the ticket's history. */

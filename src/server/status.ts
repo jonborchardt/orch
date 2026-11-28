@@ -4,6 +4,7 @@
  * recorded one, verbatim, never parsed or guessed.
  */
 import { leaseExpired } from '../core/ownership.ts';
+import { ticketKey } from '../core/tickets.ts';
 import {
   blockingCount,
   completionOf,
@@ -58,6 +59,8 @@ export interface Evidence {
   events: Map<string, Event>;
   artifacts: Artifact[];
   latestRun: VerificationRun | null;
+  /** The tickets the job waits on (`waitingOn` in storage/tickets.ts); absent or empty: none. */
+  waitingOn?: readonly number[];
 }
 
 function text(e: Event | undefined, key: string): string | null {
@@ -151,6 +154,14 @@ export function blockerOf(
   state: Liveness,
   ev: Evidence,
 ): Blocker | null {
+  // Parked on other tickets: the rule already excludes finished and needs-human jobs.
+  if (ev.waitingOn !== undefined && ev.waitingOn.length > 0) {
+    return {
+      kind: 'waiting',
+      summary: `Waiting on ${ev.waitingOn.map(ticketKey).join(', ')}; no person needed`,
+      detail: `It continues from ${job.stage} once they are done.`,
+    };
+  }
   switch (state) {
     case 'running':
       return null;

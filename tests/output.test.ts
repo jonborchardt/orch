@@ -147,6 +147,7 @@ function plan(over: Partial<Plan>): Plan {
     },
     notices: [],
     noticeAck: null,
+    waitingOn: [],
     ...over,
   };
 }

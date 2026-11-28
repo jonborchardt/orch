@@ -3,7 +3,7 @@
 import { UsageError } from '../core/errors.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { type Model, MODELS } from '../core/roles.ts';
-import { ticketKey } from '../core/tickets.ts';
+import { parseTicketId, ticketKey } from '../core/tickets.ts';
 import {
   type Action,
   ACTIONS,
@@ -38,6 +38,7 @@ import {
   jobDetail,
   releaseJob,
   resumeJob,
+  waitJob,
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { authFrom, int, need, oneOf } from './args.ts';
@@ -72,6 +73,7 @@ export interface JobOptions {
   model?: string;
   text?: string;
   choice?: string[];
+  on?: string[];
 }
 
 export const JOB_HELP = `Usage: orch job <command> [options]
@@ -86,6 +88,10 @@ export const JOB_HELP = `Usage: orch job <command> [options]
                                             models (after any fallback); token counts are not measured
   claim <id> --session <name> [--lease <minutes>] [--force]
   release <id> --token <t>
+  wait <id> --on <ticket> [--on <ticket> ...] --reason <r> --token <t>
+            the job cannot pass until those tickets land: its ticket depends on each (open or
+            in progress, no cycle), and the job is parked in its stage, released, not
+            needs-human; the controller continues it once every dependency is done
   resume <id> --session <name> [--to <stage>] [--force]
   transition <id> <${ACTIONS.join('|')}> --token <t> [--to <stage>] [--reason <r>]
             [--revision <n>] [--choice "<kind>[:<stage>]=<label>" ...]
@@ -216,6 +222,16 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
     }
     case 'release':
       return summary(releaseJob(store, id(), auth), store);
+    case 'wait': {
+      if (o.on === undefined || o.on.length === 0) {
+        throw new UsageError('wait needs at least one --on <ticket>');
+      }
+      if (o.reason === undefined || o.reason.trim() === '') {
+        throw new UsageError('wait needs a non-blank --reason "<why the job waits>"');
+      }
+      const on = o.on.map((t) => parseTicketId(t, '--on'));
+      return summary(waitJob(store, id(), auth, { on, reason: o.reason.trim() }), store, { on });
+    }
     case 'resume': {
       const r = resumeJob(store, id(), {
         session: need(session, '--session'),
