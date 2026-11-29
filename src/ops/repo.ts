@@ -266,6 +266,16 @@ export function repoCheckout(
   return { candidate, checkout: repo.root, reason: null };
 }
 
+/** Refuse unless the checkout at `path` still resolves to `identity`; nothing is changed either way. */
+export function requireIdentityAt(path: string, identity: string): void {
+  const now = jobRepository(path).repo.identity;
+  if (now !== identity) {
+    throw new ValidationError(
+      `The checkout ${path} is now ${now}, not ${identity}; nothing was changed.`,
+    );
+  }
+}
+
 export interface JobFilter {
   /** A local path (its repository, any worktree) or a remote identity such as github.com/o/r. */
   repo?: string | undefined;

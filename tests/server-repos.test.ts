@@ -271,6 +271,7 @@ describe('auto-merge switch', () => {
     for (const enabled of [true, false]) {
       const r = await post('/api/repos/merge', { repo: BETA, enabled });
       expect(r.status).toBe(422);
+      expect(await r.text()).toMatch(/is now github\.com\/acme\/other, not .*nothing was changed/);
     }
     expect(readFileSync(configFile(), 'utf8')).toBe(before);
   });

@@ -54,7 +54,7 @@ import { configPath, loadConfig } from './factory.ts';
 import { gradedReadiness } from './init.ts';
 import { ghCwd, observePr } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
-import { jobRepository } from './repo.ts';
+import { jobRepository, requireIdentityAt } from './repo.ts';
 import { dropWorktree, integrateBase, type IntegrateResult } from './worktree.ts';
 
 /** gh may take up to two minutes per call; the episode makes three. */
@@ -199,13 +199,8 @@ export function setMergeForRepository(
     }
     return writeMergeRepos(store, identity, false);
   }
-  const now = identityAt(candidate);
-  if (now !== identity) {
-    throw new ValidationError(
-      `The checkout ${candidate} is now ${now}, not ${identity}; nothing was changed.`,
-    );
-  }
-  return writeMergeRepos(store, identity, enabled);
+  requireIdentityAt(candidate, identity);
+  return writeMergeRepos(store, identityAt(candidate), enabled);
 }
 
 /** `orch factory config merge <action>`: the opt-in, with the readiness grade beside it. */

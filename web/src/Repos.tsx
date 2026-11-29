@@ -92,6 +92,8 @@ function ControllerCell({ c }: { c: ControllerStatus | null }) {
   );
 }
 
+const WHOLE_QUEUE = 'the whole-queue controller (every repository)';
+
 /** Stop next and Stop for a running slot, Resume for an interrupted one, else Start. */
 function ControllerButtons({
   c,
@@ -111,24 +113,28 @@ function ControllerButtons({
   onCopy: (command: string) => void;
 }) {
   if (c?.state === 'running') {
+    // The whole-queue slot is one controller for every repository: its buttons say so on any row.
+    const whole = c.key === null;
+    const target = whole ? WHOLE_QUEUE : name;
+    const suffix = whole ? ' (whole queue)' : '';
     return (
       <Stack direction="row" spacing={0.5}>
         <Button
-          aria-label={`Stop next for ${name}`}
+          aria-label={`Stop next for ${target}`}
           onClick={() => {
             onStop(c, 'next');
           }}
         >
-          Stop next
+          Stop next{suffix}
         </Button>
         <Button
           color="error"
-          aria-label={`Stop ${name}`}
+          aria-label={`Stop ${target}`}
           onClick={() => {
             onStop(c, 'now');
           }}
         >
-          Stop
+          Stop{suffix}
         </Button>
       </Stack>
     );
@@ -389,7 +395,7 @@ function ReposTable({
                   </TableCell>
                   <TableCell>
                     <ControllerButtons
-                      c={c}
+                      c={c ?? (whole?.state === 'running' ? whole : null)}
                       name={row.identity}
                       checkout={row.checkout}
                       reason={row.checkoutReason}
@@ -406,8 +412,15 @@ function ReposTable({
       </TableContainer>
       {pending?.kind === 'stop' && (
         <Confirm
-          title={`Stop the controller for ${pending.c.scope}?`}
+          title={
+            pending.c.key === null
+              ? `Stop ${WHOLE_QUEUE}?`
+              : `Stop the controller for ${pending.c.scope}?`
+          }
           text={
+            (pending.c.key === null
+              ? 'This stops the one controller working on every repository, not just this one. '
+              : '') +
             'The controller ends its Claude session now. The job is kept as it is, and orch ' +
             'resume continues it from a terminal.'
           }

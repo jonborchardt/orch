@@ -299,6 +299,37 @@ describe('Repos table', () => {
     expect(within(await rowOf('github.com/acme/alpha')).getByText('running')).toBeInTheDocument();
   });
 
+  it('a row under the running whole-queue controller stops that controller, and says so', async () => {
+    runner = runnerWith([
+      controller({ key: 'ka', scope: 'github.com/acme/alpha', state: 'running' }),
+      controller({ key: null, scope: 'every repository', state: 'running' }),
+    ]);
+    mount('#/repos');
+    await ready();
+    const gamma = await rowOf('github.com/acme/gamma');
+    const whole = 'the whole-queue controller (every repository)';
+    const next = within(gamma).getByRole('button', { name: `Stop next for ${whole}` });
+    expect(next).toHaveTextContent('Stop next (whole queue)');
+    fireEvent.click(next);
+    await waitFor(() => {
+      expect(posts).toEqual([
+        { url: '/api/controllers/stop', body: { action: 'stop', which: 'next', slot: null } },
+      ]);
+    });
+    fireEvent.click(within(gamma).getByRole('button', { name: `Stop ${whole}` }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(`Stop ${whole}?`);
+    expect(dialog).toHaveTextContent(/stops the one controller working on every repository/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }));
+    await waitFor(() => {
+      expect(posts.at(-1)).toEqual({
+        url: '/api/controllers/stop',
+        body: { action: 'stop', which: 'now', slot: null },
+      });
+    });
+    expect(posts).toHaveLength(2);
+  });
+
   it('auto-merge: on confirms, off posts at once, by identity; no checkout cannot enable', async () => {
     mount('#/repos');
     await ready();
