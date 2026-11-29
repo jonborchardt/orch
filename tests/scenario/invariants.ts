@@ -2,27 +2,50 @@
  * Cross-feature invariants over a store (ticket 0260): what must hold after every operation,
  * whichever features met to produce the state. Each rule asks production's own read models
  * (`stranded`, the ticket views, `waitingOn`, `currentChoices`, `mergeEvidence`); nothing here
- * says which stage or status follows which.
+ * says which stage or status follows which. I7 to I9 (ticket 0297) ask production's approval,
+ * review, and CI rules (`unaccountedItems`, `reviewedHeadRefusal`, `ciCarriesThroughIntegration`)
+ * the same way.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { leaseExpired } from '../../src/core/ownership.ts';
-import { type BlockReason, blockReasons, ticketKey } from '../../src/core/tickets.ts';
-import { now, TERMINAL_STATUSES } from '../../src/core/workflow.ts';
+import { jobArtifactDir } from '../../src/core/paths.ts';
+import {
+  type BlockReason,
+  blockReasons,
+  deferredItems,
+  inapplicableItems,
+  openChecklist,
+  ticketKey,
+  unaccountedItems,
+} from '../../src/core/tickets.ts';
+import {
+  type Choice,
+  ciCarriesThroughIntegration,
+  now,
+  type ReviewedHeadFacts,
+  reviewedHeadRefusal,
+  simplifyArtifact,
+  TERMINAL_STATUSES,
+} from '../../src/core/workflow.ts';
 import { currentChoices } from '../../src/ops/actions.ts';
 import { stranded } from '../../src/ops/run.ts';
 import { listTickets } from '../../src/ops/tickets.ts';
+import { findArtifact } from '../../src/storage/artifacts.ts';
 import type { Store } from '../../src/storage/client.ts';
 import { eventsOfTypes } from '../../src/storage/events.ts';
-import { getJob, listJobs, mergeEvidence } from '../../src/storage/jobs.ts';
-import type { Job } from '../../src/storage/schema.ts';
+import { getJob, listJobs, listReviews, mergeEvidence } from '../../src/storage/jobs.ts';
+import type { Integration, Job } from '../../src/storage/schema.ts';
 import {
   blockFacts,
   getLinkedTicket,
+  getTicket,
   listTicketEvents,
   ticketJobs,
   waitingOn,
 } from '../../src/storage/tickets.ts';
+import { listIntegrations } from '../../src/storage/verification.ts';
 import type { OpName } from './ops.ts';
 
 export const INVARIANTS = {
@@ -32,6 +55,9 @@ export const INVARIANTS = {
   I4: 'I4-in-progress-ticket-is-reachable',
   I5: 'I5-one-consistent-owner',
   I6: 'I6-block-reason-is-removable',
+  I7: 'I7-merged-ticket-checklist-passes-approval',
+  I8: 'I8-answered-escalation-is-released',
+  I9: 'I9-needs-human-only-when-a-person-must-decide',
 } as const;
 
 export interface Violation {
@@ -62,6 +88,89 @@ function verifiedMerge(store: Store, job: Job): boolean {
     job.ciHead !== null &&
     merged['head'] === job.ciHead
   );
+}
+
+/**
+ * I3 on a needs-human job's choice list: at least one answer continues the job (any kind but
+ * cancel). Applied to `currentChoices`; history.test.ts applies it to a pre-fix view too.
+ */
+export function unansweredEscalation(
+  job: Job,
+  choices: readonly Choice[] | null,
+): Violation | null {
+  if (job.stage !== 'needs-human' || choices?.some((c) => c.kind !== 'cancel')) return null;
+  return {
+    invariant: INVARIANTS.I3,
+    subject: job.id,
+    detail: 'waits for a person who is offered no choice that continues it',
+  };
+}
+
+/**
+ * `ReviewedHeadFacts` from the job's `integrations` rows: `reviewed` follows `built` through
+ * merges `integrateBase` recorded, so no own commit lies between; `ownCommits` is undefined when
+ * the rows do not lead there (the rule then refuses).
+ */
+export function reviewedHeadFacts(
+  rows: readonly Pick<Integration, 'status' | 'fromHead' | 'resultHead' | 'material'>[],
+  built: string,
+  reviewed: string,
+): ReviewedHeadFacts {
+  const merges: { sha: string; files: readonly string[] }[] = [];
+  for (let at = built; at !== reviewed;) {
+    const next = rows.find((r) => r.status === 'merged' && r.fromHead === at);
+    if (!next?.resultHead || merges.length >= rows.length) {
+      return { ownCommits: undefined, editedMerges: [] };
+    }
+    merges.push({ sha: next.resultHead, files: next.material ?? [] });
+    at = next.resultHead;
+  }
+  return { ownCommits: [], editedMerges: merges.filter((m) => m.files.length > 0) };
+}
+
+/** The registered decision.md's text, or null when the job has none. */
+function decisionText(store: Store, job: Job): string | null {
+  if (findArtifact(store.db, job.id, 'decision.md') === undefined) return null;
+  return readFileSync(join(jobArtifactDir(job.id, store.paths), 'decision.md'), 'utf8');
+}
+
+/**
+ * I9: why a needs-human job needs no person by production's own rule, or null. From ci: the
+ * newest observation says the base fails the same checks (`baseVerdict`). From review: passing
+ * verdicts describe a later head than simplify.md, and `reviewedHeadRefusal` accepts it. From an
+ * approve that approved: one clean integration carries the CI pass to the merged head.
+ */
+function needlessEscalation(store: Store, j: Job): string | null {
+  if (j.returnStage === 'ci') {
+    const observed = eventsOfTypes(store.db, j.id, ['ci.observed'])[0]?.payload['outcome'];
+    return observed === 'base-failing'
+      ? 'escalated from ci, but its newest CI observation says the base fails the same checks: it waits in ci'
+      : null;
+  }
+  const rows = listIntegrations(store.db, j.id);
+  if (j.returnStage === 'review') {
+    const reviews = listReviews(store.db, j.id).filter((r) => r.round === j.round);
+    const reviewed = reviews[0]?.head;
+    const agreed = reviews.every((r) => r.verdict === 'pass' && r.head === reviewed);
+    const source =
+      findArtifact(store.db, j.id, simplifyArtifact(j.round)) ??
+      findArtifact(store.db, j.id, 'build.md');
+    const built = source?.head ?? null;
+    if (!reviewed || !agreed || built === null || built === reviewed) return null;
+    const what = source?.path ?? 'build.md';
+    const facts = reviewedHeadFacts(rows, built, reviewed);
+    return reviewedHeadRefusal(j.round, what, built, reviewed, facts) === null
+      ? `escalated from review, but review may complete for ${reviewed.slice(0, 7)}: ${what} describes ${built.slice(0, 7)}, followed only by clean base merges`
+      : null;
+  }
+  if (j.returnStage === 'approve') {
+    const head = rows.find((r) => r.status === 'merged')?.resultHead;
+    const approved = findArtifact(store.db, j.id, 'decision.md')?.marker === 'approve';
+    return approved && head && ciCarriesThroughIntegration(j, head, rows)
+      ? `escalated from approve, but its CI pass for ${String(j.ciHead).slice(0, 7)} carries through the clean integration to ${head.slice(0, 7)}`
+      : null;
+  }
+  return null;
 }
 
 /** Every broken invariant in the store; empty when it is sound. */
@@ -127,6 +236,27 @@ export function checkInvariants(store: Store): Violation[] {
   }
 
   for (const j of jobs) {
+    // I7: after the merge of the ticket's newest job, its open boxes still pass the checklist
+    // rule approval applies (`requireChecklistAccounted` in ops/gates.ts), or the merge never
+    // closes the ticket: each box accounted for, and no deferred or inapplicable box left in.
+    const text = j.prState === 'merged' ? decisionText(store, j) : null;
+    const newest = j.ticketId !== null && ticketJobs(store.db, j.ticketId).at(-1)?.id === j.id;
+    if (text !== null && j.ticketId !== null && newest) {
+      const ticket = getTicket(store.db, j.ticketId);
+      const open = openChecklist(ticket);
+      const gone = new Set([...deferredItems(text), ...inapplicableItems(text)].map((x) => x.item));
+      const stuck =
+        open.length === 0
+          ? []
+          : [...unaccountedItems(ticket.body, text), ...open.filter((i) => gone.has(i))];
+      if (stuck.length > 0) {
+        bad(
+          INVARIANTS.I7,
+          `ticket ${ticketKey(j.ticketId)}`,
+          `was merged by ${j.id}, but approval's checklist rule refuses ${stuck.map((i) => `"${i}"`).join(', ')} against its decision.md`,
+        );
+      }
+    }
     if (j.prState === 'merged' && !verifiedMerge(store, j)) {
       bad(
         INVARIANTS.I2,
@@ -146,8 +276,49 @@ export function checkInvariants(store: Store): Violation[] {
 
   for (const j of unfinished) {
     const choices = currentChoices(store, j);
-    if (j.stage === 'needs-human' && !choices?.length) {
-      bad(INVARIANTS.I3, j.id, 'waits for a person who is offered no choice');
+    // A session with a live lease is working on it; what it leaves behind is checked then.
+    const held = j.ownerSession !== null && !leaseExpired(j, ts);
+    // I8: a person's decision (a policy acceptance, a resume from the dashboard or a terminal)
+    // takes the job out of needs-human and releases it. A session's own resume records no source.
+    const decided = eventsOfTypes(store.db, j.id, [
+      'job.blocked',
+      'job.resumed',
+      'job.claimed',
+      'job.released',
+      'policy.authorized',
+    ]);
+    const blockedAt = decided.find((e) => e.type === 'job.blocked')?.id ?? 0;
+    const accepted = decided.find((e) => e.type === 'policy.authorized');
+    // A spec escalation keeps its own steps after a policy acceptance (`runAction` in actions.ts).
+    if (
+      j.stage === 'needs-human' &&
+      j.returnStage !== 'spec' &&
+      accepted !== undefined &&
+      accepted.id > blockedAt &&
+      choices?.some((c) => c.kind === 'accept-policy')
+    ) {
+      bad(INVARIANTS.I8, j.id, 'still waits in needs-human for a policy a person accepted');
+    }
+    const last = decided[0];
+    const by = last?.payload['source'];
+    const to = last?.payload['to'];
+    if (
+      held &&
+      last?.type === 'job.resumed' &&
+      typeof to === 'string' &&
+      (by === 'dashboard' || by === 'cli')
+    ) {
+      bad(
+        INVARIANTS.I8,
+        j.id,
+        `was sent on to ${to} by a person (${by}), but that resume still holds it for ${String(j.ownerSession)}, so the controller is refused`,
+      );
+    }
+    const needless = j.stage === 'needs-human' ? needlessEscalation(store, j) : null;
+    if (needless !== null) bad(INVARIANTS.I9, j.id, needless);
+    const unanswered = unansweredEscalation(j, choices);
+    if (unanswered !== null) {
+      out.push(unanswered);
       continue;
     }
     const ticket = tickets.find((t) => t.id === j.ticketId);
@@ -165,8 +336,6 @@ export function checkInvariants(store: Store): Violation[] {
       on.length > 0 || waitsOnCi ? 'waiting' : null,
       choices === null ? null : 'needs-human',
     ].filter((s) => s !== null);
-    // A session with a live lease is working on it; what it leaves behind is checked then.
-    const held = j.ownerSession !== null && !leaseExpired(j, ts);
     if (states.length > 1 || (states.length === 0 && !held)) {
       bad(
         INVARIANTS.I3,

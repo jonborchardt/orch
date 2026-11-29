@@ -14,7 +14,7 @@ import { listTickets, showTicket } from '../../src/ops/tickets.ts';
 import { getJob } from '../../src/storage/jobs.ts';
 import { waitingOn } from '../../src/storage/tickets.ts';
 import { type Act, clone, jobsOf, launcher, OTHER, SHA, status, store } from '../run-fixture.ts';
-import { OP_NAMES, type Scenario, scenario, usedOps } from './ops.ts';
+import { MULTI_OPS, OP_NAMES, type Scenario, scenario, usedOps } from './ops.ts';
 
 const PR = 'https://github.com/acme/alpha/pull/1';
 /** GitHub merged the head the passing CI verdict was read for. */
@@ -194,6 +194,8 @@ describe('cross-feature sequences', () => {
   });
 
   it('every operation of the vocabulary was used by a sequence above (AC4)', () => {
-    expect([...usedOps].sort()).toEqual([...OP_NAMES].sort());
+    // The operations ticket 0297 added are used, and checked, in multi.test.ts.
+    const here = OP_NAMES.filter((op) => !MULTI_OPS.includes(op));
+    expect([...usedOps].sort()).toEqual(here.sort());
   });
 });
