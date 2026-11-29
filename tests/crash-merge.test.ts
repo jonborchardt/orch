@@ -13,8 +13,7 @@ import { resumeFactoryJob } from '../src/ops/factory.ts';
 import { type MergeFault, mergeJob } from '../src/ops/merge.ts';
 import { showTicket, ticketHistory } from '../src/ops/tickets.ts';
 import { listEvents } from '../src/storage/events.ts';
-import { claimJob, predecessorsOf } from '../src/storage/jobs.ts';
-import { jobs } from '../src/storage/schema.ts';
+import { claimJob, listJobs, predecessorsOf } from '../src/storage/jobs.ts';
 import { listIntegrations } from '../src/storage/verification.ts';
 import { advanceBase, behind, clone, completed, ghCalls, job, shim, store } from './ci-fixture.ts';
 import { type Ctx, head, SESSION } from './drive.ts';
@@ -34,7 +33,10 @@ const events = (c: Ctx, type: string) =>
   listEvents(store.db, c.id, 1000).filter((e) => e.type === type);
 const ticketEvents = (id: number, type: string) =>
   ticketHistory(store, id, { limit: 1000 }).filter((e) => e.type === type);
-const allJobs = () => store.db.select().from(jobs).all();
+const allJobs = () => listJobs(store.db);
+const conflicting = () => {
+  shim.write({ prs: shim.read().prs.map((p) => ({ ...p, mergeable: 'CONFLICTING' })) });
+};
 const integrated = (c: Ctx) =>
   listIntegrations(store.db, c.id).filter((i) => i.status === 'merged');
 
@@ -97,7 +99,7 @@ describe('mergeJob crashed at a boundary and run again', () => {
 
   it('boundary 2: a crash after the re-land job was created leaves one re-land, resumable', () => {
     const { c, h1, ticketId } = completed();
-    shim.write({ prs: shim.read().prs.map((p) => ({ ...p, mergeable: 'CONFLICTING' })) });
+    conflicting();
     expect(() => merge(c, crashAt('reland-created'))).toThrow('crash at reland-created');
     expect(allJobs()).toHaveLength(2);
     const created = allJobs().find((j) => j.id !== c.id);
@@ -124,7 +126,7 @@ describe('mergeJob crashed at a boundary and run again', () => {
 
   it('boundary 2: the supersede and the new job cannot be split', () => {
     const { c, ticketId } = completed();
-    shim.write({ prs: shim.read().prs.map((p) => ({ ...p, mergeable: 'CONFLICTING' })) });
+    conflicting();
     const drop = abortOn('UPDATE OF supersededBy ON jobs');
     expect(() => merge(c)).toThrow();
     // Neither half: the only job is the old one, so the ticket is held by no missing job.
