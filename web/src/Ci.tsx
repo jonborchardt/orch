@@ -69,6 +69,8 @@ export function PrPhaseChip({
       }
       color={p.color}
       variant="outlined"
+      // The border and glyph carry the colour; the label stays text.primary for AA contrast.
+      sx={{ color: 'text.primary' }}
       data-phase={phase}
       title={onClick ? `${p.title} Click to refresh the PR state from GitHub.` : p.title}
       onClick={onClick}
@@ -106,11 +108,13 @@ export function CiChip({
         label={label}
         color={color}
         variant={secondary ? 'outlined' : 'filled'}
+        // Outlined: the border carries the colour; the label stays text.primary for AA contrast.
+        sx={secondary ? { color: 'text.primary' } : undefined}
         data-ci={ci.status ?? 'unobserved'}
         data-completion={ci.completion ?? ''}
       />
       {ci.current === false && (
-        <Typography variant="caption" color="warning.main">
+        <Typography variant="caption" color="text.secondary">
           not current HEAD
         </Typography>
       )}

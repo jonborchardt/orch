@@ -320,7 +320,8 @@ function ReposTable({
                   <TableCell>
                     <Link href={repoHref(row.identity)}>{row.identity}</Link>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                      {row.checkout ?? `No checkout: ${row.checkoutReason ?? ''}`}
+                      {row.checkout ??
+                        (row.checkoutReason ? `No checkout: ${row.checkoutReason}` : 'No checkout')}
                     </Typography>
                   </TableCell>
                   <TableCell>
@@ -355,6 +356,7 @@ function ReposTable({
                           label={row.readiness.status}
                           color={row.readiness.ready ? 'success' : 'warning'}
                           variant="outlined"
+                          sx={{ color: 'text.primary' }}
                         />
                         {!row.readiness.ready && (
                           <Typography variant="caption" sx={{ display: 'block' }}>
@@ -517,7 +519,7 @@ function RepoDetail({ identity }: { identity: string }) {
       <Typography variant="subtitle1" component="h2" sx={{ mt: 2 }}>
         Runs <Link href="#/runs">All runs</Link>
       </Typography>
-      <Typography variant="body2" aria-label="Repository runs">
+      <Typography variant="body2" role="group" aria-label="Repository runs">
         {`${String(runs.total)} jobs: ${String(runs.completed)} completed, ${String(runs.cancelled)} cancelled, ${String(runs.active)} active; completion rate ${runs.completionRate === null ? UNAVAILABLE : `${(runs.completionRate * 100).toFixed(1)}%`}.`}
       </Typography>
     </>

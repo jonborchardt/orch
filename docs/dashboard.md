@@ -372,7 +372,7 @@ the first response arrives. The page refreshes every few seconds while visible. 
 the board or a job's detail shows a progress bar; after that a thin `Refreshing` bar in a fixed slot
 under the app bar shows while a poll is in flight. Archived jobs (see **Archive** below) are left
 out of every filter except `archived`, which shows only them, each marked with an `archived` chip.
-The Filter, Repository, and Show controls appear only on the board (`#/`), wrapping together as one
+The Filter, Repository, and Show controls appear only on the board (`#/jobs`), wrapping together as one
 group; a job's detail page has no board to filter, so they are not rendered there, and their values
 are kept for the return to the board. The summary chips stay on every page.
 
