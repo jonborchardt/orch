@@ -45,36 +45,22 @@ export function stripControl(s: string): string {
   return stripVTControlCharacters(s).replace(ANY_CONTROL, ' ');
 }
 
-const SEP = ' › ';
-
 /**
  * A Playwright list-reporter failure: the numbered header `N) [project] › <path>:<line>:<col> ›
  * <title>` or the same entry without the number in the end-of-run summary; `[project] › ` is
- * optional. Matched positively on the trimmed line's start, so a progress line (`ok  1 [p] › ...`,
- * `x`, `✓`, `✘`, `-`) is never read. String searches, not one regex: linear on long space runs.
+ * optional. Anchored at the trimmed line's start, so a progress line (`ok  1 [p] › ...`, `x`, `✓`,
+ * `✘`, `-`) is never read: its status mark is followed by a space, not a location. Linear on long
+ * space runs: one anchor, no nested quantifier, and nothing before the title crosses a space run.
  */
+// ponytail: a path containing whitespace is not read (it is what separates a progress line's
+// status mark from its path); accept one when a real log needs it.
+const PLAYWRIGHT_FAILURE = /^(?:\d{1,9}\) )?(?:\[[^\]]*\] › )?(\S+):(\d{1,9}):\d{1,9} › (.*)$/s;
+
 function playwrightFailure(t: string): FailedTest | null {
-  let s = t.replace(/^\d{1,9}\) /, '').trimStart();
-  if (s.startsWith('[')) {
-    const close = s.indexOf(`]${SEP}`);
-    if (close < 0) return null;
-    s = s.slice(close + 1 + SEP.length).trimStart();
-  }
-  const sep = s.indexOf(SEP);
-  if (sep < 0) return null;
-  const loc = s.slice(0, sep);
-  const col = loc.lastIndexOf(':');
-  const ln = loc.lastIndexOf(':', col - 1);
-  const digits = /^\d{1,9}$/;
-  if (ln < 1 || !digits.test(loc.slice(ln + 1, col)) || !digits.test(loc.slice(col + 1))) {
-    return null;
-  }
-  // ponytail: a path containing whitespace is not read (it is what separates a progress line's
-  // status mark from its path); accept one when a real log needs it.
-  const file = loc.slice(0, ln).replace(/\\/g, '/');
-  const name = s.slice(sep + SEP.length).trim();
-  if (/\s/.test(file) || name === '') return null;
-  return { file, line: Number(loc.slice(ln + 1, col)), name };
+  const m = PLAYWRIGHT_FAILURE.exec(t);
+  const name = m?.[3]?.trim();
+  if (!m || !name) return null;
+  return { file: (m[1] ?? '').replace(/\\/g, '/'), line: Number(m[2]), name };
 }
 
 /**
