@@ -125,7 +125,7 @@ export const attribution = (by: {
   choice?: ChoiceTaken | undefined;
 }): { source?: ActionSource; choice?: ChoiceTaken } => ({
   ...(by.source === undefined ? {} : { source: by.source }),
-  ...(by.choice === undefined ? {} : { choice: { kind: by.choice.kind, label: by.choice.label } }),
+  ...(by.choice === undefined ? {} : { choice: by.choice }),
 });
 export const MAX_CHOICES = 5;
 export const CHOICE_LABEL_MAX = 120;

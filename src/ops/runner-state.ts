@@ -553,8 +553,7 @@ export function readSessionLog(paths: RuntimePaths, key?: string): SessionLogEnt
 }
 
 /** Why an `end` closes a run nobody closed: whichever lock-taking command came next found it. */
-export const INTERRUPTED_REASON =
-  'the controller exited without ending its run (killed or crashed)';
+const INTERRUPTED_REASON = 'the controller exited without ending its run (killed or crashed)';
 
 /**
  * Append one entry to the slot's session log as the holder of `lock`; nothing once the lock is
