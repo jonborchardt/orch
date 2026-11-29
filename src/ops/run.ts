@@ -1155,7 +1155,7 @@ const passesOver = (r: TicketResult): boolean =>
  * person or on another ticket, and nobody holds a live lease on it. Read from the job row and
  * ticket links, never from events.
  */
-function stranded(store: Store, jobId: string | null): boolean {
+export function stranded(store: Store, jobId: string | null): boolean {
   if (jobId === null) return false;
   const job = getJob(store.db, jobId);
   return (
