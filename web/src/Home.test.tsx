@@ -174,7 +174,11 @@ describe('Home', () => {
       '#/jobs/job-0000000a?choose=0',
     );
     expect(within(list).queryByRole('link', { name: 'Accept delivery' })).toBeNull();
-    expect(within(list).getByText(/Accept delivery \(not available now\)/)).toBeInTheDocument();
+    expect(within(list).getByText(/Accept delivery \(not available now\)/)).toHaveTextContent(
+      'Accept delivery (not available now): closed',
+    );
+    // A needs-human item takes the board's colour for that state (statusColor.needsHuman).
+    expect(items[0]?.querySelector('.MuiChip-colorError')).not.toBeNull();
     expect(within(list).getByText(/Merge on the dashboard/)).toBeInTheDocument();
     expect(within(list).getByRole('link', { name: 'They are done, close' })).toHaveAttribute(
       'href',

@@ -40,6 +40,7 @@ import type {
 } from '../../src/server/types.ts';
 import { CiChip, PrPhaseChip } from './Ci.tsx';
 import { UNAVAILABLE } from './Runs.tsx';
+import { toClipboard } from './Status.tsx';
 import {
   errorText,
   fetchBoard,
@@ -115,7 +116,7 @@ function ControllerButtons({
           Stop next
         </Button>
         <Button
-          color="warning"
+          color="error"
           aria-label={`Stop ${name}`}
           onClick={() => {
             onStop(c, 'now');
@@ -157,17 +158,28 @@ function ControllerButtons({
 function MergeSwitch({ row, onChange }: { row: RepoRow; onChange: (on: boolean) => void }) {
   // Enabling needs a checkout to check the identity against; disabling never does.
   const blocked = !row.autoMerge && row.checkout === null;
+  const why = `merge-why-${row.identity}`;
   return (
-    <Box title={blocked ? `Cannot enable without a checkout: ${row.checkoutReason ?? ''}` : ''}>
+    <>
       <Switch
         checked={row.autoMerge}
         disabled={blocked}
         onChange={(e) => {
           onChange(e.target.checked);
         }}
-        slotProps={{ input: { 'aria-label': `Auto-merge for ${row.identity}` } }}
+        slotProps={{
+          input: {
+            'aria-label': `Auto-merge for ${row.identity}`,
+            'aria-describedby': blocked ? why : undefined,
+          },
+        }}
       />
-    </Box>
+      {blocked && (
+        <Typography id={why} variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          Cannot enable without a checkout.
+        </Typography>
+      )}
+    </>
   );
 }
 
@@ -175,12 +187,14 @@ function Confirm({
   title,
   text,
   action,
+  color = 'primary',
   onCancel,
   onConfirm,
 }: {
   title: string;
   text: string;
   action: string;
+  color?: 'primary' | 'error';
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -191,8 +205,10 @@ function Confirm({
         <DialogContentText>{text}</DialogContentText>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button variant="contained" onClick={onConfirm} autoFocus>
+        <Button onClick={onCancel} autoFocus>
+          Cancel
+        </Button>
+        <Button variant="contained" color={color} onClick={onConfirm}>
           {action}
         </Button>
       </DialogActions>
@@ -213,7 +229,7 @@ function ReposTable({
 }) {
   const [pending, setPending] = useState<Pending>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copied, setCopied] = useState<{ command: string; ok: boolean } | null>(null);
   const whole = runner?.controllers.find((c) => c.key === null) ?? null;
 
   const run = (p: Promise<{ message: string }>, after?: () => void) => {
@@ -238,8 +254,9 @@ function ReposTable({
     else stopNow(c, 'next');
   };
   const onCopy = (command: string) => {
-    setCopied(command);
-    void navigator.clipboard.writeText(command).catch(() => undefined);
+    void toClipboard(command).then((ok) => {
+      setCopied({ command, ok });
+    });
   };
 
   return (
@@ -250,8 +267,11 @@ function ReposTable({
         </Alert>
       )}
       {copied && (
-        <Alert severity="info" sx={{ mb: 1 }} data-copied>
-          Copied. Run this in a terminal: <code>{copied}</code>
+        <Alert severity={copied.ok ? 'info' : 'warning'} sx={{ mb: 1 }} role="status" data-copied>
+          {copied.ok
+            ? 'Copied. Run this in a terminal: '
+            : 'Could not copy; copy it yourself and run it in a terminal: '}
+          <code>{copied.command}</code>
         </Alert>
       )}
       <TableContainer sx={{ overflowX: 'auto' }}>
@@ -384,6 +404,7 @@ function ReposTable({
             'resume continues it from a terminal.'
           }
           action="Stop"
+          color="error"
           onCancel={() => {
             setPending(null);
           }}
@@ -564,7 +585,7 @@ export function ReposPage({
           <Models data={data} />
         </>
       ) : known ? (
-        <RepoDetail identity={identity} />
+        <RepoDetail key={identity} identity={identity} />
       ) : (
         <Typography role="status" color="text.secondary">
           No repository {identity} is known here.

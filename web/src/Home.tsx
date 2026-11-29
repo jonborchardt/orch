@@ -8,6 +8,7 @@ import { Alert, Box, Chip, Link, List, ListItem, Stack, Typography } from '@mui/
 import type { NeedsItem } from '../../src/server/types.ts';
 import { Polled, usePolled } from './Runs.tsx';
 import { fetchHome } from './api.ts';
+import { statusColor } from './theme.ts';
 
 /** This project's docs on GitHub; nothing is fetched to build the links. */
 const DOCS_BASE = 'https://github.com/jonborchardt/orch/blob/main/';
@@ -26,6 +27,13 @@ const KIND: Record<NeedsItem['kind'], string> = {
   ticket: 'ticket',
 };
 
+const CHIP = {
+  'needs-human': statusColor.needsHuman,
+  'person-merge': 'warning',
+  'accept-policy': 'warning',
+  ticket: 'default',
+} as const;
+
 /** The hash of a `chooseLink`, so the link opens on whatever port this dashboard runs. */
 const hashOf = (link: string) => link.slice(link.indexOf('#'));
 
@@ -33,7 +41,7 @@ function Item({ n }: { n: NeedsItem }) {
   return (
     <ListItem disableGutters sx={{ display: 'block' }} data-needs={n.kind}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <Chip label={KIND[n.kind]} color={n.kind === 'ticket' ? 'default' : 'warning'} />
+        <Chip label={KIND[n.kind]} color={CHIP[n.kind]} />
         <Link href={n.href}>
           {n.ref} {n.title}
         </Link>
@@ -48,8 +56,8 @@ function Item({ n }: { n: NeedsItem }) {
         <Stack direction="row" spacing={1.5} useFlexGap sx={{ mt: 0.5, flexWrap: 'wrap' }}>
           {n.choices.map((c) =>
             c.link === null ? (
-              <Typography key={c.label} variant="body2" color="text.disabled" title={c.effect}>
-                {c.label} (not available now)
+              <Typography key={c.label} variant="body2" color="text.secondary">
+                {c.label} (not available now): {c.effect}
               </Typography>
             ) : (
               <Link key={c.label} href={hashOf(c.link)} title={c.effect} variant="body2">

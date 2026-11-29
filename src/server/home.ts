@@ -103,6 +103,29 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
 const WEEK_MS = 7 * 86_400_000;
 
 /**
+ * One row's checkout, controller scope, and readiness. A checkout that stops answering Git makes
+ * only its own row say so; the other rows are still read.
+ */
+function readCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: string) {
+  try {
+    const { checkout, reason } = repoCheckout(recorded, identity);
+    return {
+      checkout,
+      reason,
+      scope: repoScope(identity, checkout),
+      readiness: checkout === null ? null : checkReadiness(checkout),
+    };
+  } catch (err) {
+    return {
+      checkout: null,
+      reason: `its checkout did not answer Git: ${err instanceof Error ? err.message : String(err)}`,
+      scope: repoScope(identity, null),
+      readiness: null,
+    };
+  }
+}
+
+/**
  * The Repos tab: one row per repository identity among tickets, jobs, and `mergeRepos`. Runs Git
  * for each repository (checkout, scope, readiness), so it is read on demand, never polled.
  */
@@ -119,21 +142,15 @@ export function reposOverview(store: Store, at = Date.now()): ReposOverview {
     s.key === undefined ? [] : [{ key: s.key, commonDir: s.commonDir }],
   );
   const cutoff = at - WEEK_MS;
-  const recent = jobs.filter((j) => Date.parse(j.updatedAt) >= cutoff);
+  // Runs and flaky events are filtered by their own time: a stalled job's still count.
   const flakyOf = eventsByJob(
     store.db,
-    recent.map((j) => j.id),
+    jobs.map((j) => j.id),
     ['verification.flaky'],
   );
 
   const rows = identities.map((identity): RepoRow => {
-    const { checkout, reason } = repoCheckout(recorded, identity);
-    let scope: ReturnType<typeof repoScope> = null;
-    try {
-      scope = repoScope(identity, checkout);
-    } catch {
-      /* the checkout stopped answering Git: no controller can be matched to it */
-    }
+    const { checkout, reason, scope, readiness } = readCheckout(recorded, identity);
     const slotKeys =
       scope === null
         ? []
@@ -144,10 +161,9 @@ export function reposOverview(store: Store, at = Date.now()): ReposOverview {
             ]),
           ];
     const mine = tickets.filter((t) => t.repo === identity);
-    const readiness = checkout === null ? null : checkReadiness(checkout);
     let flaky = 0;
     let runs = 0;
-    for (const j of recent.filter((x) => x.repo === identity)) {
+    for (const j of jobs.filter((x) => x.repo === identity)) {
       flaky += (flakyOf.get(j.id) ?? []).filter((e) => Date.parse(e.createdAt) >= cutoff).length;
       runs += listRuns(store.db, j.id).filter(
         (r) => r.completedAt !== null && Date.parse(r.completedAt) >= cutoff,

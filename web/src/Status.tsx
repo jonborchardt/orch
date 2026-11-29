@@ -188,7 +188,8 @@ export function nextAction(d: JobDetailView): string | null {
   return "Resume from a Claude Code session in the job's checkout.";
 }
 
-async function toClipboard(text: string): Promise<boolean> {
+/** Writes `text` to the clipboard; false when the clipboard is missing or refuses. */
+export async function toClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;

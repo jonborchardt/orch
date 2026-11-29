@@ -239,7 +239,7 @@ describe('Repos table', () => {
       }),
     );
     expect(write).toHaveBeenLastCalledWith('orch start --repo "C:\\My Repos\\gamma"');
-    expect(screen.getByText(/Run this in a terminal/)).toBeInTheDocument();
+    expect(await screen.findByText(/Copied\. Run this in a terminal/)).toBeInTheDocument();
     fireEvent.click(
       within(await rowOf('github.com/acme/beta')).getByRole('button', {
         name: 'Copy resume command for github.com/acme/beta',
@@ -253,6 +253,20 @@ describe('Repos table', () => {
       ).toBeNull();
     }
     expect(posts).toEqual([]);
+  });
+
+  it('when the clipboard refuses, says so and shows the command to copy by hand', async () => {
+    write.mockRejectedValue(new Error('denied'));
+    mount('#/repos');
+    await ready();
+    fireEvent.click(
+      within(await rowOf('github.com/acme/gamma')).getByRole('button', {
+        name: 'Copy start command for github.com/acme/gamma',
+      }),
+    );
+    const note = await screen.findByText(/Could not copy; copy it yourself/);
+    expect(note).toHaveTextContent('orch start --repo "C:\\My Repos\\gamma"');
+    expect(screen.queryByText(/^Copied/)).toBeNull();
   });
 
   it('shows the whole-queue controller first, and then offers no Start anywhere', async () => {
@@ -292,9 +306,9 @@ describe('Repos table', () => {
         body: { repo: 'github.com/acme/ghost', enabled: false },
       });
     });
-    expect(
-      screen.getByRole('switch', { name: 'Auto-merge for github.com/acme/delta' }),
-    ).toBeDisabled();
+    const delta = screen.getByRole('switch', { name: 'Auto-merge for github.com/acme/delta' });
+    expect(delta).toBeDisabled();
+    expect(delta).toHaveAccessibleDescription('Cannot enable without a checkout.');
   });
 });
 
@@ -315,6 +329,20 @@ describe('Repository detail', () => {
     );
     expect(screen.getByLabelText('Repository runs')).toHaveTextContent('2 jobs: 1 completed');
     expect(screen.getByRole('link', { name: 'All runs' })).toHaveAttribute('href', '#/runs');
+  });
+
+  it("never shows the previous repository's lists while the next one loads", async () => {
+    mount(`#/repos/${encodeURIComponent('github.com/acme/gamma')}`);
+    expect(await screen.findByRole('link', { name: '0007 Gamma ticket' })).toBeInTheDocument();
+    const answer = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation((input, init) =>
+      typeof input === 'string' && input.includes(encodeURIComponent('github.com/acme/alpha'))
+        ? new Promise<Response>(() => undefined)
+        : (answer?.(input, init) ?? Promise.reject(new Error('no mock'))),
+    );
+    window.location.hash = `#/repos/${encodeURIComponent('github.com/acme/alpha')}`;
+    expect(await screen.findByLabelText('Loading repository')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '0007 Gamma ticket' })).toBeNull();
   });
 
   it('says an unknown repository is not known', async () => {

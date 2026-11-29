@@ -154,6 +154,18 @@ describe('Repos overview and runs filter', () => {
     expect((await get<RunsView>(`/api/runs?repo=${encodeURIComponent(BETA)}`)).total).toBe(1);
     expect((await get<RunsView>('/api/runs')).total).toBe(3);
   });
+
+  it('keeps every other row when one checkout does not answer Git', async () => {
+    // A bare repository has a Git directory but no work tree, so describing it fails.
+    const bare = tempDir('orch-bare-');
+    gitIn(bare, 'init', '-q', '--bare');
+    job('In a bare repository', 'github.com/acme/broken', bare);
+    const o = await get<ReposOverview>('/api/repos/overview');
+    const broken = o.rows.find((r) => r.identity === 'github.com/acme/broken');
+    expect(broken).toMatchObject({ checkout: null, readiness: null });
+    expect(broken?.checkoutReason).toMatch(/did not answer Git/);
+    expect(o.rows.find((r) => r.identity === ALPHA)?.checkout).not.toBeNull();
+  });
 });
 
 describe('controller stop request', () => {
