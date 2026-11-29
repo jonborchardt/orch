@@ -20,19 +20,12 @@ export const DOCS = [
   { label: 'Decisions', path: 'docs/decisions.md' },
 ] as const;
 
-const KIND: Record<NeedsItem['kind'], string> = {
-  'needs-human': 'needs a decision',
-  'person-merge': 'merge by a person',
-  'accept-policy': 'accept policy',
-  ticket: 'ticket',
-};
-
-const CHIP = {
-  'needs-human': statusColor.needsHuman,
-  'person-merge': 'warning',
-  'accept-policy': 'warning',
-  ticket: 'default',
-} as const;
+const KIND = {
+  'needs-human': { label: 'needs a decision', color: statusColor.needsHuman },
+  'person-merge': { label: 'merge by a person', color: 'warning' },
+  'accept-policy': { label: 'accept policy', color: 'warning' },
+  ticket: { label: 'ticket', color: 'default' },
+} as const satisfies Record<NeedsItem['kind'], { label: string; color: string }>;
 
 /** The hash of a `chooseLink`, so the link opens on whatever port this dashboard runs. */
 const hashOf = (link: string) => link.slice(link.indexOf('#'));
@@ -41,7 +34,7 @@ function Item({ n }: { n: NeedsItem }) {
   return (
     <ListItem disableGutters sx={{ display: 'block' }} data-needs={n.kind}>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <Chip label={KIND[n.kind]} color={CHIP[n.kind]} />
+        <Chip label={KIND[n.kind].label} color={KIND[n.kind].color} />
         <Link href={n.href}>
           {n.ref} {n.title}
         </Link>
