@@ -251,9 +251,8 @@ export function ciWaitSamples(events: Event[]): { endedAt: string; durationMs: n
   );
 }
 
-/** A failed verification run, timed at its `completedAt`; null for any other run. */
-export const failedRun = (row: VerificationRun): { at: string | null } | null =>
-  row.status === 'failed' ? { at: row.completedAt } : null;
+/** A failed verification run; callers time it at its `completedAt`. */
+export const failedRun = (row: VerificationRun): boolean => row.status === 'failed';
 
 /**
  * Controller runs, ends, and sessions of the slots `inScope` admits, in `[lo, hi)`; see
@@ -269,7 +268,6 @@ function sessionsOf(
   const ofBuild = (b: string | null) => build === undefined || (b ?? '').startsWith(build);
   let first = Infinity;
   const rows: RunRow[] = [];
-  const sessionIds = new Set<string>();
   const ends: SessionLogEntry[] = [];
   for (const { key } of runnerSlots(paths)) {
     if (!inScope(key)) continue;
@@ -297,11 +295,6 @@ function sessionsOf(
       const start = Date.parse(r.open.at);
       const end = r.end === null ? null : Date.parse(r.end.at);
       if (!ofBuild(r.open.build) || start >= hi || (end !== null && end < lo)) continue;
-      sessionIds.add(
-        r.open.session === null
-          ? `${String(rows.length)}\0${key ?? ''}`
-          : `${key ?? ''}\0${r.open.session}`,
-      );
       rows.push({
         slot: key ?? null,
         session: r.open.session,
@@ -323,9 +316,11 @@ function sessionsOf(
     bump(byReason, e.reason ?? 'unrecorded');
   }
   const covered = Number.isFinite(first);
+  // Each run without a session id is its own session; the rest are one per slot and id.
+  const named = rows.flatMap((r) => (r.session === null ? [] : [`${r.slot ?? ''}\0${r.session}`]));
   return {
     coverageFrom: covered ? new Date(first).toISOString() : null,
-    count: sessionIds.size,
+    count: rows.length - named.length + new Set(named).size,
     runs: { count: rows.length, open: rows.filter((r) => r.endedAt === null).length },
     activeMs: covered ? rows.reduce((a, r) => a + (r.activeMs ?? 0), 0) : null,
     ends: { count: inWindow.length, byCode, byReason },
@@ -483,12 +478,9 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       ),
     );
   }
-  const finish = new Map(jobs.map((j) => [j.id, finishedAt(j, eventsOf(j))]));
-  const finishOf = (j: Job) => finish.get(j.id) ?? null;
-
   // A finished job with no recorded finish time (NaN) belongs to the whole history only.
   const cohort = jobs.filter((j) => {
-    const t = finishOf(j);
+    const t = finishedAt(j, eventsOf(j));
     if (t === null) return false;
     if (since === null && until === null) return true;
     return (since === null || t >= since) && (until === null || t < until);
@@ -606,7 +598,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     loaded += 1;
     const b = buckets[busy < 0.5 ? '<0.5' : busy < 0.8 ? '0.5-0.8' : '>=0.8'];
     b.runs += 1;
-    if (failedRun(r) !== null) b.failed += 1;
+    if (failedRun(r)) b.failed += 1;
     b.rate = b.failed / b.runs;
   }
 
@@ -645,7 +637,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
 
   const byStage: Record<string, number> = {};
   for (const j of jobs) {
-    const t = finishOf(j);
+    const t = finishedAt(j, eventsOf(j));
     if (until === null) {
       if (t === null) bump(byStage, j.stage);
     } else if (Date.parse(j.createdAt) < until && (t === null || t >= until)) {
@@ -696,7 +688,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     verification: {
       runs: runs.length,
       duration: dist(runs.map((r) => span(r.startedAt, r.completedAt))),
-      failed: runs.filter((r) => failedRun(r) !== null).length,
+      failed: runs.filter(failedRun).length,
       flaky: {
         byRule,
         covered: runs.filter((r) => r.id >= firstFlagged).length,
@@ -732,7 +724,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       repeats: cost(repeatMs.length, repeatMs),
       discarded: cost(discardedJobs, discardedMs),
       failedRuns: {
-        failed: runs.filter((r) => failedRun(r) !== null).length,
+        failed: runs.filter(failedRun).length,
         flaky: sum(Object.values(byRule)),
         of: runs.length,
       },

@@ -146,8 +146,7 @@ export function health(store: Store, hours: string | null, at = Date.now()): Hea
   }
   // Failed verification runs come from the rows, so a run without its event still counts.
   for (const r of allRuns(store.db)) {
-    const failed = failedRun(r);
-    if (failed !== null) hit('verification.failed', failed.at);
+    if (failedRun(r)) hit('verification.failed', r.completedAt);
   }
   for (const r of [...reviewsByJob(store.db, ids).values()].flat()) {
     if (r.verdict === null || r.completedAt === null) continue;

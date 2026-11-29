@@ -208,7 +208,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
   });
 }
 
-export { median, span, terminalAt };
+export { median };
 
 const average = (xs: readonly number[]) =>
   xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length;
