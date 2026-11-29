@@ -92,7 +92,10 @@ export function Help({ refreshMs }: { refreshMs: number }) {
         </Group>
         <Group title="What the dashboard does not do">
           <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-            <li>Start, stop, or resume the factory controller; that is the CLI.</li>
+            <li>
+              Start or resume the factory controller: Start and Resume copy the command to run in a
+              terminal. Stop next and Stop only file the stop request orch stop files.
+            </li>
             <li>Message or steer a Claude session.</li>
             <li>Skip a gate, or merge without verification.</li>
             <li>Decide for you: a needs-human job waits for a person.</li>

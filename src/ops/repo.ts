@@ -211,6 +211,61 @@ export function scopesOverlap(
   return a.commonDir !== null && a.commonDir === b.commonDir;
 }
 
+/**
+ * The controller scope of a dashboard repository row: its checkout's, else, for a remote
+ * identity, the one a clone with that origin would have; null for a directory name with no
+ * checkout, which no controller can be found by.
+ */
+export function repoScope(identity: string, checkout: string | null): RunnerScope | null {
+  if (checkout !== null) return runnerScope(checkout);
+  return identity.includes('/') ? scopeOf(identity, null) : null;
+}
+
+export interface RepoCheckout {
+  /** The newest recorded path of the repository that still exists and is a Git repository. */
+  candidate: string | null;
+  /** `candidate`'s primary checkout, when it still resolves to the identity; else null. */
+  checkout: string | null;
+  /** Why there is no checkout; null when there is one. */
+  reason: string | null;
+}
+
+/**
+ * The checkout of a dashboard repository row (ticket 0258): the newest ticket's or job's
+ * recorded path that still exists and is a Git repository, when it resolves to `identity`. The
+ * Start command and the auto-merge switch both use it; the merge switch checks the identity
+ * again when it writes.
+ */
+export function repoCheckout(
+  rows: readonly { repo: string; repoPath: string; createdAt: string }[],
+  identity: string,
+): RepoCheckout {
+  const paths = rows
+    .filter((r) => r.repo === identity)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+    .map((r) => r.repoPath);
+  const candidate = [...new Set(paths)].find((p) => localRepoKey(p) !== undefined) ?? null;
+  if (candidate === null) {
+    return {
+      candidate,
+      checkout: null,
+      reason:
+        paths.length === 0
+          ? 'no ticket or job records a checkout of it'
+          : 'no recorded checkout of it exists here any more',
+    };
+  }
+  const { repo } = jobRepository(candidate);
+  if (repo.identity !== identity) {
+    return {
+      candidate,
+      checkout: null,
+      reason: `its newest recorded checkout ${candidate} is now ${repo.identity}`,
+    };
+  }
+  return { candidate, checkout: repo.root, reason: null };
+}
+
 export interface JobFilter {
   /** A local path (its repository, any worktree) or a remote identity such as github.com/o/r. */
   repo?: string | undefined;

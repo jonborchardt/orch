@@ -1843,6 +1843,8 @@ export function stopSession(
 
 /** One open controller slot: a live controller, or a session nobody is running. */
 export interface ControllerStatus {
+  /** The slot's key (`runnerSlots`); null for the unscoped slot (the whole queue). */
+  key: string | null;
   /** The repository it works on, as shown; `every repository` for the whole queue. */
   scope: string;
   /** `running`: a live controller. `interrupted`: a session nobody is running; resumable. */
@@ -1976,6 +1978,7 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
     next = `${doing}, ${after}.`;
   }
   return {
+    key: slot.key ?? null,
     scope: slotName(slot),
     state: pid !== null ? 'running' : 'interrupted',
     pid,

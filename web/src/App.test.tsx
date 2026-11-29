@@ -335,6 +335,8 @@ function mockFetch(): FetchMock {
     if (url.startsWith('/api/jobs?') || url === '/api/jobs')
       return (hold.board ?? Promise.resolve()).then(() => json(200, data.rows));
     if (url === '/api/runner' && data.runner !== undefined) return json(200, data.runner);
+    if (url === '/api/home') return json(200, { needs: [], dashboardStale: false });
+    if (url === '/api/repos/overview') return json(200, { rows: [], models: [], configFile: 'f' });
     if (url === '/api/repos') return json(200, [...new Set(data.rows.map((r) => r.repo))]);
     if (url === '/api/session')
       return json(200, { csrf: 'tok', version: '0', database: 'db', actions: [] });
@@ -361,7 +363,8 @@ function mount(refreshMs = 50) {
 }
 
 beforeEach(() => {
-  window.location.hash = '';
+  // The board is #/jobs; #/ is Home (ticket 0258).
+  window.location.hash = '#/jobs';
   window.localStorage.clear();
   hold = {};
   data = {
@@ -907,7 +910,7 @@ describe('App board', () => {
     expect(screen.queryByRole('combobox', { name: 'Show' })).not.toBeInTheDocument();
     // The summary chips stay on every route.
     expect(screen.getByLabelText('Summary')).toBeInTheDocument();
-    window.location.hash = '#/';
+    window.location.hash = '#/jobs';
     fireEvent(window, new HashChangeEvent('hashchange'));
     expect(await screen.findByRole('searchbox', { name: 'Filter' })).toHaveValue('delta');
     expect(screen.getByRole('combobox', { name: 'Show' })).toHaveDisplayValue('cancelled (1)');
@@ -1005,6 +1008,8 @@ describe('Shared header (ticket 0136)', () => {
   it('shows one Factory status box with the state chip on every section', async () => {
     for (const hash of [
       '#/',
+      '#/jobs',
+      '#/repos',
       '#/jobs/job-00000003',
       '#/tickets',
       '#/tickets/1',
@@ -1077,7 +1082,7 @@ describe('Browser tab title (ticket 0030)', () => {
     await waitFor(() => {
       expect(document.title).toBe('Delta cancelled · orch');
     });
-    window.location.hash = '#/';
+    window.location.hash = '#/jobs';
     // One of the fixture rows is blocked.
     await waitFor(() => {
       expect(document.title).toBe('(1) orch');
@@ -1091,6 +1096,8 @@ describe('Browser tab title (ticket 0030)', () => {
       ['#/runs', 'Runs · orch'],
       ['#/agents', 'Agents · orch'],
       ['#/usage', 'Usage · orch'],
+      ['#/', 'Home · orch'],
+      ['#/repos', 'Repos · orch'],
     ] as const) {
       mockFetch();
       window.location.hash = hash;
@@ -2454,6 +2461,44 @@ describe('Archive', () => {
   });
 });
 
+describe('Bulk archive (ticket 0258)', () => {
+  it('confirms N days (default 14, at least 1), makes one POST, and reports what it did', async () => {
+    const inner = mockFetch();
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (input === '/api/jobs/archive' && init?.method === 'POST') {
+          sent.push(JSON.parse(init.body as string));
+          const body = {
+            archived: ['job-00000004'],
+            skipped: [{ id: 'job-0000000f', reason: 'finish unknown' }],
+          };
+          return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+        }
+        return (inner as unknown as typeof fetch)(input, init);
+      }),
+    );
+    mount();
+    await screen.findByRole('table', { name: 'Factory jobs' });
+    fireEvent.click(screen.getByRole('button', { name: 'Archive old finished jobs' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Archive finished jobs older than N days',
+    });
+    const days = within(dialog).getByRole('spinbutton', { name: 'Days' });
+    expect(days).toHaveValue(14);
+    fireEvent.change(days, { target: { value: '0' } });
+    expect(within(dialog).getByRole('button', { name: 'Archive' })).toBeDisabled();
+    fireEvent.change(days, { target: { value: '30' } });
+    expect(sent).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
+    expect(await within(dialog).findByRole('status')).toHaveTextContent(
+      'Archived 1 job(s). Skipped: job-0000000f (finish unknown).',
+    );
+    expect(sent).toEqual([{ days: 30 }]);
+  });
+});
+
 describe('Board grid: columns, sort, filter, row archive', () => {
   const headers = () =>
     within(screen.getByRole('table', { name: 'Factory jobs' }))
@@ -2794,7 +2839,7 @@ describe('Board grid: columns, sort, filter, row archive', () => {
     expect(window.location.hash).toBe('#/jobs/job-00000003');
     await screen.findByRole('heading', { name: 'Gamma blocked' });
 
-    window.location.hash = '';
+    window.location.hash = '#/jobs';
     await screen.findByRole('table', { name: 'Factory jobs' });
     const r = boardRow('job-00000002');
     expect(r).toHaveAttribute('tabindex', '0');
@@ -2830,12 +2875,12 @@ describe('Board grid: columns, sort, filter, row archive', () => {
     fireEvent.keyDown(archive, { key: 'Enter' });
     fireEvent.click(archive);
     const dialog = await screen.findByRole('dialog');
-    expect(window.location.hash).toBe('');
+    expect(window.location.hash).toBe('#/jobs');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
-    expect(window.location.hash).toBe('');
+    expect(window.location.hash).toBe('#/jobs');
 
     // Copy resume copies (and shows its snackbar) without navigating.
     fireEvent.click(
@@ -2846,7 +2891,7 @@ describe('Board grid: columns, sort, filter, row archive', () => {
     await waitFor(() => {
       expect(write).toHaveBeenCalledWith('/factory resume job-00000003');
     });
-    expect(window.location.hash).toBe('');
+    expect(window.location.hash).toBe('#/jobs');
 
     // The PR link keeps its own target and href and does not open the row.
     const pr = within(boardRow('job-00000003')).getByRole('link', { name: 'PR #1' });
@@ -3218,13 +3263,13 @@ describe('PR phase, Merge, and Refresh PR', () => {
       await waitFor(() => {
         expect(boardReads(f)).toBeGreaterThan(reads);
       });
-      expect(window.location.hash).toBe('');
+      expect(window.location.hash).toBe('#/jobs');
       fireEvent.keyDown(chipOf('job-00000022'), { key: 'Enter' });
       await waitFor(() => {
         expect(posts(f)).toHaveLength(2);
       });
       expect(posts(f)).toEqual([{ action: 'refresh-pr', force: true }, { action: 'refresh-pr' }]);
-      expect(window.location.hash).toBe('');
+      expect(window.location.hash).toBe('#/jobs');
     });
 
     it('shows a refused refresh on the board and leaves the chip usable', async () => {
@@ -5596,7 +5641,8 @@ describe('App help', () => {
     const bullets = [...nots.querySelectorAll('li')].map((li) => li.textContent);
     expect(bullets.length).toBeGreaterThanOrEqual(3);
     expect(bullets.length).toBeLessThanOrEqual(5);
-    expect(nots).toHaveTextContent(/Start, stop, or resume the factory controller/);
+    expect(nots).toHaveTextContent(/Start or resume the factory controller/);
+    expect(nots).toHaveTextContent(/Stop next and Stop only file the stop request/);
     expect(nots).toHaveTextContent(/Message/);
     expect(nots).toHaveTextContent(/Skip a gate, or merge without verification/);
     expect(nots).toHaveTextContent(/needs-human job waits for a person/);
@@ -5823,10 +5869,10 @@ describe('Deep links (ticket 0007)', () => {
   const brand = () => screen.getByRole('link', { name: 'orch factory' });
   const selectedTab = () => screen.getByRole('tab', { selected: true });
   const board = () => screen.findByRole('table', { name: 'Factory jobs' });
-  const query = () => new URLSearchParams(window.location.hash.slice(3));
+  const query = () => new URLSearchParams(window.location.hash.slice(7));
 
   it('a fresh load of a board URL restores Show, Repository, Filter, and sort (AC1)', async () => {
-    window.location.hash = '#/?show=needs-human&repo=gamma&q=Gamma&sort=updated:desc';
+    window.location.hash = '#/jobs?show=needs-human&repo=gamma&q=Gamma&sort=updated:desc';
     mockFetch();
     mount();
     await screen.findByText('Gamma blocked');
@@ -5838,12 +5884,12 @@ describe('Deep links (ticket 0007)', () => {
     expect(th('Updated')).toHaveAttribute('aria-sort', 'descending');
     expect(jobsNav()).toHaveAttribute(
       'href',
-      '#/?show=needs-human&repo=gamma&q=Gamma&sort=updated%3Adesc',
+      '#/jobs?show=needs-human&repo=gamma&q=Gamma&sort=updated%3Adesc',
     );
   });
 
-  it('a fresh load of a bare #/ shows the defaults (AC1)', async () => {
-    window.location.hash = '#/';
+  it('a fresh load of a bare #/jobs shows the defaults (AC1)', async () => {
+    window.location.hash = '#/jobs';
     mockFetch();
     mount();
     await board();
@@ -5851,10 +5897,10 @@ describe('Deep links (ticket 0007)', () => {
     expect(select('Repository')).toHaveValue('');
     expect(filter()).toHaveValue('');
     expect(sorted()).toHaveLength(0);
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/jobs');
   });
 
-  it('board changes replace the URL without history or hashchange, and clearing gives #/ (AC2)', async () => {
+  it('board changes replace the URL without history or hashchange, and clearing gives #/jobs (AC2)', async () => {
     mockFetch();
     mount();
     await board();
@@ -5862,18 +5908,18 @@ describe('Deep links (ticket 0007)', () => {
     const changes = vi.fn();
     window.addEventListener('hashchange', changes);
     await choose('Show', /^failed/);
-    expect(window.location.hash).toBe('#/?show=failed');
+    expect(window.location.hash).toBe('#/jobs?show=failed');
     await choose('Repository', 'gamma');
-    expect(window.location.hash).toBe('#/?show=failed&repo=gamma');
+    expect(window.location.hash).toBe('#/jobs?show=failed&repo=gamma');
     fireEvent.click(screen.getByRole('button', { name: /need human$/ }));
-    expect(window.location.hash).toBe('#/?show=needs-human&repo=gamma');
-    expect(jobsNav()).toHaveAttribute('href', '#/?show=needs-human&repo=gamma');
-    expect(brand()).toHaveAttribute('href', '#/?show=needs-human&repo=gamma');
-    // Clearing every setting writes exactly #/.
+    expect(window.location.hash).toBe('#/jobs?show=needs-human&repo=gamma');
+    expect(jobsNav()).toHaveAttribute('href', '#/jobs?show=needs-human&repo=gamma');
+    expect(brand()).toHaveAttribute('href', '#/');
+    // Clearing every setting writes exactly #/jobs.
     fireEvent.click(screen.getByRole('button', { name: /need human$/ }));
     await choose('Repository', 'All repositories');
-    expect(window.location.hash).toBe('#/');
-    expect(jobsNav()).toHaveAttribute('href', '#/');
+    expect(window.location.hash).toBe('#/jobs');
+    expect(jobsNav()).toHaveAttribute('href', '#/jobs');
     expect(window.history.length).toBe(length);
     expect(changes).not.toHaveBeenCalled();
     window.removeEventListener('hashchange', changes);
@@ -5897,17 +5943,17 @@ describe('Deep links (ticket 0007)', () => {
     expect(window.history.length).toBe(length);
   });
 
-  it('a summary chip on a job route leaves the job URL alone; #/ then shows it (AC2)', async () => {
+  it('a summary chip on a job route leaves the job URL alone; #/jobs then shows it (AC2)', async () => {
     window.location.hash = '#/jobs/job-00000003/events';
     mockFetch();
     mount();
     await screen.findByRole('heading', { name: 'Gamma blocked' });
     fireEvent.click(await screen.findByRole('button', { name: /need human$/ }));
     expect(window.location.hash).toBe('#/jobs/job-00000003/events');
-    go('#/');
+    go('#/jobs');
     await board();
     expect(select('Show')).toHaveValue('needs human');
-    expect(window.location.hash).toBe('#/?show=needs-human');
+    expect(window.location.hash).toBe('#/jobs?show=needs-human');
   });
 
   it('Filter writes the URL once after typing stops, or at once on blur (AC3)', async () => {
@@ -5919,15 +5965,15 @@ describe('Deep links (ticket 0007)', () => {
       for (const v of ['a', 'al', 'alp']) {
         fireEvent.change(filter(), { target: { value: v } });
         vi.advanceTimersByTime(300);
-        expect(window.location.hash).toBe('');
+        expect(window.location.hash).toBe('#/jobs');
       }
       vi.advanceTimersByTime(99);
-      expect(window.location.hash).toBe('');
+      expect(window.location.hash).toBe('#/jobs');
       vi.advanceTimersByTime(1);
-      expect(window.location.hash).toBe('#/?q=alp');
+      expect(window.location.hash).toBe('#/jobs?q=alp');
       fireEvent.change(filter(), { target: { value: 'alph' } });
       fireEvent.blur(filter());
-      expect(window.location.hash).toBe('#/?q=alph');
+      expect(window.location.hash).toBe('#/jobs?q=alph');
     } finally {
       vi.useRealTimers();
     }
@@ -5942,7 +5988,7 @@ describe('Deep links (ticket 0007)', () => {
     try {
       fireEvent.change(filter(), { target: { value: 'Gamma' } });
       fireEvent.click(within(boardRowOf('job-00000003')).getByText('30m'));
-      expect(replace.mock.calls.map((c) => c[2])).toContain('#/?q=Gamma');
+      expect(replace.mock.calls.map((c) => c[2])).toContain('#/jobs?q=Gamma');
       expect(window.location.hash).toBe('#/jobs/job-00000003');
       vi.advanceTimersByTime(1000);
       expect(window.location.hash).toBe('#/jobs/job-00000003');
@@ -5951,13 +5997,13 @@ describe('Deep links (ticket 0007)', () => {
     }
     replace.mockClear();
     // Enter on a row flushes the same way.
-    go('#/');
+    go('#/jobs');
     await board();
     fireEvent.change(filter(), { target: { value: 'Delta' } });
     const r = boardRowOf('job-00000004');
     r.focus();
     fireEvent.keyDown(r, { key: 'Enter' });
-    expect(replace.mock.calls.map((c) => c[2])).toContain('#/?q=Delta');
+    expect(replace.mock.calls.map((c) => c[2])).toContain('#/jobs?q=Delta');
     expect(window.location.hash).toBe('#/jobs/job-00000004');
     replace.mockRestore();
   });
@@ -5977,7 +6023,7 @@ describe('Deep links (ticket 0007)', () => {
     }
   });
 
-  it('a bare #/ keeps Show, Repository, Filter, and sort and replaces the URL with them (AC4)', async () => {
+  it('a bare #/jobs keeps Show, Repository, Filter, and sort and replaces the URL with them (AC4)', async () => {
     mockFetch();
     mount();
     await board();
@@ -5986,19 +6032,19 @@ describe('Deep links (ticket 0007)', () => {
     fireEvent.blur(filter());
     fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
     const url = window.location.hash;
-    expect(url).toBe('#/?repo=gamma&q=delta&sort=updated%3Aasc');
+    expect(url).toBe('#/jobs?repo=gamma&q=delta&sort=updated%3Aasc');
     go('#/jobs/job-00000003');
     await screen.findByRole('heading', { name: 'Gamma blocked' });
     expect(jobsNav()).toHaveAttribute('href', url);
-    expect(brand()).toHaveAttribute('href', url);
-    go('#/');
+    expect(brand()).toHaveAttribute('href', '#/');
+    go('#/jobs');
     await board();
     expect(window.location.hash).toBe(url);
     expect(select('Repository')).toHaveValue('gamma');
     expect(filter()).toHaveValue('delta');
     expect(th('Updated')).toHaveAttribute('aria-sort', 'ascending');
-    // An address-bar edit to #/ while on the board keeps them too.
-    go('#/');
+    // An address-bar edit to #/jobs while on the board keeps them too.
+    go('#/jobs');
     expect(window.location.hash).toBe(url);
     expect(filter()).toHaveValue('delta');
   });
@@ -6010,7 +6056,7 @@ describe('Deep links (ticket 0007)', () => {
     await choose('Show', /^cancelled/);
     fireEvent.change(filter(), { target: { value: 'delta' } });
     fireEvent.click(screen.getByRole('button', { name: 'Updated' }));
-    go('#/?show=failed');
+    go('#/jobs?show=failed');
     await waitFor(() => {
       expect(select('Show')).toHaveValue('failed');
     });
@@ -6019,24 +6065,26 @@ describe('Deep links (ticket 0007)', () => {
     expect(sorted()).toHaveLength(0);
   });
 
-  it.each(['#/?show=bogus', '#/?sort=nope:asc', '#/?sort=updated:up', '#/?sort=updated'])(
-    'invalid board input %s gives the defaults (AC9)',
-    async (hash) => {
-      window.location.hash = hash;
-      mockFetch();
-      mount();
-      await board();
-      expect(select('Show')).toHaveValue('current');
-      expect(sorted()).toHaveLength(0);
-    },
-  );
+  it.each([
+    '#/jobs?show=bogus',
+    '#/jobs?sort=nope:asc',
+    '#/jobs?sort=updated:up',
+    '#/jobs?sort=updated',
+  ])('invalid board input %s gives the defaults (AC9)', async (hash) => {
+    window.location.hash = hash;
+    mockFetch();
+    mount();
+    await board();
+    expect(select('Show')).toHaveValue('current');
+    expect(sorted()).toHaveLength(0);
+  });
 
   it('a repo missing from the loaded list gives All repositories (AC9)', async () => {
-    window.location.hash = '#/?repo=github.com%2Fnobody%2Fnothing&show=failed';
+    window.location.hash = '#/jobs?repo=github.com%2Fnobody%2Fnothing&show=failed';
     mockFetch();
     mount();
     await waitFor(() => {
-      expect(window.location.hash).toBe('#/?show=failed');
+      expect(window.location.hash).toBe('#/jobs?show=failed');
     });
     expect(select('Repository')).toHaveValue('');
     expect(select('Show')).toHaveValue('failed');

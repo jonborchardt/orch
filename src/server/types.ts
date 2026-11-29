@@ -675,3 +675,88 @@ export interface HealthView {
   /** Counts summed over the range; medians taken over every span in the range. */
   total: Record<string, number | null>;
 }
+
+/** One thing that waits for a person, on Home's Needs you list (ticket 0258). */
+export interface NeedsItem {
+  /**
+   * `needs-human`: a job waits on a choice. `person-merge`: a completed job's PR only a person may
+   * merge. `accept-policy`: a job's changed factory.json waits to be accepted. `ticket`: an
+   * in-progress ticket no job is working on.
+   */
+  kind: 'needs-human' | 'person-merge' | 'accept-policy' | 'ticket';
+  repo: string;
+  /** The job id, or the ticket's zero-padded key. */
+  ref: string;
+  title: string;
+  /** The dashboard hash of the job or ticket. */
+  href: string;
+  /** The needed sentence, the merge step, or the ticket's state. */
+  text: string;
+  /** For `needs-human`: each choice, with `chooseLink` when it is available now. */
+  choices: { label: string; effect: string; link: string | null }[];
+  /** For a merged ticket with boxes left: each finish option's `?finish=` hash. */
+  finish: { label: string; href: string }[];
+}
+
+/** `GET /api/home`: what needs a person across every repository, and whether `orch ui` is stale. */
+export interface HomeView {
+  needs: NeedsItem[];
+  /** web/dist/index.html is newer than when this `orch ui` started. */
+  dashboardStale: boolean;
+}
+
+/** One open PR of a repository, from recorded rows only. */
+export interface RepoPr {
+  jobId: string;
+  title: string;
+  url: string | null;
+  phase: PrPhase;
+  ci: CiView;
+}
+
+/** One row of the Repos tab: a repository identity known from tickets, jobs, or `mergeRepos`. */
+export interface RepoRow {
+  identity: string;
+  /** The row's checkout (`repoCheckout`); null with `checkoutReason` when there is none. */
+  checkout: string | null;
+  checkoutReason: string | null;
+  /**
+   * The keys of every controller slot that overlaps this repository (`scopesOverlap`), the
+   * unscoped slot excluded: the row's controller is the runner poll's entry with one of them.
+   */
+  slotKeys: string[];
+  tickets: { ready: number; inProgress: number; blocked: number };
+  prs: RepoPr[];
+  /** `checkReadiness` on the checkout; null without one. */
+  readiness: { status: string; ready: boolean; detail: string; next: string | null } | null;
+  autoMerge: boolean;
+  /** `verification.flaky` events of its jobs and completed runs, over the last 7 days. */
+  flake: { flaky: number; runs: number };
+}
+
+/** `GET /api/repos/overview`: the Repos tab, loaded on open and on Refresh, never polled. */
+export interface ReposOverview {
+  rows: RepoRow[];
+  /** The effective role -> model pool table `orch factory config` resolves. */
+  models: { role: string; pool: string[] }[];
+  configFile: string;
+}
+
+/** `POST /api/controllers/stop`: file a stop request for a live controller slot. */
+export interface StopRequestBody {
+  action: 'stop';
+  which: 'next' | 'now';
+  slot: string | null;
+}
+
+/** `POST /api/repos/merge`: the auto-merge switch, by identity (never a path). */
+export interface RepoMergeBody {
+  repo: string;
+  enabled: boolean;
+}
+
+/** `POST /api/jobs/archive`: archive finished jobs older than `days` days. */
+export interface BulkArchiveBody {
+  days: number;
+}
+export type { BulkArchiveResult } from '../ops/actions.ts';

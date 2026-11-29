@@ -40,7 +40,9 @@ for (const scheme of ['light', 'dark'] as const) {
         await ready(page);
       };
 
-      await open('#/', (p) => expect(p.getByRole('table', { name: 'Factory jobs' })).toBeVisible());
+      await open('#/jobs', (p) =>
+        expect(p.getByRole('table', { name: 'Factory jobs' })).toBeVisible(),
+      );
       await shot('board');
 
       // One seeded job, every tab it can open (an unavailable tab is aria-disabled).
@@ -66,9 +68,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('heading', { name: 'Seeded ticket two' })).toBeVisible();
       await shot('ticket');
 
-      for (const section of ['usage', 'agents', 'runs']) {
+      for (const section of ['', 'repos', 'usage', 'agents', 'runs']) {
         await open(`#/${section}`, (p) => expect(p.getByRole('progressbar')).toHaveCount(0));
-        await shot(section);
+        await shot(section || 'home');
       }
     });
   }

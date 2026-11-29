@@ -1,0 +1,579 @@
+/**
+ * The Repos tab (ticket 0258): one row per known repository, as `GET /api/repos/overview` read it
+ * on open or Refresh, with its controller from the shared runner poll. Stop next and Stop file
+ * the runner-state stop request; Start and Resume only copy the command to run in a terminal
+ * (decision 2026-11-28-dashboard-files-controller-stops). A repository's detail lists its
+ * tickets, jobs, and runs.
+ */
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  LinearProgress,
+  Link,
+  Stack,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
+import { useCallback, useEffect, useState } from 'react';
+
+import type {
+  BoardRow,
+  ControllerStatus,
+  RepoRow,
+  ReposOverview,
+  RunnerStatus,
+  RunsView,
+  TicketList,
+} from '../../src/server/types.ts';
+import { CiChip, PrPhaseChip } from './Ci.tsx';
+import { UNAVAILABLE } from './Runs.tsx';
+import {
+  errorText,
+  fetchBoard,
+  fetchReposOverview,
+  fetchRuns,
+  fetchTickets,
+  postRepoMerge,
+  postStop,
+} from './api.ts';
+import { ticketHref } from './ticketState.ts';
+import { statusColor } from './theme.ts';
+
+const RUNNER_COLOR = { running: statusColor.running, interrupted: 'warning' } as const;
+
+/** A path as one shell argument: double-quoted when it contains whitespace. */
+export const shellArg = (p: string) => (/\s/.test(p) ? `"${p}"` : p);
+export const repoHref = (identity: string) => `#/repos/${encodeURIComponent(identity)}`;
+
+/** One repository row's controller: the runner poll's entry for a slot that overlaps it. */
+const controllerOf = (row: RepoRow, runner: RunnerStatus | null) =>
+  runner?.controllers.find((c) => c.key !== null && row.slotKeys.includes(c.key)) ?? null;
+
+function ControllerCell({ c }: { c: ControllerStatus | null }) {
+  if (c === null) return <Chip label="idle" data-runner="idle" />;
+  return (
+    <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
+      <Chip label={c.state} color={RUNNER_COLOR[c.state]} data-runner={c.state} />
+      {c.current && (
+        <Typography variant="body2">
+          ticket <Link href={ticketHref(Number(c.current.ticket))}>{c.current.ticket}</Link>
+          {c.current.job && (
+            <>
+              {' · '}
+              <Link href={`#/jobs/${c.current.job}`}>{c.current.job}</Link>
+              {c.current.stage && ` at ${c.current.stage}`}
+            </>
+          )}
+        </Typography>
+      )}
+      {c.stop.now && <Chip color="warning" label="stop requested: now" />}
+      {c.stop.next && <Chip color="warning" label="stop requested: after this ticket" />}
+    </Stack>
+  );
+}
+
+interface Controls {
+  stop: (c: ControllerStatus, which: 'next' | 'now') => void;
+  copy: (command: string) => void;
+}
+
+/** Stop next and Stop for a running slot, Resume for an interrupted one, else Start. */
+function ControllerButtons({
+  c,
+  name,
+  checkout,
+  reason,
+  canStart,
+  controls,
+}: {
+  c: ControllerStatus | null;
+  name: string;
+  checkout: string | null;
+  reason: string | null;
+  canStart: boolean;
+  controls: Controls;
+}) {
+  if (c?.state === 'running') {
+    return (
+      <Stack direction="row" spacing={0.5}>
+        <Button
+          aria-label={`Stop next for ${name}`}
+          onClick={() => {
+            controls.stop(c, 'next');
+          }}
+        >
+          Stop next
+        </Button>
+        <Button
+          color="warning"
+          aria-label={`Stop ${name}`}
+          onClick={() => {
+            controls.stop(c, 'now');
+          }}
+        >
+          Stop
+        </Button>
+      </Stack>
+    );
+  }
+  const scoped = c?.key !== null;
+  const command =
+    c?.state === 'interrupted'
+      ? scoped
+        ? checkout && `orch resume --repo ${shellArg(checkout)}`
+        : 'orch resume'
+      : canStart
+        ? checkout && `orch start --repo ${shellArg(checkout)}`
+        : null;
+  if (!command) {
+    return c?.state === 'interrupted' || canStart ? (
+      <Typography variant="body2" color="text.secondary">
+        No checkout: {reason}
+      </Typography>
+    ) : null;
+  }
+  const verb = c?.state === 'interrupted' ? 'Resume' : 'Start';
+  return (
+    <Button
+      aria-label={`Copy ${verb.toLowerCase()} command for ${name}`}
+      onClick={() => {
+        controls.copy(command);
+      }}
+    >
+      {verb}
+    </Button>
+  );
+}
+
+function MergeSwitch({ row, onChange }: { row: RepoRow; onChange: (on: boolean) => void }) {
+  // Enabling needs a checkout to check the identity against; disabling never does.
+  const blocked = !row.autoMerge && row.checkout === null;
+  return (
+    <Box title={blocked ? `Cannot enable without a checkout: ${row.checkoutReason ?? ''}` : ''}>
+      <Switch
+        checked={row.autoMerge}
+        disabled={blocked}
+        onChange={(e) => {
+          onChange(e.target.checked);
+        }}
+        slotProps={{ input: { 'aria-label': `Auto-merge for ${row.identity}` } }}
+      />
+    </Box>
+  );
+}
+
+function Confirm({
+  title,
+  text,
+  action,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  text: string;
+  action: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open onClose={onCancel} aria-labelledby="repos-confirm-title" maxWidth="sm" fullWidth>
+      <DialogTitle id="repos-confirm-title">{title}</DialogTitle>
+      <DialogContent>
+        <DialogContentText>{text}</DialogContentText>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button variant="contained" onClick={onConfirm} autoFocus>
+          {action}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+type Pending = { kind: 'stop'; c: ControllerStatus } | { kind: 'merge'; row: RepoRow } | null;
+
+function ReposTable({
+  data,
+  runner,
+  reload,
+}: {
+  data: ReposOverview;
+  runner: RunnerStatus | null;
+  reload: () => void;
+}) {
+  const [pending, setPending] = useState<Pending>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const whole = runner?.controllers.find((c) => c.key === null) ?? null;
+
+  const run = (p: Promise<{ message: string }>, after?: () => void) => {
+    p.then(
+      (r) => {
+        setNotice({ ok: true, text: r.message });
+        after?.();
+      },
+      (err: unknown) => {
+        setNotice({ ok: false, text: errorText(err) });
+      },
+    );
+  };
+  const stopNow = (c: ControllerStatus, which: 'next' | 'now') => {
+    run(postStop({ action: 'stop', which, slot: c.key }));
+  };
+  const setMerge = (row: RepoRow, enabled: boolean) => {
+    run(postRepoMerge({ repo: row.identity, enabled }), reload);
+  };
+  const controls: Controls = {
+    stop: (c, which) => {
+      if (which === 'now') setPending({ kind: 'stop', c });
+      else stopNow(c, 'next');
+    },
+    copy: (command) => {
+      setCopied(command);
+      void navigator.clipboard.writeText(command).catch(() => undefined);
+    },
+  };
+
+  return (
+    <>
+      {notice && (
+        <Alert severity={notice.ok ? 'success' : 'error'} sx={{ mb: 1 }} role="status">
+          {notice.text}
+        </Alert>
+      )}
+      {copied && (
+        <Alert severity="info" sx={{ mb: 1 }} data-copied>
+          Copied. Run this in a terminal: <code>{copied}</code>
+        </Alert>
+      )}
+      <TableContainer sx={{ overflowX: 'auto' }}>
+        <Table aria-label="Repositories">
+          <TableHead>
+            <TableRow>
+              {[
+                'Repository',
+                'Controller',
+                'Tickets',
+                'Open PRs',
+                'factory.json',
+                'Auto-merge',
+                'Verify flakes (7 days)',
+                'Actions',
+              ].map((h) => (
+                <TableCell key={h}>{h}</TableCell>
+              ))}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {whole && (
+              <TableRow data-repo="">
+                <TableCell>Every repository</TableCell>
+                <TableCell>
+                  <ControllerCell c={whole} />
+                </TableCell>
+                <TableCell colSpan={5} />
+                <TableCell>
+                  <ControllerButtons
+                    c={whole}
+                    name="every repository"
+                    checkout={null}
+                    reason={null}
+                    canStart={false}
+                    controls={controls}
+                  />
+                </TableCell>
+              </TableRow>
+            )}
+            {data.rows.map((row) => {
+              const c = controllerOf(row, runner);
+              return (
+                <TableRow key={row.identity} data-repo={row.identity}>
+                  <TableCell>
+                    <Link href={repoHref(row.identity)}>{row.identity}</Link>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                      {row.checkout ?? `No checkout: ${row.checkoutReason ?? ''}`}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <ControllerCell c={c} />
+                  </TableCell>
+                  <TableCell>
+                    {`${String(row.tickets.ready)} ready · ${String(row.tickets.inProgress)} in progress · ${String(row.tickets.blocked)} blocked`}
+                  </TableCell>
+                  <TableCell>
+                    {row.prs.length === 0
+                      ? 'none'
+                      : row.prs.map((p) => (
+                          <Stack
+                            key={p.jobId}
+                            direction="row"
+                            spacing={0.5}
+                            useFlexGap
+                            sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 0.5 }}
+                          >
+                            <Link href={`#/jobs/${p.jobId}`}>{p.jobId}</Link>
+                            <PrPhaseChip phase={p.phase} />
+                            <CiChip ci={p.ci} compact secondary />
+                          </Stack>
+                        ))}
+                  </TableCell>
+                  <TableCell>
+                    {row.readiness === null ? (
+                      UNAVAILABLE
+                    ) : (
+                      <>
+                        <Chip
+                          label={row.readiness.status}
+                          color={row.readiness.ready ? 'success' : 'warning'}
+                          variant="outlined"
+                        />
+                        {!row.readiness.ready && (
+                          <Typography variant="caption" sx={{ display: 'block' }}>
+                            {row.readiness.detail}
+                            {row.readiness.next && ` Next: ${row.readiness.next}`}
+                          </Typography>
+                        )}
+                      </>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <MergeSwitch
+                      row={row}
+                      onChange={(on) => {
+                        if (on) setPending({ kind: 'merge', row });
+                        else setMerge(row, false);
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    {row.flake.runs === 0
+                      ? UNAVAILABLE
+                      : `${String(row.flake.flaky)} of ${String(row.flake.runs)} runs`}
+                  </TableCell>
+                  <TableCell>
+                    <ControllerButtons
+                      c={c}
+                      name={row.identity}
+                      checkout={row.checkout}
+                      reason={row.checkoutReason}
+                      canStart={c === null && whole === null && row.tickets.ready > 0}
+                      controls={controls}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
+      {pending?.kind === 'stop' && (
+        <Confirm
+          title={`Stop the controller for ${pending.c.scope}?`}
+          text={
+            'The controller ends its Claude session now. The job is kept as it is, and orch ' +
+            'resume continues it from a terminal.'
+          }
+          action="Stop"
+          onCancel={() => {
+            setPending(null);
+          }}
+          onConfirm={() => {
+            stopNow(pending.c, 'now');
+            setPending(null);
+          }}
+        />
+      )}
+      {pending?.kind === 'merge' && (
+        <Confirm
+          title={`Enable auto-merge for ${pending.row.identity}?`}
+          text={
+            "The controller and orch job merge may then merge this repository's verified PRs " +
+            'without a click. Every merge check still applies.'
+          }
+          action="Enable"
+          onCancel={() => {
+            setPending(null);
+          }}
+          onConfirm={() => {
+            setMerge(pending.row, true);
+            setPending(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Models({ data }: { data: ReposOverview }) {
+  return (
+    <>
+      <Typography variant="subtitle1" component="h2" sx={{ mt: 3 }}>
+        Models
+      </Typography>
+      <TableContainer>
+        <Table aria-label="Models">
+          <TableHead>
+            <TableRow>
+              <TableCell>Role</TableCell>
+              <TableCell>Pool</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {data.models.map((m) => (
+              <TableRow key={m.role}>
+                <TableCell>{m.role}</TableCell>
+                <TableCell>{m.pool.join(', ')}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+        As orch factory config resolves them from {data.configFile}. Read-only here.
+      </Typography>
+    </>
+  );
+}
+
+/** One repository's tickets, jobs, and runs, each with a link to its section. */
+function RepoDetail({ identity }: { identity: string }) {
+  const [state, setState] = useState<{
+    tickets: TicketList;
+    jobs: BoardRow[];
+    runs: RunsView;
+  } | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => {
+    Promise.all([fetchTickets('all', identity), fetchBoard(identity), fetchRuns(identity)]).then(
+      ([tickets, jobs, runs]) => {
+        setState({ tickets, jobs, runs });
+      },
+      setError,
+    );
+  }, [identity]);
+  if (error !== null) return <Alert severity="error">{errorText(error)}</Alert>;
+  if (state === null) return <LinearProgress aria-label="Loading repository" />;
+  const { tickets, jobs, runs } = state;
+  return (
+    <>
+      <Typography variant="subtitle1" component="h2">
+        Tickets ({String(tickets.total)}) <Link href="#/tickets">All tickets</Link>
+      </Typography>
+      <Box component="ul" aria-label="Repository tickets" sx={{ mt: 0.5 }}>
+        {tickets.tickets.map((t) => (
+          <li key={t.id}>
+            <Link href={ticketHref(t.id)}>
+              {t.key} {t.title}
+            </Link>{' '}
+            ({t.status})
+          </li>
+        ))}
+      </Box>
+      <Typography variant="subtitle1" component="h2" sx={{ mt: 2 }}>
+        Jobs ({String(jobs.length)}){' '}
+        <Link href={`#/jobs?repo=${encodeURIComponent(identity)}`}>On the Jobs board</Link>
+      </Typography>
+      <Box component="ul" aria-label="Repository jobs" sx={{ mt: 0.5 }}>
+        {jobs.map((j) => (
+          <li key={j.id}>
+            <Link href={`#/jobs/${j.id}`}>
+              {j.id} {j.title}
+            </Link>{' '}
+            ({j.stage}, {j.liveness})
+          </li>
+        ))}
+      </Box>
+      <Typography variant="subtitle1" component="h2" sx={{ mt: 2 }}>
+        Runs <Link href="#/runs">All runs</Link>
+      </Typography>
+      <Typography variant="body2" aria-label="Repository runs">
+        {`${String(runs.total)} jobs: ${String(runs.completed)} completed, ${String(runs.cancelled)} cancelled, ${String(runs.active)} active; completion rate ${runs.completionRate === null ? UNAVAILABLE : `${(runs.completionRate * 100).toFixed(1)}%`}.`}
+      </Typography>
+    </>
+  );
+}
+
+export function ReposPage({
+  identity,
+  runner,
+}: {
+  /** The repository whose detail is shown; null for the table. */
+  identity: string | null;
+  /** The shared header's runner poll: each row's controller state. */
+  runner: RunnerStatus | null;
+}) {
+  const [data, setData] = useState<ReposOverview | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
+  const load = useCallback(() => {
+    setLoading(true);
+    fetchReposOverview()
+      .then(
+        (d) => {
+          setData(d);
+          setError(null);
+        },
+        (err: unknown) => {
+          setError(err);
+        },
+      )
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+  useEffect(load, [load]);
+  const known = identity === null ? null : data?.rows.find((r) => r.identity === identity);
+  return (
+    <Box sx={{ p: 2 }}>
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1 }}>
+        <Typography variant="h6" component="h1">
+          {identity === null ? (
+            'Repos'
+          ) : (
+            <>
+              <Link href="#/repos">Repos</Link> / {identity}
+            </>
+          )}
+        </Typography>
+        {identity === null && (
+          <Button onClick={load} disabled={loading}>
+            Refresh
+          </Button>
+        )}
+      </Stack>
+      {error !== null && (
+        <Alert severity="error" role="alert" sx={{ mb: 1 }}>
+          {errorText(error)}
+        </Alert>
+      )}
+      {data === null ? (
+        error === null && <LinearProgress aria-label="Loading Repos" />
+      ) : identity === null ? (
+        <>
+          <ReposTable data={data} runner={runner} reload={load} />
+          <Models data={data} />
+        </>
+      ) : known ? (
+        <RepoDetail identity={identity} />
+      ) : (
+        <Typography role="status" color="text.secondary">
+          No repository {identity} is known here.
+        </Typography>
+      )}
+    </Box>
+  );
+}

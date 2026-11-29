@@ -1,0 +1,326 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { ThemeProvider } from '@mui/material';
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type {
+  CiView,
+  ControllerStatus,
+  RepoRow,
+  ReposOverview,
+  RunnerStatus,
+} from '../../src/server/types.ts';
+import { App } from './App.tsx';
+import { theme } from './theme.ts';
+
+configure({ asyncUtilTimeout: 10_000 });
+
+const ci: CiView = {
+  head: null,
+  current: null,
+  status: 'pending',
+  checkedAt: null,
+  repairs: 0,
+  maxRepairs: 2,
+  outcome: null,
+  reason: null,
+  failures: [],
+  completion: null,
+  line: '',
+  guidance: '',
+};
+const repo = (identity: string, over: Partial<RepoRow> = {}): RepoRow => ({
+  identity,
+  checkout: `/src/${identity.split('/').at(-1) ?? ''}`,
+  checkoutReason: null,
+  slotKeys: [],
+  tickets: { ready: 0, inProgress: 0, blocked: 0 },
+  prs: [],
+  readiness: { status: 'ready', ready: true, detail: 'ok', next: null },
+  autoMerge: false,
+  flake: { flaky: 0, runs: 0 },
+  ...over,
+});
+const controller = (over: Partial<ControllerStatus>): ControllerStatus => ({
+  key: 'k',
+  scope: 'x',
+  state: 'running',
+  pid: 42,
+  mode: 'queue',
+  repo: null,
+  startedAt: '2026-11-28T09:00:00.000Z',
+  stop: { next: false, now: false },
+  current: null,
+  wait: null,
+  next: 'n',
+  ...over,
+});
+const OVERVIEW: ReposOverview = {
+  rows: [
+    repo('github.com/acme/alpha', { slotKeys: ['ka'], flake: { flaky: 1, runs: 4 } }),
+    repo('github.com/acme/beta', { slotKeys: ['kb'] }),
+    repo('github.com/acme/gamma', {
+      checkout: 'C:\\My Repos\\gamma',
+      tickets: { ready: 2, inProgress: 1, blocked: 3 },
+      prs: [
+        {
+          jobId: 'job-0000000c',
+          title: 'Open PR',
+          url: 'https://github.com/acme/gamma/pull/3',
+          phase: 'ci-running',
+          ci,
+        },
+      ],
+    }),
+    repo('github.com/acme/delta', {
+      checkout: null,
+      checkoutReason: 'no recorded checkout of it exists here any more',
+      tickets: { ready: 1, inProgress: 0, blocked: 0 },
+      readiness: null,
+    }),
+    repo('github.com/acme/ghost', {
+      checkout: null,
+      checkoutReason: 'no ticket or job records a checkout of it',
+      autoMerge: true,
+      readiness: null,
+    }),
+  ],
+  models: [
+    { role: 'builder', pool: ['opus'] },
+    { role: 'security', pool: ['sonnet', 'opus'] },
+  ],
+  configFile: 'C:\\Users\\me\\AppData\\Roaming\\orch\\factory.json',
+};
+const runnerWith = (controllers: ControllerStatus[]): RunnerStatus => ({
+  controllers,
+  last: null,
+  build: null,
+  waiting: [],
+  parked: [],
+});
+
+let runner: RunnerStatus;
+let posts: { url: string; body: unknown }[];
+let write: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  runner = runnerWith([
+    controller({ key: 'ka', scope: 'github.com/acme/alpha', state: 'running' }),
+    controller({ key: 'kb', scope: 'github.com/acme/beta', state: 'interrupted', pid: null }),
+  ]);
+  posts = [];
+  write = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: write },
+    configurable: true,
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : '';
+      if (init?.method === 'POST') posts.push({ url, body: JSON.parse(init.body as string) });
+      const body =
+        init?.method === 'POST'
+          ? { message: 'Recorded.' }
+          : url === '/api/repos/overview'
+            ? OVERVIEW
+            : url === '/api/runner'
+              ? runner
+              : url === '/api/session'
+                ? { csrf: 'tok' }
+                : url.startsWith('/api/tickets')
+                  ? {
+                      total: 1,
+                      tickets: [{ id: 7, key: '0007', title: 'Gamma ticket', status: 'open' }],
+                    }
+                  : url.startsWith('/api/runs')
+                    ? { total: 2, completed: 1, cancelled: 0, active: 1, completionRate: 1 }
+                    : url.startsWith('/api/jobs')
+                      ? [{ id: 'job-0000000c', title: 'Gamma job', stage: 'ci', liveness: 'idle' }]
+                      : [];
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function mount(hash: string) {
+  window.location.hash = hash;
+  render(
+    <ThemeProvider theme={theme} defaultMode="light">
+      <App refreshMs={60_000} />
+    </ThemeProvider>,
+  );
+}
+const rowOf = async (identity: string) => {
+  const table = await screen.findByRole('table', { name: 'Repositories' });
+  const tr = table.querySelector<HTMLElement>(`tr[data-repo="${identity}"]`);
+  if (!tr) throw new Error(`no row ${identity}`);
+  return tr;
+};
+/** Wait for the runner poll to reach the rows. */
+const ready = () =>
+  waitFor(async () => {
+    expect(
+      within(await rowOf('github.com/acme/alpha')).getByText('running', { selector: 'span' }),
+    ).toBeInTheDocument();
+  });
+
+describe('Repos table', () => {
+  it('shows each row: controller, tickets, PRs, readiness, auto-merge, flakes, checkout', async () => {
+    mount('#/repos');
+    await ready();
+    expect(document.title).toBe('Repos · orch');
+    const gamma = await rowOf('github.com/acme/gamma');
+    expect(gamma).toHaveTextContent('2 ready · 1 in progress · 3 blocked');
+    expect(within(gamma).getByRole('link', { name: 'job-0000000c' })).toBeInTheDocument();
+    expect(gamma.querySelector('[data-phase="ci-running"]')).not.toBeNull();
+    expect(within(gamma).getByText('idle')).toBeInTheDocument();
+    expect(await rowOf('github.com/acme/alpha')).toHaveTextContent('1 of 4 runs');
+    expect(gamma).toHaveTextContent('Unavailable');
+    expect(await rowOf('github.com/acme/delta')).toHaveTextContent(
+      'No checkout: no recorded checkout of it exists here any more',
+    );
+    // Read-only model table and its file.
+    const models = screen.getByRole('table', { name: 'Models' });
+    expect(within(models).getByText('sonnet, opus')).toBeInTheDocument();
+    expect(screen.getByText(/factory\.json\. Read-only here/)).toBeInTheDocument();
+    expect(within(models).queryByRole('textbox')).toBeNull();
+  });
+
+  it('Stop next posts at once; Stop confirms first; both only post the stop request', async () => {
+    mount('#/repos');
+    await ready();
+    const alpha = await rowOf('github.com/acme/alpha');
+    fireEvent.click(
+      within(alpha).getByRole('button', { name: 'Stop next for github.com/acme/alpha' }),
+    );
+    await waitFor(() => {
+      expect(posts).toEqual([
+        { url: '/api/controllers/stop', body: { action: 'stop', which: 'next', slot: 'ka' } },
+      ]);
+    });
+    fireEvent.click(within(alpha).getByRole('button', { name: 'Stop github.com/acme/alpha' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/ends its Claude session now/);
+    expect(dialog).toHaveTextContent(/job is kept as it is, and orch resume continues it/);
+    expect(posts).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }));
+    await waitFor(() => {
+      expect(posts.at(-1)).toEqual({
+        url: '/api/controllers/stop',
+        body: { action: 'stop', which: 'now', slot: 'ka' },
+      });
+    });
+  });
+
+  it('Start and Resume copy the exact command, with a hint, and send nothing', async () => {
+    mount('#/repos');
+    await ready();
+    fireEvent.click(
+      within(await rowOf('github.com/acme/gamma')).getByRole('button', {
+        name: 'Copy start command for github.com/acme/gamma',
+      }),
+    );
+    expect(write).toHaveBeenLastCalledWith('orch start --repo "C:\\My Repos\\gamma"');
+    expect(screen.getByText(/Run this in a terminal/)).toBeInTheDocument();
+    fireEvent.click(
+      within(await rowOf('github.com/acme/beta')).getByRole('button', {
+        name: 'Copy resume command for github.com/acme/beta',
+      }),
+    );
+    expect(write).toHaveBeenLastCalledWith('orch resume --repo /src/beta');
+    // Alpha is running, delta has no checkout, ghost has no ready ticket: no Start.
+    for (const id of ['alpha', 'delta', 'ghost']) {
+      expect(
+        within(await rowOf(`github.com/acme/${id}`)).queryByRole('button', { name: /Copy start/ }),
+      ).toBeNull();
+    }
+    expect(posts).toEqual([]);
+  });
+
+  it('shows the whole-queue controller first, and then offers no Start anywhere', async () => {
+    runner = runnerWith([
+      controller({ key: null, scope: 'every repository', state: 'interrupted', pid: null }),
+    ]);
+    mount('#/repos');
+    const whole = await rowOf('');
+    await waitFor(() => {
+      expect(whole).toHaveTextContent('Every repository');
+    });
+    fireEvent.click(
+      within(whole).getByRole('button', { name: 'Copy resume command for every repository' }),
+    );
+    expect(write).toHaveBeenLastCalledWith('orch resume');
+    expect(screen.queryByRole('button', { name: /Copy start/ })).toBeNull();
+  });
+
+  it('auto-merge: on confirms, off posts at once, by identity; no checkout cannot enable', async () => {
+    mount('#/repos');
+    await ready();
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto-merge for github.com/acme/alpha' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/merge this repository's verified PRs without a click/);
+    expect(dialog).toHaveTextContent(/Every merge check still applies/);
+    expect(posts).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Enable' }));
+    await waitFor(() => {
+      expect(posts).toEqual([
+        { url: '/api/repos/merge', body: { repo: 'github.com/acme/alpha', enabled: true } },
+      ]);
+    });
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto-merge for github.com/acme/ghost' }));
+    await waitFor(() => {
+      expect(posts.at(-1)).toEqual({
+        url: '/api/repos/merge',
+        body: { repo: 'github.com/acme/ghost', enabled: false },
+      });
+    });
+    expect(
+      screen.getByRole('switch', { name: 'Auto-merge for github.com/acme/delta' }),
+    ).toBeDisabled();
+  });
+});
+
+describe('Repository detail', () => {
+  it("lists the repository's tickets, jobs, and runs, each with a link to its section", async () => {
+    mount(`#/repos/${encodeURIComponent('github.com/acme/gamma')}`);
+    expect(await screen.findByRole('link', { name: '0007 Gamma ticket' })).toHaveAttribute(
+      'href',
+      '#/tickets/7',
+    );
+    expect(screen.getByRole('link', { name: 'job-0000000c Gamma job' })).toHaveAttribute(
+      'href',
+      '#/jobs/job-0000000c',
+    );
+    expect(screen.getByRole('link', { name: 'On the Jobs board' })).toHaveAttribute(
+      'href',
+      `#/jobs?repo=${encodeURIComponent('github.com/acme/gamma')}`,
+    );
+    expect(screen.getByLabelText('Repository runs')).toHaveTextContent('2 jobs: 1 completed');
+    expect(screen.getByRole('link', { name: 'All runs' })).toHaveAttribute('href', '#/runs');
+  });
+
+  it('says an unknown repository is not known', async () => {
+    mount(`#/repos/${encodeURIComponent('github.com/nobody/nothing')}`);
+    expect(
+      await screen.findByText(/No repository github.com\/nobody\/nothing is known/),
+    ).toBeInTheDocument();
+  });
+});

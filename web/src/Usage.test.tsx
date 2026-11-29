@@ -87,14 +87,14 @@ function mount(hash: string) {
 }
 
 describe('Usage section', () => {
-  it('is the fifth section and opens at #/usage without the board polling (AC9)', async () => {
+  it('is the last section and opens at #/usage without the board polling (AC9)', async () => {
     const link = mount('#/usage');
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       within(nav)
         .getAllByRole('link')
         .map((a) => a.textContent),
-    ).toEqual(['Jobs', 'Tickets', 'Runs', 'Agents', 'Usage']);
+    ).toEqual(['Home', 'Repos', 'Tickets', 'Jobs', 'Runs', 'Agents', 'Usage']);
     expect(link('Usage')).toHaveAttribute('href', '#/usage');
     expect(link('Usage')).toHaveAttribute('aria-current', 'page');
     await screen.findByRole('table', { name: 'Usage total' });

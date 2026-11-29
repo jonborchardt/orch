@@ -174,7 +174,9 @@ describe('Runs and Agents sections', () => {
   it('lists every section', () => {
     const link = mount('');
     for (const [name, href] of [
-      ['Jobs', '#/'],
+      ['Home', '#/'],
+      ['Repos', '#/repos'],
+      ['Jobs', '#/jobs'],
       ['Tickets', '#/tickets'],
       ['Runs', '#/runs'],
       ['Agents', '#/agents'],

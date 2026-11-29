@@ -45,6 +45,7 @@ import {
   type DashboardAction,
   dashboardAction,
   needsHuman,
+  terminalAt,
   withoutToken,
 } from '../ops/actions.ts';
 import { planJob } from '../ops/factory.ts';
@@ -96,7 +97,10 @@ import type {
   ReviewerModelRow,
   ReviewerRow,
   BoardRow,
+  BulkArchiveBody,
   ClaudeSession,
+  RepoMergeBody,
+  StopRequestBody,
   JobDetailView,
   MergedTicketRow,
   ReadinessView,
@@ -203,12 +207,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
   });
 }
 
-/** When a finished job finished: `completedAt`, else its newest terminal event, never the poll time. */
-export function terminalAt(job: Job, events: Map<string, Event>): string | null {
-  if (job.completedAt) return job.completedAt;
-  const times = ['job.completed', 'job.cancelled'].flatMap((t) => events.get(t)?.createdAt ?? []);
-  return times.sort().at(-1) ?? null;
-}
+export { terminalAt };
 
 /** Wall-clock milliseconds, or null when the end is unknown or the span is unparseable or negative. */
 export function span(from: string, to: string | null): number | null {
@@ -238,9 +237,12 @@ export function timing(xs: readonly (number | null)[]): AgentTiming {
   };
 }
 
-/** The Runs section: counts and durations over every job, from persisted rows and events. */
-export function runs(store: Store): RunsView {
-  const jobs = listJobs(store.db);
+/**
+ * The Runs section: counts and durations over every job (or one repository identity's), from
+ * persisted rows and events.
+ */
+export function runs(store: Store, repo?: string): RunsView {
+  const jobs = listJobs(store.db, { repo });
   const eventsOf = latestEventsByJob(
     store.db,
     jobs.map((j) => j.id),
@@ -1195,6 +1197,52 @@ export function parseAction(body: unknown): ActionRequest & { to?: Stage } {
     out.content = content;
   }
   return out;
+}
+
+/** A JSON object body with only `allowed` keys, every one of them present. */
+function exactly(body: unknown, allowed: readonly string[]): Record<string, unknown> {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new ValidationError('Body must be a JSON object.');
+  }
+  const b = body as Record<string, unknown>;
+  for (const k of Object.keys(b)) {
+    if (!allowed.includes(k)) throw new ValidationError(`Unknown field: ${k}`);
+  }
+  for (const k of allowed) if (!(k in b)) throw new ValidationError(`Missing field: ${k}`);
+  return b;
+}
+
+/** `POST /api/controllers/stop`: `{ action: 'stop', which: 'next'|'now', slot: <key>|null }`. */
+export function parseStop(body: unknown): StopRequestBody {
+  const b = exactly(body, ['action', 'which', 'slot']);
+  if (b['action'] !== 'stop') throw new ValidationError('action must be stop');
+  const which = b['which'];
+  if (which !== 'next' && which !== 'now') throw new ValidationError('which must be next or now');
+  const slot = b['slot'];
+  if (slot !== null && (typeof slot !== 'string' || slot.length > 64)) {
+    throw new ValidationError('slot must be a slot key or null');
+  }
+  return { action: 'stop', which, slot };
+}
+
+/** `POST /api/repos/merge`: `{ repo: <identity>, enabled: boolean }`. */
+export function parseRepoMerge(body: unknown): RepoMergeBody {
+  const b = exactly(body, ['repo', 'enabled']);
+  const repo = b['repo'];
+  if (typeof repo !== 'string' || repo === '' || repo.length > 200) {
+    throw new ValidationError('repo must be a repository identity');
+  }
+  if (typeof b['enabled'] !== 'boolean') throw new ValidationError('enabled must be a boolean');
+  return { repo, enabled: b['enabled'] };
+}
+
+/** `POST /api/jobs/archive`: `{ days: <integer of at least 1> }`. */
+export function parseBulkArchive(body: unknown): BulkArchiveBody {
+  const days = exactly(body, ['days'])['days'];
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 100_000) {
+    throw new ValidationError('days must be an integer of at least 1');
+  }
+  return { days };
 }
 
 export function act(store: Store, id: string, body: unknown): ActionResponse {

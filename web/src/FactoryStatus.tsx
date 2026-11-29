@@ -1,7 +1,7 @@
 /**
  * The shared header's Factory status box: what `orch status` prints, read-only, from `App`'s one
- * `GET /api/runner` poll, with when it last answered. Controllers are started and stopped from
- * the CLI; there is no control and no Retry here.
+ * `GET /api/runner` poll, with when it last answered. There is no control and no Retry here; the
+ * Repos tab files stop requests, and controllers are started and resumed from the CLI.
  */
 import { Alert, Box, Chip, Link, Paper, Stack, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';

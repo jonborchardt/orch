@@ -6,12 +6,17 @@ import type {
   ApiError,
   Area,
   BoardRow,
+  BulkArchiveResult,
+  HomeView,
   JobDetailView,
   ReadinessView,
+  RepoMergeBody,
+  ReposOverview,
   RunnerStatus,
   RunsView,
   SessionInfo,
   SessionLogView,
+  StopRequestBody,
   TicketDetail,
   TicketEvent,
   TicketList,
@@ -61,7 +66,10 @@ export const fetchBoard = (repo?: string) =>
   getJson<BoardRow[]>(`/api/jobs${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`);
 export const fetchRepos = () => getJson<string[]>('/api/repos');
 export const fetchDetail = (id: string) => getJson<JobDetailView>(`/api/jobs/${id}`);
-export const fetchRuns = () => getJson<RunsView>('/api/runs');
+export const fetchRuns = (repo?: string) =>
+  getJson<RunsView>(`/api/runs${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`);
+export const fetchHome = () => getJson<HomeView>('/api/home');
+export const fetchReposOverview = () => getJson<ReposOverview>('/api/repos/overview');
 export const fetchAgents = () => getJson<AgentsView>('/api/agents');
 export const fetchUsage = (hours: UsageRange) =>
   getJson<UsageView>(`/api/usage?hours=${String(hours)}`);
@@ -107,8 +115,10 @@ export const postAction = (id: string, body: ActionRequest) =>
   post<ActionResponse>(`/api/jobs/${id}/actions`, body);
 
 /** `order` is the server's proposed order of the open tickets; `all` is every ticket by id. */
-export const fetchTickets = (view: 'all' | 'order') =>
-  getJson<TicketList>(`/api/tickets?view=${view}`);
+export const fetchTickets = (view: 'all' | 'order', repo?: string) =>
+  getJson<TicketList>(
+    `/api/tickets?view=${view}${repo ? `&repo=${encodeURIComponent(repo)}` : ''}`,
+  );
 export const fetchTicket = (id: number) => getJson<TicketDetail>(`/api/tickets/${String(id)}`);
 export const fetchTicketHistory = (id: number) =>
   getJson<TicketEvent[]>(`/api/tickets/${String(id)}/history`);
@@ -122,3 +132,11 @@ export const ticketAction = (
   id: number,
   body: { action: string; revision: number } & Record<string, unknown>,
 ) => post<TicketView>(`/api/tickets/${String(id)}/actions`, body);
+
+/** Files the stop request for a live controller slot; the dashboard never starts or resumes one. */
+export const postStop = (body: StopRequestBody) =>
+  post<{ message: string }>('/api/controllers/stop', body);
+export const postRepoMerge = (body: RepoMergeBody) =>
+  post<{ repo: string; enabled: boolean; message: string }>('/api/repos/merge', body);
+export const postBulkArchive = (days: number) =>
+  post<BulkArchiveResult>('/api/jobs/archive', { days });

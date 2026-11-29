@@ -157,7 +157,10 @@ export function setMergeAuthorization(
   path: string,
   enabled: boolean,
 ): MergeAuthorization {
-  const repo = identityAt(path);
+  return writeMergeRepos(store, identityAt(path), enabled);
+}
+
+function writeMergeRepos(store: Store, repo: string, enabled: boolean): MergeAuthorization {
   const repos = new Set(loadConfig(store).mergeRepos); // also validates the file
   if (enabled) repos.add(repo);
   else repos.delete(repo);
@@ -166,6 +169,34 @@ export function setMergeAuthorization(
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify({ ...raw, mergeRepos: [...repos].sort() }, null, 2)}\n`);
   return { repo, enabled, file };
+}
+
+/**
+ * The dashboard's auto-merge switch for the repository `identity`, given its row's checkout
+ * candidate (`repoCheckout`): the path must still resolve to `identity`, or nothing is written.
+ * Without a candidate, only disabling is possible: the identity leaves `mergeRepos`.
+ */
+export function setMergeForRepository(
+  store: Store,
+  identity: string,
+  candidate: string | null,
+  enabled: boolean,
+): MergeAuthorization {
+  if (candidate === null) {
+    if (enabled) {
+      throw new ValidationError(
+        `${identity} has no checkout here, so it cannot be opted in; run orch factory config merge enable --repo <path> in a clone of it.`,
+      );
+    }
+    return writeMergeRepos(store, identity, false);
+  }
+  const now = identityAt(candidate);
+  if (now !== identity) {
+    throw new ValidationError(
+      `The checkout ${candidate} is now ${now}, not ${identity}; nothing was changed.`,
+    );
+  }
+  return setMergeAuthorization(store, candidate, enabled);
 }
 
 /** `orch factory config merge <action>`: the opt-in, with the readiness grade beside it. */

@@ -29,26 +29,36 @@ import type { ChoiceView } from '../server/types.ts';
 import { viewPr } from '../integrations/github.ts';
 import type { Store } from '../storage/client.ts';
 import { findArtifact } from '../storage/artifacts.ts';
-import { eventsOfTypes } from '../storage/events.ts';
+import { eventsOfTypes, latestEventsByJob } from '../storage/events.ts';
 import { policyFingerprint } from '../core/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
 import {
   getJob,
+  listJobs,
   postNotice as storeNotice,
   setArchived,
   supersedeJob,
   transitionJob,
 } from '../storage/jobs.ts';
-import type { Job } from '../storage/schema.ts';
+import { allTickets } from '../storage/tickets.ts';
+import type { Event, Job } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
+import { type RepoCheckout, repoCheckout } from './repo.ts';
 import { ghCwd, observePr } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { addArtifact } from './gates.ts';
-import { completionFor, mergeJob, type MergeResult, relandJob, ticketText } from './merge.ts';
+import {
+  completionFor,
+  mergeJob,
+  type MergeResult,
+  relandJob,
+  setMergeForRepository,
+  ticketText,
+} from './merge.ts';
 import { worktreeOf } from './tree.ts';
 import { candidatePolicy } from './verify.ts';
 import { planJob } from './factory.ts';
-import { controllerContinues } from './runner-state.ts';
+import { controllerContinues, requestStop, runnerSlots } from './runner-state.ts';
 import {
   type BaseConflicts,
   baseConflicts,
@@ -175,7 +185,8 @@ export function needsHuman(
   return { needed: `${situation(job, b.reason)}: pick ${list}.`, choices };
 }
 
-function policyDrift(store: Store, job: Job): boolean {
+/** Whether the job's factory.json changed so a person must accept it (`accept-policy`). */
+export function policyDrift(store: Store, job: Job): boolean {
   try {
     return planJob(store, job.id).verification?.policy.authorization === 'required';
   } catch {
@@ -220,6 +231,13 @@ export interface ActionInput {
   choice?: number | undefined;
   /** For `edit-spec`: the new spec.md text. */
   content?: string | undefined;
+}
+
+/** When a finished job finished: `completedAt`, else its newest terminal event, never the poll time. */
+export function terminalAt(job: Job, events: Map<string, Event>): string | null {
+  if (job.completedAt) return job.completedAt;
+  const times = ['job.completed', 'job.cancelled'].flatMap((t) => events.get(t)?.createdAt ?? []);
+  return times.sort().at(-1) ?? null;
 }
 
 /** Job row minus the credential; the only shape that leaves the process. */
@@ -840,4 +858,101 @@ function runAction(
         : `Recorded: job returned to ${job.stage} (pending). ${capital(after)}.`,
     resumeCommand: after === null ? resume : continueCommand(job),
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Repository and controller actions (ticket 0258, decision 2026-11-28-dashboard-files-controller-stops).
+
+/**
+ * The dashboard's Stop next and Stop: file the stop request `orch stop [next] --repo` files, for
+ * a slot that has a live controller now, and return at once. Never waits, never discards an
+ * interrupted session, never signals a process: the controller honours the request itself.
+ * `slot` must be one of the keys `runnerSlots` lists (null: the unscoped slot).
+ */
+export function stopController(
+  store: Store,
+  input: { which: 'next' | 'now'; slot: string | null },
+): { message: string } {
+  const slot = runnerSlots(store.paths).find((s) => (s.key ?? null) === input.slot);
+  if (slot === undefined) throw new ValidationError('No such controller slot.');
+  if (slot.pid === null) {
+    throw new ValidationError(
+      'No controller is running in that slot now. An interrupted session is continued with orch ' +
+        'resume or discarded with orch stop, in a terminal.',
+    );
+  }
+  requestStop(store.paths, input.which, slot.key);
+  return {
+    message:
+      input.which === 'next'
+        ? 'Stop next requested: the controller finishes its current ticket, then exits.'
+        : 'Stop requested: the controller ends its Claude session now and keeps the job as it is for orch resume.',
+  };
+}
+
+/** The checkout candidate of a repository row, from every ticket and job recorded for it. */
+export function repositoryCheckout(store: Store, identity: string): RepoCheckout {
+  return repoCheckout([...allTickets(store.db), ...listJobs(store.db)], identity);
+}
+
+/**
+ * The Repos tab's auto-merge switch: `orch factory config merge enable|disable` on the row's
+ * checkout, picked here and re-checked against `identity` before anything is written.
+ */
+export function setRepositoryMerge(
+  store: Store,
+  identity: string,
+  enabled: boolean,
+): { repo: string; enabled: boolean; message: string } {
+  const { candidate } = repositoryCheckout(store, identity);
+  const r = setMergeForRepository(store, identity, candidate, enabled);
+  return {
+    repo: r.repo,
+    enabled: r.enabled,
+    message: enabled
+      ? `Auto-merge enabled for ${r.repo} in ${r.file}.`
+      : `Auto-merge disabled for ${r.repo} in ${r.file}.`,
+  };
+}
+
+export interface BulkArchiveResult {
+  archived: string[];
+  skipped: { id: string; reason: string }[];
+}
+
+/**
+ * Archive every unarchived completed or cancelled job that finished more than `days` days ago,
+ * each through the board's own Archive (`dashboardAction`), so each records `job.archived`.
+ */
+export function archiveFinished(store: Store, days: number, at = Date.now()): BulkArchiveResult {
+  const cutoff = at - days * 86_400_000;
+  const jobs = listJobs(store.db).filter(
+    (j) => j.archivedAt === null && TERMINAL_STATUSES.includes(j.status),
+  );
+  const events = latestEventsByJob(
+    store.db,
+    jobs.map((j) => j.id),
+    ['job.completed', 'job.cancelled'],
+  );
+  const out: BulkArchiveResult = { archived: [], skipped: [] };
+  for (const job of jobs) {
+    const end = terminalAt(job, events.get(job.id) ?? new Map<string, Event>());
+    const ms = end === null ? NaN : Date.parse(end);
+    if (Number.isNaN(ms)) {
+      out.skipped.push({ id: job.id, reason: 'finish unknown' });
+      continue;
+    }
+    if (ms >= cutoff) continue;
+    try {
+      dashboardAction(store, job.id, {
+        action: 'archive',
+        force: true,
+        reason: `bulk archive: finished more than ${String(days)} days ago`,
+      });
+      out.archived.push(job.id);
+    } catch (err) {
+      out.skipped.push({ id: job.id, reason: (err as Error).message });
+    }
+  }
+  return out;
 }
