@@ -71,7 +71,7 @@ describe('factory start and spec stage', () => {
     const failed = next(c.id);
     expect(failed.step).toBe('resume');
     expect(failed.reason).toContain('failed');
-    const r = resumeFactoryJob(store, c.id, { session: SESSION });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     expect(r.tookOver).toBe(false);
     expect(r.plan.status).toBe('pending');
     expect(r.plan.step).toBe('run-stage');
@@ -307,7 +307,7 @@ describe('review rounds', () => {
     expect(plan.reason).toContain(`orch factory resume ${c.id}`);
     expect(plan.reason).toContain('--to build');
     // A human lets it continue: resume back to build with the same session.
-    const r = resumeFactoryJob(store, c.id, { session: SESSION });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     expect([r.plan.stage, r.plan.status, r.plan.step]).toEqual(['build', 'pending', 'run-stage']);
   });
 });

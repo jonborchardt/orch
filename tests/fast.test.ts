@@ -170,7 +170,7 @@ describe('a fast job', () => {
     expect(() => go(store, c, 'complete')).toThrow(/package\.json \(deps/);
     go(store, c, 'escalate', 'refused');
     for (const to of ['pr', 'ci'] as const) {
-      const r = resumeFactoryJob(store, c.id, { session: 'human', to, force: true });
+      const r = resumeFactoryJob(store, c.id, { source: 'cli', session: 'human', to, force: true });
       expect(r.job.stage).toBe(to);
       const token = r.token;
       if (to === 'pr') {
@@ -200,12 +200,19 @@ describe('a fast job', () => {
     expect(gitIn(clone, 'branch', '--list', branch)).toContain(branch);
 
     for (const to of ['spec', 'simplify', 'review', 'approve'] as const) {
-      expect(() => resumeFactoryJob(store, c.id, { session: 'human', to, force: true })).toThrow(
+      expect(() =>
+        resumeFactoryJob(store, c.id, { source: 'cli', session: 'human', to, force: true }),
+      ).toThrow(
         /cancel the job \(its ticket reopens\) and run the ticket again for the full workflow/,
       );
     }
     expect(job(c)).toMatchObject({ stage: 'needs-human', mode: 'fast' });
-    const r = resumeFactoryJob(store, c.id, { session: 'human', to: 'build', force: true });
+    const r = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: 'human',
+      to: 'build',
+      force: true,
+    });
     expect(r.job).toMatchObject({ stage: 'build', status: 'pending', mode: 'fast' });
     expect(head(c.wt)).toBe(sha);
   });

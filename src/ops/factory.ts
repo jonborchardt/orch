@@ -25,6 +25,7 @@ import {
   type Role,
 } from '../core/roles.ts';
 import {
+  type ActionSource,
   completionOf,
   describeNext,
   challengeSlot,
@@ -1048,6 +1049,8 @@ export function startJob(store: Store, input: StartInput): StartResult {
 
 export interface ResumeInput {
   session: string;
+  /** Who resumes, kept on `job.resumed`: `cli`, `controller`, or `recovery`. */
+  source: ActionSource;
   to?: Stage | undefined;
   force?: boolean | undefined;
   ui?: boolean | undefined;
@@ -1091,6 +1094,7 @@ export function resumeFactoryJob(store: Store, id: string, input: ResumeInput): 
     session: input.session,
     to: input.to,
     force: input.force,
+    source: input.source,
   });
   let job = getJob(store.db, id);
   let adopted: ReleasedResume['adopted'] = null;

@@ -141,7 +141,7 @@ describe('edit-spec', () => {
     dashboardAction(store, c.id, { action: 'answer', choice: toSpec });
     expect(getJob(store.db, c.id).stage).toBe('spec');
 
-    c.token = resumeFactoryJob(store, c.id, { session: SESSION }).token;
+    c.token = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION }).token;
     go(c, 'start');
     const plan = next(c.id);
     expect(plan.agents.map((a) => a.agent)).toEqual(['factory-spec-challenger']);

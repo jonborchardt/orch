@@ -26,7 +26,7 @@ describe('interruption and resumption', () => {
       decisionHead: null,
       verificationRunId: null,
     });
-    const resumed = resumeFactoryJob(store, c.id, { session: SESSION });
+    const resumed = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     const c2 = { ...c, token: resumed.token };
     expect(resumed.plan.integration?.status).toBe('started');
     const r = integrateBase(store, c2.id, { token: c2.token });
@@ -101,7 +101,11 @@ describe('interruption and resumption', () => {
     integrateBase(store, c.id, { token: c.token });
     verify(store, c);
     const merged = head(c.wt);
-    const resumed = resumeFactoryJob(store, c.id, { session: 'claude-later-0002', force: true });
+    const resumed = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: 'claude-later-0002',
+      force: true,
+    });
     const c2 = { ...c, token: resumed.token };
     expect(resumed.plan.verification?.valid).toBe(true);
     expect(resumed.plan.worktree?.behind).toBe(0);

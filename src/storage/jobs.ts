@@ -39,10 +39,12 @@ import { SESSION_EVENT, type SessionRef } from '../core/session.ts';
 import type { Authority } from '../core/verification.ts';
 import {
   type Action,
+  type ActionSource,
   approvalPath,
   challengeSpecHash,
   completionOf,
   type Choice,
+  type ChoiceTaken,
   type CiStatus,
   isSpecChallenge,
   type JobMode,
@@ -419,6 +421,10 @@ export interface TransitionOptions extends Auth {
   approved?: boolean | undefined;
   /** See `TransitionContext.choices`; only `orch job transition ... escalate --choice` sets it. */
   choices?: Choice[] | undefined;
+  /** See `TransitionContext.source`. */
+  source?: ActionSource | undefined;
+  /** See `TransitionContext.choice`. */
+  choice?: ChoiceTaken | undefined;
 }
 
 export function transitionJob(
@@ -451,6 +457,8 @@ export function transitionJob(
       authority: opts.authority,
       approved: opts.approved,
       choices: opts.choices,
+      source: opts.source,
+      choice: opts.choice,
     });
     // Same transaction as the cancel: a cancelled job never leaves its ticket in progress.
     if (decided.patch.status === 'cancelled' && job.ticketId !== null) {
@@ -533,11 +541,11 @@ function verifyOnDisk(
 export function resumeJob(
   store: Store,
   id: string,
-  opts: ClaimOptions & { to?: Stage | undefined },
+  opts: ClaimOptions & { to?: Stage | undefined; source?: ActionSource | undefined },
 ): { token: string; detail: JobDetail } {
   const { job, token } = claimJob(store, id, opts);
   const resumable = job.stage === 'needs-human' || RESUMABLE_STATUSES.includes(job.status);
-  if (resumable) transitionJob(store, id, 'resume', { token, to: opts.to });
+  if (resumable) transitionJob(store, id, 'resume', { token, to: opts.to, source: opts.source });
   return { token, detail: jobDetail(store, id) };
 }
 

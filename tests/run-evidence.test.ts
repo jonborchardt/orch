@@ -11,6 +11,7 @@ import { ticketKey } from '../src/core/tickets.ts';
 import type { LaunchInput } from '../src/integrations/claude-session.ts';
 import { dashboardAction } from '../src/ops/actions.ts';
 import { dispatchJob } from '../src/ops/dispatch.ts';
+import { buildStamp, stampCommit } from '../src/ops/install-build.ts';
 import { resumeSession, RUNNER_SESSION, startSession } from '../src/ops/run.ts';
 import { sessionLog } from '../src/server/api.ts';
 import { claimJob, getJob, transitionJob } from '../src/storage/jobs.ts';
@@ -95,6 +96,9 @@ describe('runner.session: one Claude child, from start to exit', () => {
         stage: 'spec',
         status: job?.status,
         next: s.tickets[0]?.next,
+        // Which controller session and build gave it up (ticket 0266).
+        controllerSession: lastSession()?.id,
+        buildCommit: stampCommit(buildStamp()),
       },
     ]);
     expect(job?.ownerSession).toBeNull();

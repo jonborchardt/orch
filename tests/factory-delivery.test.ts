@@ -55,10 +55,14 @@ describe('approval, rejection, delivery', () => {
     expect(next(c.id).blockedReason).toBe('AC2 has no evidence');
 
     // The original session still holds a live lease, so a hand-off to a new session is explicit.
-    expect(() => resumeFactoryJob(store, c.id, { session: 'claude-later-ff00' })).toThrow(
-      OwnershipError,
-    );
-    const r = resumeFactoryJob(store, c.id, { session: 'claude-later-ff00', force: true });
+    expect(() =>
+      resumeFactoryJob(store, c.id, { source: 'cli', session: 'claude-later-ff00' }),
+    ).toThrow(OwnershipError);
+    const r = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: 'claude-later-ff00',
+      force: true,
+    });
     expect(r.tookOver).toBe(true);
     expect(r.previousOwner).toBe(SESSION);
     expect([r.plan.stage, r.plan.status]).toEqual(['approve', 'pending']);
@@ -155,7 +159,7 @@ describe('resume, ownership, and cross-project', () => {
     expect(orphan.owner.expired).toBe(true);
     expect(orphan.reason).toContain('lapsed');
 
-    const r = resumeFactoryJob(store, c.id, { session: 'claude-second-0001' });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: 'claude-second-0001' });
     expect(r.tookOver).toBe(true);
     expect(r.previousOwner).toBe(SESSION);
     expect(r.job.ownerSession).toBe('claude-second-0001');
@@ -172,7 +176,7 @@ describe('resume, ownership, and cross-project', () => {
     const c2 = { ...c, token: r.token };
     expect(runStage(c2, 'build.md').stage).toBe('review');
     // Resuming again from the same session name issues a new token and kills the previous one.
-    const again = resumeFactoryJob(store, c.id, { session: 'claude-second-0001' });
+    const again = resumeFactoryJob(store, c.id, { source: 'cli', session: 'claude-second-0001' });
     expect(again.token).not.toBe(r.token);
     expect(again.tookOver).toBe(false);
     expect(again.plan.stage).toBe('review');
@@ -184,7 +188,7 @@ describe('resume, ownership, and cross-project', () => {
     runStage(c, 'spec.md');
     rmSync(c.wt, { recursive: true, force: true });
     writeFileSync(join(c.dir, 'spec.md'), fixture('spec.md') + '\nedited behind orch\n');
-    const r = resumeFactoryJob(store, c.id, { session: SESSION });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     expect(existsSync(c.wt)).toBe(true);
     expect(r.plan.artifacts).toEqual([
       { path: 'spec.md', stage: 'spec', ok: false, problem: 'content changed since registration' },
@@ -196,9 +200,15 @@ describe('resume, ownership, and cross-project', () => {
 
   it('a live owner is protected: resume without --force fails, --force rotates the token', () => {
     const c = start();
-    expect(() => resumeFactoryJob(store, c.id, { session: 'intruder' })).toThrow(OwnershipError);
+    expect(() => resumeFactoryJob(store, c.id, { source: 'cli', session: 'intruder' })).toThrow(
+      OwnershipError,
+    );
     expect(next(c.id).owner.session).toBe(SESSION);
-    const forced = resumeFactoryJob(store, c.id, { session: 'intruder', force: true });
+    const forced = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: 'intruder',
+      force: true,
+    });
     expect(forced.tookOver).toBe(true);
     expect(() => go(c, 'start')).toThrow(/Stale or invalid token/);
     expect(forced.plan.owner.session).toBe('intruder');

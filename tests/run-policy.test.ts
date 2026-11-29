@@ -128,6 +128,11 @@ describe('accept-policy on a job waiting in needs-human', () => {
     });
     expect(eventsOf(c.id, 'policy.authorized')).toHaveLength(1);
     expect(r.message).toContain('Answered "Accept policy"');
+    // Both events the answer caused name the dashboard and the choice (ticket 0266).
+    const choice = { kind: 'accept-policy', label: 'Accept policy' };
+    for (const type of ['policy.authorized', 'job.resumed']) {
+      expect(eventsOf(c.id, type)[0]?.payload, type).toMatchObject({ source: 'dashboard', choice });
+    }
   });
 
   it('leaves a spec escalation in needs-human with its policy authorized', () => {
@@ -161,6 +166,8 @@ describe('accept-policy outside needs-human', () => {
     expect(getJob(store.db, c.id)).toMatchObject({ stage: 'build', status: 'pending' });
     expect(eventsOf(c.id, 'job.resumed')).toHaveLength(0);
     expect(eventsOf(c.id, 'policy.authorized')).toHaveLength(1);
+    expect(eventsOf(c.id, 'policy.authorized')[0]?.payload['source']).toBe('dashboard');
+    expect(eventsOf(c.id, 'policy.authorized')[0]?.payload).not.toHaveProperty('choice');
     expect(r.message).toMatch(/^Verification policy from factory\.json at \w{7} accepted/);
     expect(r.message).toContain('the next orch verify uses the accepted checks.');
     expect(r.message).not.toContain('returned to');
