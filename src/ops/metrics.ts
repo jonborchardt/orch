@@ -71,8 +71,8 @@ export interface Metrics {
     reused: { count: null; covered: 0 };
   };
   dependencyWait: { ticket: Dist; job: Dist };
-  /** A point-in-time count: `since` does not apply. Derived from events when `at` is set. */
-  unfinished: { at: string | null; total: number; byStage: Record<string, number> };
+  /** A point-in-time count: `since` does not apply. Derived from events when `filters.until` is set. */
+  unfinished: { total: number; byStage: Record<string, number> };
 }
 
 const JOB_EVENTS = [
@@ -252,11 +252,13 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     JOB_EVENTS,
   );
   const eventsOf = (j: Job) => events.get(j.id) ?? [];
-  const finishedAt = (j: Job): number | null => {
+  const finishOf = (j: Job): number | null => {
     if (!TERMINAL_STATUSES.includes(j.status)) return null;
     const t = terminalAt(j, new Map(eventsOf(j).map((e) => [e.type, e])));
     return t === null ? NaN : Date.parse(t);
   };
+  const finish = new Map(jobs.map((j) => [j.id, finishOf(j)]));
+  const finishedAt = (j: Job) => finish.get(j.id) ?? null;
 
   // A finished job with no recorded finish time (NaN) belongs to the whole history only.
   const cohort = jobs.filter((j) => {
@@ -282,7 +284,10 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   const perVisit = new Map<Stage, (number | null)[]>();
   const perJob = new Map<Stage, (number | null)[]>();
   const counts = new Map<Stage, { visits: number; repeats: number }>();
+  const byRule: Record<string, number> = {};
   for (const j of cohort) {
+    for (const e of eventsOf(j))
+      if (e.type === FLAKY_EVENT) bump(byRule, String(e.payload['rule']));
     const vs = visits(eventsOf(j));
     const repeat = repeatFlags(vs);
     const total = new Map<Stage, number | null>();
@@ -301,11 +306,6 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   for (const r of integrations) bump(byStatus, r.status);
 
   const runs = allRuns(db).filter((r) => ids.has(r.jobId));
-  const byRule: Record<string, number> = {};
-  for (const j of cohort) {
-    for (const e of eventsOf(j))
-      if (e.type === FLAKY_EVENT) bump(byRule, String(e.payload['rule']));
-  }
   const flagged = eventsOfType(db, FLAKY_EVENT).map((e) => Number(e.payload['runId']));
   const firstFlagged = Math.min(...flagged); // Infinity when nothing was ever flagged
 
@@ -367,7 +367,6 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     },
     dependencyWait: dependencyWaits(cohort, events, ticketEventsOfTypes(db, TICKET_EVENTS)),
     unfinished: {
-      at: filter.until ?? null,
       total: Object.values(byStage).reduce((a, b) => a + b, 0),
       byStage,
     },

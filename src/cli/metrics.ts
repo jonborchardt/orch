@@ -105,7 +105,7 @@ export function formatMetrics(m: Metrics): string {
     `Dependency wait (ticket): ${dist(m.dependencyWait.ticket)}`,
     `Dependency wait (job):    ${dist(m.dependencyWait.job)}`,
     '',
-    `Unfinished jobs ${m.unfinished.at === null ? 'now' : `at ${m.unfinished.at} (derived)`}: ${n(m.unfinished.total)}${f.since === null ? '' : ' (--since does not apply)'}`,
+    `Unfinished jobs ${f.until == null ? 'now' : `at ${f.until} (derived)`}: ${n(m.unfinished.total)}${f.since === null ? '' : ' (--since does not apply)'}`,
     `  by stage: ${counts(m.unfinished.byStage)}`,
   ].join('\n');
 }

@@ -337,7 +337,6 @@ describe('metrics over the whole history', () => {
 
   it('counts unfinished jobs by their current stage', () => {
     expect(metrics(store).unfinished).toEqual({
-      at: null,
       total: 3,
       byStage: { build: 1, 'needs-human': 1, spec: 1 },
     });
@@ -357,7 +356,6 @@ describe('metrics filters', () => {
     expect(m.jobs).toMatchObject({ finished: 2, controllerRun: 1 });
     // j1 finished at 60 and stood in ci; j2 and two unfinished jobs stood in build.
     expect(m.unfinished).toEqual({
-      at: at(44),
       total: 11,
       byStage: { ci: 1, build: 3, 'not-started': 7 },
     });
