@@ -1278,7 +1278,8 @@ is visibly incomplete; starting a new run marks any still-`running` one `interru
 **Likely flakes.** After a run finishes, `orch verify` labels a failed run a likely flake with a
 `verification.flaky` event (run id, head, tree, check, failing tests, rule, one-line reason) when
 every failing test that the first failed required check's log names (Vitest ` FAIL  <file> > ...`
-lines, read by `src/core/flake.ts`) is in a file the job did not change (`unchanged-file`), or
+lines and Playwright list-reporter failure lines, `N) [project] › <file>:<line>:<col> › <title>`
+and the same entry in the end-of-run summary, read by `src/core/flake.ts`) is in a file the job did not change (`unchanged-file`), or
 when a later run at the same tree and policy passes (`passed-on-rerun`). Paths are compared
 worktree-relative after joining the check's `cwd`; a path that is absolute or leaves the worktree
 counts as changed. A run is flagged at most once. The flag is a label for a human: it never

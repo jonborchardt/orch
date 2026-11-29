@@ -60,6 +60,79 @@ describe('parseFailures', () => {
   });
 });
 
+describe('parseFailures, Playwright list reporter', () => {
+  const AUDIO = 'audio lab is linked from navigation and loads directly';
+
+  it('names a failure once from the numbered header and its summary duplicate', () => {
+    const log = [
+      'Running 5 tests using 2 workers',
+      '',
+      '  ok  1 [game] › e2e\\game.spec.ts:7:1 › loads the game (4.2s)',
+      `  x   5 [studio] › e2e\\studio-audio.spec.ts:21:1 › ${AUDIO} (17.5s)`,
+      '',
+      `  1) [studio] › e2e\\studio-audio.spec.ts:21:1 › ${AUDIO} `,
+      '',
+      '    Error: expect(locator).toBeVisible() failed',
+      '        at e2e\\studio-audio.spec.ts:25:40',
+      '',
+      '  1 failed',
+      `    [studio] › e2e\\studio-audio.spec.ts:21:1 › ${AUDIO} `,
+      '  4 passed (30.1s)',
+    ].join('\r\n');
+    expect(parseFailures(log)).toEqual([
+      { file: 'e2e/studio-audio.spec.ts', line: 21, name: AUDIO },
+    ]);
+  });
+
+  it('reads a header and a summary entry without [project], and a nested title', () => {
+    expect(parseFailures('  1) e2e/a.spec.ts:3:5 › first\n')).toEqual([
+      { file: 'e2e/a.spec.ts', line: 3, name: 'first' },
+    ]);
+    expect(parseFailures('  1 failed\n    e2e\\b.spec.ts:12:3 › suite › test \n')).toEqual([
+      { file: 'e2e/b.spec.ts', line: 12, name: 'suite › test' },
+    ]);
+  });
+
+  it('reads a header through ANSI escapes and a trailing CR', () => {
+    const log = '\u001b[31m  1) [p] › e2e\\a.spec.ts:9:1 › \u001b[1mbreaks\u001b[22m \u001b[39m\r';
+    expect(parseFailures(log)).toEqual([{ file: 'e2e/a.spec.ts', line: 9, name: 'breaks' }]);
+  });
+
+  it('returns Vitest and Playwright entries together, in log order', () => {
+    const log = [
+      ' FAIL  tests/a.test.ts > one',
+      '  1) [p] › e2e\\b.spec.ts:4:1 › two',
+      ' FAIL  tests/c.test.ts',
+    ].join('\n');
+    expect(parseFailures(log)).toEqual([
+      { file: 'tests/a.test.ts', name: 'one' },
+      { file: 'e2e/b.spec.ts', line: 4, name: 'two' },
+      { file: 'tests/c.test.ts', name: null },
+    ]);
+  });
+
+  it('never reads a progress line, whatever its status mark', () => {
+    const log = [
+      '  ok  1 [p] › e2e\\a.spec.ts:1:1 › t (1.0s)',
+      '  x   5 [p] › a.spec.ts:1:1 › t (1.0s)',
+      '  ✓  1 [p] › a.spec.ts:1:1 › t (1.0s)',
+      '  ✘  2 [p] › a.spec.ts:1:1 › t (1.0s)',
+      '  -   3 [p] › a.spec.ts:1:1 › t',
+      '  ok  4 a.spec.ts:1:1 › t (1.0s)',
+      '  x   6 a.spec.ts:1:1 › t (1.0s)',
+    ].join('\n');
+    expect(parseFailures(log)).toEqual([]);
+  });
+
+  it('reads a long run of spaces in linear time', () => {
+    const spaces = ' '.repeat(200_000);
+    const started = Date.now();
+    const log = `${spaces}1) [p] › a.spec.ts:1:1 › a${spaces}b${spaces}\n${spaces}ok${spaces}1 [p] › a.spec.ts:1:1 › t\n`;
+    expect(parseFailures(log)).toEqual([{ file: 'a.spec.ts', line: 1, name: `a${spaces}b` }]);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
 describe('normalisePath', () => {
   it('joins the cwd, converts backslashes, and collapses ./ and . segments', () => {
     expect(normalisePath('.', 'web/src/App.test.tsx')).toBe('web/src/App.test.tsx');
