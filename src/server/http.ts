@@ -18,7 +18,12 @@ import {
   WorkflowError,
 } from '../core/errors.ts';
 import { DEFAULT_PORT, webDistDir } from '../core/paths.ts';
-import { DASHBOARD_SESSION } from '../ops/actions.ts';
+import {
+  archiveFinished,
+  DASHBOARD_SESSION,
+  setRepositoryMerge,
+  stopController,
+} from '../ops/actions.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
 import { runnerStatus } from '../ops/run.ts';
 import {
@@ -37,6 +42,9 @@ import {
   assertJobId,
   board,
   detail,
+  parseBulkArchive,
+  parseRepoMerge,
+  parseStop,
   readiness,
   repos,
   runs,
@@ -44,6 +52,7 @@ import {
   tokenUsage,
 } from './api.ts';
 import { health } from './health.ts';
+import { home, reposOverview } from './home.ts';
 import type { ApiError, SessionInfo } from './types.ts';
 
 const HOST = '127.0.0.1';
@@ -155,6 +164,10 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const { store } = opts;
   const webRoot = resolve(opts.webRoot ?? webDistDir());
   const csrf = randomBytes(24).toString('hex');
+  // The web build this server started with: a newer one means `orch ui` should be restarted.
+  const shell = join(webRoot, 'index.html');
+  const mtime = () => (existsSync(shell) ? statSync(shell).mtimeMs : null);
+  const startedWith = mtime();
   let allowedOrigins = new Set<string>();
 
   const isSameOrigin = (req: IncomingMessage): boolean => {
@@ -245,9 +258,21 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         send(res, 200, repos(store));
         return;
       }
+      // The Repos tab: runs Git per repository, so the page reads it on demand, never polled.
+      if (root === 'repos' && id === 'overview' && !sub) {
+        send(res, 200, reposOverview(store));
+        return;
+      }
+      if (root === 'home' && !id) {
+        const now = mtime();
+        send(res, 200, home(store, startedWith !== null && now !== null && now > startedWith));
+        return;
+      }
       // Analytics read models: aggregates over persisted rows, never a write.
       if (root === 'runs' && !id) {
-        send(res, 200, runs(store));
+        const repo = url.searchParams.get('repo') ?? undefined;
+        if (repo !== undefined && repo.length > 200) throw new HttpError(400, 'repo too long');
+        send(res, 200, runs(store, repo));
         return;
       }
       if (root === 'agents' && !id) {
@@ -267,7 +292,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         send(res, 200, health(store, url.searchParams.get('hours')));
         return;
       }
-      // What `orch status` prints. Read-only: the controller is started and stopped from the CLI.
+      // What `orch status` prints. Read-only; a stop request is POST /api/controllers/stop.
       if (root === 'runner' && !id) {
         send(res, 200, runnerStatus(store));
         return;
@@ -330,6 +355,20 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
     if (method === 'POST') {
       guardMutation(req);
+      // Files the runner-state stop request for a live slot; never starts, resumes, or signals.
+      if (root === 'controllers' && id === 'stop' && !sub) {
+        send(res, 200, stopController(store, parseStop(await readBody(req))));
+        return;
+      }
+      if (root === 'repos' && id === 'merge' && !sub) {
+        const b = parseRepoMerge(await readBody(req));
+        send(res, 200, setRepositoryMerge(store, b.repo, b.enabled));
+        return;
+      }
+      if (root === 'jobs' && id === 'archive' && !sub) {
+        send(res, 200, archiveFinished(store, parseBulkArchive(await readBody(req)).days));
+        return;
+      }
       if (root === 'tickets' && rest.length === 0 && (sub === undefined || sub === 'actions')) {
         const body = await readBody(req);
         if (typeof body !== 'object' || body === null || Array.isArray(body)) {

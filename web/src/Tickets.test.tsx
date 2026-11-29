@@ -116,6 +116,7 @@ const idle = (over: Partial<RunnerStatus> = {}): RunnerStatus => ({
   ...over,
 });
 const controller = (over: Partial<ControllerStatus> = {}): ControllerStatus => ({
+  key: null,
   scope: 'every repository',
   state: 'running',
   pid: 4242,
@@ -390,11 +391,11 @@ afterEach(() => {
 describe('sections', () => {
   it('offers Jobs and Tickets, and keeps the job controls in Jobs', async () => {
     db.rows = [];
-    mount('');
+    mount('#/jobs');
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     const link = (name: string) => within(nav).getByRole('link', { name });
     expect(link('Jobs')).toHaveAttribute('aria-current', 'page');
-    expect(link('Jobs')).toHaveAttribute('href', '#/');
+    expect(link('Jobs')).toHaveAttribute('href', '#/jobs');
     expect(link('Tickets')).toHaveAttribute('href', '#/tickets');
     expect(link('Tickets')).not.toHaveAttribute('aria-current');
     expect(screen.getByLabelText('Summary')).toBeInTheDocument();
@@ -415,7 +416,7 @@ describe('sections', () => {
     expect(screen.queryByLabelText('Summary')).toBeNull();
     expect(screen.queryByRole('searchbox', { name: 'Filter' })).toBeNull();
 
-    go('#/');
+    go('#/jobs');
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('No jobs yet');
     });
@@ -849,7 +850,7 @@ describe('factory status', () => {
     expect(r).toHaveTextContent('waiting for a person');
     expect(r).toHaveTextContent('stop requested: now');
     expect(r).toHaveTextContent('orch resume continues the session');
-    // Visibility only: the CLI starts, stops, and resumes.
+    // The status box has no control: the CLI starts and resumes; the Repos tab files stops.
     expect(within(r).queryAllByRole('button')).toHaveLength(0);
     expect(db.posts).toEqual([]);
   });

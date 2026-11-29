@@ -275,7 +275,8 @@ Errors use the dashboard's mapping: 404 no such ticket, 422 invalid input, 409 a
 change or a stale `revision`. Creating a job for a ticket and attaching assets are CLI only.
 
 Two read-only additions serve the dashboard's Tickets section: `GET /api/runner` returns what
-`orch status` prints (there is no route that starts, stops, or resumes the controller), and each
+`orch status` prints (no route starts or resumes the controller; the Repos tab's Stop next and
+Stop file a stop request through `POST /api/controllers/stop`), and each
 row of `GET /api/jobs` carries its `ticketId`, so a ticket's job is found without a request per
 ticket. `GET /api/jobs/<id>` carries the same `finish` as its ticket when that job is the merged
 one it names.

@@ -19,13 +19,14 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
+  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { BoardRow } from '../../src/server/types.ts';
-import { ApiFailure, postAction } from './api.ts';
+import { ApiFailure, postAction, postBulkArchive } from './api.ts';
 import { CiChip, PrPhaseChip } from './Ci.tsx';
 import { ProgressStrip, RoundIndicator } from './Progress.tsx';
 import {
@@ -481,6 +482,7 @@ export function JobBoard({
   };
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [target, setTarget] = useState<BoardRow | null>(null);
+  const [bulk, setBulk] = useState(false);
   // After archive/unarchive the trigger row usually leaves the view; move focus somewhere stable.
   const [refocus, setRefocus] = useState(false);
   const columnsButton = useRef<HTMLButtonElement>(null);
@@ -514,6 +516,13 @@ export function JobBoard({
   return (
     <>
       <Stack direction="row" sx={{ px: 1, pt: 0.5, justifyContent: 'flex-end' }}>
+        <Button
+          onClick={() => {
+            setBulk(true);
+          }}
+        >
+          Archive old finished jobs
+        </Button>
         <Button
           ref={columnsButton}
           size="small"
@@ -650,6 +659,14 @@ export function JobBoard({
           </Table>
         </TableContainer>
       )}
+      {bulk && (
+        <BulkArchiveDialog
+          onClose={() => {
+            setBulk(false);
+          }}
+          onChanged={onChanged}
+        />
+      )}
       {target && (
         <ArchiveDialog
           row={target}
@@ -731,6 +748,92 @@ function ArchiveDialog({
         >
           {verb}
         </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/**
+ * Archive finished jobs older than N days, in one request (ticket 0258): the server archives each
+ * through the board's own Archive and says which it archived and which it skipped, and why.
+ */
+function BulkArchiveDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+  const [days, setDays] = useState('14');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const n = Number(days);
+  const valid = Number.isInteger(n) && n >= 1;
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const r = await postBulkArchive(n);
+      const skipped = r.skipped.map((s) => `${s.id} (${s.reason})`).join(', ');
+      setResult({
+        ok: true,
+        text:
+          `Archived ${String(r.archived.length)} job(s).` +
+          (skipped ? ` Skipped: ${skipped}.` : ''),
+      });
+      onChanged();
+    } catch (err) {
+      setResult({
+        ok: false,
+        text: err instanceof ApiFailure ? `${err.type}: ${err.message}` : String(err),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      aria-labelledby="bulk-archive-title"
+      fullWidth
+      maxWidth="sm"
+    >
+      <DialogTitle id="bulk-archive-title">Archive finished jobs older than N days</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ mb: 2 }}>
+          Every completed or cancelled job that finished more than this many days ago is hidden from
+          the board&apos;s default views; Show: archived still lists them.
+        </Typography>
+        <TextField
+          type="number"
+          label="Days"
+          value={days}
+          onChange={(e) => {
+            setDays(e.target.value);
+          }}
+          error={!valid}
+          helperText={valid ? ' ' : 'A whole number of at least 1'}
+          slotProps={{ htmlInput: { min: 1, step: 1 }, inputLabel: { shrink: true } }}
+        />
+        {result && (
+          <Alert severity={result.ok ? 'success' : 'error'} sx={{ mt: 1 }} role="status">
+            {result.text}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={busy}>
+          {result?.ok ? 'Close' : 'Cancel'}
+        </Button>
+        {!result?.ok && (
+          <Button
+            variant="contained"
+            onClick={() => {
+              void submit();
+            }}
+            disabled={busy || !valid}
+          >
+            Archive
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

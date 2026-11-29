@@ -16,8 +16,10 @@ import type { BoardRow } from '../../src/server/types.ts';
 import { AgentsPage } from './Agents.tsx';
 import { FactoryStatus } from './FactoryStatus.tsx';
 import { Help } from './Help.tsx';
+import { HomePage } from './Home.tsx';
 import { JobBoard, parseSort, type Sort } from './JobBoard.tsx';
 import { type DetailActivity, JobDetail } from './JobDetail.tsx';
+import { ReposPage } from './Repos.tsx';
 import { RunsPage, usePolled } from './Runs.tsx';
 import { FINISH_OPTIONS, Pick } from './TicketDetail.tsx';
 import { NO_FILTERS, type TicketFilters, TicketsPage } from './Tickets.tsx';
@@ -26,11 +28,23 @@ import { failureText, fetchBoard, fetchRepos, fetchRunner } from './api.ts';
 import { tabOf } from './tabs.ts';
 import { statusColor } from './theme.ts';
 
+/**
+ * The board lived at `#/` before Home (ticket 0258): a board hash with parameters there is
+ * replaced (no history entry) by the same parameters under `#/jobs`. Returns the hash now.
+ */
+function moveLegacyBoard(): string {
+  const hash = window.location.hash;
+  const query = LEGACY_BOARD.exec(hash)?.[1];
+  if (query === undefined || boardParams(`#/jobs?${query}`) === null) return hash;
+  window.history.replaceState(window.history.state, '', `#/jobs?${query}`);
+  return window.location.hash;
+}
+
 function useHashRoute(): string {
-  const [hash, setHash] = useState(() => window.location.hash);
+  const [hash, setHash] = useState(moveLegacyBoard);
   useEffect(() => {
     const on = () => {
-      setHash(window.location.hash);
+      setHash(moveLegacyBoard());
     };
     window.addEventListener('hashchange', on);
     return () => {
@@ -45,15 +59,16 @@ const TICKETS_ROUTE = /^#\/tickets(?:\/(\d{1,9}))?\/?(?:\?finish=([a-z]*))?$/;
 const RUNS_ROUTE = /^#\/runs\/?$/;
 const AGENTS_ROUTE = /^#\/agents\/?$/;
 const USAGE_ROUTE = /^#\/usage\/?$/;
+const REPOS_ROUTE = /^#\/repos(?:\/([^/?]+))?\/?$/;
+const BOARD_ROUTE = /^#\/jobs\/?(?:\?.*)?$/;
+const LEGACY_BOARD = /^#\/?\?(.*)$/;
 // `?choose=<n>` (the mail's and terminal's per-choice link) only opens that choice's confirm.
 const JOB_ROUTE =
   /^#\/jobs\/(job-[0-9a-f]{8})(?:\/([^/?]*)(?:\/([^/?]*)(?:\/([^/?]*))?)?)?(?:\?choose=(\d{1,2}))?$/;
 
-/** Every hash no other section claims is the board. */
+/** `#/jobs`, with or without the board's parameters; every hash no section claims is Home. */
 function isBoard(hash: string): boolean {
-  return ![TICKETS_ROUTE, RUNS_ROUTE, AGENTS_ROUTE, USAGE_ROUTE, JOB_ROUTE].some((r) =>
-    r.test(hash),
-  );
+  return BOARD_ROUTE.test(hash);
 }
 
 /** A URL part decoded; null for a malformed escape, which would otherwise throw in render. */
@@ -81,7 +96,7 @@ function parseJobRoute(hash: string) {
   };
 }
 
-/** The board's settings: App session state, mirrored in `#/?show=&repo=&q=&sort=` (ticket 0007). */
+/** The board's settings: App session state, mirrored in `#/jobs?show=&repo=&q=&sort=` (ticket 0007). */
 interface BoardSettings {
   show: StatusFilter;
   repo: string;
@@ -91,9 +106,9 @@ interface BoardSettings {
 const DEFAULT_BOARD: BoardSettings = { show: 'current', repo: '', q: '', sort: null };
 const BOARD_KEYS = ['show', 'repo', 'q', 'sort'];
 
-/** The board parameters of a board hash, or null when it carries none (a bare `#/`). */
+/** The board parameters of a board hash, or null when it carries none (a bare `#/jobs`). */
 function boardParams(hash: string): URLSearchParams | null {
-  const p = new URLSearchParams(/^#\/?\?(.*)$/.exec(hash)?.[1] ?? '');
+  const p = new URLSearchParams(/^#\/jobs\/?\?(.*)$/.exec(hash)?.[1] ?? '');
   return BOARD_KEYS.some((k) => p.has(k)) ? p : null;
 }
 
@@ -108,7 +123,7 @@ function parseBoard(p: URLSearchParams): BoardSettings {
   };
 }
 
-/** The board URL for these settings, defaults omitted: exactly `#/` when all are defaults. */
+/** The board URL for these settings, defaults omitted: exactly `#/jobs` when all are defaults. */
 function boardHash(b: BoardSettings): string {
   const p = new URLSearchParams();
   if (b.show !== 'current') p.set('show', b.show.replace(/ /g, '-'));
@@ -116,7 +131,7 @@ function boardHash(b: BoardSettings): string {
   if (b.q) p.set('q', b.q);
   if (b.sort) p.set('sort', `${b.sort.id}:${b.sort.dir}`);
   const query = p.toString();
-  return query ? `#/?${query}` : '#/';
+  return query ? `#/jobs?${query}` : '#/jobs';
 }
 
 /** The Filter's URL write waits this long after the last keystroke. */
@@ -124,7 +139,7 @@ const FILTER_WRITE_MS = 400;
 
 /**
  * The board settings and their URL (ticket 0007). A fresh load reads the URL; a `hashchange` to
- * a board URL with parameters overwrites the settings, and to a bare `#/` keeps them and replaces
+ * a board URL with parameters overwrites the settings, and to a bare `#/jobs` keeps them and replaces
  * the URL with them. The board's own changes replace the URL (no history entry, no hashchange),
  * only while the route is the board.
  */
@@ -155,7 +170,7 @@ function useBoardSettings() {
       if (p) {
         current.current = parseBoard(p);
         setSettings(current.current);
-      } else if (boardHash(current.current) !== '#/') {
+      } else if (boardHash(current.current) !== '#/jobs') {
         window.history.replaceState(window.history.state, '', boardHash(current.current));
       }
     };
@@ -186,8 +201,10 @@ function useBoardSettings() {
 
 /** The top-level sections. A new one is an entry here and a branch where `main` is rendered. */
 const SECTIONS = [
-  { label: 'Jobs', href: '#/' },
+  { label: 'Home', href: '#/' },
+  { label: 'Repos', href: '#/repos' },
   { label: 'Tickets', href: '#/tickets' },
+  { label: 'Jobs', href: '#/jobs' },
   { label: 'Runs', href: '#/runs' },
   { label: 'Agents', href: '#/agents' },
   { label: 'Usage', href: '#/usage' },
@@ -260,6 +277,8 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   const runsMatch = RUNS_ROUTE.test(hash);
   const agentsMatch = AGENTS_ROUTE.test(hash);
   const usageMatch = USAGE_ROUTE.test(hash);
+  const reposMatch = REPOS_ROUTE.exec(hash);
+  const jobMatch = parseJobRoute(hash);
   const section = ticketMatch
     ? 'Tickets'
     : runsMatch
@@ -268,7 +287,11 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
         ? 'Agents'
         : usageMatch
           ? 'Usage'
-          : 'Jobs';
+          : reposMatch
+            ? 'Repos'
+            : jobMatch || isBoard(hash)
+              ? 'Jobs'
+              : 'Home';
   // Tickets, Runs, and Agents poll what they show and Usage loads on demand; the board, its
   // alert, and filters rest.
   const other = section !== 'Jobs';
@@ -303,7 +326,6 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   const runner = usePolled(fetchRunner, refreshMs);
   const build = runner.data?.build ?? null;
 
-  const jobMatch = parseJobRoute(hash);
   const visible = useMemo(
     () => (rows ?? []).filter((r) => matches(r, status) && matchesText(r, text)),
     [rows, status, text],
@@ -353,7 +375,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           <Typography
             variant="subtitle1"
             component="a"
-            href={boardHref}
+            href="#/"
             sx={{ color: 'inherit', textDecoration: 'none' }}
           >
             orch factory
@@ -477,6 +499,13 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           <AgentsPage refreshMs={refreshMs} />
         ) : usageMatch ? (
           <UsagePage />
+        ) : reposMatch ? (
+          <ReposPage
+            identity={reposMatch[1] === undefined ? null : safeDecode(reposMatch[1])}
+            runner={runner.data}
+          />
+        ) : section === 'Home' ? (
+          <HomePage refreshMs={refreshMs} />
         ) : jobMatch ? (
           <JobDetail
             id={jobMatch.id}

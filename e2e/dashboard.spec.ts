@@ -15,7 +15,7 @@ const state = (): E2eState => {
 test.use({ baseURL: state().url });
 
 test('job board shows every repository and job with honest liveness', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const table = page.getByRole('table', { name: 'Factory jobs' });
   await expect(table).toBeVisible();
   await expect(table.getByRole('row')).toHaveCount(11); // header + 10 jobs
@@ -75,7 +75,7 @@ test('job board shows every repository and job with honest liveness', async ({ p
 });
 
 test('filters by repository and status', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/jobs');
   await page.getByLabel('Repository').selectOption('github.com/acme/beta');
   const table = page.getByRole('table', { name: 'Factory jobs' });
   await expect(table.getByRole('row')).toHaveCount(3);
@@ -196,7 +196,7 @@ test('a finished job can be archived, found under Show: archived, and unarchived
   await expect(page.getByRole('status')).toContainText('Job archived');
   await expect(page.getByRole('button', { name: 'Unarchive' })).toBeVisible();
 
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const table = page.getByRole('table', { name: 'Factory jobs' });
   await expect(table.getByRole('row')).toHaveCount(10); // header + 9 unarchived jobs
   await expect(table.getByText(title)).toHaveCount(0);
@@ -210,7 +210,9 @@ test('a finished job can be archived, found under Show: archived, and unarchived
   await page.getByRole('button', { name: 'Unarchive' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Unarchive' }).click();
   await expect(page.getByRole('status')).toContainText('Job unarchived');
-  await page.goto('/');
+  // A hash change back to the board keeps Show: archived; the default view lists it again.
+  await page.goto('/#/jobs');
+  await page.getByLabel('Show').selectOption('current');
   await expect(table.getByRole('row')).toHaveCount(11);
   await expect(table.getByText(title)).toBeVisible();
 });
@@ -219,7 +221,7 @@ test('a finished job can be archived, found under Show: archived, and unarchived
 async function archiveFromRow(page: Page): Promise<void> {
   // A plain Cancel / Archive confirm; the board always takes over a finished job's lease.
   const title = 'Migrate to pnpm';
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const table = page.getByRole('table', { name: 'Factory jobs' });
   const rowOf = (t: string) => table.getByRole('row').filter({ hasText: t });
   // Only finished rows offer Archive: the completed and the cancelled job.
@@ -291,7 +293,7 @@ const WIDTHS = [800, 1000, 1440];
 for (const width of WIDTHS) {
   test(`app bar at ${String(width)}px: labels inside, controls apart`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/#/jobs');
     await expect(page.getByRole('table', { name: 'Factory jobs' })).toBeVisible();
     const bar = must(await page.locator('header').boundingBox());
     // Field roots, in toolbar order, each with its shrunk label (which sits above the field).
@@ -341,7 +343,7 @@ for (const width of [800, 1000]) {
         await page.addInitScript({
           content: `localStorage.setItem('orch.board.hiddenColumns', '[]');`,
         });
-      await page.goto('/');
+      await page.goto('/#/jobs');
       const table = page.getByRole('table', { name: 'Factory jobs' });
       await expect(table.getByRole('row')).toHaveCount(11);
       for (const name of ['Job', 'Status'])
@@ -427,7 +429,7 @@ for (const width of [800, 1440]) {
 
 test('board at 1440px renders every default column', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const table = page.getByRole('table', { name: 'Factory jobs' });
   for (const name of [
     'Job',
@@ -446,7 +448,7 @@ test('board at 1440px renders every default column', async ({ page }) => {
 
 test('every board action is reachable at 800px', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const table = page.getByRole('table', { name: 'Factory jobs' });
   await expect(table.getByRole('row')).toHaveCount(11);
   await withinWidth(page, page.getByRole('button', { name: 'Columns' }));
@@ -475,7 +477,7 @@ test('the board loads without a 404 or console error and has an inline icon', as
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
-  await page.goto('/#/');
+  await page.goto('/#/jobs');
   await expect(page.getByRole('table', { name: 'Factory jobs' })).toBeVisible();
   await expect(page).toHaveTitle(/orch$/);
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml,/);
@@ -485,7 +487,7 @@ test('the board loads without a 404 or console error and has an inline icon', as
 
 test('board controls appear only on the board', async ({ page }) => {
   const { ids } = state();
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const filter = page.getByRole('searchbox', { name: 'Filter' });
   await filter.fill('pnpm');
   // A hash change, not a reload: the filter state lives in the page.
@@ -495,13 +497,13 @@ test('board controls appear only on the board', async ({ page }) => {
   await expect(filter).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Repository' })).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Show' })).toHaveCount(0);
-  await go('#/');
+  await go('#/jobs');
   await expect(filter).toHaveValue('pnpm');
   await expect(page.getByRole('combobox', { name: 'Show' })).toBeVisible();
 });
 
 test('filters by text and sorts by a header', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const table = page.getByRole('table', { name: 'Factory jobs' });
   await expect(table.getByRole('row')).toHaveCount(11);
   const filter = page.getByRole('searchbox', { name: 'Filter' });
@@ -528,7 +530,9 @@ test('filters by text and sorts by a header', async ({ page }) => {
 });
 
 test('a board URL with Show and sort survives a reload (ticket 0007)', async ({ page }) => {
+  // A board URL from before Home (ticket 0258) lands on the same settings under #/jobs.
   await page.goto('/#/?show=finished&sort=job:desc');
+  await expect(page).toHaveURL(/#\/jobs\?show=finished&sort=job:desc$/);
   for (const pass of ['load', 'reload']) {
     if (pass === 'reload') await page.reload();
     await expect(page.getByRole('combobox', { name: 'Show' })).toHaveValue('finished');
@@ -536,6 +540,22 @@ test('a board URL with Show and sort survives a reload (ticket 0007)', async ({ 
       page.getByRole('table', { name: 'Factory jobs' }).getByRole('columnheader', { name: 'Job' }),
     ).toHaveAttribute('aria-sort', 'descending');
   }
+});
+
+test('Home and Repos (ticket 0258): what needs you, docs, and one row per repository', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle('Home · orch');
+  await expect(page.getByRole('heading', { name: 'Needs you' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Docs' }).getByRole('link')).toHaveCount(5);
+  await page
+    .getByRole('navigation', { name: 'Sections' })
+    .getByRole('link', { name: 'Repos' })
+    .click();
+  const table = page.getByRole('table', { name: 'Repositories' });
+  await expect(table.getByRole('link', { name: 'github.com/acme/beta' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Models' })).toBeVisible();
 });
 
 test('a reviewer link survives a reload (ticket 0007)', async ({ page }) => {
@@ -640,7 +660,7 @@ test('controls cannot bypass workflow rules, and never claim to wake a session',
   await expect(page.getByText('Waiting for a session.')).toBeVisible();
 
   // Board reflects the change on refresh.
-  await page.goto('/');
+  await page.goto('/#/jobs');
 });
 
 test('CI escalations: close-out is offered only where the workflow allows it', async ({ page }) => {
@@ -715,12 +735,12 @@ test('CI escalations: close-out is offered only where the workflow allows it', a
   await expect(page.locator('[data-state="completed"]')).toHaveAttribute('data-outcome', 'human');
   await expect(page.getByTestId('completion')).toContainText('Completed by human close-out');
   await expect(page.getByText('human close-out').first()).toBeVisible();
-  await page.goto('/');
+  await page.goto('/#/jobs');
 });
 
 test('keyboard: job links are reachable with Tab and open with Enter', async ({ page }) => {
   const { ids } = state();
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const link = page.getByRole('link', { name: 'Add health endpoint' });
   await link.focus();
   await expect(link).toBeFocused();
@@ -731,7 +751,7 @@ test('keyboard: job links are reachable with Tab and open with Enter', async ({ 
 
 test('API refuses cross-origin mutations even from the browser', async ({ page }) => {
   const { ids } = state();
-  await page.goto('/');
+  await page.goto('/#/jobs');
   const result = await page.evaluate(async (id) => {
     const r = await fetch(`/api/jobs/${id}/actions`, {
       method: 'POST',
@@ -747,13 +767,13 @@ test('API refuses cross-origin mutations even from the browser', async ({ page }
 test('tickets: the queue lists the seeded tickets, one opens, and the list comes back', async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/#/jobs');
   // The shared header shows the factory's status on every section, not only on Tickets.
   const status = page.getByRole('region', { name: 'Factory status' });
   await expect(status).toContainText('idle');
   await page.goto('/#/runs');
   await expect(status).toContainText('idle');
-  await page.goto('/');
+  await page.goto('/#/jobs');
   await page
     .getByRole('navigation', { name: 'Sections' })
     .getByRole('link', { name: 'Tickets' })

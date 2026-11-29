@@ -1,0 +1,209 @@
+/**
+ * Read models for Home and the Repos tab (ticket 0258): what waits for a person across every
+ * repository, and one row per known repository. Display only; every rule is an existing one in
+ * `ops/` or `core/`, and nothing here writes.
+ */
+import { ROLES, poolFor } from '../core/roles.ts';
+import { ticketKey } from '../core/tickets.ts';
+import { personMergeStep, TERMINAL_STATUSES } from '../core/workflow.ts';
+import { choiceLinks, needsHuman, policyDrift } from '../ops/actions.ts';
+import { configPath, loadConfig } from '../ops/factory.ts';
+import { checkReadiness } from '../ops/init.ts';
+import { mergeAuthorized } from '../ops/merge.ts';
+import { repoCheckout, repoScope, scopesOverlap } from '../ops/repo.ts';
+import { runnerSlots } from '../ops/runner-state.ts';
+import { FINISH_OPTIONS, listTickets, ticketFinish } from '../ops/tickets.ts';
+import type { Store } from '../storage/client.ts';
+import { eventsByJob, latestEventsByJob } from '../storage/events.ts';
+import { listJobs } from '../storage/jobs.ts';
+import { listRuns } from '../storage/verification.ts';
+import { board } from './api.ts';
+import type { HomeView, NeedsItem, RepoRow, ReposOverview } from './types.ts';
+
+const jobHref = (id: string) => `#/jobs/${id}`;
+
+/**
+ * Home's Needs you list, in this order, each job once: needs-human jobs with their choices,
+ * completed jobs whose PR only a person may merge, jobs waiting on an accepted policy, then
+ * in-progress tickets no job is working on.
+ */
+export function home(store: Store, dashboardStale: boolean): HomeView {
+  const all = listJobs(store.db);
+  const jobs = all.filter((j) => j.archivedAt === null);
+  const needs: NeedsItem[] = [];
+  const seen = new Set<string>();
+  const item = (i: Omit<NeedsItem, 'choices' | 'finish'> & Partial<NeedsItem>) => {
+    if (seen.has(i.ref)) return;
+    seen.add(i.ref);
+    needs.push({ choices: [], finish: [], ...i });
+  };
+  const base = (j: (typeof jobs)[number]) => ({
+    repo: j.repo,
+    ref: j.id,
+    title: j.title,
+    href: jobHref(j.id),
+  });
+
+  for (const j of jobs) {
+    const view = needsHuman(store, j);
+    if (view === null) continue;
+    item({ kind: 'needs-human', ...base(j), text: view.needed, choices: choiceLinks(j.id, view) });
+  }
+
+  const rows = new Map(board(store).map((r) => [r.id, r]));
+  const completed = jobs.filter((j) => j.status === 'completed' && j.prState !== 'merged');
+  const stops = latestEventsByJob(
+    store.db,
+    completed.map((j) => j.id),
+    ['runner.stopped'],
+  );
+  for (const j of completed) {
+    if (rows.get(j.id)?.blocker?.kind !== 'stopped') continue;
+    const code = stops.get(j.id)?.get('runner.stopped')?.payload['code'];
+    const key = j.ticketId === null ? '?' : ticketKey(j.ticketId);
+    const step = typeof code === 'string' ? personMergeStep(code, j.id, key) : null;
+    if (step !== null) item({ kind: 'person-merge', ...base(j), text: step });
+  }
+
+  for (const j of jobs) {
+    if (TERMINAL_STATUSES.includes(j.status) || seen.has(j.id) || !policyDrift(store, j)) continue;
+    item({
+      kind: 'accept-policy',
+      ...base(j),
+      text: 'Its factory.json changed: accept the new verification policy, or rework the job.',
+    });
+  }
+
+  for (const t of listTickets(store, { status: 'in-progress' }).tickets) {
+    if (t.activeJob !== null) continue;
+    const last = all.find((j) => j.ticketId === t.id);
+    const state =
+      last?.prState === 'merged'
+        ? 'merged, not closed'
+        : last?.status === 'completed'
+          ? 'awaiting integration'
+          : 'in progress';
+    const finish = ticketFinish(store, t.id) === null ? [] : FINISH_OPTIONS;
+    item({
+      kind: 'ticket',
+      repo: t.repo,
+      ref: t.key,
+      title: t.title,
+      href: `#/tickets/${t.key}`,
+      text: state,
+      finish: finish.map((o) => ({
+        label: o.label,
+        href: `#/tickets/${t.key}?finish=${o.finish}`,
+      })),
+    });
+  }
+  return { needs, dashboardStale };
+}
+
+const WEEK_MS = 7 * 86_400_000;
+
+/**
+ * One row's checkout, controller scope, and readiness. A checkout that stops answering Git makes
+ * only its own row say so; the other rows are still read.
+ */
+function readCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: string) {
+  try {
+    const { checkout, reason } = repoCheckout(recorded, identity);
+    return {
+      checkout,
+      reason,
+      scope: repoScope(identity, checkout),
+      readiness: checkout === null ? null : checkReadiness(checkout),
+    };
+  } catch (err) {
+    return {
+      checkout: null,
+      reason: `its checkout did not answer Git: ${err instanceof Error ? err.message : String(err)}`,
+      scope: repoScope(identity, null),
+      readiness: null,
+    };
+  }
+}
+
+/**
+ * The Repos tab: one row per repository identity among tickets, jobs, and `mergeRepos`. Runs Git
+ * for each repository (checkout, scope, readiness), so it is read on demand, never polled.
+ */
+export function reposOverview(store: Store, at = Date.now()): ReposOverview {
+  const config = loadConfig(store);
+  const tickets = listTickets(store).tickets;
+  const jobs = listJobs(store.db);
+  const recorded = [...tickets, ...jobs];
+  const identities = [
+    ...new Set([...tickets.map((t) => t.repo), ...jobs.map((j) => j.repo), ...config.mergeRepos]),
+  ].sort();
+  const boardRows = board(store);
+  const slots = runnerSlots(store.paths).flatMap((s) =>
+    s.key === undefined ? [] : [{ key: s.key, commonDir: s.commonDir }],
+  );
+  const cutoff = at - WEEK_MS;
+  // Runs and flaky events are filtered by their own time: a stalled job's still count.
+  const flakyOf = eventsByJob(
+    store.db,
+    jobs.map((j) => j.id),
+    ['verification.flaky'],
+  );
+
+  const rows = identities.map((identity): RepoRow => {
+    const { checkout, reason, scope, readiness } = readCheckout(recorded, identity);
+    const slotKeys =
+      scope === null
+        ? []
+        : [
+            ...new Set([
+              scope.key,
+              ...slots.filter((s) => scopesOverlap(scope, s)).map((s) => s.key),
+            ]),
+          ];
+    const mine = tickets.filter((t) => t.repo === identity);
+    let flaky = 0;
+    let runs = 0;
+    for (const j of jobs.filter((x) => x.repo === identity)) {
+      flaky += (flakyOf.get(j.id) ?? []).filter((e) => Date.parse(e.createdAt) >= cutoff).length;
+      runs += listRuns(store.db, j.id).filter(
+        (r) => r.completedAt !== null && Date.parse(r.completedAt) >= cutoff,
+      ).length;
+    }
+    return {
+      identity,
+      checkout,
+      checkoutReason: reason,
+      slotKeys,
+      tickets: {
+        ready: mine.filter((t) => t.ready).length,
+        inProgress: mine.filter((t) => t.status === 'in-progress').length,
+        blocked: mine.filter((t) => t.status === 'open' && !t.ready).length,
+      },
+      prs: boardRows
+        .filter(
+          (r) =>
+            r.repo === identity &&
+            r.pr.phase !== 'no-pr' &&
+            r.pr.state !== 'merged' &&
+            r.pr.state !== 'closed',
+        )
+        .map((r) => ({ jobId: r.id, title: r.title, url: r.pr.url, phase: r.pr.phase, ci: r.ci })),
+      readiness:
+        readiness === null
+          ? null
+          : {
+              status: readiness.status,
+              ready: readiness.ready,
+              detail: readiness.detail,
+              next: readiness.next,
+            },
+      autoMerge: mergeAuthorized(store, identity),
+      flake: { flaky, runs },
+    };
+  });
+  return {
+    rows,
+    models: ROLES.map((r) => ({ role: r.name, pool: poolFor(config.models, r) })),
+    configFile: configPath(store),
+  };
+}

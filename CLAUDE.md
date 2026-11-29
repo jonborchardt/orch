@@ -96,7 +96,9 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   storage. The Tickets section (`web/src/Tickets.tsx`, `TicketDetail.tsx`) only shows what
   `/api/tickets` computed and posts ticket actions; `web/src/ticketState.ts` is presentation, never
   a readiness or lifecycle rule. `GET /api/runner` is `runnerStatus` and nothing else: no route
-  starts, stops, or resumes the controller. `web/` is the React + MUI client with its own `tsconfig.json`; it imports only
+  starts or resumes the controller, and one route (`POST /api/controllers/stop`) files a stop
+  request for a live slot through `stopController` in `ops/actions.ts`, never a signal (decision
+  2026-11-28-dashboard-files-controller-stops). `web/` is the React + MUI client with its own `tsconfig.json`; it imports only
   `src/server/types.ts` and `src/ops/actions.ts` types from `src/`. Colours, type, and spacing
   come from the theme module `web/src/theme.ts`; components never add their own values.
 - The CLI is one-shot: open the store, do one operation, print, exit. No daemons, timers, or

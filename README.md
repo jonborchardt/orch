@@ -63,8 +63,10 @@ Dated, sourced, and per category: [docs/landscape.md](docs/landscape.md).
 - **Recovery and human escalation.** State lives in the database, artifacts, and Git, never in a
   conversation; every retry is bounded; a decision only a person can make is a `needs-human`
   stage the job cannot leave by itself ([docs/operations.md](docs/operations.md)).
-- **Dashboard and CLI.** `orch ui` shows jobs, tickets, the controller's status, and the human
-  decisions; the CLI does everything else ([docs/dashboard.md](docs/dashboard.md)).
+- **Dashboard and CLI.** `orch ui` shows what needs you, each repository, jobs, tickets, the
+  controller's status, and the human decisions; it can file a controller stop request, while
+  starting and resuming one stays a command you run; the CLI does everything else
+  ([docs/dashboard.md](docs/dashboard.md)).
 
 ## How it fits together
 

@@ -2,8 +2,9 @@
 
 The optional local dashboard: what it shows, how its status is derived, its security model, and
 how it is tested. The dashboard manages and observes work; the CLI and Claude Code sessions remain
-where work is executed. It has no controller start, stop, or resume control and no chat with an
-agent. Operating the factory: [operations.md](operations.md).
+where work is executed. It has no controller start or resume control (Start and Resume copy the
+command to run in a terminal), Stop next and Stop only file the stop request `orch stop` files
+(decision 2026-11-28-dashboard-files-controller-stops), and there is no chat with an agent. Operating the factory: [operations.md](operations.md).
 
 ## Dashboard
 
@@ -21,15 +22,18 @@ started it with a piped stdin closes that pipe. A null or closed stdin is ignore
 scheduled task, or a background shell can launch it (`orch ui --port 0 < /dev/null &`, or `< NUL`
 on Windows) and it keeps serving; a pipe that closes at once (`echo | orch ui`) still stops it.
 
-**Sections.** The app bar has five: **Jobs** (`#/`, and `#/jobs/<id>` for one job), **Tickets**
-(`#/tickets`, and `#/tickets/<id>` for one ticket), **Runs** (`#/runs`), **Agents** (`#/agents`),
-and **Usage** (`#/usage`). Each is a link, so every view can be opened, reloaded, and bookmarked by
-its URL. The board's Show, Repository, Filter, and sort live in
-`#/?show=&repo=&q=&sort=<column>:asc|desc` (defaults omitted, so the default board is `#/`), a job's
-tab in `#/jobs/<id>/<tab>`, and a review round and reviewer in
-`#/jobs/<id>/reviews/<round>[/<reviewer>]`; a board change replaces the URL (the Filter after a
-400 ms pause), a tab click pushes one, and a `hashchange` to a bare `#/` keeps the current board
-settings, so only a fresh load of `#/` shows the defaults. The job counts, the job filters, and the
+**Sections.** The app bar has seven: **Home** (`#/`, the landing view), **Repos** (`#/repos`, and
+`#/repos/<encoded identity>` for one repository), **Tickets** (`#/tickets`, and `#/tickets/<id>`
+for one ticket), **Jobs** (`#/jobs`, and `#/jobs/<id>` for one job), **Runs** (`#/runs`),
+**Agents** (`#/agents`), and **Usage** (`#/usage`). Each is a link, so every view can be opened,
+reloaded, and bookmarked by its URL; any other hash is Home, and the `orch factory` brand links
+Home. The board's Show, Repository, Filter, and sort live in
+`#/jobs?show=&repo=&q=&sort=<column>:asc|desc` (defaults omitted, so the default board is
+`#/jobs`); a board hash from before Home (`#/?show=...`, any board parameter) is replaced, not
+pushed, by the same parameters under `#/jobs`. A job's tab is in `#/jobs/<id>/<tab>`, and a review
+round and reviewer in `#/jobs/<id>/reviews/<round>[/<reviewer>]`; a board change replaces the URL
+(the Filter after a 400 ms pause), a tab click pushes one, and a `hashchange` to a bare `#/jobs`
+keeps the current board settings, so only a fresh load of `#/jobs` shows the defaults. The job counts, the job filters, and the
 board's error alert show only in Jobs; a section
 polls only what it shows, so the ticket queue is not read while Jobs is open and the job board
 rests while any other section is. Usage does not poll its own data: it loads on open, on a range
@@ -65,7 +69,8 @@ update when there is one, and "retries every N s"; only the error and retry sent
 more than three refresh intervals it reads `Not updating` with the last update time. Either
 clears with the next good poll, and the last good content stays shown under it. Before the first
 response nothing is shown. There is no control in the box and no Retry: the next poll is the
-retry, and the controller is started, stopped, and resumed from the CLI only. The job detail page
+retry; the controller is started and resumed from the CLI only, and stop requests are filed from
+the Repos tab (below) or `orch stop`. The job detail page
 has no plain Refresh button either; its own poll keeps it current.
 
 **Installed build.** Under the Factory status box, on every section, a warning shows `build.message` from
@@ -76,6 +81,73 @@ While a controller runs, the advice says to run `orch stop next` first (`buildFo
 `src/ops/run.ts`), since rebuilding mid-run halts it. It comes from the shared header's runner
 poll, every refresh interval. Local refs only, nothing is fetched; no stamp, or a
 failed request, shows nothing.
+
+**Home** (`#/`, `web/src/Home.tsx`) is the landing view. Its **Needs you** list comes from
+`GET /api/home` (`home` in `src/server/home.ts`, read-only, polled like the other sections) and
+names each item's repository. In this order, each job once: every unarchived `needs-human` job
+with its `needed` sentence and one link per choice (`choiceLinks`; an unavailable choice has no
+link, and a link opens this dashboard's own port); every unarchived completed job whose PR is not
+merged and whose blocker is the controller's `runner.stopped` with a code `personMergeStep` gives a
+step for (for example `workflow-changed`), with that step; every unfinished job that may
+`accept-policy` (`policyDrift`); and every `in-progress` ticket no unfinished job works on, with
+`awaiting integration`, `merged, not closed`, or `in progress` from its newest job, plus the
+`?finish=` links when its PR merged with boxes left. Empty, it reads "Nothing needs you." The
+Factory status box and Installed build warning above it are the shared ones every section shows.
+When `orch ui` starts, the server records the modification time of `web/dist/index.html`; while
+the file is newer, `dashboardStale` is true and Home warns that this server is older than the web
+build and that `orch ui` should be restarted (no file, no warning). Home also links README,
+getting started, workflow, dashboard, and decisions on GitHub's `main`, each in a new tab with
+`rel="noreferrer noopener"`; nothing is fetched for them.
+
+**Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
+job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in
+`src/server/home.ts`). It runs Git for every repository, so it loads when the section opens and
+from its Refresh button, never on a poll; each row's controller comes from the shared runner
+poll. A row shows:
+
+- its checkout: the newest ticket's or job's recorded path that still exists, is a Git
+  repository, and resolves to the identity (`repoCheckout` in `src/ops/repo.ts`), else why there
+  is none;
+- its controller: the runner poll's entry whose `key` is one of the row's `slotKeys` (the slots
+  `scopesOverlap` matches with the row's scope), with its ticket, job, and stop requests, else
+  `idle`. While the whole-queue controller has an open slot, a leading **Every repository** row
+  shows it;
+- ready, in-progress, and blocked ticket counts (the server's `ready` and `blockedBy`);
+- its open PRs (a recorded PR neither merged nor closed), with their phase and CI chips;
+- `factory.json` readiness (`checkReadiness` on the checkout): status, detail, and next step;
+- an **Auto-merge** switch (`mergeAuthorized`);
+- verify flakes over the last 7 days: `verification.flaky` events of its jobs out of the
+  verification runs completed then, as "n of m runs", or "Unavailable" with no runs.
+
+**Stop next** and **Stop** show on a running controller. Both post
+`{ action: 'stop', which: 'next'|'now', slot }` to `POST /api/controllers/stop` (`stopController`
+in `src/ops/actions.ts`). The server takes the slot only from the keys `runnerSlots` lists,
+refuses (422) a slot with no live controller now, files `requestStop`, and returns at once: no
+wait, no discard of an interrupted session, no signal. Stop asks first: the Claude session is
+ended and the job kept as it is for `orch resume`. The next runner poll shows the request.
+**Start** (no open overlapping slot and no whole-queue controller, a ready ticket, and a
+checkout) and **Resume** (an interrupted slot with a checkout; the whole-queue slot needs none)
+copy `orch start --repo <checkout>` or `orch resume --repo <checkout>` (`orch resume` for the
+whole queue), the path double-quoted when it holds whitespace, and show "Run this in a terminal".
+They send no request. A row without a checkout shows the reason instead.
+
+The **Auto-merge** switch posts `{ repo: <identity>, enabled }` to `POST /api/repos/merge`
+(`setRepositoryMerge` in `src/ops/actions.ts`). Turning it on asks first: the controller and
+`orch job merge` may then merge this repository's verified PRs without a click, and every merge
+check still applies. Turning it off posts at once. The server picks the checkout by the same rule
+and runs `setMergeAuthorization` on it (the `orch factory config merge` operation, other keys
+kept), after `setMergeForRepository` in `src/ops/merge.ts` checks that the checkout still
+resolves to that identity; otherwise it refuses and writes nothing. With no checkout, disabling
+removes the identity from `mergeRepos` and enabling is refused, so the switch is disabled with
+the reason.
+
+Below the table, a read-only **Models** table lists each role's pool as `orch factory config`
+resolves it (`poolFor`), with the config file's path; models are edited in that file.
+
+A repository's detail (`#/repos/<encoded identity>`) lists its tickets (`/api/tickets?repo=`),
+its jobs (`/api/jobs?repo=`), and its runs aggregate (`GET /api/runs?repo=<identity>`, the Runs
+rules restricted to its jobs), each with a link to the matching section. An unknown identity says
+so.
 
 **Runs** (`GET /api/runs`, `runs` in `src/server/api.ts`) aggregates every job in every repository,
 archived ones included, from rows already stored; nothing is estimated, and a value that cannot be
@@ -300,7 +372,7 @@ the first response arrives. The page refreshes every few seconds while visible. 
 the board or a job's detail shows a progress bar; after that a thin `Refreshing` bar in a fixed slot
 under the app bar shows while a poll is in flight. Archived jobs (see **Archive** below) are left
 out of every filter except `archived`, which shows only them, each marked with an `archived` chip.
-The Filter, Repository, and Show controls appear only on the board (`#/`), wrapping together as one
+The Filter, Repository, and Show controls appear only on the board (`#/jobs`), wrapping together as one
 group; a job's detail page has no board to filter, so they are not rendered there, and their values
 are kept for the return to the board. The summary chips stay on every page.
 
@@ -325,7 +397,12 @@ text buttons, styled like Copy resume, with a tooltip saying what they do. Eithe
 plain Cancel / Archive (or Unarchive) confirm. Only finished jobs qualify; finishing releases a job,
 but a session may have claimed it again (to observe CI), so the board always sends `force` to take
 it over; the server decides as for any action, and the board reloads afterwards.
-Nothing archives automatically.
+Nothing archives automatically. **Archive old finished jobs**, above the table, asks for N (a whole
+number of at least 1, default 14) and makes one `POST /api/jobs/archive` with `{ days }`
+(`archiveFinished` in `src/ops/actions.ts`): every unarchived completed or cancelled job that
+finished more than N days ago (`completedAt`, else its newest `job.completed` or `job.cancelled`
+event) goes through the same per-job Archive, so each records `job.archived`. The answer lists the
+archived ids and the skipped ones with why (for example `finish unknown`).
 
 **Job detail** (`#/jobs/<id>`) has twelve tabs, in this order (`TABS` in `web/src/tabs.ts`):
 Overview, Spec, Build, Reviews, Findings, Decision, Artifacts, Events, Session (the Claude Code
