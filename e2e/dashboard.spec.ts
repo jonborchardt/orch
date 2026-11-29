@@ -210,7 +210,9 @@ test('a finished job can be archived, found under Show: archived, and unarchived
   await page.getByRole('button', { name: 'Unarchive' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Unarchive' }).click();
   await expect(page.getByRole('status')).toContainText('Job unarchived');
+  // A hash change back to the board keeps Show: archived; the default view lists it again.
   await page.goto('/#/jobs');
+  await page.getByLabel('Show').selectOption('current');
   await expect(table.getByRole('row')).toHaveCount(11);
   await expect(table.getByText(title)).toBeVisible();
 });
