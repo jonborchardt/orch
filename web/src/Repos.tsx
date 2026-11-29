@@ -115,7 +115,6 @@ function ControllerButtons({
   if (c?.state === 'running') {
     // The whole-queue slot is one controller for every repository: its buttons say so on any row.
     const whole = c.key === null;
-    const target = whole ? WHOLE_QUEUE : name;
     const suffix = whole ? ' (whole queue)' : '';
     return (
       <Stack direction="row" spacing={0.5}>
@@ -123,7 +122,7 @@ function ControllerButtons({
           aria-label={
             whole
               ? 'Stop next (whole queue): stops the controller for every repository'
-              : `Stop next for ${target}`
+              : `Stop next for ${name}`
           }
           onClick={() => {
             onStop(c, 'next');
@@ -134,9 +133,7 @@ function ControllerButtons({
         <Button
           color="error"
           aria-label={
-            whole
-              ? 'Stop (whole queue): stops the controller for every repository'
-              : `Stop ${target}`
+            whole ? 'Stop (whole queue): stops the controller for every repository' : `Stop ${name}`
           }
           onClick={() => {
             onStop(c, 'now');
