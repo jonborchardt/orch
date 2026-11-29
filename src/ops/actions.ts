@@ -45,7 +45,7 @@ import {
 import { allTickets } from '../storage/tickets.ts';
 import type { Event, Job } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
-import { type RepoCheckout, repoCheckout } from './repo.ts';
+import { repoCheckout } from './repo.ts';
 import { terminalAt } from './stats.ts';
 import { ghCwd, observePr } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
@@ -899,11 +899,6 @@ export function stopController(
   };
 }
 
-/** The checkout candidate of a repository row, from every ticket and job recorded for it. */
-export function repositoryCheckout(store: Store, identity: string): RepoCheckout {
-  return repoCheckout([...allTickets(store.db), ...listJobs(store.db)], identity);
-}
-
 /**
  * The Repos tab's auto-merge switch: `orch factory config merge enable|disable` on the row's
  * checkout, picked here and re-checked against `identity` before anything is written.
@@ -913,7 +908,7 @@ export function setRepositoryMerge(
   identity: string,
   enabled: boolean,
 ): { repo: string; enabled: boolean; message: string } {
-  const { candidate } = repositoryCheckout(store, identity);
+  const { candidate } = repoCheckout([...allTickets(store.db), ...listJobs(store.db)], identity);
   const r = setMergeForRepository(store, identity, candidate, enabled);
   return {
     repo: r.repo,

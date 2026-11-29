@@ -1135,14 +1135,7 @@ function vscodeLink(dir: string): string {
 
 /** Validate an action request body from the network before it reaches the domain layer. */
 export function parseAction(body: unknown): ActionRequest & { to?: Stage } {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    throw new ValidationError('Body must be a JSON object.');
-  }
-  const b = body as Record<string, unknown>;
-  const allowed = new Set(['action', 'reason', 'force', 'to', 'choice', 'content']);
-  for (const k of Object.keys(b)) {
-    if (!allowed.has(k)) throw new ValidationError(`Unknown field: ${k}`);
-  }
+  const b = objectBody(body, ['action', 'reason', 'force', 'to', 'choice', 'content']);
   const action = b['action'];
   if (typeof action !== 'string' || !DASHBOARD_ACTIONS.includes(action as DashboardAction)) {
     throw new ValidationError(`action must be one of ${DASHBOARD_ACTIONS.join(', ')}`);
@@ -1185,8 +1178,8 @@ export function parseAction(body: unknown): ActionRequest & { to?: Stage } {
   return out;
 }
 
-/** A JSON object body with only `allowed` keys, every one of them present. */
-function exactly(body: unknown, allowed: readonly string[]): Record<string, unknown> {
+/** A JSON object body with no keys outside `allowed`. */
+function objectBody(body: unknown, allowed: readonly string[]): Record<string, unknown> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     throw new ValidationError('Body must be a JSON object.');
   }
@@ -1194,6 +1187,12 @@ function exactly(body: unknown, allowed: readonly string[]): Record<string, unkn
   for (const k of Object.keys(b)) {
     if (!allowed.includes(k)) throw new ValidationError(`Unknown field: ${k}`);
   }
+  return b;
+}
+
+/** A JSON object body with only `allowed` keys, every one of them present. */
+function exactly(body: unknown, allowed: readonly string[]): Record<string, unknown> {
+  const b = objectBody(body, allowed);
   for (const k of allowed) if (!(k in b)) throw new ValidationError(`Missing field: ${k}`);
   return b;
 }

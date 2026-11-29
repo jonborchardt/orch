@@ -56,8 +56,8 @@ import { statusColor } from './theme.ts';
 const RUNNER_COLOR = { running: statusColor.running, interrupted: 'warning' } as const;
 
 /** A path as one shell argument: double-quoted when it contains whitespace. */
-export const shellArg = (p: string) => (/\s/.test(p) ? `"${p}"` : p);
-export const repoHref = (identity: string) => `#/repos/${encodeURIComponent(identity)}`;
+const shellArg = (p: string) => (/\s/.test(p) ? `"${p}"` : p);
+const repoHref = (identity: string) => `#/repos/${encodeURIComponent(identity)}`;
 
 /** One repository row's controller: the runner poll's entry for a slot that overlaps it. */
 const controllerOf = (row: RepoRow, runner: RunnerStatus | null) =>
