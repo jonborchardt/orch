@@ -294,7 +294,10 @@ function viewOf(store: Store, id: number): TicketView {
  * (and clones of its remote); anything else is an
  * identity (`github.com/o/r`) or its last segment (`r`), which must name one repository.
  */
-function repoFilter(all: readonly TicketView[], value: string): (t: TicketView) => boolean {
+export function repoFilter<T extends { repo: string; repoPath: string }>(
+  all: readonly T[],
+  value: string,
+): (t: T) => boolean {
   // A bare word is a name even when a directory of that name happens to sit in the cwd.
   const pathLike = isAbsolute(value) || value.startsWith('.') || /[\\/]/.test(value);
   if (pathLike && existsSync(value) && findProjectRoot(value) !== undefined) {

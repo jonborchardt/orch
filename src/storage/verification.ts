@@ -219,6 +219,16 @@ export function markFlaky(
   });
 }
 
+/** Every run of every job, oldest first (the metrics read model filters by job). */
+export function allRuns(db: Db): VerificationRun[] {
+  return db.select().from(verificationRuns).orderBy(verificationRuns.id).all();
+}
+
+/** Every base integration of every job, oldest first. */
+export function allIntegrations(db: Db): Integration[] {
+  return db.select().from(integrations).orderBy(integrations.id).all();
+}
+
 export function listRuns(db: Db, jobId: string): VerificationRun[] {
   return db
     .select()
