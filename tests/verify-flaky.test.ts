@@ -21,16 +21,16 @@ const TEST = 'Loading and refresh progress > shows Refreshing';
 
 /**
  * A check that prints a Vitest FAIL line for `file` and exits 1 while the counter file outside
- * the worktree holds fewer than `fails` runs, then passes.
+ * the worktree holds fewer than `fails` runs, then passes. `printed` replaces the FAIL line.
  */
-function failThenPass(file: string | null, fails: number): void {
+function failThenPass(file: string | null, fails: number, printed?: string): void {
   const counter = join(tempDir(), 'runs');
   const script =
     "const fs = require('node:fs'); const f = process.argv[1];" +
     " const n = fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0;" +
     ' fs.writeFileSync(f, String(n + 1));' +
     ` if (n < ${String(fails)}) {` +
-    (file ? ` console.error(' FAIL  ${file} > ${TEST}');` : '') +
+    (file ? ` console.error(${JSON.stringify(printed ?? ` FAIL  ${file} > ${TEST}`)});` : '') +
     ' process.exit(1); }';
   setBaselinePolicy([{ id: 'unit', command: 'node', args: ['-e', script, counter] }]);
 }
@@ -108,6 +108,30 @@ describe('verify flags likely flakes', () => {
     expect(detail(store, c.id).events.some((e) => e.type === 'verification.flaky')).toBe(true);
     verify(store, c); // another pass does not flag again
     expect(flakes(c)).toHaveLength(1);
+  });
+
+  it('names the Playwright test of a failure that passes on a rerun (ticket 0239)', () => {
+    // The spec file is changed by the job, so only rule (a) can fire.
+    const file = 'e2e/studio-audio.spec.ts';
+    failThenPass(file, 1, '  1) [studio] › e2e\\studio-audio.spec.ts:21:1 › audio lab loads ');
+    const c = start(store, clone);
+    commitFile(c.wt, file, 'test 1\n');
+    const r1 = verify(store, c);
+    expect(r1.status).toBe('failed');
+    expect(flakes(c)).toEqual([]);
+    expect(verify(store, c).status).toBe('passed');
+    const [payload, ...rest] = flakes(c).map((e) => e.payload);
+    expect(rest).toEqual([]);
+    expect(payload).toMatchObject({
+      runId: r1.runId,
+      rule: 'passed-on-rerun',
+      tests: [{ file, line: 21, name: 'audio lab loads' }],
+    });
+    expect(payload?.['reason']).toMatch(
+      new RegExp(
+        `^e2e/studio-audio\\.spec\\.ts > audio lab loads failed in run ${String(r1.runId)} `,
+      ),
+    );
   });
 
   it('flags a run once: an unchanged-file flag is not repeated by a later pass', () => {

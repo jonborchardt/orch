@@ -1,7 +1,7 @@
 /**
  * Likely flaky verification failures (decision 2026-11-18-flag-likely-flaky-verification-failures).
- * Pure: read failing Vitest tests from a check log, decide whether a failed run looks like a flake,
- * and the view shown for the newest flag. A flag is a label for a human, never a verdict: it never
+ * Pure: read failing tests (Vitest `FAIL` lines, Playwright list-reporter failure lines) from a
+ * check log, decide whether a failed run looks like a flake, and the view shown for the newest flag. A flag is a label for a human, never a verdict: it never
  * changes a run's status, its validity, or a gate.
  */
 import { stripVTControlCharacters } from 'node:util';
@@ -13,10 +13,12 @@ export const FLAKY_EVENT = 'verification.flaky';
 
 export type FlakeRule = 'passed-on-rerun' | 'unchanged-file';
 
-/** A failing test, or a whole file (`name: null`), as Vitest printed it. */
+/** A failing test, or a whole file (`name: null`), as Vitest or Playwright printed it. */
 export interface FailedTest {
   file: string;
   name: string | null;
+  /** Playwright only: the test's line. Not part of its identity (it shifts between branches). */
+  line?: number;
 }
 
 export interface Flake {
@@ -43,25 +45,52 @@ export function stripControl(s: string): string {
   return stripVTControlCharacters(s).replace(ANY_CONTROL, ' ');
 }
 
-/** ` FAIL  <file> > <suite> > <test>` and ` FAIL  <file>` lines, de-duplicated, in log order. */
+/**
+ * A Playwright list-reporter failure: the numbered header `N) [project] › <path>:<line>:<col> ›
+ * <title>` or the same entry without the number in the end-of-run summary; `[project] › ` is
+ * optional. Anchored at the trimmed line's start, so a progress line (`ok  1 [p] › ...`, `x`, `✓`,
+ * `✘`, `-`) is never read: its status mark is followed by a space, not a location. Linear on long
+ * space runs: one anchor, no nested quantifier, and nothing before the title crosses a space run.
+ */
+// ponytail: a path containing whitespace is not read (it is what separates a progress line's
+// status mark from its path); accept one when a real log needs it.
+const PLAYWRIGHT_FAILURE = /^(?:\d{1,9}\) )?(?:\[[^\]]*\] › )?(\S+):(\d{1,9}):\d{1,9} › (.*)$/s;
+
+function playwrightFailure(t: string): FailedTest | null {
+  const m = PLAYWRIGHT_FAILURE.exec(t);
+  const name = m?.[3]?.trim();
+  if (!m || !name) return null;
+  return { file: (m[1] ?? '').replace(/\\/g, '/'), line: Number(m[2]), name };
+}
+
+/**
+ * Vitest ` FAIL  <file> > <suite> > <test>` and ` FAIL  <file>` lines and Playwright list failure
+ * lines, de-duplicated by file and name, in log order.
+ */
 export function parseFailures(log: string): FailedTest[] {
   const out: FailedTest[] = [];
   const seen = new Set<string>();
+  const add = (test: FailedTest): void => {
+    const key = `${test.file}\0${test.name ?? ''}`;
+    if (test.file === '' || seen.has(key)) return;
+    seen.add(key);
+    out.push(test);
+  };
   const clean = stripVTControlCharacters(log.replace(/\r\n/g, '\n')).replace(CONTROL, '');
   for (const line of clean.split('\n')) {
     // trim/startsWith, not a regex: a long run of spaces must not backtrack quadratically.
     const t = line.trim();
-    if (!t.startsWith('FAIL') || !/^\s/.test(t.slice(4))) continue;
+    if (!t.startsWith('FAIL') || !/^\s/.test(t.slice(4))) {
+      const pw = playwrightFailure(t);
+      if (pw) add(pw);
+      continue;
+    }
     let body = t.slice(4).trim();
     // A suite that failed to load prints ` FAIL  <file> [ <file> ]`.
     const open = body.endsWith(']') ? body.indexOf(' [') : -1;
     if (open > 0) body = body.slice(0, open).trimEnd();
     const [file = '', ...rest] = body.split(' > ');
-    const name = rest.length > 0 ? rest.join(' > ') : null;
-    const key = `${file}\0${name ?? ''}`;
-    if (file === '' || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ file, name });
+    add({ file, name: rest.length > 0 ? rest.join(' > ') : null });
   }
   return out;
 }
