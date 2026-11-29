@@ -350,9 +350,9 @@ Optional email reports when a job needs a person or merged, and of each controll
   read), and never signal or adopt it. The refusal says how to inspect the PID; end it yourself
   and rerun, or use `orch resume --force` only if it is another program. A PID reused by another
   program is recognised by its start time and does not block.
-- Anything cooperative: subagents staying inside the worktree, reviewers reading the logs they are
-  given, a session recording itself on its job. These are stated in
-  prose and verified after the fact (fingerprints, dirty-file lists), not prevented.
+- Anything cooperative: stated in prose and at most verified after the fact, not prevented. The one
+  list is the table in
+  [docs/completion.md](docs/completion.md#enforced-and-cooperative-guarantees).
 
 ## Two repositories at once
 
@@ -437,6 +437,8 @@ Details: [docs/operations.md](docs/operations.md#backup-and-restore).
 - [docs/dashboard.md](docs/dashboard.md): the dashboard's views, actions, and security model.
 - [docs/development.md](docs/development.md): stack, layout, build, tests, migrations, install
   mechanics, Windows notes, CLI reference. `CLAUDE.md` has the rules for changing the code.
+- [docs/completion.md](docs/completion.md): when `orch` is finished (eight dimensions) and
+  what is enforced versus cooperative.
 - [docs/decisions/](docs/decisions/): one file per architectural decision.
 - [docs/session-launch.md](docs/session-launch.md): historical; what VS Code can and cannot do
   about independent sessions (the dispatch launch it supported is retired).
