@@ -120,7 +120,11 @@ function ControllerButtons({
     return (
       <Stack direction="row" spacing={0.5}>
         <Button
-          aria-label={`Stop next for ${target}`}
+          aria-label={
+            whole
+              ? 'Stop next (whole queue): stops the controller for every repository'
+              : `Stop next for ${target}`
+          }
           onClick={() => {
             onStop(c, 'next');
           }}
@@ -129,7 +133,11 @@ function ControllerButtons({
         </Button>
         <Button
           color="error"
-          aria-label={`Stop ${target}`}
+          aria-label={
+            whole
+              ? 'Stop (whole queue): stops the controller for every repository'
+              : `Stop ${target}`
+          }
           onClick={() => {
             onStop(c, 'now');
           }}

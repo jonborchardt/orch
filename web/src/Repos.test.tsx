@@ -308,7 +308,9 @@ describe('Repos table', () => {
     await ready();
     const gamma = await rowOf('github.com/acme/gamma');
     const whole = 'the whole-queue controller (every repository)';
-    const next = within(gamma).getByRole('button', { name: `Stop next for ${whole}` });
+    const next = within(gamma).getByRole('button', {
+      name: 'Stop next (whole queue): stops the controller for every repository',
+    });
     expect(next).toHaveTextContent('Stop next (whole queue)');
     fireEvent.click(next);
     await waitFor(() => {
@@ -316,7 +318,11 @@ describe('Repos table', () => {
         { url: '/api/controllers/stop', body: { action: 'stop', which: 'next', slot: null } },
       ]);
     });
-    fireEvent.click(within(gamma).getByRole('button', { name: `Stop ${whole}` }));
+    fireEvent.click(
+      within(gamma).getByRole('button', {
+        name: 'Stop (whole queue): stops the controller for every repository',
+      }),
+    );
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(`Stop ${whole}?`);
     expect(dialog).toHaveTextContent(/stops the one controller working on every repository/);

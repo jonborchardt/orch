@@ -200,7 +200,7 @@ export function setMergeForRepository(
     return writeMergeRepos(store, identity, false);
   }
   requireIdentityAt(candidate, identity);
-  return writeMergeRepos(store, identityAt(candidate), enabled);
+  return writeMergeRepos(store, identity, enabled);
 }
 
 /** `orch factory config merge <action>`: the opt-in, with the readiness grade beside it. */
