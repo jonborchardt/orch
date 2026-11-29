@@ -282,6 +282,85 @@ export function dependencyPath(
   return walk(from, []);
 }
 
+/**
+ * The ticket code of a job parked on another ticket (`orch job wait`, or a dependency a person
+ * added): not run-ending, and no person is needed (decision
+ * 2026-11-28-named-blocker-waits-on-a-ticket).
+ */
+export const WAITING_ON_TICKET = 'waiting-on-ticket';
+
+/** What the waiting rule reads about a job. */
+export interface WaitRow {
+  ticketId: number | null;
+  status: string;
+  stage: string;
+}
+
+/**
+ * The tickets a job waits on: its ticket's dependencies that are not `done`, while the job is
+ * linked to a ticket, unfinished, and not in needs-human; empty when it does not wait. The one
+ * waiting rule: no status, stage, or column says it.
+ */
+export function waitsOn(
+  job: WaitRow,
+  dependencies: readonly { id: number; status: TicketStatus }[],
+): number[] {
+  const finished = job.status === 'completed' || job.status === 'cancelled';
+  if (job.ticketId === null || finished || job.stage === 'needs-human' || job.stage === 'completed')
+    return [];
+  return dependencies.filter((d) => d.status !== 'done').map((d) => d.id);
+}
+
+/**
+ * Refuse `orch job wait` unless the job may wait on `targets`: linked to a ticket, unfinished, not
+ * in needs-human, and every target another ticket that is open or in progress. The cycle check
+ * needs every link and is storage's (`assertNoCycle`).
+ */
+export function assertMayWait(
+  job: WaitRow & { id: string },
+  targets: readonly { id: number; status: TicketStatus }[],
+): void {
+  if (job.ticketId === null) {
+    throw new WorkflowError(
+      `Job ${job.id} is not linked to a ticket, so it cannot wait on one; escalate instead.`,
+    );
+  }
+  if (job.status === 'completed' || job.status === 'cancelled' || job.stage === 'completed') {
+    throw new WorkflowError(`Job ${job.id} is ${job.status}; a finished job waits on nothing.`);
+  }
+  if (job.stage === 'needs-human') {
+    throw new WorkflowError(
+      `Job ${job.id} waits in needs-human; a person decides it (resume it first).`,
+    );
+  }
+  for (const t of targets) {
+    if (t.id === job.ticketId) {
+      throw new ValidationError(`Ticket ${ticketKey(t.id)} is the job's own ticket.`);
+    }
+    if (t.status !== 'open' && t.status !== 'in-progress') {
+      throw new ValidationError(
+        `Ticket ${ticketKey(t.id)} is ${t.status}; only an open or in-progress ticket can be waited on.`,
+      );
+    }
+  }
+}
+
+/**
+ * The tickets of a wait that is over but not yet in the job's branch: the newest `job.waiting`
+ * named only tickets that are now `done`, and no base integration started after it. Null
+ * otherwise. Times are ISO strings, so they compare as text.
+ */
+export function waitToIntegrate(
+  waited: { createdAt: string; on: readonly number[] } | undefined,
+  status: (id: number) => TicketStatus,
+  integrationsStartedAt: readonly string[],
+): number[] | null {
+  if (waited === undefined || waited.on.length === 0) return null;
+  if (!waited.on.every((id) => status(id) === 'done')) return null;
+  if (integrationsStartedAt.some((at) => at >= waited.createdAt)) return null;
+  return [...waited.on];
+}
+
 /** What ordering and readiness need to know about a ticket. */
 export interface Schedulable {
   id: number;

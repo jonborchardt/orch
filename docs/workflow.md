@@ -66,7 +66,11 @@ How a ticket becomes merged software, in order. Each step links to its detailed 
     ([Factory controller](#factory-controller)).
 
 Any stage can escalate to `needs-human`, which waits for a person's decision
-([operations.md](operations.md#resolving-needs-human)).
+([operations.md](operations.md#resolving-needs-human)). A blocker that another ticket tracks is
+not one: `orch job wait <job> --on <ticket>` makes the job's ticket depend on it and parks the job
+in its stage, released; the controller continues it from there once that ticket is `done`,
+integrating base before the next verify or push
+([tickets.md](tickets.md#a-job-waiting-on-another-ticket)).
 
 ```mermaid
 flowchart TD
@@ -483,7 +487,9 @@ next pass backs off from 30 s, doubling, to 10 min. Otherwise every unfinished j
 
 The episode: `orch factory resume` (claim, rotate the token, interrupted work back to pending,
 worktree kept), `start` unless the job is still running, one `orch gh ci`, then release unless
-that call finished the job. It logs `recovery.attempted`; an error logs `recovery.failed` with the
+that call finished the job. A `recoverable` job that waits on another ticket
+([tickets.md](tickets.md#a-job-waiting-on-another-ticket)) gets no episode; its reason says what it
+waits on. It logs `recovery.attempted`; an error logs `recovery.failed` with the
 reason and releases, so the next pass or a human can pick the job up. The fifth consecutive failure
 for the same head escalates to `needs-human` with `recovery retries exhausted: <last error>`. A
 claim by any other session resets the count. After a successful probe the next pass waits the
@@ -549,7 +555,12 @@ whose merge only a person can make is not taken again: Merge on the dashboard co
 by itself (decision 2026-11-24-default-needs-human-choices). A ticket passed over as
 `base-failing` (its job waits in `ci` because the base fails the same checks) is taken again once
 another ticket of the session ended `done` after it, since that merge may have fixed the base; not
-before a further `done` (decision 2026-11-28-base-failures-wait-not-escalate). Only an
+before a further `done` (decision 2026-11-28-base-failures-wait-not-escalate). A ticket passed
+over as `waiting-on-ticket` (its job's ticket depends on an unfinished ticket: `orch job wait`, or
+a dependency a person added) is checked before every pick and taken again once its job no longer
+waits; until then it is never launched, its CI is not read, and `stranded` skips it, in this
+session and later ones (decision 2026-11-28-named-blocker-waits-on-a-ticket,
+[tickets.md](tickets.md#a-job-waiting-on-another-ticket)). Only an
 outcome that would hit every ticket ends the whole session there: `claude-failed`, `usage-limit`
 or `api-unreachable` (after the controller's bounded wait, decision
 2026-11-26-controller-waits-for-limits; left unfinished, so `orch resume` continues the same ticket),
@@ -581,7 +592,7 @@ Events tab, and, for a stop, the status mail (decision 2026-11-21-runner-evidenc
 `exited` with `exitCode` 0 says only that the process ended; `moved` says whether the job's
 stage, round, CI repairs, or artifacts changed during it. `runner.stopped` describes the
 controller, not the job: the job keeps the stage and status it had, and `code` says what stopped
-the ticket: `no-progress`, `claude-failed`, `usage-limit`, `api-unreachable`, `ci-pending`, `base-failing` (the base fails the same checks; the job waits in `ci`), `github-unreadable`, `needs-human`,
+the ticket: `no-progress`, `claude-failed`, `usage-limit`, `api-unreachable`, `ci-pending`, `base-failing` (the base fails the same checks; the job waits in `ci`), `waiting-on-ticket` (the job waits on another ticket in its stage), `github-unreadable`, `needs-human`,
 `unverified-merge`, `ticket-open`, `reland-refused`, `merge-no-answer`, `ownership` (another
 session held the job), `error` (any other `orch` refusal), any `mergeJob` block code
 (`MERGE_BLOCKS` in `src/core/workflow.ts`, listed under [Merging](#merging)), or `merge-blocked`

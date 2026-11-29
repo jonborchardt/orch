@@ -26,6 +26,7 @@ import {
 } from '../storage/events.ts';
 import { claimMailCursor, getJob, type MailOutcome, recordMailOutcome } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
+import { waitingOn } from '../storage/tickets.ts';
 import { latestRun } from '../storage/verification.ts';
 import { allowedActions, choiceLine, choiceLinks, needsHuman } from './actions.ts';
 import { planJob } from './factory.ts';
@@ -65,6 +66,7 @@ function neededOf(store: Store, job: Job): Needed | null {
       latestEventsByJob(store.db, [job.id], BLOCKER_EVENTS).get(job.id) ?? new Map<string, Event>(),
     artifacts: listArtifacts(store.db, job.id),
     latestRun: latestRun(store.db, job.id)?.run ?? null,
+    waitingOn: waitingOn(store.db, job),
   };
   const ci = ciView(job, evidence.events, plan?.worktree?.head ?? undefined);
   const state = liveness(job);

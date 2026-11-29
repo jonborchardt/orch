@@ -88,6 +88,37 @@ Three separate things:
 Only `done` satisfies a dependency. A dropped or duplicate dependency keeps blocking, and the
 reason says what to do (remove the dependency, or depend on the original).
 
+### A job waiting on another ticket
+
+A job **waits** when it is linked to a ticket, is not finished, is not in `needs-human`, and its
+ticket has a dependency that is not `done` (`waitsOn` in `src/core/tickets.ts`, read by
+`waitingOn` in `src/storage/tickets.ts`). Nothing else says it: no status, stage, table, or column.
+The waiting tickets are `plan.waitingOn` and `waitingOn` on the ticket view (decision
+2026-11-28-named-blocker-waits-on-a-ticket).
+
+- `orch job wait <job> --on <ticket> [--on <ticket> ...] --reason <r> --token <t>` is how a
+  session names a blocker another ticket tracks (a flaky test, a CI stall) instead of escalating.
+  In one transaction, as the job's owner, it adds each missing "the job's ticket depends on
+  `<ticket>`" link with its `ticket.dependency-added` (an existing link is kept), appends
+  `job.waiting` `{stage, on, reason}`, and sets the job `pending` in its stage, released. It needs
+  at least one `--on` and a reason (exit 2), and refuses (writing nothing) a wrong token (4), a
+  missing ticket (3), and with exit 1 the job's own ticket, a ticket that is `done`, `dropped`, or
+  a duplicate, a dependency cycle (spelled out as `orch ticket dep add` prints it), a job with no
+  ticket, and a finished job or one in `needs-human`.
+- `orch ticket dep add` on an in-progress ticket parks its job the same way: the rule is the
+  dependency, not the command. `orch ticket dep remove` lifts it, and the job continues by the
+  normal paths. A dropped or duplicate blocker keeps the job waiting, with the hint above.
+- While it waits the factory controller passes the ticket over (code `waiting-on-ticket`, not
+  run-ending, no person needed), the queue never resumes it as stranded, the recovery worker skips
+  it, and its plan step is `waiting` with no stage command. Once every dependency is `done` the
+  controller takes the ticket again (pick `resume`, the same session included) and the job
+  continues from the stage it waited at.
+- In the next stage that integrates (build, simplify, approve, pr; under `ci` authority build,
+  simplify, and the pr pass after approval), when the newest `job.waiting` named only tickets that
+  are now `done`, no integration started after it, and the worktree is behind its base, the plan
+  puts `orch worktree integrate <job>` before the stage's verify or push, so the blocker's merge is
+  in the branch. A conflict is handled as any base integration.
+
 ## Order and readiness
 
 `orch ticket order` is the proposed order of the open tickets: dependencies before dependents, then

@@ -58,7 +58,10 @@ export interface TicketState {
 
 /** The ticket's display state; `job` is its entry in `jobsByTicket`. */
 export function ticketState(
-  t: Pick<TicketSummary, 'status' | 'ready' | 'blockedBy' | 'activeJob' | 'duplicateOf'>,
+  t: Pick<
+    TicketSummary,
+    'status' | 'ready' | 'blockedBy' | 'activeJob' | 'duplicateOf' | 'waitingOn'
+  >,
   job: BoardRow | undefined,
 ): TicketState {
   const s = (
@@ -86,6 +89,16 @@ export function ticketState(
     case 'in-progress':
   }
   if (t.activeJob !== null) {
+    // The server computed the wait (`waitingOn`); this only words it.
+    if (t.waitingOn.length > 0) {
+      const on = t.waitingOn.map(ticketKey).join(', ');
+      return s(
+        `waiting on ${on}`,
+        'info',
+        'outlined',
+        `Job ${t.activeJob} waits on ${on}; it continues once they are done, with no person needed.`,
+      );
+    }
     if (job?.id !== t.activeJob) {
       return s('in progress', 'primary', 'outlined', `Job ${t.activeJob} is working on it.`);
     }

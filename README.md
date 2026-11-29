@@ -299,7 +299,9 @@ Optional email reports when a job needs a person or merged, and of each controll
 
 - Job state, leases, tokens, and the audit log; one owner per job; stale commands fail with exit 4.
 - Ticket readiness and claiming: a job is created for a ticket only in the transaction that marks
-  the ticket in progress, and a unique index allows one unfinished job per ticket.
+  the ticket in progress, and a unique index allows one unfinished job per ticket. A job that cannot
+  pass until another ticket lands (`orch job wait --on <ticket>`) waits on it as a dependency and
+  continues from its stage once that ticket is done, with no person.
 - Artifact validation (location, structure, marker line) and registration pinned to the worktree
   HEAD; replacing registered evidence needs `--replace` and is logged.
 - Verification: the committed policy, run in the clean worktree, logs saved per check; its validity

@@ -67,7 +67,7 @@ import {
   sessionOf,
 } from '../storage/jobs.ts';
 import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
-import { allTickets } from '../storage/tickets.ts';
+import { allTickets, waitingOn } from '../storage/tickets.ts';
 import { latestRunsByJob, listChecks, listRuns, runDetail } from '../storage/verification.ts';
 import {
   BLOCKER_EVENTS,
@@ -151,6 +151,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
       events: eventsOf.get(job.id) ?? new Map<string, Event>(),
       artifacts,
       latestRun: runsOf.get(job.id) ?? null,
+      waitingOn: waitingOn(store.db, job),
     };
     const owner = job.ownerSession
       ? {
@@ -1033,6 +1034,7 @@ export function detail(store: Store, id: string): JobDetailView {
     events: latestEventsByJob(store.db, [id], BLOCKER_EVENTS).get(id) ?? new Map<string, Event>(),
     artifacts,
     latestRun: verificationRuns[0] ?? null,
+    waitingOn: waitingOn(store.db, job),
   };
   // Without a readable worktree HEAD there is nothing to compare the verdict against.
   const ci = ciView(job, evidence.events, plan?.worktree?.head ?? undefined);

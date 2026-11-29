@@ -13,7 +13,7 @@ import { type Flake, integrateFirst, integrateFirstAdvice } from '../core/flake.
 import { leaseExpired } from '../core/ownership.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import type { SensitiveReport } from '../core/sensitive.ts';
-import { CHECKLIST_DELIMITER, openChecklist, ticketKey } from '../core/tickets.ts';
+import { CHECKLIST_DELIMITER, openChecklist, ticketKey, waitToIntegrate } from '../core/tickets.ts';
 import {
   detectUi,
   drawnModelsOf,
@@ -59,7 +59,7 @@ import {
   resumeJob,
 } from '../storage/jobs.ts';
 import type { Artifact, Event, Integration, Job, Review } from '../storage/schema.ts';
-import { getTicket } from '../storage/tickets.ts';
+import { getTicket, waitingOn } from '../storage/tickets.ts';
 import { latestRun, listIntegrations } from '../storage/verification.ts';
 import { isPreReview } from './gates.ts';
 import { issue as ghIssue, isObservation, rerunsFor } from './github.ts';
@@ -100,6 +100,7 @@ export type Step =
   | 'create-worktree'
   | 'run-stage' // do the stage's work, register the artifact, complete
   | 'needs-human'
+  | 'waiting' // parked on other tickets (`plan.waitingOn`): no stage command until they are done
   | 'done'
   | 'cancelled';
 
@@ -188,6 +189,8 @@ export interface Plan {
   };
   /** Last escalation reason, when the job is in needs-human. */
   blockedReason?: string | null;
+  /** The unfinished tickets the job waits on (`waitingOn`); empty when it does not wait. */
+  waitingOn: number[];
   /** Outside events for the session, read before acting on the step. */
   notices: Notice[];
   /** Command that acknowledges the posted messages shown; null when none or the job is finished. */
@@ -535,6 +538,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
     },
     notices,
     noticeAck,
+    waitingOn: waitingOn(store.db, job),
   };
 
   if (job.status === 'cancelled') {
@@ -574,6 +578,18 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
         : ` after the decision: orch factory resume ${id} --to ${job.returnStage ?? '<stage>'}, then run ` +
           (job.ticketId === null ? `/factory ${id}` : `orch do ${ticketKey(job.ticketId)}`));
     plan.commands = [`orch job show ${id}`];
+    return plan;
+  }
+  if (plan.waitingOn.length > 0) {
+    const keys = plan.waitingOn.map(ticketKey).join(', ');
+    const held = job.ownerSession !== null && !expired;
+    plan.step = 'waiting';
+    plan.reason =
+      `The job waits on ticket(s) ${keys}: its ticket depends on them and they are not done. No person ` +
+      `is needed. ${held ? 'Release the job and stop' : 'Stop'}; it continues from ${job.stage} once ` +
+      `they are done (orch start, orch do${job.ticketId === null ? '' : ` ${ticketKey(job.ticketId)}`}), ` +
+      'after bringing their merge into the branch.';
+    plan.commands = held ? [`orch job release ${id}${tok}`] : [];
     return plan;
   }
   if (job.ownerSession === null || expired || RESUMABLE_STATUSES.includes(job.status)) {
@@ -892,7 +908,34 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
   const integrates = ciFirst
     ? job.stage === 'build' || job.stage === 'simplify' || (job.stage === 'pr' && !preReview)
     : ['build', 'simplify', 'approve', 'pr'].includes(job.stage);
-  if (
+  // A wait on other tickets that is over: bring their merge in before the stage's verify or push
+  // (decision 2026-11-28-named-blocker-waits-on-a-ticket). Elsewhere it carries to the next stage.
+  const waited = detail.events.findLast((e) => e.type === 'job.waiting');
+  const landed =
+    integrates && behind > 0 && waited !== undefined
+      ? waitToIntegrate(
+          {
+            createdAt: waited.createdAt,
+            on: (waited.payload['on'] as number[] | undefined) ?? [],
+          },
+          // Tickets are never deleted, and `orch job wait` checked each one exists.
+          (t) => getTicket(store.db, t).status,
+          integrations.map((i) => i.startedAt),
+        )
+      : null;
+  if (landed !== null) {
+    plan.reason =
+      `The tickets this job waited on (${landed.map(ticketKey).join(', ')}) are done and ${job.baseBranch} ` +
+      `moved ${String(behind)} commit(s): integrate base first (orch worktree integrate ${id}) so their merge ` +
+      `is in the branch, then verify again. ${plan.reason}`;
+    if (job.stage !== 'pr') {
+      plan.commands.splice(
+        start.length,
+        0,
+        `orch worktree integrate ${id}${tok}   # brings in the tickets the job waited on; verify again after it`,
+      );
+    }
+  } else if (
     integrates &&
     integrateFirst(plan.flake, latestRun(store.db, id)?.run, worktree.head, behind)
   ) {
