@@ -1,0 +1,199 @@
+/**
+ * Hand-written cross-feature sequences (ticket 0260): each is a list of vocabulary operations,
+ * with every invariant checked after every one (`scenario` in ./ops.ts). The store, the policy
+ * repository, and the scripted Claude child come from tests/run-fixture.ts; one sequence makes
+ * one controller pass, and everything else runs in-process.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { tickBoxes, ticketKey } from '../../src/core/tickets.ts';
+import { REQUIRED_REVIEWERS } from '../../src/core/workflow.ts';
+import { currentChoices } from '../../src/ops/actions.ts';
+import { RUNNER_SESSION, stranded } from '../../src/ops/run.ts';
+import { listTickets, showTicket } from '../../src/ops/tickets.ts';
+import { getJob } from '../../src/storage/jobs.ts';
+import { waitingOn } from '../../src/storage/tickets.ts';
+import { type Act, clone, jobsOf, launcher, OTHER, SHA, status, store } from '../run-fixture.ts';
+import { OP_NAMES, type Scenario, scenario, usedOps } from './ops.ts';
+
+const PR = 'https://github.com/acme/alpha/pull/1';
+/** GitHub merged the head the passing CI verdict was read for. */
+const MERGE = { head: '', mergeCommit: OTHER, verified: true, reason: null };
+const body = (ticket: number) => showTicket(store, ticket).ticket.body;
+const job = (id: string) => getJob(store.db, id);
+
+/** One stage as its session runs it: start, register what the stage requires, complete. */
+function stage(s: Scenario, id: string, ...artifacts: string[]) {
+  s.start(id);
+  for (const rel of artifacts) s.artifact(id, rel);
+  return s.complete(id);
+}
+
+/** The delivery stages: a recorded PR, then GitHub's passing verdict for `SHA`. */
+function deliver(s: Scenario, id: string) {
+  s.start(id);
+  s.artifact(id, 'pr.md');
+  s.recordPr(id, PR);
+  s.complete(id);
+  s.start(id);
+  s.recordCi(id, 'pending', SHA);
+  s.recordCi(id, 'passing', SHA);
+  return s.complete(id);
+}
+
+describe('cross-feature sequences', () => {
+  it('a ticket with a checklist goes through a full job to a verified merge, which closes it (AC5 a)', () => {
+    const s = scenario(store, clone);
+    const t = s.addTicket('Checklist', {
+      body: '## What\n\n- [ ] ship it\n- [ ] old box\n- [ ] later box\n',
+    });
+    const id = s.createJob(t);
+    s.claim(id);
+    stage(s, id, 'spec.md', 'spec-review-1.md');
+    stage(s, id, 'build.md');
+    stage(s, id, 'round-1/simplify-review.md', 'round-1/simplify.md');
+    s.start(id);
+    for (const reviewer of REQUIRED_REVIEWERS) s.review(id, reviewer);
+    s.artifact(id, 'round-1/consolidated.md');
+    s.complete(id);
+
+    // The three ways a box leaves the checklist before approval: ticked, not applicable (gone,
+    // with the note approval looks for), deferred (gone, with a note naming the follow-up).
+    s.edit(t, { body: tickBoxes(body(t), [1]) });
+    s.edit(t, { body: body(t).replace('- [ ] old box\n', '') });
+    s.note(t, 'old box: does not apply: the old page is gone');
+    const later = s.addTicket('Later box', { body: '- [ ] later box\n' });
+    s.edit(t, { body: body(t).replace('- [ ] later box\n', '') });
+    s.note(t, `later box: deferred to ${ticketKey(later)}`);
+
+    stage(s, id, 'decision.md');
+    expect(deliver(s, id)).toMatchObject({ stage: 'completed', status: 'completed' });
+    expect(status(t)).toBe('in-progress');
+
+    s.claim(id);
+    const merged = s.recordMerge(id, { ...MERGE, head: SHA });
+    s.release(id);
+
+    expect(merged.ticket).toMatchObject({ id: t, status: 'done', completed: true });
+    expect(status(t)).toBe('done');
+    expect(status(later)).toBe('open');
+  });
+
+  it('a job waits on another ticket, is stranded once that ticket is done, and resumes (AC5 b)', () => {
+    const s = scenario(store, clone);
+    const a = s.addTicket('Needs the flake fixed');
+    const b = s.addTicket('Fix the flake');
+    const c = s.addTicket('Also needs it');
+    s.depAdd(c, b);
+    const id = s.createJob(a, 'fast');
+    s.claim(id);
+    s.start(id);
+
+    s.wait(id, [b], 'fix the flake first');
+    expect(waitingOn(store.db, job(id))).toEqual([b]);
+    expect(stranded(store, id)).toBe(false);
+    s.depRemove(c, b);
+
+    s.ticketDone(b, { note: 'fixed by hand' });
+    expect(waitingOn(store.db, job(id))).toEqual([]);
+    expect(stranded(store, id)).toBe(true);
+
+    s.resumeJob(id);
+    s.start(id);
+    expect(job(id)).toMatchObject({ stage: 'build', status: 'running' });
+  });
+
+  it('a controller pass escalates with choices, a person answers on the dashboard, and the job continues (AC5 c)', async () => {
+    const s = scenario(store, clone);
+    const t = s.addTicket('Two designs');
+    const escalate: Act = (j) => {
+      s.claim(j.id, RUNNER_SESSION);
+      s.start(j.id);
+      s.escalate(j.id, 'two designs are possible', [
+        { kind: 'resume', to: 'spec', label: 'Rewrite the spec' },
+        { kind: 'cancel', label: 'Drop the job' },
+      ]);
+    };
+
+    const summary = await s.controllerPass(t, launcher(escalate).launch);
+
+    expect(summary.tickets.map((r) => r.outcome)).toEqual(['needs-human']);
+    const id = jobsOf(t)[0]?.id ?? '';
+    expect(currentChoices(store, job(id))?.map((c) => c.label)).toEqual([
+      'Rewrite the spec',
+      'Drop the job',
+    ]);
+
+    s.answer(id, 0);
+    expect(job(id)).toMatchObject({ stage: 'spec', status: 'pending', ownerSession: null });
+    expect(stranded(store, id)).toBe(true);
+    s.claim(id);
+    s.start(id);
+    expect(job(id)).toMatchObject({ stage: 'spec', status: 'running' });
+    // The pass and the operations its child made are one numbered sequence.
+    expect(s.steps.slice(1, 3)).toEqual([
+      `2. controllerPass(${String(t)}, <fn>)`,
+      `3. claim("${id}", "${RUNNER_SESSION}")`,
+    ]);
+  });
+
+  it('a merge that leaves a box unticked keeps the ticket open until the box is split off', () => {
+    const s = scenario(store, clone);
+    const t = s.addTicket('Two boxes', { body: '- [ ] shipped\n- [ ] not yet\n' });
+    const id = s.createJob(t, 'fast');
+    s.claim(id);
+    stage(s, id, 'build.md');
+    deliver(s, id);
+    s.edit(t, { body: tickBoxes(body(t), [1]) });
+
+    s.claim(id);
+    const merged = s.recordMerge(id, { ...MERGE, head: SHA });
+    s.release(id);
+    expect(merged.ticket).toMatchObject({ completed: false, remaining: ['not yet'] });
+    expect(showTicket(store, t).finish).toMatchObject({ jobId: id, remaining: ['not yet'] });
+
+    const followUp = s.split(t) ?? 0;
+    expect(status(t)).toBe('done');
+    expect(showTicket(store, followUp).ticket).toMatchObject({ status: 'open', ready: true });
+  });
+
+  it('a lapsed lease, a failed stage, an escalation its owner resumes, and a cancel never strand the ticket', () => {
+    const s = scenario(store, clone);
+    const t = s.addTicket('Rough ride');
+    s.lifecycle(t, 'start');
+    const id = s.createJob(t);
+    s.claim(id, 'first');
+    s.start(id);
+
+    s.expireLease(id);
+    expect(stranded(store, id)).toBe(true);
+    s.resumeJob(id, 'second');
+    expect(job(id)).toMatchObject({ status: 'pending', ownerSession: 'second' });
+
+    s.start(id);
+    s.fail(id, 'the build broke');
+    s.resumeJob(id, 'second');
+    s.start(id);
+    s.escalate(id, 'needs a decision');
+    s.resume(id, 'spec');
+    expect(job(id)).toMatchObject({ stage: 'spec', status: 'pending' });
+
+    s.cancel(id, 'not worth it');
+    expect(status(t)).toBe('open');
+    expect(listTickets(store, { view: 'ready' }).tickets.map((x) => x.id)).toContain(t);
+  });
+
+  // Found by I3 and filed, not fixed here: the queue takes only pending and running jobs.
+  it.fails('a failed job its session released is still picked up (ticket 0305)', () => {
+    const s = scenario(store, clone);
+    const id = s.createJob(s.addTicket('Fails and lets go'));
+    s.claim(id);
+    s.start(id);
+    s.fail(id, 'the build broke');
+    s.release(id);
+  });
+
+  it('every operation of the vocabulary was used by a sequence above (AC4)', () => {
+    expect([...usedOps].sort()).toEqual([...OP_NAMES].sort());
+  });
+});
