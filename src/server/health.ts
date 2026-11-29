@@ -13,13 +13,14 @@ import {
   SCOPE_GAP_REASON,
   STAGES,
 } from '../core/workflow.ts';
+import { terminalAt } from '../ops/actions.ts';
 import { ENDS, visits } from '../ops/usage.ts';
 import { artifactsByJob } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsByJob } from '../storage/events.ts';
 import { listJobs, reviewsByJob } from '../storage/jobs.ts';
 import type { Event } from '../storage/schema.ts';
-import { median, span, terminalAt } from './api.ts';
+import { median, span } from './api.ts';
 import { HOUR_MS, rangeOf, USAGE_RANGES } from './token-usage.ts';
 import type { HealthSeries, HealthView } from './types.ts';
 

@@ -1,4 +1,5 @@
 /** Typed fetch wrappers. State changes carry the CSRF token from /api/session. */
+import type { BulkArchiveResult } from '../../src/ops/actions.ts';
 import type {
   ActionRequest,
   ActionResponse,
@@ -6,7 +7,6 @@ import type {
   ApiError,
   Area,
   BoardRow,
-  BulkArchiveResult,
   HomeView,
   JobDetailView,
   ReadinessView,

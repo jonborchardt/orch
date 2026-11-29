@@ -28,7 +28,8 @@ const jobHref = (id: string) => `#/jobs/${id}`;
  * in-progress tickets no job is working on.
  */
 export function home(store: Store, dashboardStale: boolean): HomeView {
-  const jobs = listJobs(store.db).filter((j) => j.archivedAt === null);
+  const all = listJobs(store.db);
+  const jobs = all.filter((j) => j.archivedAt === null);
   const needs: NeedsItem[] = [];
   const seen = new Set<string>();
   const item = (i: Omit<NeedsItem, 'choices' | 'finish'> & Partial<NeedsItem>) => {
@@ -73,7 +74,6 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
     });
   }
 
-  const all = listJobs(store.db);
   for (const t of listTickets(store, { status: 'in-progress' }).tickets) {
     if (t.activeJob !== null) continue;
     const last = all.find((j) => j.ticketId === t.id);

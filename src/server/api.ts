@@ -207,8 +207,6 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
   });
 }
 
-export { terminalAt };
-
 /** Wall-clock milliseconds, or null when the end is unknown or the span is unparseable or negative. */
 export function span(from: string, to: string | null): number | null {
   const ms = to === null ? NaN : Date.parse(to) - Date.parse(from);

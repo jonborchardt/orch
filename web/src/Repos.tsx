@@ -85,11 +85,6 @@ function ControllerCell({ c }: { c: ControllerStatus | null }) {
   );
 }
 
-interface Controls {
-  stop: (c: ControllerStatus, which: 'next' | 'now') => void;
-  copy: (command: string) => void;
-}
-
 /** Stop next and Stop for a running slot, Resume for an interrupted one, else Start. */
 function ControllerButtons({
   c,
@@ -97,14 +92,16 @@ function ControllerButtons({
   checkout,
   reason,
   canStart,
-  controls,
+  onStop,
+  onCopy,
 }: {
   c: ControllerStatus | null;
   name: string;
   checkout: string | null;
   reason: string | null;
   canStart: boolean;
-  controls: Controls;
+  onStop: (c: ControllerStatus, which: 'next' | 'now') => void;
+  onCopy: (command: string) => void;
 }) {
   if (c?.state === 'running') {
     return (
@@ -112,7 +109,7 @@ function ControllerButtons({
         <Button
           aria-label={`Stop next for ${name}`}
           onClick={() => {
-            controls.stop(c, 'next');
+            onStop(c, 'next');
           }}
         >
           Stop next
@@ -121,7 +118,7 @@ function ControllerButtons({
           color="warning"
           aria-label={`Stop ${name}`}
           onClick={() => {
-            controls.stop(c, 'now');
+            onStop(c, 'now');
           }}
         >
           Stop
@@ -129,28 +126,27 @@ function ControllerButtons({
       </Stack>
     );
   }
-  const scoped = c?.key !== null;
-  const command =
-    c?.state === 'interrupted'
-      ? scoped
-        ? checkout && `orch resume --repo ${shellArg(checkout)}`
-        : 'orch resume'
-      : canStart
-        ? checkout && `orch start --repo ${shellArg(checkout)}`
-        : null;
+  const interrupted = c?.state === 'interrupted';
+  let command: string | null = null;
+  if (c && interrupted) {
+    command =
+      c.key === null ? 'orch resume' : checkout && `orch resume --repo ${shellArg(checkout)}`;
+  } else if (canStart && checkout) {
+    command = `orch start --repo ${shellArg(checkout)}`;
+  }
   if (!command) {
-    return c?.state === 'interrupted' || canStart ? (
+    return interrupted || canStart ? (
       <Typography variant="body2" color="text.secondary">
         No checkout: {reason}
       </Typography>
     ) : null;
   }
-  const verb = c?.state === 'interrupted' ? 'Resume' : 'Start';
+  const verb = interrupted ? 'Resume' : 'Start';
   return (
     <Button
       aria-label={`Copy ${verb.toLowerCase()} command for ${name}`}
       onClick={() => {
-        controls.copy(command);
+        onCopy(command);
       }}
     >
       {verb}
@@ -237,15 +233,13 @@ function ReposTable({
   const setMerge = (row: RepoRow, enabled: boolean) => {
     run(postRepoMerge({ repo: row.identity, enabled }), reload);
   };
-  const controls: Controls = {
-    stop: (c, which) => {
-      if (which === 'now') setPending({ kind: 'stop', c });
-      else stopNow(c, 'next');
-    },
-    copy: (command) => {
-      setCopied(command);
-      void navigator.clipboard.writeText(command).catch(() => undefined);
-    },
+  const onStop = (c: ControllerStatus, which: 'next' | 'now') => {
+    if (which === 'now') setPending({ kind: 'stop', c });
+    else stopNow(c, 'next');
+  };
+  const onCopy = (command: string) => {
+    setCopied(command);
+    void navigator.clipboard.writeText(command).catch(() => undefined);
   };
 
   return (
@@ -293,7 +287,8 @@ function ReposTable({
                     checkout={null}
                     reason={null}
                     canStart={false}
-                    controls={controls}
+                    onStop={onStop}
+                    onCopy={onCopy}
                   />
                 </TableCell>
               </TableRow>
@@ -371,7 +366,8 @@ function ReposTable({
                       checkout={row.checkout}
                       reason={row.checkoutReason}
                       canStart={c === null && whole === null && row.tickets.ready > 0}
-                      controls={controls}
+                      onStop={onStop}
+                      onCopy={onCopy}
                     />
                   </TableCell>
                 </TableRow>

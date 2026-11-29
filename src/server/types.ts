@@ -759,4 +759,3 @@ export interface RepoMergeBody {
 export interface BulkArchiveBody {
   days: number;
 }
-export type { BulkArchiveResult } from '../ops/actions.ts';

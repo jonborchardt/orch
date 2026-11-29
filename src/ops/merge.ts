@@ -196,7 +196,7 @@ export function setMergeForRepository(
       `The checkout ${candidate} is now ${now}, not ${identity}; nothing was changed.`,
     );
   }
-  return setMergeAuthorization(store, candidate, enabled);
+  return writeMergeRepos(store, identity, enabled);
 }
 
 /** `orch factory config merge <action>`: the opt-in, with the readiness grade beside it. */
