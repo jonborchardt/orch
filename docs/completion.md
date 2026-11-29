@@ -2,8 +2,7 @@
 
 This is the agreed statement of when `orch` is finished enough to be the normal delivery system for
 every repository. It was written before any instrumentation existed (ticket 0295), so that the
-roadmap is aimed at outcomes and not at a list of tickets. It defines outcomes; it is not a roadmap
-and names no future ticket.
+roadmap is aimed at outcomes and not at a list of tickets.
 
 ## How this document is used
 
@@ -23,7 +22,7 @@ It applies the feature test of
 [2026-11-24-positioning-and-non-goals](decisions/2026-11-24-positioning-and-non-goals.md) and its
 fifth criterion
 ([2026-11-28-fifth-fit-criterion-throughput](decisions/2026-11-28-fifth-fit-criterion-throughput.md))
-to the whole product; [landscape.md](landscape.md) says where `orch` sits among other tools.
+to the whole product.
 
 ## The eight dimensions
 
@@ -43,7 +42,6 @@ to the whole product; [landscape.md](landscape.md) says where `orch` sits among 
 - **First reading (2026-11-28, not a threshold):** 142 controller-run jobs had merged without a
   person
   ([2026-11-28-fifth-fit-criterion-throughput](decisions/2026-11-28-fifth-fit-criterion-throughput.md)).
-  It is a count, not a share; the share is what the baseline has to supply.
 
 ### 2. Queue liveness
 
@@ -51,9 +49,7 @@ to the whole product; [landscape.md](landscape.md) says where `orch` sits among 
   work, and deferred work is taken again when its condition changes.
 - **Observed by:** a metric, not yet computed: controller runs that ended, or sat idle, while an
   eligible ticket was ready. The behaviour that exists today is pinned by
-  `tests/run-pass-over.test.ts` (a ticket-specific outcome is passed over), `tests/run-wait.test.ts`
-  (a job parked on another ticket), `tests/run-retake.test.ts` (a decided escalation is taken
-  again), and `tests/run-resume-stranded.test.ts` (stranded tickets first).
+  `tests/run-pass-over.test.ts`.
 - **Threshold:** to be set from the first baseline.
 
 ### 3. Recovery
@@ -63,7 +59,6 @@ to the whole product; [landscape.md](landscape.md) says where `orch` sits among 
 - **Observed by:** a documented guarantee (state lives in the database, artifacts, and Git, never in
   a conversation: [operations.md](operations.md)), and a metric, not yet computed: interruptions
   counted with what each one lost, duplicated, and needed to continue. Parts are pinned today by
-  `tests/run-resume-stranded.test.ts`, `tests/integration-resume.test.ts`, and
   `tests/recovery.test.ts`.
 - **Threshold:** 0 work lost, 0 work duplicated, and at most 1 command to continue after an
   interrupted controller, session, or machine. This is the user's stated outcome in ticket 0295, not
@@ -75,9 +70,8 @@ to the whole product; [landscape.md](landscape.md) says where `orch` sits among 
   and its receipt states the assurance level that actually applied.
 - **Observed by:** a documented guarantee (the merge rows of the
   [table below](#enforced-and-cooperative-guarantees)), `tests/job-merge.test.ts`, and
-  `tests/receipt.test.ts`. The receipt (`buildReceipt` in `src/ops/receipt.ts`) lists the verified
-  head, its checks, the reviews, and the merge today; it does not yet name an assurance level, so
-  that half of the outcome is not met.
+  `tests/receipt.test.ts`. The receipt does not yet name an assurance level, so that half of the
+  outcome is not met.
 - **Threshold:** 100% of merges rest on `orch`-executed evidence pinned to the merged head, with a
   receipt stating the assurance level that applied. This is the user's stated outcome in ticket
   0295, not a measurement.
@@ -110,7 +104,6 @@ to the whole product; [landscape.md](landscape.md) says where `orch` sits among 
   ([2026-11-28-fifth-fit-criterion-throughput](decisions/2026-11-28-fifth-fit-criterion-throughput.md));
   a job spent a median of 9.5 minutes in the `ci` stage, and CI was 17% of all stage time
   ([2026-11-28-parallel-tickets-within-a-repository-reopened](decisions/2026-11-28-parallel-tickets-within-a-repository-reopened.md)).
-  These are times to merge, not tickets per active hour.
 
 ### 7. Autonomous management of discovered work
 
@@ -131,8 +124,7 @@ to the whole product; [landscape.md](landscape.md) says where `orch` sits among 
   [getting-started.md](getting-started.md) and the README's
   [Configure a repository](../README.md#configure-a-repository), followed as written on a
   repository that is not `orch`; and for what the factory did, the merge receipt, `orch status`, and
-  the end-of-session report (`tests/init.test.ts`, `tests/receipt.test.ts`,
-  `tests/run-report.test.ts`).
+  the end-of-session report (`tests/receipt.test.ts`).
 - **Threshold:** to be set from the first baseline.
 
 ## Enforced and cooperative guarantees

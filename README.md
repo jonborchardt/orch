@@ -435,8 +435,8 @@ Details: [docs/operations.md](docs/operations.md#backup-and-restore).
 - [docs/dashboard.md](docs/dashboard.md): the dashboard's views, actions, and security model.
 - [docs/development.md](docs/development.md): stack, layout, build, tests, migrations, install
   mechanics, Windows notes, CLI reference. `CLAUDE.md` has the rules for changing the code.
-- [docs/completion.md](docs/completion.md): when `orch` is finished, in eight dimensions, and the
-  one table of what is enforced in code and what is cooperative.
+- [docs/completion.md](docs/completion.md): when `orch` is finished (eight dimensions) and
+  what is enforced versus cooperative.
 - [docs/decisions/](docs/decisions/): one file per architectural decision.
 - [docs/session-launch.md](docs/session-launch.md): historical; what VS Code can and cannot do
   about independent sessions (the dispatch launch it supported is retired).
