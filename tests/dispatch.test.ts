@@ -198,29 +198,29 @@ describe('independent sessions adopt their worktrees and progress separately', (
     const j2 = dispatch(beta, { issue: '#2' }).job;
     const wt1 = hostWorktree(beta, 'one');
     const wt2 = hostWorktree(beta, 'two');
-    const r1 = resumeFactoryJob(store, j1.id, { session: 'child-1', adopt: wt1 });
+    const r1 = resumeFactoryJob(store, j1.id, { source: 'cli', session: 'child-1', adopt: wt1 });
     expect(r1.adopted).toBe('adopted');
     expect(r1.tookOver).toBe(false);
     expect(r1.job.worktreePath).toBe(wt1);
     expect(r1.job.branch).toBe('agents/one');
     expect([r1.plan.step, r1.plan.stage, r1.plan.status]).toEqual(['run-stage', 'spec', 'pending']);
     expect(r1.plan.worktree?.path).toBe(wt1);
-    const r2 = resumeFactoryJob(store, j2.id, { session: 'child-2', adopt: wt2 });
+    const r2 = resumeFactoryJob(store, j2.id, { source: 'cli', session: 'child-2', adopt: wt2 });
     expect(r2.job.worktreePath).toBe(wt2);
     // Resuming again with the same worktree is idempotent; a different one is kept out.
-    expect(resumeFactoryJob(store, j1.id, { session: 'child-1', adopt: wt1 }).adopted).toBe(
-      'kept-existing',
-    );
+    expect(
+      resumeFactoryJob(store, j1.id, { source: 'cli', session: 'child-1', adopt: wt1 }).adopted,
+    ).toBe('kept-existing');
     expect(getJob(store.db, j1.id).worktreePath).toBe(wt1);
     const j3 = dispatch(beta, { issue: '#3' }).job;
-    expect(() => resumeFactoryJob(store, j3.id, { session: 'child-3', adopt: wt1 })).toThrow(
-      /already assigned to job/,
-    );
-    expect(() => resumeFactoryJob(store, j3.id, { session: 'child-3', adopt: beta })).toThrow(
-      /primary checkout/,
-    );
+    expect(() =>
+      resumeFactoryJob(store, j3.id, { source: 'cli', session: 'child-3', adopt: wt1 }),
+    ).toThrow(/already assigned to job/);
+    expect(() =>
+      resumeFactoryJob(store, j3.id, { source: 'cli', session: 'child-3', adopt: beta }),
+    ).toThrow(/primary checkout/);
     // Only orch-managed worktrees are created for jobs that adopt nothing.
-    const r3 = resumeFactoryJob(store, j3.id, { session: 'child-3' });
+    const r3 = resumeFactoryJob(store, j3.id, { source: 'cli', session: 'child-3' });
     expect(r3.adopted).toBeNull();
     expect(r3.job.worktreePath).toContain(store.home);
     expect(r3.job.branch).toBe(`factory/${j3.id}-beta-feature`);
@@ -235,9 +235,9 @@ describe('independent sessions adopt their worktrees and progress separately', (
     const plain = tempDir('orch-plain-');
     dirs.push(plain);
     for (const dir of [foreign, plain]) {
-      expect(() => resumeFactoryJob(store, job.id, { session: 'child-4', adopt: dir })).toThrow(
-        /is not a worktree of .*without --adopt/,
-      );
+      expect(() =>
+        resumeFactoryJob(store, job.id, { source: 'cli', session: 'child-4', adopt: dir }),
+      ).toThrow(/is not a worktree of .*without --adopt/);
     }
     // The claim preceded the refusal: the child holds the job, nothing was adopted or created.
     const after = getJob(store.db, job.id);
@@ -250,18 +250,20 @@ describe('independent sessions adopt their worktrees and progress separately', (
     });
     expect(planJob(store, job.id).step).toBe('create-worktree');
     // Nobody else slips in while the lease is live; the parent's retry finds the same job.
-    expect(() => resumeFactoryJob(store, job.id, { session: 'child-5' })).toThrow(OwnershipError);
+    expect(() => resumeFactoryJob(store, job.id, { source: 'cli', session: 'child-5' })).toThrow(
+      OwnershipError,
+    );
     expect(dispatch(beta, { issue: '#4' })).toMatchObject({ duplicate: true, job: { id: job.id } });
     // The child resumes again from a worktree of the right repository.
     const wt = hostWorktree(beta, 'four');
-    const r = resumeFactoryJob(store, job.id, { session: 'child-4', adopt: wt });
+    const r = resumeFactoryJob(store, job.id, { source: 'cli', session: 'child-4', adopt: wt });
     expect(r.adopted).toBe('adopted');
     expect(r.job.worktreePath).toBe(wt);
     expect(listJobs(store.db)).toHaveLength(1);
     const taken = dispatch(beta, { issue: '#5' }).job;
-    expect(() => resumeFactoryJob(store, taken.id, { session: 'child-6', adopt: wt })).toThrow(
-      /already assigned to job .*from another worktree/,
-    );
+    expect(() =>
+      resumeFactoryJob(store, taken.id, { source: 'cli', session: 'child-6', adopt: wt }),
+    ).toThrow(/already assigned to job .*from another worktree/);
   });
 
   it('one refused dispatch leaves the job dispatched before it untouched', () => {
@@ -276,15 +278,17 @@ describe('independent sessions adopt their worktrees and progress separately', (
   it('a child that stops is taken over by another session: same job, new association, old one kept', () => {
     const job = dispatch(beta, { issue: '#9' }).job;
     const wt = hostWorktree(beta, 'nine');
-    const r1 = resumeFactoryJob(store, job.id, { session: 'child-1', adopt: wt });
+    const r1 = resumeFactoryJob(store, job.id, { source: 'cli', session: 'child-1', adopt: wt });
     attachSession(store, job.id, {
       session: validateSessionRef('vscode-agents', LINK, wt),
       token: r1.token,
     });
     transitionGuarded(store, job.id, 'start', { token: r1.token });
     // The lease is live, so a second session must take over deliberately (decision #31).
-    expect(() => resumeFactoryJob(store, job.id, { session: 'child-2' })).toThrow(OwnershipError);
-    const r2 = resumeFactoryJob(store, job.id, { session: 'child-2', force: true });
+    expect(() => resumeFactoryJob(store, job.id, { source: 'cli', session: 'child-2' })).toThrow(
+      OwnershipError,
+    );
+    const r2 = resumeFactoryJob(store, job.id, { source: 'cli', session: 'child-2', force: true });
     expect(r2.tookOver).toBe(true);
     expect(r2.previousOwner).toBe('child-1');
     expect([r2.plan.stage, r2.plan.status]).toEqual(['spec', 'pending']);
@@ -308,7 +312,11 @@ describe('a job created from a linked worktree belongs to the primary checkout',
     const r = dispatch(linked);
     expect(canonicalPath(r.job.repoPath)).toBe(canonicalPath(beta));
     expect(r.job.baseBranch).toBe('main');
-    const resumed = resumeFactoryJob(store, r.job.id, { session: 'child-x', adopt: linked });
+    const resumed = resumeFactoryJob(store, r.job.id, {
+      source: 'cli',
+      session: 'child-x',
+      adopt: linked,
+    });
     expect(resumed.adopted).toBe('adopted');
     expect(resumed.job.worktreePath).toBe(linked);
   });
@@ -407,7 +415,7 @@ describe('session association', () => {
       session: validateSessionRef('vscode-agents', LINK),
       actor: PARENT,
     });
-    const rb = resumeFactoryJob(store, b.id, { session: 'child-2' });
+    const rb = resumeFactoryJob(store, b.id, { source: 'cli', session: 'child-2' });
     transitionGuarded(store, b.id, 'start', { token: rb.token });
     transitionGuarded(store, b.id, 'escalate', { token: rb.token, reason: 'needs a decision' });
     rows = listFactory(store, { repo: beta });

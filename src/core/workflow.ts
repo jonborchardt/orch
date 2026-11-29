@@ -111,6 +111,22 @@ export interface Choice {
   to?: Stage;
   label: string;
 }
+/**
+ * Who acted on a job, kept on `job.resumed`, `job.cancelled` and `policy.authorized` (decision
+ * 2026-11-29-controller-session-log). Evidence only: `cli` means "through the CLI", which a
+ * `/factory` session uses too, so it never proves a person acted.
+ */
+export type ActionSource = 'dashboard' | 'cli' | 'controller' | 'recovery';
+/** The needs-human choice a dashboard answer took, kept beside `source` on the same events. */
+export type ChoiceTaken = Pick<Choice, 'kind' | 'label'>;
+/** The `source` and `choice` payload fields; empty for a caller that gave none (legacy). */
+export const attribution = (by: {
+  source?: ActionSource | undefined;
+  choice?: ChoiceTaken | undefined;
+}): { source?: ActionSource; choice?: ChoiceTaken } => ({
+  ...(by.source === undefined ? {} : { source: by.source }),
+  ...(by.choice === undefined ? {} : { choice: { kind: by.choice.kind, label: by.choice.label } }),
+});
 export const MAX_CHOICES = 5;
 export const CHOICE_LABEL_MAX = 120;
 /** Stages a `resume:<stage>` choice may name: every stage the dashboard's Resume can return to. */
@@ -496,6 +512,10 @@ export interface TransitionContext {
   approved?: boolean | undefined;
   /** `escalate` only: the answers the human may pick (`parseChoices`), kept on `job.blocked`. */
   choices?: Choice[] | undefined;
+  /** `resume` and `cancel`: who acted (`attribution`), kept on the event. */
+  source?: ActionSource | undefined;
+  /** `resume` and `cancel` from a dashboard answer: the choice taken. */
+  choice?: ChoiceTaken | undefined;
 }
 
 export interface TransitionResult {
@@ -719,13 +739,13 @@ export function transition(
             ...(opensRound ? { round: job.round + 1 } : {}),
             ...maxRounds,
           },
-          events: [{ type: 'job.resumed', payload: { to, ...maxRounds } }],
+          events: [{ type: 'job.resumed', payload: { to, ...maxRounds, ...attribution(ctx) } }],
         };
       }
       if (!RESUMABLE_STATUSES.includes(status)) reject('nothing to resume');
       return {
         patch: { status: 'pending' },
-        events: [{ type: 'job.resumed', payload: { stage } }],
+        events: [{ type: 'job.resumed', payload: { stage, ...attribution(ctx) } }],
       };
     }
 
@@ -813,7 +833,12 @@ export function transition(
       if (status === 'completed') reject('job is finished');
       return {
         patch: { status: 'cancelled', completedAt: now() },
-        events: [{ type: 'job.cancelled', payload: { stage, reason: ctx.reason ?? null } }],
+        events: [
+          {
+            type: 'job.cancelled',
+            payload: { stage, reason: ctx.reason ?? null, ...attribution(ctx) },
+          },
+        ],
       };
     }
   }
@@ -1289,7 +1314,7 @@ function acceptDelivery(job: JobState, ctx: TransitionContext): TransitionResult
   return {
     patch: { stage: 'completed', status: 'completed', returnStage: null, completedAt: now() },
     events: [
-      { type: 'job.resumed', payload: { to: 'completed' } },
+      { type: 'job.resumed', payload: { to: 'completed', ...attribution(ctx) } },
       {
         type: 'job.completed',
         payload: {

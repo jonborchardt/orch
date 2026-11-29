@@ -108,7 +108,12 @@ describe('authority ci: CI before review', () => {
     expect(() => go(store, c, 'complete')).toThrow(/GitHub CI the test gate/);
 
     go(store, c, 'escalate', 'CI verdict cleared');
-    const { token } = resumeFactoryJob(store, c.id, { session: SESSION, to: 'ci', force: true });
+    const { token } = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: SESSION,
+      to: 'ci',
+      force: true,
+    });
     const c2 = { ...c, token };
     go(store, c2, 'start');
     expect(reconcile(c2)).toMatchObject({ action: 'complete', ready: null });
@@ -140,6 +145,7 @@ describe('authority ci: CI before review', () => {
     // A human sends it straight to review: completing it is still refused.
     go(store, c, 'escalate', 'skip ahead');
     const { token } = resumeFactoryJob(store, c.id, {
+      source: 'cli',
       session: SESSION,
       to: 'review',
       force: true,

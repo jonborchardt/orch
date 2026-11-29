@@ -164,7 +164,8 @@ describe('token usage of a runner child (ticket 0144 AC3)', () => {
       expect(rb.tickets.map((t) => t.outcome)).toEqual(['done']);
       const shape = (p: Record<string, unknown> | undefined) => {
         const rest = { ...p };
-        for (const k of ['pid', 'seconds', 'sessionId']) Reflect.deleteProperty(rest, k);
+        for (const k of ['pid', 'seconds', 'sessionId', 'controllerSession'])
+          Reflect.deleteProperty(rest, k);
         return rest;
       };
       expect(shape(eb?.payload)).toEqual(shape(ea?.payload));

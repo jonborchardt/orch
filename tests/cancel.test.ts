@@ -56,7 +56,7 @@ function heldByOther(stage: 'working' | 'needs-human'): { id: string; token: str
 describe('cancelJob (ops)', () => {
   it('claims and cancels as the session, records its reason verbatim, and releases', () => {
     const { id } = mk();
-    const r = cancelJob(store, id, { session: 's1', reason: 'not needed' });
+    const r = cancelJob(store, id, { source: 'cli', session: 's1', reason: 'not needed' });
     expect(r.job.status).toBe('cancelled');
     expect(cleared(r.job)).toEqual([null, null, null, false]);
     const evs = events(id);
@@ -67,7 +67,7 @@ describe('cancelJob (ops)', () => {
       'job.cancelled',
     ]);
     expect(evs.slice(2).map((e) => e.actor)).toEqual(['s1', 's1']);
-    expect(evs.at(-1)?.payload).toEqual({ stage: 'spec', reason: 'not needed' });
+    expect(evs.at(-1)?.payload).toEqual({ stage: 'spec', reason: 'not needed', source: 'cli' });
   });
 
   it('refuses another live lease with exit 4 in a working stage and in needs-human', () => {
@@ -77,7 +77,7 @@ describe('cancelJob (ops)', () => {
       const count = events(id).length;
       let err: unknown;
       try {
-        cancelJob(store, id, { session: 's1', reason: 'nvm' });
+        cancelJob(store, id, { source: 'cli', session: 's1', reason: 'nvm' });
       } catch (e) {
         err = e;
       }
@@ -93,7 +93,7 @@ describe('cancelJob (ops)', () => {
   it('--force takes the job over; the earlier holder is refused afterwards', () => {
     for (const stage of ['working', 'needs-human'] as const) {
       const { id, token } = heldByOther(stage);
-      const r = cancelJob(store, id, { session: 's1', reason: 'nvm', force: true });
+      const r = cancelJob(store, id, { source: 'cli', session: 's1', reason: 'nvm', force: true });
       expect(r.job.status, stage).toBe('cancelled');
       expect(cleared(r.job)).toEqual([null, null, null, false]);
       expect(() => transitionJob(store, id, 'escalate', { token })).toThrow(OwnershipError);
@@ -104,25 +104,25 @@ describe('cancelJob (ops)', () => {
     const own = mk();
     const { token } = claimJob(store, own.id, { session: 's1' });
     transitionJob(store, own.id, 'start', { token });
-    const mine = cancelJob(store, own.id, { session: 's1', reason: 'mine' });
+    const mine = cancelJob(store, own.id, { source: 'cli', session: 's1', reason: 'mine' });
     expect(mine.job.status).toBe('cancelled');
     expect(cleared(mine.job)).toEqual([null, null, null, false]);
 
     const lapsed = mk();
     claimJob(store, lapsed.id, { session: 'other', leaseMinutes: 0 });
     await sleep(5);
-    const r = cancelJob(store, lapsed.id, { session: 's1', reason: 'lapsed' });
+    const r = cancelJob(store, lapsed.id, { source: 'cli', session: 's1', reason: 'lapsed' });
     expect(r.job.status).toBe('cancelled');
     expect(cleared(r.job)).toEqual([null, null, null, false]);
   });
 
   it('refuses a finished job before claiming, and an unknown id', () => {
     const done = mk();
-    cancelJob(store, done.id, { session: 's1', reason: 'first' });
+    cancelJob(store, done.id, { source: 'cli', session: 's1', reason: 'first' });
     const count = events(done.id).length;
-    expect(() => cancelJob(store, done.id, { session: 's1', reason: 'again' })).toThrow(
-      /already cancelled/,
-    );
+    expect(() =>
+      cancelJob(store, done.id, { source: 'cli', session: 's1', reason: 'again' }),
+    ).toThrow(/already cancelled/);
     expect(events(done.id)).toHaveLength(count);
 
     const { completed } = seedDashboard(store, {
@@ -133,7 +133,7 @@ describe('cancelJob (ops)', () => {
     const n = events(completed).length;
     let err: unknown;
     try {
-      cancelJob(store, completed, { session: 's1', reason: 'late' });
+      cancelJob(store, completed, { source: 'cli', session: 's1', reason: 'late' });
     } catch (e) {
       err = e;
     }
@@ -141,9 +141,9 @@ describe('cancelJob (ops)', () => {
     expect((err as Error).message).toMatch(/already completed/);
     expect(events(completed)).toHaveLength(n);
 
-    expect(() => cancelJob(store, 'job-00000000', { session: 's1', reason: 'x' })).toThrow(
-      NotFoundError,
-    );
+    expect(() =>
+      cancelJob(store, 'job-00000000', { source: 'cli', session: 's1', reason: 'x' }),
+    ).toThrow(NotFoundError);
   });
 });
 
@@ -165,7 +165,7 @@ describe('orch factory cancel (CLI)', () => {
     expect(events(id).at(-1)).toMatchObject({
       type: 'job.cancelled',
       actor: 's1',
-      payload: { reason: 'not needed' },
+      payload: { reason: 'not needed', source: 'cli' },
     });
   });
 

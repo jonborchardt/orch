@@ -197,8 +197,11 @@ describe('dashboard answer', () => {
     const notice = eventsOfTypes(store.db, id, ['notice.posted'])[0];
     expect(notice?.payload['text']).toBe('Human answered "Approve as is": ship it');
     expect(notice?.actor).toBe('dashboard');
-    expect(eventsOfTypes(store.db, id, ['job.resumed'])[0]?.payload).toMatchObject({
+    // Who answered, and which choice, are kept on the event (ticket 0266).
+    expect(eventsOfTypes(store.db, id, ['job.resumed'])[0]?.payload).toEqual({
       to: 'approve',
+      source: 'dashboard',
+      choice: { kind: 'resume', label: 'Approve as is' },
     });
     // Unticketed: the resume command; a ticketed job names orch do (tests/run-evidence.test.ts).
     expect(r.resumeCommand).toBe(`orch factory resume ${id} --session <name>`);
@@ -221,6 +224,13 @@ describe('dashboard answer', () => {
       dashboardAction(store, direct, { action, reason: 'x' });
       expect(shape(answered)).toEqual(shape(direct));
       expect(types(answered)).toEqual(types(direct));
+      // The answer keeps its choice; the plain action is the dashboard's, with none (ticket 0266).
+      const by = (id: string) =>
+        eventsOfTypes(store.db, id, [kind === 'cancel' ? 'job.cancelled' : 'job.resumed']).map(
+          (e) => [e.payload['source'], e.payload['choice']],
+        );
+      expect(by(answered)).toEqual([['dashboard', { kind, label: `Do ${kind}` }]]);
+      expect(by(direct)).toEqual([['dashboard', undefined]]);
       const notices = eventsOfTypes(store.db, answered, ['notice.posted']);
       if (kind === 'cancel') {
         expect(notices).toHaveLength(0);

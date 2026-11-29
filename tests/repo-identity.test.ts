@@ -61,7 +61,7 @@ describe('repository identity follows the local repository, not the remote', () 
     const local = localRepo();
     const c = start(local);
     expect(getJob(store.db, c.id).repo).toBe(basename(local).toLowerCase());
-    const r = resumeFactoryJob(store, c.id, { session: SESSION });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     expect(r.plan.step).toBe('run-stage');
     expect(r.job.worktreePath).toBe(c.wt);
   });
@@ -70,7 +70,7 @@ describe('repository identity follows the local repository, not the remote', () 
     const local = localRepo();
     const c = start(local);
     gitIn(local, 'remote', 'add', 'origin', 'https://github.com/acme/local.git');
-    const r = resumeFactoryJob(store, c.id, { session: SESSION });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     const job = getJob(store.db, c.id);
     expect(r.plan.step).toBe('run-stage');
     expect(job.repo).toBe('github.com/acme/local');
@@ -88,7 +88,7 @@ describe('repository identity follows the local repository, not the remote', () 
     dirs.push(clone, bare);
     const c = start(clone);
     gitIn(clone, 'remote', 'set-url', 'origin', 'https://github.com/acme/renamed.git');
-    const r = resumeFactoryJob(store, c.id, { session: SESSION });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     expect(getJob(store.db, c.id).repo).toBe('github.com/acme/renamed');
     const ctx = { ...c, token: r.token };
     go(store, ctx, 'start');
@@ -104,7 +104,7 @@ describe('repository identity follows the local repository, not the remote', () 
     const local = localRepo(tempDir('orch local with spaces-'));
     const c = start(local);
     gitIn(local, 'remote', 'add', 'origin', 'https://github.com/acme/spaced.git');
-    const r = resumeFactoryJob(store, c.id, { session: SESSION });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     expect(r.job.repo).toBe('github.com/acme/spaced');
     expect(r.job.worktreePath).toBe(c.wt);
   });
@@ -212,7 +212,9 @@ describe('existing jobs with older stored identities', () => {
     // Operator confirmation cannot override the worktree's evidence either.
     expect(() => repointRepo(store, c.id, { token: c.token })).toThrow(refused);
     expect(() => repointRepo(store, c.id, { token: c.token }, local)).toThrow(refused);
-    expect(() => resumeFactoryJob(store, c.id, { session: SESSION })).toThrow(refused);
+    expect(() => resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION })).toThrow(
+      refused,
+    );
     expect(getJob(store.db, c.id)).toMatchObject({
       repo: before.repo,
       repoPath: before.repoPath,
@@ -255,7 +257,9 @@ describe('recovery stays within ownership and worktree boundaries', () => {
     const local = localRepo();
     const c = start(local);
     gitIn(local, 'remote', 'add', 'origin', 'https://github.com/acme/local.git');
-    expect(() => resumeFactoryJob(store, c.id, { session: 'intruder' })).toThrow(OwnershipError);
+    expect(() => resumeFactoryJob(store, c.id, { source: 'cli', session: 'intruder' })).toThrow(
+      OwnershipError,
+    );
     expect(() => repointRepo(store, c.id, { token: 'bad' })).toThrow(OwnershipError);
     expect(getJob(store.db, c.id)).toMatchObject({
       repo: basename(local).toLowerCase(),
@@ -263,7 +267,7 @@ describe('recovery stays within ownership and worktree boundaries', () => {
     });
     expect(events(c.id)).not.toContain('repo.repointed');
     // The owner (or a forced takeover) recovers it.
-    const r = resumeFactoryJob(store, c.id, { session: 'later', force: true });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: 'later', force: true });
     expect(r.tookOver).toBe(true);
     expect(getJob(store.db, c.id).repo).toBe('github.com/acme/local');
   });
@@ -273,7 +277,7 @@ describe('recovery stays within ownership and worktree boundaries', () => {
     const a = start(local, 'First');
     const b = start(local, 'Second');
     gitIn(local, 'remote', 'add', 'origin', 'https://github.com/acme/local.git');
-    const ra = resumeFactoryJob(store, a.id, { session: SESSION });
+    const ra = resumeFactoryJob(store, a.id, { source: 'cli', session: SESSION });
     expect(ra.job.worktreePath).toBe(a.wt);
     expect(getJob(store.db, b.id).worktreePath).toBe(b.wt);
     expect(() => adoptWorktree(store, a.id, { token: ra.token }, b.wt)).toThrow(/already assigned/);
@@ -301,7 +305,7 @@ describe('recovery stays within ownership and worktree boundaries', () => {
     };
     expect(before.verification?.valid).toBe(true);
     gitIn(clone, 'remote', 'set-url', 'origin', 'https://github.com/acme/renamed.git');
-    const r = resumeFactoryJob(store, c.id, { session: SESSION });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     expect(r.job.repo).toBe('github.com/acme/renamed');
     expect(listArtifacts(store.db, c.id)).toEqual(before.artifacts);
     expect(run.status).toBe('passed');

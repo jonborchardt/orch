@@ -125,7 +125,8 @@ describe('a job for a ticket', () => {
     for (const via of ['cancelJob', 'dashboard'] as const) {
       const t = add(`Cancel via ${via}`);
       const job = dispatch(t.id);
-      if (via === 'cancelJob') cancelJob(store, job.id, { session: 'human', reason: 'stop' });
+      if (via === 'cancelJob')
+        cancelJob(store, job.id, { source: 'cli', session: 'human', reason: 'stop' });
       else dashboardAction(store, job.id, { action: 'cancel', reason: 'stop', force: true });
       expect(showTicket(store, t.id).ticket).toMatchObject({ status: 'open', activeJob: null });
       const cancelled = listEvents(store.db, job.id, 1000).find((e) => e.type === 'job.cancelled');

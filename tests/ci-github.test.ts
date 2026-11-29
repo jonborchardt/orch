@@ -143,6 +143,7 @@ describe('ci stage: GitHub answers that are not verdicts', () => {
     expect(r.reason).toContain('resume --to completed');
     expect(job(c)).toMatchObject({ stage: 'needs-human', returnStage: 'ci' });
     const done = resumeFactoryJob(store, c.id, {
+      source: 'cli',
       session: 'human-decided',
       to: 'completed',
       force: true,
@@ -158,7 +159,12 @@ describe('ci stage: GitHub answers that are not verdicts', () => {
     checks('*', [run('test', 'cancelled')]);
     expect(reconcile(d).action).toBe('escalate');
     expect(() =>
-      resumeFactoryJob(store, d.id, { session: 'human-decided', to: 'completed', force: true }),
+      resumeFactoryJob(store, d.id, {
+        source: 'cli',
+        session: 'human-decided',
+        to: 'completed',
+        force: true,
+      }),
     ).toThrow(/required checks are failing/);
     expect(job(d).stage).toBe('needs-human');
   });
@@ -174,13 +180,19 @@ describe('ci stage: GitHub answers that are not verdicts', () => {
     expect(gitIn(bare, 'rev-parse', `refs/heads/${job(c).branch ?? ''}`)).toBe(head(c.wt));
     // A closed PR is not a delivery a human can accept, whatever its checks said.
     expect(() =>
-      resumeFactoryJob(store, c.id, { session: 'human-decided', to: 'completed', force: true }),
+      resumeFactoryJob(store, c.id, {
+        source: 'cli',
+        session: 'human-decided',
+        to: 'completed',
+        force: true,
+      }),
     ).toThrow(/closed without merging/);
     // Reopened on GitHub: the next observation records it as a draft again and CI proceeds.
     st.prs[0] = { ...st.prs[0], state: 'OPEN' };
     shim.write({ prs: st.prs });
     checks('*', [run('test', 'success')]);
     const h = resumeFactoryJob(store, c.id, {
+      source: 'cli',
       session: 'claude-later-bbbb',
       to: 'ci',
       force: true,

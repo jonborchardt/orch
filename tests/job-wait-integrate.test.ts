@@ -33,7 +33,7 @@ describe('integrate after a wait', () => {
     // The blocker lands: done, and its merge is on the base after the wait.
     ticketAction(store, b, { action: 'done' });
     const baseSha = advanceBase('docs/flake-fix.md', 'fixed\n');
-    const token = resumeFactoryJob(store, c.id, { session: SESSION }).token;
+    const token = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION }).token;
 
     const plan = json<{ commands: string[]; reason: string; stage: string }>(
       orch(store.home, tempDir(), ['factory', 'next', c.id, '--json']),

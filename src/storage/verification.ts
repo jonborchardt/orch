@@ -16,6 +16,7 @@ import type {
   VerificationCheckSpec,
   VerificationPolicy,
 } from '../core/verification.ts';
+import { type ActionSource, attribution, type ChoiceTaken } from '../core/workflow.ts';
 import type { Db, Store } from './client.ts';
 import { type Auth, mutate, mutateReturning } from './jobs.ts';
 import {
@@ -269,7 +270,7 @@ export function latestRun(db: Db, jobId: string): RunDetail | undefined {
   return run ? { run, checks: listChecks(db, run.id) } : undefined;
 }
 
-/** A human accepted the worktree's factory.json at `head` as this job's policy. */
+/** A human accepted the worktree's factory.json at `head` as this job's policy; `by` is who. */
 export function authorizePolicy(
   store: Store,
   id: string,
@@ -277,10 +278,11 @@ export function authorizePolicy(
   policy: VerificationPolicy,
   head: string,
   fingerprint: string,
+  by: { source: ActionSource; choice?: ChoiceTaken | undefined },
 ): Job {
   return mutate(store, id, auth, () => ({
     patch: { policy, policyHead: head },
-    events: [{ type: 'policy.authorized', payload: { head, fingerprint } }],
+    events: [{ type: 'policy.authorized', payload: { head, fingerprint, ...attribution(by) } }],
   }));
 }
 
