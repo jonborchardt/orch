@@ -31,8 +31,11 @@ How it is approached:
 2. Start with the smallest mode: a second job may start while the first waits for remote CI. In
    that mode the controller still runs one Claude child at a time, because a job waiting for CI
    has no child, so machine load and usage-limit pressure do not grow.
-3. Compare serial against that mode on real work before widening it. Two Claude children at once
-   is a separate, later decision that depends on what the verification-load measurements show.
+3. Compare serial against that mode on real work before widening it. The first mode is an
+   increment, not the definition of within-repository parallelism: once it has run, a bounded
+   mode with two Claude builders at once is evaluated from recorded evidence (machine load,
+   verification reliability, usage limits, integration churn, speculative rework) and either
+   built next or declined with reasons. The first mode working does not settle that question.
 4. Coordination uses deterministic inputs first: ticket dependencies, areas, files actually
    changed. An agent's prediction of what it will touch may become a scheduling hint, never a
    safety argument.
@@ -45,8 +48,16 @@ pinned to one head with no coordination to get wrong, while stranded states at f
 intersections were still the main defect. The user now wants throughput as a fit criterion
 ([2026-11-28-fifth-fit-criterion-throughput](2026-11-28-fifth-fit-criterion-throughput.md)).
 Measured on 2026-11-28, a controller-run job spends a median of 9.5 minutes of its 59 waiting in
-the `ci` stage with nothing else running in that repository, and CI is 17% of all stage time; that
-is the idle time the first mode can use, and it bounds what the first mode can gain.
+the `ci` stage with nothing else running in that repository, and CI is 17% of all stage time. That
+is where the first mode finds idle time. It is not a bound on what concurrency can gain, in either
+direction: the measure is verified tickets delivered per active factory hour, counted together
+with the added integration work, repeated verification, discarded work, and interventions, and a
+gain that costs assurance or code quality is not a gain.
+
+**Direction and behaviour are separate.** This record and the fifth criterion change what `orch`
+may become. They change nothing about what it does today: the supported behaviour is still the
+one in `README.md` and `CLAUDE.md`, and it changes only when a ticket that implements a mode
+lands, with its own decision record and documentation.
 
 **What stays out.** Indiscriminate parallel sessions; live steering; a custom merge queue that
 duplicates GitHub's; file ownership as a hard restriction; raising retry budgets without telling
