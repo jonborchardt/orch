@@ -45,6 +45,8 @@ export interface StartRunInput extends Auth {
   policySource: PolicySource;
   policyHead: string | null;
   checks: VerificationCheckSpec[];
+  /** How long the run waited for the verify lock, added to `verification.started` (evidence). */
+  wait?: { requestedAt: string; waitedMs: number; waiters: number } | undefined;
 }
 
 export interface RunDetail {
@@ -102,6 +104,7 @@ export function startRun(store: Store, id: string, input: StartRunInput): RunDet
             head: input.head,
             configFingerprint: input.configFingerprint,
             checks: input.checks.map((c) => c.id),
+            ...input.wait,
           },
         },
       ],
@@ -171,6 +174,8 @@ export function finishRun(
   auth: Auth,
   runId: number,
   status: Exclude<RunStatus, 'running'>,
+  /** The machine load the run ran under, added to `verification.completed` (evidence). */
+  load?: unknown,
 ): VerificationRun {
   return mutateReturning(store, id, auth, (_job, tx, ts) => {
     const run = must(
@@ -180,7 +185,10 @@ export function finishRun(
     if (run.status !== 'running') throw superseded(runId, run.status);
     return {
       patch: {},
-      events: [{ type: 'verification.completed', payload: { runId, status } }],
+      events: [
+        // JSON storage drops an undefined `load`, as `startRun` relies on for `wait`.
+        { type: 'verification.completed', payload: { runId, status, load } },
+      ],
       value: must(
         tx
           .update(verificationRuns)
