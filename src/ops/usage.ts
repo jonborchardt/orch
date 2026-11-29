@@ -51,7 +51,11 @@ export interface UsageReport {
   stageMs: Partial<Record<Stage, number>>;
   reviews: ReviewerRun[];
   reviewMs: number;
-  verification: { runs: number; checks: number; totalMs: number };
+  /**
+   * `totalMs` sums check durations (execution); `waitMs` sums the `waitedMs` the job's
+   * `verification.started` events recorded for the machine-wide lock (0 for older events).
+   */
+  verification: { runs: number; checks: number; totalMs: number; waitMs: number };
   ci: { repairs: number; reruns: number; observations: number };
   /** What is not measured, stated rather than estimated. */
   tokens: { measured: false; reason: string };
@@ -124,6 +128,12 @@ export function jobUsage(store: Store, id: string): UsageReport {
       totalMs += c.durationMs ?? 0;
     }
   }
+  const waitMs = events
+    .filter((e) => e.type === 'verification.started')
+    .reduce((a, e) => {
+      const w = e.payload['waitedMs'];
+      return a + (typeof w === 'number' && w > 0 ? w : 0);
+    }, 0);
   return {
     jobId: id,
     mode: job.mode,
@@ -132,7 +142,7 @@ export function jobUsage(store: Store, id: string): UsageReport {
     stageMs,
     reviews,
     reviewMs: reviews.reduce((a, r) => a + (r.durationMs ?? 0), 0),
-    verification: { runs: runs.length, checks, totalMs },
+    verification: { runs: runs.length, checks, totalMs, waitMs },
     ci: {
       repairs: job.ciRepairs,
       reruns: events.filter((e) => e.type === 'ci.rerun' && e.payload['ok'] === true).length,

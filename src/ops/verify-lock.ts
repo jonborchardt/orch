@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 
 export interface LockHolder {
   pid: number;
+  /** When the holder took the lock (an older orch wrote its request time here). */
   startedAt: string;
   /** The job verifying; null in a lock written before the job was recorded. */
   jobId: string | null;
@@ -93,17 +94,25 @@ function stale(file: string, holder: LockHolder | undefined): boolean {
 }
 
 /**
+ * The release function of a held verify lock, with how the wait went (evidence only):
+ * `waiters` counts other processes' live queue entries when the lock was taken.
+ */
+export type VerifyLock = (() => void) & {
+  requestedAt: string;
+  acquiredAt: string;
+  waitedMs: number;
+  waiters: number;
+};
+
+/**
  * Block until this process holds the lock at `file`; returns the release function. Release only
  * removes the file while it is still ours. The queue entry, if one was written, is removed once
  * the lock is taken and on every other exit.
  */
-export function acquireVerifyLock(file: string, opts: LockOptions = {}): () => void {
+export function acquireVerifyLock(file: string, opts: LockOptions = {}): VerifyLock {
   mkdirSync(dirname(file), { recursive: true });
-  const mine = JSON.stringify({
-    pid: process.pid,
-    startedAt: new Date().toISOString(),
-    jobId: opts.jobId ?? null,
-  });
+  const requested = Date.now();
+  const requestedAt = new Date(requested).toISOString();
   const entry =
     opts.queueDir && opts.jobId
       ? join(opts.queueDir, `${opts.jobId}.${String(process.pid)}.json`)
@@ -111,11 +120,30 @@ export function acquireVerifyLock(file: string, opts: LockOptions = {}): () => v
   let notified = false;
   try {
     for (;;) {
+      const acquired = Date.now();
+      const acquiredAt = new Date(acquired).toISOString();
+      // `startedAt` is the acquisition time, so the text differs per attempt: release compares
+      // against the text this attempt wrote.
+      const mine = JSON.stringify({
+        pid: process.pid,
+        startedAt: acquiredAt,
+        requestedAt,
+        jobId: opts.jobId ?? null,
+      });
       try {
         writeFileSync(file, mine, { flag: 'wx' });
-        return () => {
+        const waiters = opts.queueDir
+          ? liveEntries(opts.queueDir).filter((e) => e.pid !== process.pid).length
+          : 0;
+        const release = () => {
           if (read(file)?.text === mine) unlinkSync(file);
         };
+        return Object.assign(release, {
+          requestedAt,
+          acquiredAt,
+          waitedMs: Math.max(0, acquired - requested),
+          waiters,
+        });
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
       }

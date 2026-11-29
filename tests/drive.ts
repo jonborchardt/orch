@@ -108,7 +108,8 @@ export const verdict = (store: Store, c: Ctx, reviewer: string, v: 'PASS' | 'CHA
   });
 };
 
-export const verify = (store: Store, c: Ctx) => verifyJob(store, c.id, { token: c.token });
+export const verify = (store: Store, c: Ctx) =>
+  verifyJob(store, c.id, { token: c.token }, { loadSampleMs: 10 });
 
 export const head = (dir: string) => gitIn(dir, 'rev-parse', 'HEAD');
 
