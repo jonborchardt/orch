@@ -10,13 +10,23 @@ import { describe, expect, it } from 'vitest';
 import { WorkflowError } from '../src/core/errors.ts';
 import { dashboardAction } from '../src/ops/actions.ts';
 import { resumeFactoryJob } from '../src/ops/factory.ts';
-import { mergeJob, setMergeAuthorization } from '../src/ops/merge.ts';
-import { addTicket, showTicket } from '../src/ops/tickets.ts';
+import { mergeJob } from '../src/ops/merge.ts';
+import { showTicket } from '../src/ops/tickets.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { claimJob, createJob, getJob, reopenJob } from '../src/storage/jobs.ts';
 import { listIntegrations } from '../src/storage/verification.ts';
-import { checks, clone, job, reconcile, run, shim, store } from './ci-fixture.ts';
-import { type Ctx, deliverPr, fastBuild, go, head, SESSION, startFast, verify } from './drive.ts';
+import {
+  behind,
+  checks,
+  clone,
+  completed,
+  job,
+  reconcile,
+  run,
+  shim,
+  store,
+} from './ci-fixture.ts';
+import { type Ctx, deliverPr, go, head, SESSION, verify } from './drive.ts';
 import { commitFile, gitIn } from './helpers.ts';
 
 const reopened = (c: Ctx) =>
@@ -24,32 +34,11 @@ const reopened = (c: Ctx) =>
 const merge = (c: Ctx) => mergeJob(store, c.id, { session: 'merger' });
 const merges = () => shim.read().calls.filter((x) => x[0] === 'pr' && x[1] === 'merge');
 
-/** GitHub's compare answer for `main...<sha>`. */
-const behind = (sha: string, by: number) => {
-  shim.write({ api: { [`repos/acme/alpha/compare/main...${sha}`]: { behind_by: by } } });
-};
-
 /** Advance main on origin with a commit to `file`. */
 function advanceBase(file: string, body = 'upstream\n'): string {
   const sha = commitFile(clone, file, body, `base: ${file}`);
   gitIn(clone, 'push', '-q', 'origin', 'main');
   return sha;
-}
-
-/** A fast job on a new ticket, delivered and completed on a passing verdict at H1. */
-function completed(): { c: Ctx; h1: string; ticketId: number } {
-  setMergeAuthorization(store, clone, true);
-  const ticketId = addTicket(store, { title: 'Export CSV', repo: clone }).id;
-  const c = startFast(store, clone, ticketId);
-  fastBuild(store, c);
-  go(store, c, 'start');
-  deliverPr(store, c);
-  go(store, c, 'start');
-  const h1 = head(c.wt);
-  checks(h1, [run('test', 'success')]);
-  expect(reconcile(c)).toMatchObject({ action: 'complete' });
-  expect(job(c).stage).toBe('completed');
-  return { c, h1, ticketId };
 }
 
 describe('merge when the base moved after CI passed', () => {
@@ -72,7 +61,7 @@ describe('merge when the base moved after CI passed', () => {
     expect(r.reason).toContain(h2.slice(0, 7));
 
     // The ordinary pr and ci stages, as /factory runs them.
-    c.token = resumeFactoryJob(store, c.id, { session: SESSION }).token;
+    c.token = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION }).token;
     go(store, c, 'start');
     verify(store, c);
     deliverPr(store, c);

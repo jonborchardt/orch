@@ -243,7 +243,11 @@ describe('ci stage: one bounded re-run before a repair', () => {
     checks(sha, [failed]);
     expect(reconcile(c)).toMatchObject({ action: 'wait', reruns: 1 });
     // The session dies; another resumes and keeps polling while GitHub still shows the old run.
-    const h = resumeFactoryJob(store, c.id, { session: 'claude-later-0002', force: true });
+    const h = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: 'claude-later-0002',
+      force: true,
+    });
     expect(h.plan.ci).toMatchObject({ reruns: 1, polls: 1, sessionPolls: 0 });
     const c2 = { ...c, token: h.token };
     go(store, c2, 'start');

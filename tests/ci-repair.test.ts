@@ -127,7 +127,12 @@ describe('ci stage: failing checks and the repair cycle', () => {
     expect(shim.read().prs).toHaveLength(1);
     expect(gitIn(bare, 'rev-parse', `refs/heads/${job(c).branch ?? ''}`)).toBe(head(c.wt));
     // The budget is spent: a human sends it back to build, and the next failure escalates again.
-    const h = resumeFactoryJob(store, c.id, { session: 'human-helper', to: 'build', force: true });
+    const h = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: 'human-helper',
+      to: 'build',
+      force: true,
+    });
     expect(h.plan.stage).toBe('build');
     repair({ ...c, token: h.token }, 'src/attempt2.ts');
     expect(reconcileCi(store, c.id, { token: h.token }).action).toBe('exhausted');
@@ -145,6 +150,7 @@ describe('ci stage: failing checks and the repair cycle', () => {
     // The human re-runs the workflow; the session resumes to ci and reads the new verdict.
     checks('*', [run('test', 'success')]);
     const h = resumeFactoryJob(store, c.id, {
+      source: 'cli',
       session: 'claude-later-aaaa',
       to: 'ci',
       force: true,
@@ -192,7 +198,11 @@ describe('ci stage: polling cadence in the plan', () => {
     expect(plan.commands).toEqual([`orch job release ${c.id} --token <token>`]);
     expect(plan.reason).toContain('Release the job');
     // Another session starts its own count; the head's total keeps growing and so does the wait.
-    const h = resumeFactoryJob(store, c.id, { session: 'claude-later-0003', force: true });
+    const h = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: 'claude-later-0003',
+      force: true,
+    });
     expect(h.plan.ci).toMatchObject({
       polls: CI_MAX_SESSION_POLLS,
       sessionPolls: 0,
@@ -263,7 +273,7 @@ describe('ci stage: releasing a pending job', () => {
     expect(() => go(store, c, 'complete')).toThrow(OwnershipError);
 
     // An ordinary resume (no force, no takeover) starts the session count again and keeps the rest.
-    const h = resumeFactoryJob(store, c.id, { session: 'claude-later-0004' });
+    const h = resumeFactoryJob(store, c.id, { source: 'cli', session: 'claude-later-0004' });
     expect(h.tookOver).toBe(false);
     expect(h.plan.ci).toMatchObject({
       head: sha,

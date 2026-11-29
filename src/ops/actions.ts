@@ -11,11 +11,13 @@ import { checkArtifact } from '../core/artifact-rules.ts';
 import { ValidationError } from '../core/errors.ts';
 import { DEFAULT_PORT, jobArtifactDir } from '../core/paths.ts';
 import {
+  type ActionSource,
   cannotAcceptDelivery,
   cannotMerge,
   cannotRefreshPr,
   type Choice,
   type ChoiceKind,
+  type ChoiceTaken,
   type Completion,
   defaultChoices,
   MAX_CI_REPAIRS_REASON,
@@ -44,6 +46,7 @@ import { allTickets } from '../storage/tickets.ts';
 import type { Event, Job } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
 import { type RepoCheckout, repoCheckout } from './repo.ts';
+import { terminalAt } from './stats.ts';
 import { ghCwd, observePr } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { addArtifact } from './gates.ts';
@@ -233,13 +236,6 @@ export interface ActionInput {
   content?: string | undefined;
 }
 
-/** When a finished job finished: `completedAt`, else its newest terminal event, never the poll time. */
-export function terminalAt(job: Job, events: Map<string, Event>): string | null {
-  if (job.completedAt) return job.completedAt;
-  const times = ['job.completed', 'job.cancelled'].flatMap((t) => events.get(t)?.createdAt ?? []);
-  return times.sort().at(-1) ?? null;
-}
-
 /** Job row minus the credential; the only shape that leaves the process. */
 export function withoutToken(job: Job): Omit<Job, 'ownerToken'> {
   const copy: Partial<Job> = { ...job };
@@ -398,6 +394,10 @@ function target(action: DashboardAction, job: Job, to: Stage | undefined): Stage
 
 export interface CancelInput {
   session: string;
+  /** Who cancels, kept on `job.cancelled`. */
+  source: ActionSource;
+  /** The needs-human choice a dashboard answer took, kept on `job.cancelled`. */
+  choice?: ChoiceTaken | undefined;
   /** Recorded verbatim on the `job.cancelled` event. */
   reason: string;
   /** Take the job from a session whose lease is still live. */
@@ -428,7 +428,12 @@ export function cancelJob(store: Store, id: string, input: CancelInput): ActionR
     input.force,
     (token) => {
       input.check?.(getJob(store.db, id));
-      transitionJob(store, id, 'cancel', { token, reason: input.reason });
+      transitionJob(store, id, 'cancel', {
+        token,
+        reason: input.reason,
+        source: input.source,
+        choice: input.choice,
+      });
     },
     input.mode ?? 'session',
   );
@@ -706,6 +711,7 @@ function answer(store: Store, id: string, input: ActionInput): ActionResult {
         throw new ValidationError('The job was escalated again with other choices; reload it.');
       }
     },
+    { kind: choice.kind, label: choice.label },
   );
   const job = getJob(store.db, id);
   if (TERMINAL_STATUSES.includes(job.status)) {
@@ -728,7 +734,9 @@ function runAction(
   id: string,
   input: ActionInput,
   check: (current: Job) => void = () => undefined,
+  choice?: ChoiceTaken,
 ): ActionResult {
+  const by = { source: 'dashboard', choice } as const;
   const before = getJob(store.db, id);
   if (input.action === 'merge' || input.action === 'refresh-pr') {
     return prAction(store, before, input);
@@ -788,6 +796,7 @@ function runAction(
       force: input.force,
       mode: 'dashboard',
       check,
+      ...by,
     });
   }
   withLease(store, before, DASHBOARD_SESSION, input.force, (token) => {
@@ -795,7 +804,7 @@ function runAction(
     check(current);
     if (input.action === 'accept-delivery') {
       // The pure transition re-checks the rule; this is the only path that completes a job by hand.
-      transitionJob(store, id, 'resume', { token, to: 'completed', reason });
+      transitionJob(store, id, 'resume', { token, to: 'completed', reason, ...by });
     } else if (input.action === 'accept-policy') {
       // A human adopts the worktree's factory.json at HEAD as this job's verification policy.
       const tree = worktreeOf(current);
@@ -804,7 +813,7 @@ function runAction(
       if (policy.commands.length === 0) {
         throw new ValidationError('factory.json at HEAD defines no verification commands.');
       }
-      authorizePolicy(store, id, { token }, policy, tree.head, policyFingerprint(policy));
+      authorizePolicy(store, id, { token }, policy, tree.head, policyFingerprint(policy), by);
       // Accepting the policy is the human decision a needs-human job waits on: send it back to
       // the stage it was escalated from, as approve would. Spec escalations keep their own steps.
       const back = current.returnStage;
@@ -813,14 +822,14 @@ function runAction(
         back !== null &&
         !['spec', 'needs-human', 'completed'].includes(back)
       ) {
-        transitionJob(store, id, 'resume', { token, to: back, reason });
+        transitionJob(store, id, 'resume', { token, to: back, reason, ...by });
       }
     } else {
       const to = target(input.action, current, input.to);
       if (current.stage !== 'needs-human') {
         transitionJob(store, id, 'escalate', { token, reason });
       }
-      transitionJob(store, id, 'resume', { token, to, reason });
+      transitionJob(store, id, 'resume', { token, to, reason, ...by });
     }
   });
   const job = getJob(store.db, id);

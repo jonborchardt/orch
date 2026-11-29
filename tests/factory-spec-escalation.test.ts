@@ -59,13 +59,18 @@ function escalateFree(c: Ctx, reason: string) {
 /** Escalate, then a human resumes to spec from a terminal and leaves the job free. */
 function escalateAndResume(c: Ctx) {
   escalateFree(c, THRICE);
-  const r = resumeFactoryJob(store, c.id, { session: HUMAN, to: 'spec', release: true });
+  const r = resumeFactoryJob(store, c.id, {
+    source: 'cli',
+    session: HUMAN,
+    to: 'spec',
+    release: true,
+  });
   expect([r.released, r.token, r.job.ownerSession]).toEqual([true, null, null]);
 }
 
 /** The next session claims the job the way the controller's child does. */
 function claim(c: Ctx) {
-  c.token = resumeFactoryJob(store, c.id, { session: SESSION }).token;
+  c.token = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION }).token;
 }
 
 function expectSteps(reason: string, c: Ctx, key: string) {
@@ -159,7 +164,12 @@ describe('spec escalation resumed by a human edit', () => {
     expect(waiting.step).toBe('needs-human');
     expectSteps(waiting.reason, c, c.key);
 
-    const r = resumeFactoryJob(store, c.id, { session: HUMAN, to: 'spec', release: true });
+    const r = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: HUMAN,
+      to: 'spec',
+      release: true,
+    });
     expect(r.released).toBe(true);
     claim(c);
     const plan = next(c.id);
@@ -204,7 +214,12 @@ describe('orch factory resume --release', () => {
     const c = start();
     go(c, 'start');
     escalateFree(c, 'decide');
-    const r = resumeFactoryJob(store, c.id, { session: HUMAN, to: 'spec', release: true });
+    const r = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: HUMAN,
+      to: 'spec',
+      release: true,
+    });
     const job = getJob(store.db, c.id);
     expect([job.ownerSession, job.stage, job.status]).toEqual([null, 'spec', 'pending']);
     expect(r.job.ownerSession).toBeNull();
@@ -221,7 +236,7 @@ describe('orch factory resume --release', () => {
     go(c, 'start');
     const held = getJob(store.db, c.id);
     expect(() =>
-      resumeFactoryJob(store, c.id, { session: HUMAN, to: 'spec', release: true }),
+      resumeFactoryJob(store, c.id, { source: 'cli', session: HUMAN, to: 'spec', release: true }),
     ).toThrow(OwnershipError);
     const after = getJob(store.db, c.id);
     expect([after.ownerSession, after.ownerToken, after.leaseExpiresAt]).toEqual([
@@ -231,7 +246,7 @@ describe('orch factory resume --release', () => {
     ]);
 
     go(c, 'escalate', 'decide');
-    const kept = resumeFactoryJob(store, c.id, { session: SESSION, to: 'spec' });
+    const kept = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION, to: 'spec' });
     expect(kept.released).toBe(false);
     expect(kept.token).toBe(getJob(store.db, c.id).ownerToken);
     expect(getJob(store.db, c.id).ownerSession).toBe(SESSION);

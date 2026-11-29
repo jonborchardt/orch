@@ -14,6 +14,7 @@ import { formatInit, INIT_HELP, runInit } from './init.ts';
 import { formatInstall, runInstall } from './install.ts';
 import { formatMerge, JOB_HELP, mergeExitCode, runJob } from './job.ts';
 import { MAIL_HELP, runMail } from './mail.ts';
+import { formatMetrics, METRICS_HELP, runMetrics } from './metrics.ts';
 import { formatFactoryList, formatPlan, print, printError } from './output.ts';
 import type { HookOutcome } from '../ops/checkout.ts';
 import type { FactoryRow } from '../ops/dispatch.ts';
@@ -67,6 +68,8 @@ Commands:
   backup create <file> | restore <file> [--data-dir <dir>]
                          Archive the database, artifacts, and ticket assets, or restore one
                          into an empty data directory (orch backup --help)
+  metrics                Factory-level measurements from recorded events: unattended rate,
+                         time to merge, stage times and repeats (orch metrics --help)
   usage backfill         Record finished jobs' token usage from their transcripts, matched by
                          worktree path (orch usage --help)
 
@@ -106,6 +109,7 @@ const SUBCOMMAND_HELP: Record<string, string> = {
   ticket: TICKET_HELP,
   backup: BACKUP_HELP,
   usage: USAGE_HELP,
+  metrics: METRICS_HELP,
   ...Object.fromEntries(RUN_COMMANDS.map((c) => [c, RUN_HELP])),
 };
 
@@ -215,6 +219,10 @@ export async function main(argv: string[]): Promise<number> {
         boxes: str,
         hold: bool,
         'tick-all': bool,
+        // metrics
+        since: str,
+        until: str,
+        mode: str,
         // backup
         'data-dir': str,
         // ui
@@ -348,6 +356,11 @@ export async function main(argv: string[]): Promise<number> {
       case 'usage': {
         const report = await withStore(json, (store) => runUsage(store, rest));
         print(json ? report : formatBackfill(report), json);
+        return 0;
+      }
+      case 'metrics': {
+        const result = await withStore(json, (store) => runMetrics(store, rest, o));
+        print(json ? result : formatMetrics(result), json);
         return 0;
       }
       case 'mail': {

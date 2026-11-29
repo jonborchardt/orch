@@ -408,7 +408,9 @@ outcome, required-check list, every check's status and conclusion, and saved log
 **Usage.** `orch job usage <id>` reports what the records measure about where a job's time went:
 wall-clock per stage visit (from `stage.started` to the event that ended it, with the review round
 in effect), per reviewer run (from the pending record to the verdict), verification runs and their
-check durations, CI repairs, re-runs, and observations, and the model the configuration assigns to
+check durations (`verification.totalMs`), the time those runs waited for the machine-wide lock
+(`verification.waitMs`, the sum of `waitedMs` on `verification.started`; 0 for older events), CI
+repairs, re-runs, and observations, and the model the configuration assigns to
 each role. It does not report tokens or money: Claude Code does not expose a subagent's token usage
 or cost to the coordinating session or to `orch` through a supported interface, so the report says
 `tokens.measured: false` with the reason rather than estimating (see decision 61).
@@ -626,6 +628,9 @@ State lives in a slot per scope: `runner-lock/` (one small file per session; the
 is the current lock), `runner.json`, `runner.stop-next`, and `runner.stop-now`. The whole-queue
 controller's slot is those files in `<data>/`; a repository's is the same files plus `scope.json`
 in `<data>/runners/<key>/`.
+`sessions.jsonl` in the same slot is an append-only record of every run's start, resume, and end
+(with its code and counts), closing a killed run as `interrupted` at the next start, resume, or
+discard; it is evidence only (decision 2026-11-29-controller-session-log).
 `runner.json` holds what the session was asked to do and which ticket, job, and child PID are in
 flight; everything else `orch status` prints is read from the job row. After a crash,
 `orch resume` re-runs `runTicket` for the ticket in flight, which continues the same job or
@@ -1306,6 +1311,16 @@ many live waiters started earlier, a hint since waiters are not served in order)
 PIDs are ignored, and the state never affects validity. A job without a policy
 (`configuration-required`) never waits.
 Under the lock the worktree and policy are checked again, since either may have moved meanwhile.
+The lock file records `requestedAt` (when the run asked) and `startedAt` (when it took the lock,
+which `queue.since` reports while running; a lock written by an older build has only `startedAt`).
+`verification.started` carries `requestedAt`, `waitedMs`, and `waiters` (other live queue entries
+when the lock was taken). Before the first check the run samples the machine for about one second
+under the lock (`VerifyOptions.loadSampleMs`), and `verification.completed` carries
+`load: { cpus, start, end }`, each point with `busy` (0..1, from `os.cpus()` times), `freeMem`,
+`claudeChildren` (live controller-launched children over every runner slot), and
+`otherControllers` (live controllers not working on this job); `end.busy` spans the rest of the
+run. These figures are evidence only: no gate, hint, or flake rule reads them (decision
+2026-11-29-verification-wait-and-load). A reused run records none of this.
 
 **Validity.** A run is evidence only while HEAD and its tree are unchanged, the worktree is clean,
 the policy fingerprint matches the effective policy, every currently required check passed in

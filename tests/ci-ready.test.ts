@@ -101,7 +101,12 @@ describe('ci stage: orch marks a passing PR ready', () => {
     checks('*', []);
     for (let i = 1; i < CI_GRACE_POLLS; i++) reconcile(d);
     expect(reconcile(d)).toMatchObject({ action: 'escalate', ready: null });
-    resumeFactoryJob(store, d.id, { session: 'human-decided', to: 'completed', force: true });
+    resumeFactoryJob(store, d.id, {
+      source: 'cli',
+      session: 'human-decided',
+      to: 'completed',
+      force: true,
+    });
     expect(job(d)).toMatchObject({ stage: 'completed', prState: 'draft', ownerToken: null });
 
     expect(ghCalls('ready')).toHaveLength(0);

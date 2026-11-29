@@ -116,6 +116,15 @@ export interface MergeInput {
   reland?: boolean | undefined;
 }
 
+/**
+ * Test seam for crash-consistency tests (docs/development.md): a named point just after a side
+ * effect and before the next write. `base-integrated`: the base's merge commit exists, the job is
+ * not reopened yet. `reland-created`: the re-land job is committed. `github-merged`: GitHub
+ * confirmed the merge, nothing is recorded yet. Nothing in `src/` passes one.
+ */
+export type MergeFault = 'base-integrated' | 'reland-created' | 'github-merged';
+type Fault = ((at: MergeFault) => void) | undefined;
+
 // ---------------------------------------------------------------------------------------------
 // Authorization: a local, per-repository opt-in in the user's own factory.json.
 
@@ -411,10 +420,12 @@ function reland(
   why: string,
   input: MergeInput,
   token: string,
+  fault: Fault,
 ): MergeResult {
   observePr(store, job.id, pr, { token });
   try {
     const created = relandJob(store, job, token, input.session);
+    fault?.('reland-created');
     return result(job, pr, {
       outcome: 'reland',
       relandJob: created.id,
@@ -445,6 +456,7 @@ function baseMoved(
   why: string,
   input: MergeInput,
   token: string,
+  fault: Fault,
 ): MergeResult {
   const refused = (detail: string) =>
     result(job, pr, {
@@ -463,7 +475,7 @@ function baseMoved(
       if (input.reland === false) {
         return result(job, pr, { outcome: 'blocked', code: 'conflict', reason: conflict });
       }
-      return reland(store, job, pr, conflict, input, token);
+      return reland(store, job, pr, conflict, input, token, fault);
     }
     if (err instanceof ValidationError || err instanceof ToolError) return refused(err.message);
     throw err;
@@ -478,6 +490,7 @@ function baseMoved(
     });
   }
   const mergeHead = integration.resultHead;
+  fault?.('base-integrated');
   try {
     reopenJob(store, job.id, { token }, { reason: why, mergeHead, baseSha: integration.baseSha });
   } catch (err) {
@@ -507,7 +520,14 @@ function baseMoved(
 }
 
 /** The steps that write, as the holder of `token`. */
-function act(store: Store, job: Job, seen: Seen, input: MergeInput, token: string): MergeResult {
+function act(
+  store: Store,
+  job: Job,
+  seen: Seen,
+  input: MergeInput,
+  token: string,
+  fault: Fault,
+): MergeResult {
   const { pr, step } = seen;
   const auth = { token };
   const url = job.prUrl ?? '';
@@ -527,8 +547,9 @@ function act(store: Store, job: Job, seen: Seen, input: MergeInput, token: strin
     return record(pr, confirmed(pr, pr.mergeCommit, step), 'already_merged');
   }
 
-  if (step.step === 'reland') return reland(store, job, pr, step.reason, input, token);
-  if (step.step === 'base-moved') return baseMoved(store, job, pr, step.reason, input, token);
+  if (step.step === 'reland') return reland(store, job, pr, step.reason, input, token, fault);
+  if (step.step === 'base-moved')
+    return baseMoved(store, job, pr, step.reason, input, token, fault);
 
   if (step.step !== 'merge') throw new Error(`unreachable: ${step.step} writes nothing`);
   const cwd = ghCwd(job);
@@ -548,6 +569,7 @@ function act(store: Store, job: Job, seen: Seen, input: MergeInput, token: strin
   }
   if (after.state === 'MERGED') {
     if (after.mergeCommit === null) return noCommit(job, after);
+    fault?.('github-merged');
     const verified = after.headSha === step.head;
     const reason = verified
       ? null
@@ -579,7 +601,12 @@ function act(store: Store, job: Job, seen: Seen, input: MergeInput, token: strin
  * again inside it. A tool failure is the `error` outcome, never a guess; another session's live
  * lease is an ownership error.
  */
-export function mergeJob(store: Store, id: string, input: MergeInput): MergeResult {
+export function mergeJob(
+  store: Store,
+  id: string,
+  input: MergeInput,
+  fault?: (at: MergeFault) => void,
+): MergeResult {
   const before = getJob(store.db, id);
   try {
     return (
@@ -592,7 +619,7 @@ export function mergeJob(store: Store, id: string, input: MergeInput): MergeResu
         (token) => {
           const job = getJob(store.db, id);
           const seen = look(store, job, input);
-          return idle(store, job, seen, input) ?? act(store, job, seen, input, token);
+          return idle(store, job, seen, input) ?? act(store, job, seen, input, token, fault);
         },
         input.mode ?? 'session',
         MERGE_LEASE_MINUTES,

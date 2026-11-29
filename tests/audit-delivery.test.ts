@@ -46,7 +46,7 @@ describe('invariants 10, 11, and 15: approval, blocking findings, and what gets 
     add(c, 'round-1/consolidated.md', fixture('round-1/consolidated.md', '3'));
     go(c, 'complete'); // back to build
     go(c, 'escalate', 'giving up');
-    const r = resumeFactoryJob(store, c.id, { session: SESSION, to: 'approve' });
+    const r = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION, to: 'approve' });
     const c2 = { ...c, token: r.token };
     go(c2, 'start');
     add(c2, 'decision.md');
@@ -74,7 +74,7 @@ describe('invariants 10, 11, and 15: approval, blocking findings, and what gets 
     go(c, 'escalate', 'skip the approver');
     const r = dashboardAction(store, c.id, { action: 'approve', to: 'pr' });
     expect(r.job.stage).toBe('pr');
-    const again = resumeFactoryJob(store, c.id, { session: SESSION });
+    const again = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION });
     const c2 = { ...c, token: again.token };
     go(c2, 'start');
     expect(() => pushBranch(store, c.id, { token: c2.token })).toThrow(/No DECISION: APPROVE/);

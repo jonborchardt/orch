@@ -19,7 +19,11 @@ describe('ci stage: interruption and resume', () => {
     expect(reconcile(c).action).toBe('wait');
 
     // The CLI exited and the session died; another session adopts the job from persisted state.
-    const r = resumeFactoryJob(store, c.id, { session: 'claude-later-0001', force: true });
+    const r = resumeFactoryJob(store, c.id, {
+      source: 'cli',
+      session: 'claude-later-0001',
+      force: true,
+    });
     expect(r.tookOver).toBe(true);
     expect([r.plan.stage, r.plan.status]).toEqual(['ci', 'pending']);
     expect(r.plan.commands).toEqual([
@@ -66,7 +70,11 @@ describe('ci stage: a stored passing verdict is confirmed against GitHub at comp
 
   it('a resumed session reads first; the PR was closed: escalate, not complete', () => {
     const a = planted();
-    const r = resumeFactoryJob(store, a.id, { session: 'claude-later-0002', force: true });
+    const r = resumeFactoryJob(store, a.id, {
+      source: 'cli',
+      session: 'claude-later-0002',
+      force: true,
+    });
     expect(r.plan.commands).toEqual([
       `orch job transition ${a.id} start --token <token>`,
       `orch gh ci ${a.id} --token <token>`,

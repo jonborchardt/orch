@@ -138,6 +138,42 @@ through `config().ca` or `tls.setDefaultCACertificates`; a spawned CLI through
 `NODE_EXTRA_CA_CERTS`, and only via `orchAsync`, since the server cannot answer while `spawnSync`
 blocks the event loop.
 
+## Crash-consistency tests
+
+`tests/crash-merge.test.ts` runs `mergeJob`, crashes it at one boundary after the side effect has
+happened, runs it again, and asserts that nothing was done twice, no ownership was lost, and the
+job continues or says what a person must do. Two techniques, no mocks:
+
+- **The seam.** `mergeJob(store, id, input, fault?)` takes an optional `fault: (at: MergeFault) =>
+void` and calls it at three named points, each after a side effect and before the next write:
+  `base-integrated` (the base's merge commit exists, the job is not reopened), `reland-created`
+  (the re-land job is committed), `github-merged` (GitHub confirmed the merge, nothing is
+  recorded). A test passes a function that throws at one name. Nothing in `src/` passes it. It is
+  a parameter and not an environment variable or a `MergeInput` field because the CLI and the
+  dashboard build `MergeInput` and inherit the environment: a fourth argument no caller passes
+  cannot be reached from either, and `grep "mergeJob(" src` shows it.
+- **The trigger.** A crash inside a storage transaction needs no seam: the test creates a
+  `BEFORE ... BEGIN SELECT RAISE(ABORT, 'crash'); END` trigger in its own temporary database
+  (`abortOn` in the test file), which aborts the real transaction at that statement, and drops it
+  before the re-run.
+
+| Boundary                                                 | Test in `tests/crash-merge.test.ts`                                                           | Verdict                                                                                                       |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1. base merged into the branch, job not reopened         | "boundary 1: a crash after the base merge never merges twice, and the re-run strands the job" | Stranded (ticket 0306): nothing merges twice, but every re-run returns `error` and the job stays `completed`. |
+| 1. the continuation it should have                       | "boundary 1: the re-run reopens the job at the merge commit (ticket 0306)" (`it.fails`)       | Expected to fail until 0306 is fixed; the fix turns it into a plain `it`.                                     |
+| 2. re-land job committed, `mergeJob` did not return      | "boundary 2: a crash after the re-land job was created leaves one re-land, resumable"         | Safe: one re-land job, resumable.                                                                             |
+| 2. inside `createJob`'s transaction                      | "boundary 2: the supersede and the new job cannot be split"                                   | Safe: neither half is written.                                                                                |
+| 3. GitHub merged, record not written; either side aborts | "boundary 3: a merge GitHub made is recorded once, job and ticket together"                   | Safe: both sides are written together or not at all.                                                          |
+| 3. record written, worktree not cleaned up               | not tested                                                                                    | Not a merge defect: the worktree is kept.                                                                     |
+
+What the tests do not model: a thrown fault is not a dead process. `finally` blocks run, so
+`withLease` releases the job and SQLite handles close; a real crash leaves the lease with the dead
+session. Every test therefore re-claims the job as the crashed session before a re-run. A re-run
+that writes takes that lease over and releases it; a re-run that only refuses (boundary 2,
+`superseded`) writes nothing, so the dead session's lease on the old job simply lapses. Anything
+else a real crash leaves behind, such as a held Git lock, is not modelled. The delivery side has
+its own ticket (0299).
+
 ## Database and migrations
 
 `src/storage/schema.ts` is the schema, in TypeScript. `npm run db:generate` turns changes into a
@@ -183,6 +219,7 @@ orch job list      [--repo <path|identity>] [--status <s>] [--stage <s>]
 orch job show      <id>
 orch job events    <id> [--limit <n>]
 orch job usage     <id>                 # measured durations per stage, reviewer, verification, CI; no token counts
+orch metrics [--repo <r>] [--since <date>] [--until <date>] [--type <t>] [--mode full|fast]   # factory-level metrics (docs/metrics.md)
 orch job limit     <id> --model <m> --text "<message>" --token <t>   # a subagent hit that model's limit (models.limit)
 orch job claim     <id> --session <name> [--lease <minutes>] [--force]
 orch job release   <id> --token <t>

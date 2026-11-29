@@ -45,12 +45,12 @@ import {
   type DashboardAction,
   dashboardAction,
   needsHuman,
-  terminalAt,
   withoutToken,
 } from '../ops/actions.ts';
 import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView } from '../ops/merge-view.ts';
+import { median, span, terminalAt } from '../ops/stats.ts';
 import { jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
 import { ENDS, visits } from '../ops/usage.ts';
@@ -207,19 +207,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
   });
 }
 
-/** Wall-clock milliseconds, or null when the end is unknown or the span is unparseable or negative. */
-export function span(from: string, to: string | null): number | null {
-  const ms = to === null ? NaN : Date.parse(to) - Date.parse(from);
-  return Number.isNaN(ms) || ms < 0 ? null : ms;
-}
-
-/** Median of the values, or null for none. */
-export function median(xs: readonly number[]): number | null {
-  if (xs.length === 0) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? (s[mid] ?? null) : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
-}
+export { median, span, terminalAt };
 
 const average = (xs: readonly number[]) =>
   xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length;

@@ -114,7 +114,7 @@ function episode(store: Store, job: Job, entry: RecoveryJob): void {
   const id = job.id;
   let token: string | undefined;
   try {
-    token = resumeFactoryJob(store, id, { session: RECOVERY_SESSION }).token;
+    token = resumeFactoryJob(store, id, { session: RECOVERY_SESSION, source: 'recovery' }).token;
     const auth = { token };
     const resumed = getJob(store.db, id);
     recordEvent(store, id, auth, 'recovery.attempted', {

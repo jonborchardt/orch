@@ -8,10 +8,11 @@
  * are kept under the data directory (`runnerPaths`), each with one writer: the lock (generations
  * taken by exclusive creation, see `acquireRunnerLock`), the session record (that controller,
  * replaced atomically), and the two stop requests (`orch stop`). A heartbeat can therefore never
- * overwrite a stop.
+ * overwrite a stop. The session log (`sessions.jsonl`) is appended to by the lock holder only.
  */
 import { randomBytes } from 'node:crypto';
 import {
+  appendFileSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -68,6 +69,11 @@ export interface TicketResult {
 }
 
 export interface RunnerSession {
+  /**
+   * The controller session's id, the same across `orch resume`: `startSession` creates it, and
+   * resume assigns one to a record written before ids. Kept on the session log and `runner.*`.
+   */
+  id?: string | undefined;
   pid: number;
   startedAt: string;
   beatAt: string;
@@ -478,4 +484,129 @@ export function controllerTakesCi(paths: RuntimePaths, job: { id: string }): boo
     ({ pid, session: s }) =>
       s?.finished === null && s.jobId === job.id && s.child !== null && pid === s.pid,
   );
+}
+
+/**
+ * One line of a slot's `sessions.jsonl` (decision 2026-11-29-controller-session-log): a run of a
+ * controller session began (`start`, `resume`) or ended (`end`). Evidence only: nothing in the
+ * controller reads it to decide anything.
+ */
+export interface SessionLogEntry {
+  kind: 'start' | 'resume' | 'end';
+  /** `RunnerSession.id`; null for a record written before ids. */
+  session: string | null;
+  at: string;
+  pid: number;
+  /** The installed build's commit (`stampCommit`); null without a stamp. */
+  build: string | null;
+  mode: RunnerSession['mode'];
+  scope: string | null;
+  ticket: number | null;
+  /** `end` only, from here on; the counts are the session's totals so far, not this run's. */
+  reason?: string;
+  code?: string;
+  attempted?: number;
+  done?: number;
+  passedOver?: number;
+}
+
+/** The session's totals: results, `done` ones, and ones passed over (neither done nor stopped, or skipped). */
+export function sessionCounts(
+  s: Pick<RunnerSession, 'results' | 'skipped'>,
+): Pick<SessionLogEntry, 'attempted' | 'done' | 'passedOver'> {
+  return {
+    attempted: s.results.length,
+    done: s.results.filter((r) => r.outcome === 'done').length,
+    passedOver:
+      s.results.filter((r) => r.outcome !== 'done' && r.outcome !== 'stopped').length +
+      s.skipped.length,
+  };
+}
+
+/**
+ * The slot's session log; empty when there is none. A line that is not a whole entry is skipped.
+ * For tests and reports only: nothing in `src/` but this module may name it (tests/session-log).
+ */
+export function readSessionLog(paths: RuntimePaths, key?: string): SessionLogEntry[] {
+  let text: string;
+  try {
+    text = readFileSync(runnerPaths(paths, key).log, 'utf8');
+  } catch {
+    return [];
+  }
+  const out: SessionLogEntry[] = [];
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue;
+    try {
+      const e = JSON.parse(line) as Partial<SessionLogEntry> | null;
+      if (
+        (e?.kind === 'start' || e?.kind === 'resume' || e?.kind === 'end') &&
+        typeof e.at === 'string'
+      ) {
+        out.push(e as SessionLogEntry);
+      }
+    } catch {
+      /* a malformed line is skipped */
+    }
+  }
+  return out;
+}
+
+/** Why an `end` closes a run nobody closed: whichever lock-taking command came next found it. */
+const INTERRUPTED_REASON = 'the controller exited without ending its run (killed or crashed)';
+
+/**
+ * Append one entry to the slot's session log as the holder of `lock`; nothing once the lock is
+ * lost. A `start`, a `resume`, or a discard (`end` with code `discarded`) first closes a run the
+ * log left open (a killed controller) with an `end` coded `interrupted`, timed at that session's
+ * last heartbeat. Never throws: a failed append is logged, and the run goes on as it would have.
+ */
+export function appendSessionLog(
+  paths: RuntimePaths,
+  key: string | undefined,
+  lock: RunnerLock,
+  entry: {
+    kind: SessionLogEntry['kind'];
+    session: RunnerSession;
+    build: string | null;
+    end?: { code: string; reason: string } | undefined;
+  },
+  log: (line: string) => void = (line) => process.stderr.write(line + '\n'),
+): void {
+  try {
+    if (!lock.owned()) return;
+    const { kind, session, end } = entry;
+    const counts = sessionCounts(session);
+    const lines: SessionLogEntry[] = [];
+    if (kind !== 'end' || end?.code === 'discarded') {
+      const last = readSessionLog(paths, key).at(-1);
+      if (last !== undefined && last.kind !== 'end') {
+        const beat = session.id !== undefined && session.id === last.session;
+        lines.push({
+          ...last,
+          kind: 'end',
+          at: beat ? session.beatAt : new Date().toISOString(),
+          reason: INTERRUPTED_REASON,
+          code: 'interrupted',
+          ...counts,
+        });
+      }
+    }
+    lines.push({
+      kind,
+      session: session.id ?? null,
+      at: new Date().toISOString(),
+      pid: process.pid,
+      build: entry.build,
+      mode: session.mode,
+      scope: session.scope ?? null,
+      ticket: session.ticket,
+      ...(end === undefined ? {} : { reason: end.reason, code: end.code, ...counts }),
+    });
+    const file = runnerPaths(paths, key).log;
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, lines.map((l) => JSON.stringify(l) + '\n').join(''));
+  } catch (err) {
+    log(`  session log: not appended: ${(err as Error).message}`);
+  }
 }

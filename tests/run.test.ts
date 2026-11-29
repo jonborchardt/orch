@@ -319,7 +319,7 @@ describe('orch do: one ticket, from wherever it is', () => {
   it('gives a ticket whose job was cancelled a new job: the cancel reopened it', async () => {
     const id = ticket('Cancelled');
     const job = dispatchJob(store, { ticket: id, session: 'earlier', cwd: clone }).job;
-    cancelJob(store, job.id, { session: 'human', reason: 'not wanted' });
+    cancelJob(store, job.id, { source: 'cli', session: 'human', reason: 'not wanted' });
     expect(status(id)).toBe('open');
     const l = launcher(done);
 
@@ -333,7 +333,12 @@ describe('orch do: one ticket, from wherever it is', () => {
   it('passes over, for the rest of the session, a ticket whose job was cancelled during it', async () => {
     const id = ticket('Cancelled mid-run');
     const l = launcher((job) => {
-      cancelJob(store, job.id, { session: 'human', reason: 'not wanted', force: true });
+      cancelJob(store, job.id, {
+        source: 'cli',
+        session: 'human',
+        reason: 'not wanted',
+        force: true,
+      });
     });
 
     const s = await queue(l);

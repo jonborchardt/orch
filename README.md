@@ -257,6 +257,7 @@ orch start --repo ../api  # only that repository; one such controller per reposi
 orch do 85                # one ticket: start its job, continue it, or merge it
 orch do 85 --fast         # the same, but a new job is a fast job (see below)
 orch status               # what needs you (a link per choice), controller, ticket, job, what happens next
+orch metrics              # unattended rate, time to merge, stage times and repeats (--since, --until, --repo, --type, --mode)
 orch stop next            # finish the current ticket, start no other, exit
 orch stop                 # end the current session now; the job is kept, never cancelled
 orch stop --repo ../api   # with several controllers: that repository's (also stop next, resume)
@@ -433,6 +434,8 @@ Details: [docs/operations.md](docs/operations.md#backup-and-restore).
 - [docs/operations.md](docs/operations.md): operating `orch`, stop and resume, diagnosing
   blocked tickets, needs-human, recovery budgets, limitations, metrics, backup and restore, email
   reports.
+- [docs/metrics.md](docs/metrics.md): what `orch metrics` reports, with each definition, source,
+  and denominator.
 - [docs/tickets.md](docs/tickets.md): the ticket queue, its CLI and HTTP API.
 - [docs/dashboard.md](docs/dashboard.md): the dashboard's views, actions, and security model.
 - [docs/development.md](docs/development.md): stack, layout, build, tests, migrations, install

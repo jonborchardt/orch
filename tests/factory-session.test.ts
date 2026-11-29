@@ -59,4 +59,29 @@ describe('orch factory session ids', () => {
     );
     expect(c.session).toMatch(NAME);
   });
+
+  it('records source cli on the resume and cancel the CLI makes (ticket 0266)', () => {
+    const home = store.home;
+    const run = (args: string[]) => {
+      const r = orch(home, tmpdir(), args);
+      expect(r.code, `${args.join(' ')}: ${r.err}`).toBe(0);
+    };
+    const started = () => json<Started>(orch(home, clone, ['--json', ...START]));
+    const sources = (id: string, type: string) =>
+      listEvents(store.db, id, 100)
+        .filter((e) => e.type === type)
+        .map((e) => e.payload['source']);
+
+    const a = started();
+    run(['job', 'transition', a.job.id, 'start', '--token', a.token]);
+    run(['job', 'transition', a.job.id, 'escalate', '--reason', 'r', '--token', a.token]);
+    run(['factory', 'resume', a.job.id, '--session', a.session, '--to', 'spec']);
+    expect(sources(a.job.id, 'job.resumed')).toEqual(['cli']);
+    run(['factory', 'cancel', a.job.id, '--reason', 'x', '--session', a.session]);
+    expect(sources(a.job.id, 'job.cancelled')).toEqual(['cli']);
+
+    const b = started();
+    run(['job', 'transition', b.job.id, 'cancel', '--reason', 'y', '--token', b.token]);
+    expect(sources(b.job.id, 'job.cancelled')).toEqual(['cli']);
+  });
 });

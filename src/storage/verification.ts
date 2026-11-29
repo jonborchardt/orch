@@ -16,6 +16,7 @@ import type {
   VerificationCheckSpec,
   VerificationPolicy,
 } from '../core/verification.ts';
+import { type ActionSource, attribution, type ChoiceTaken } from '../core/workflow.ts';
 import type { Db, Store } from './client.ts';
 import { type Auth, mutate, mutateReturning } from './jobs.ts';
 import {
@@ -44,6 +45,8 @@ export interface StartRunInput extends Auth {
   policySource: PolicySource;
   policyHead: string | null;
   checks: VerificationCheckSpec[];
+  /** How long the run waited for the verify lock, added to `verification.started` (evidence). */
+  wait?: { requestedAt: string; waitedMs: number; waiters: number } | undefined;
 }
 
 export interface RunDetail {
@@ -101,6 +104,7 @@ export function startRun(store: Store, id: string, input: StartRunInput): RunDet
             head: input.head,
             configFingerprint: input.configFingerprint,
             checks: input.checks.map((c) => c.id),
+            ...input.wait,
           },
         },
       ],
@@ -170,6 +174,8 @@ export function finishRun(
   auth: Auth,
   runId: number,
   status: Exclude<RunStatus, 'running'>,
+  /** The machine load the run ran under, added to `verification.completed` (evidence). */
+  load?: unknown,
 ): VerificationRun {
   return mutateReturning(store, id, auth, (_job, tx, ts) => {
     const run = must(
@@ -179,7 +185,10 @@ export function finishRun(
     if (run.status !== 'running') throw superseded(runId, run.status);
     return {
       patch: {},
-      events: [{ type: 'verification.completed', payload: { runId, status } }],
+      events: [
+        // JSON storage drops an undefined `load`, as `startRun` relies on for `wait`.
+        { type: 'verification.completed', payload: { runId, status, load } },
+      ],
       value: must(
         tx
           .update(verificationRuns)
@@ -216,6 +225,16 @@ export function markFlaky(
       value: !done,
     };
   });
+}
+
+/** Every run of every job, oldest first (the metrics read model filters by job). */
+export function allRuns(db: Db): VerificationRun[] {
+  return db.select().from(verificationRuns).orderBy(verificationRuns.id).all();
+}
+
+/** Every base integration of every job, oldest first. */
+export function allIntegrations(db: Db): Integration[] {
+  return db.select().from(integrations).orderBy(integrations.id).all();
 }
 
 export function listRuns(db: Db, jobId: string): VerificationRun[] {
@@ -269,7 +288,7 @@ export function latestRun(db: Db, jobId: string): RunDetail | undefined {
   return run ? { run, checks: listChecks(db, run.id) } : undefined;
 }
 
-/** A human accepted the worktree's factory.json at `head` as this job's policy. */
+/** A human accepted the worktree's factory.json at `head` as this job's policy; `by` is who. */
 export function authorizePolicy(
   store: Store,
   id: string,
@@ -277,10 +296,11 @@ export function authorizePolicy(
   policy: VerificationPolicy,
   head: string,
   fingerprint: string,
+  by: { source: ActionSource; choice?: ChoiceTaken | undefined },
 ): Job {
   return mutate(store, id, auth, () => ({
     patch: { policy, policyHead: head },
-    events: [{ type: 'policy.authorized', payload: { head, fingerprint } }],
+    events: [{ type: 'policy.authorized', payload: { head, fingerprint, ...attribution(by) } }],
   }));
 }
 

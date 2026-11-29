@@ -32,6 +32,13 @@ export function buildStamp(root: string = installRoot()): string | null {
   return stamp === null ? null : `${String(stamp.commit)}@${String(stamp.mtimeMs)}`;
 }
 
+/** The commit part of a `buildStamp` (evidence on the session log and `runner.*`); null without one. */
+export function stampCommit(stamp: string | null): string | null {
+  if (stamp === null) return null;
+  const at = stamp.lastIndexOf('@');
+  return at < 0 ? stamp : stamp.slice(0, at);
+}
+
 /** The stamp's commit and modification time; null when it cannot be read. */
 function readStamp(root: string): { commit: unknown; mtimeMs: number } | null {
   const file = join(root, BUILD_INFO);

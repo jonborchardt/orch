@@ -153,6 +153,8 @@ export function runnerPaths(
   stopNext: string;
   stopNow: string;
   scope: string;
+  /** The slot's append-only controller session log (`appendSessionLog`). */
+  log: string;
 } {
   const root = join(paths.data, 'runners');
   const dir = key === undefined ? paths.data : join(root, key);
@@ -163,6 +165,7 @@ export function runnerPaths(
     stopNext: join(dir, 'runner.stop-next'),
     stopNow: join(dir, 'runner.stop-now'),
     scope: join(dir, 'scope.json'),
+    log: join(dir, 'sessions.jsonl'),
   };
 }
 

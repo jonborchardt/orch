@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { jobArtifactDir } from '../src/core/paths.ts';
 import type { ClaudeChild, LaunchInput } from '../src/integrations/claude-session.ts';
+import { buildStamp, stampCommit } from '../src/ops/install-build.ts';
 import { setMergeAuthorization } from '../src/ops/merge.ts';
 import {
   GITHUB_BACKOFF_SECONDS,
@@ -100,6 +101,8 @@ describe('controller: giving up in the ci stage', () => {
           stage: 'ci',
           status: r.left.status,
           next: r.result?.next,
+          controllerSession: expect.any(String) as string,
+          buildCommit: stampCommit(buildStamp()),
         },
       ],
     ]);

@@ -72,7 +72,7 @@ export function startFast(store: Store, clone: string, ticket?: number): Ctx {
     cwd: clone,
     mode: 'fast',
   });
-  const r = resumeFactoryJob(store, job.id, { session: SESSION });
+  const r = resumeFactoryJob(store, job.id, { source: 'cli', session: SESSION });
   return { id: job.id, token: r.token, dir: r.plan.artifactDir, wt: r.job.worktreePath ?? '' };
 }
 
@@ -108,7 +108,8 @@ export const verdict = (store: Store, c: Ctx, reviewer: string, v: 'PASS' | 'CHA
   });
 };
 
-export const verify = (store: Store, c: Ctx) => verifyJob(store, c.id, { token: c.token });
+export const verify = (store: Store, c: Ctx) =>
+  verifyJob(store, c.id, { token: c.token }, { loadSampleMs: 10 });
 
 export const head = (dir: string) => gitIn(dir, 'rev-parse', 'HEAD');
 

@@ -196,6 +196,8 @@ database and with one writer per file (`src/ops/runner-state.ts`):
   session has no `finished`, which is how `orch status` and `orch resume` recognise it.
 - **Stop requests**, `<data>/runner.stop-next` and `<data>/runner.stop-now`, written by
   `orch stop next` and `orch stop`. A heartbeat can therefore never overwrite a stop.
+- **Session log**, `sessions.jsonl` in each slot, appended by the lock holder only: one line per
+  run's start, resume, and end. Evidence only (decision 2026-11-29-controller-session-log).
 
 What the controller did to a job is also recorded on the job itself as `runner.session` and
 `runner.stopped` events, so it outlasts `runner.json`, which the next session replaces. Those

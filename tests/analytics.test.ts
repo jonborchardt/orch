@@ -539,7 +539,7 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
     drive.toReview(store, c);
     round(c, ['correctness'], ['correctness']);
     drive.go(store, c, 'escalate', 'stuck');
-    cancelJob(store, c.id, { session: drive.SESSION, reason: 'dropped' });
+    cancelJob(store, c.id, { source: 'cli', session: drive.SESSION, reason: 'dropped' });
     store.db
       .update(jobs)
       .set({ prUrl: 'https://github.com/acme/alpha/pull/7' })

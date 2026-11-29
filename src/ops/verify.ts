@@ -73,8 +73,14 @@ import {
   type RunDetail,
   startRun,
 } from '../storage/verification.ts';
+import { startLoad } from './load.ts';
 import { requireClean, type Tree, worktreeOf } from './tree.ts';
-import { acquireVerifyLock, type VerifyQueueState, verifyQueueState } from './verify-lock.ts';
+import {
+  acquireVerifyLock,
+  type VerifyLock,
+  type VerifyQueueState,
+  verifyQueueState,
+} from './verify-lock.ts';
 
 export interface EffectivePolicy {
   policy: VerificationPolicy;
@@ -389,6 +395,8 @@ export interface VerifyOptions {
   onWait?: ((message: string) => void) | undefined;
   /** Lock poll interval; tests shorten it. */
   pollMs?: number | undefined;
+  /** The machine-load sample taken under the lock before the checks; default 1000 ms. */
+  loadSampleMs?: number | undefined;
 }
 
 /** Renew a waiting verify's lease this often: well inside the default 30-minute lease. */
@@ -475,14 +483,21 @@ export function verifyJob(
     },
   });
   try {
-    return runPolicy(store, owner, follow(owner), eff.fingerprint);
+    return runPolicy(store, owner, follow(owner), eff.fingerprint, release, opts.loadSampleMs);
   } finally {
     release();
   }
 }
 
 /** Under the lock: recheck the worktree (it may have moved while waiting), run, and record. */
-function runPolicy(store: Store, job: Job, auth: Auth, fingerprint: string): VerifyResult {
+function runPolicy(
+  store: Store,
+  job: Job,
+  auth: Auth,
+  fingerprint: string,
+  lock: VerifyLock,
+  loadSampleMs = 1000,
+): VerifyResult {
   const id = job.id;
   const { wt, eff, status } = prepare(store, job);
   if (eff.fingerprint !== fingerprint) {
@@ -500,7 +515,9 @@ function runPolicy(store: Store, job: Job, auth: Auth, fingerprint: string): Ver
     policySource: eff.source,
     policyHead: eff.head,
     checks: eff.policy.commands,
+    wait: { requestedAt: lock.requestedAt, waitedMs: lock.waitedMs, waiters: lock.waiters },
   });
+  const load = startLoad(store.paths, id, loadSampleMs);
   const artifactDir = jobArtifactDir(id, store.paths);
   const checks: VerificationCheck[] = [];
   let failed = false;
@@ -517,7 +534,7 @@ function runPolicy(store: Store, job: Job, auth: Auth, fingerprint: string): Ver
     checks.push(recordCheck(store, id, auth, row.id, result));
     if (spec.required && result.status !== 'passed') failed = true;
   }
-  const finished = finishRun(store, id, auth, run.run.id, failed ? 'failed' : 'passed');
+  const finished = finishRun(store, id, auth, run.run.id, failed ? 'failed' : 'passed', load.end());
   const unchanged = flagFlakes(store, id, auth, wt, finished, checks);
   const regression =
     finished.status === 'passed'

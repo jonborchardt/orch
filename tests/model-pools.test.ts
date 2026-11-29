@@ -52,7 +52,7 @@ describe('model pools', () => {
     expect(modelsOf(c.id)).toEqual({ builder: model('builder') });
 
     // Resuming the job draws nothing new.
-    resumeFactoryJob(store, c.id, { session: 'claude-other', force: true });
+    resumeFactoryJob(store, c.id, { source: 'cli', session: 'claude-other', force: true });
     expect(eventsOfTypes(store.db, c.id, ['models.drawn'])).toHaveLength(1);
   });
 

@@ -237,6 +237,7 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
         session: need(session, '--session'),
         force: o.force,
         to: oneOf<Stage>(o.to, STAGES, '--to'),
+        source: 'cli',
       });
       return { ...summary(r.detail.job, store, { token: r.token }), ...r.detail };
     }
@@ -250,6 +251,7 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
         to: oneOf<Stage>(o.to, STAGES, '--to'),
         reason: o.reason,
         choices: parseChoices(o.choice),
+        source: 'cli',
       });
       return summary(job, store);
     }
