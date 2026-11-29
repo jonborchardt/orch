@@ -63,15 +63,10 @@ export const repoHref = (identity: string) => `#/repos/${encodeURIComponent(iden
 const controllerOf = (row: RepoRow, runner: RunnerStatus | null) =>
   runner?.controllers.find((c) => c.key !== null && row.slotKeys.includes(c.key)) ?? null;
 
-/** `wholeQueue`: `c` is the unscoped slot, which overlaps every repository (`scopesOverlap`). */
-function ControllerCell({
-  c,
-  wholeQueue = false,
-}: {
-  c: ControllerStatus | null;
-  wholeQueue?: boolean;
-}) {
+/** A `null` key is the unscoped slot, which overlaps every repository (`scopesOverlap`). */
+function ControllerCell({ c }: { c: ControllerStatus | null }) {
   if (c === null) return <Chip label="idle" data-runner="idle" />;
+  const wholeQueue = c.key === null;
   return (
     <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
       <Chip
@@ -336,7 +331,7 @@ function ReposTable({
                     </Typography>
                   </TableCell>
                   <TableCell>
-                    <ControllerCell c={c ?? whole} wholeQueue={c === null && whole !== null} />
+                    <ControllerCell c={c ?? whole} />
                   </TableCell>
                   <TableCell>
                     {`${String(row.tickets.ready)} ready · ${String(row.tickets.inProgress)} in progress · ${String(row.tickets.blocked)} blocked`}
