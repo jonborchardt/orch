@@ -162,6 +162,16 @@ export function listTicketEvents(db: Db, id: number, limit = 200): TicketEvent[]
     .reverse();
 }
 
+/** Every ticket event of the listed types over all tickets, oldest first. */
+export function ticketEventsOfTypes(db: Db, types: readonly string[]): TicketEvent[] {
+  return db
+    .select()
+    .from(ticketEvents)
+    .where(inArray(ticketEvents.type, [...types]))
+    .orderBy(ticketEvents.id)
+    .all();
+}
+
 /** Every job that ever worked on the ticket, oldest first. */
 export function ticketJobs(db: Db, id: number): Job[] {
   getTicket(db, id);

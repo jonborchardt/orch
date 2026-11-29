@@ -642,32 +642,12 @@ failures understandable:
 
 ## Operational evidence and metrics
 
-The principal measure of the factory is **verified tickets completed per hour of human
-attention**. The numerator is recorded; the denominator is not. What exists today, in four
-classes:
-
-| measure                             | recorded                                                  | derivable now                                      | shown in the UI                                     | needs new instrumentation or interpretation         |
-| ----------------------------------- | --------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------- |
-| job wall-clock duration             | job `createdAt`, `completedAt`, events                    | `orch job usage` `wallMs`                          | board and detail: Elapsed                           |                                                     |
-| time in stages                      | `stage.started` and the event that ended it               | `orch job usage` `stages`, `stageMs`               | Overview: Progress and Timeline (times, not totals) |                                                     |
-| review duration                     | review records (pending, then verdict)                    | `orch job usage` `reviews`, `reviewMs`             | Reviews tab (verdicts)                              |                                                     |
-| review and rework rounds            | job `round`, `maxRounds`; `job.reworked`                  | yes                                                | Round column `N / M`                                |                                                     |
-| CI repair attempts                  | job `ciRepairs`                                           | `orch job usage` `ci.repairs`                      | `repairs n/m` caption; CI line in detail            |                                                     |
-| CI re-runs and observations         | `ci.rerun`, `ci.observed` events                          | `orch job usage` `ci.reruns`, `ci.observations`    | PR tab (latest observation)                         |                                                     |
-| merge conflicts and re-lands        | `supersededBy`, `pr.observed` mergeable                   | count re-land jobs per ticket (`orch ticket jobs`) | supersession links; ticket Jobs table               |                                                     |
-| blocked jobs                        | `job.blocked` events, `needs-human` stage                 | yes, from events                                   | status chip and blocker line; `n need human` chip   |                                                     |
-| human interventions                 | `job.resumed`, dashboard actions with reasons             | count by actor and type from events                | Events tab                                          | time spent by the person                            |
-| runner sessions and their durations | `runner.session` (`seconds`, `moved`)                     | count and sum per job from events                  | Events tab (raw); last session reason and counts    |                                                     |
-| verified ticket completion          | `ticket.completed`, `pr.merged` (`verified`)              | yes, from ticket and job events                    | ticket state; runner strip done-of-attempted        |                                                     |
-| reviewer findings                   | `round-N/review-*.md`, `consolidated.md` with `BLOCKING:` | counts per round from artifacts                    | Reviews and Findings tabs; `n blocking`             | classifying findings over time                      |
-| tokens and cost                     | not recorded                                              | no                                                 | no                                                  | yes: `orch job usage` says `tokens.measured: false` |
-| human attention time                | not recorded                                              | no                                                 | no                                                  | yes: the denominator of the principal measure       |
-
-`orch job usage <id>` (`--json`) is the one report today; it reports measured durations and
-configured models and states that token counts are not measured. There is no analytics or usage
-view in the dashboard. **Optional future work**, not needed to operate the factory: a Runs view
-over `runner.session` and `runner.stopped` events across jobs, and an Agents view of time per
-role. Neither exists, and neither is a prerequisite for anything above.
+`orch metrics` (`--json`) reports the factory-level numbers computed from recorded events: the
+unattended completion rate and interventions by cause, time from creation to merge, time and
+repeat visits per stage, CI wait, base integrations, verification runs, dependency waits, and
+unfinished jobs by stage. Every definition, source, and denominator is in
+[metrics.md](metrics.md), with what is not recorded. `orch job usage <id>` reports one job; the
+dashboard has Runs, Agents, and Usage sections ([dashboard.md](dashboard.md)).
 
 ## Backup and restore
 
