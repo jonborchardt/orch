@@ -63,11 +63,22 @@ export const repoHref = (identity: string) => `#/repos/${encodeURIComponent(iden
 const controllerOf = (row: RepoRow, runner: RunnerStatus | null) =>
   runner?.controllers.find((c) => c.key !== null && row.slotKeys.includes(c.key)) ?? null;
 
-function ControllerCell({ c }: { c: ControllerStatus | null }) {
+/** `wholeQueue`: `c` is the unscoped slot, which overlaps every repository (`scopesOverlap`). */
+function ControllerCell({
+  c,
+  wholeQueue = false,
+}: {
+  c: ControllerStatus | null;
+  wholeQueue?: boolean;
+}) {
   if (c === null) return <Chip label="idle" data-runner="idle" />;
   return (
     <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
-      <Chip label={c.state} color={RUNNER_COLOR[c.state]} data-runner={c.state} />
+      <Chip
+        label={wholeQueue ? `${c.state} (whole-queue controller)` : c.state}
+        color={RUNNER_COLOR[c.state]}
+        data-runner={c.state}
+      />
       {c.current && (
         <Typography variant="body2">
           ticket <Link href={ticketHref(Number(c.current.ticket))}>{c.current.ticket}</Link>
@@ -325,7 +336,7 @@ function ReposTable({
                     </Typography>
                   </TableCell>
                   <TableCell>
-                    <ControllerCell c={c} />
+                    <ControllerCell c={c ?? whole} wholeQueue={c === null && whole !== null} />
                   </TableCell>
                   <TableCell>
                     {`${String(row.tickets.ready)} ready · ${String(row.tickets.inProgress)} in progress · ${String(row.tickets.blocked)} blocked`}

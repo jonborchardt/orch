@@ -285,6 +285,20 @@ describe('Repos table', () => {
     expect(screen.queryByRole('button', { name: /Copy start/ })).toBeNull();
   });
 
+  it('a row no keyed slot covers shows the running whole-queue controller, not idle', async () => {
+    runner = runnerWith([
+      controller({ key: 'ka', scope: 'github.com/acme/alpha', state: 'running' }),
+      controller({ key: null, scope: 'every repository', state: 'running' }),
+    ]);
+    mount('#/repos');
+    await ready();
+    const gamma = await rowOf('github.com/acme/gamma');
+    expect(within(gamma).queryByText('idle')).toBeNull();
+    expect(within(gamma).getByText('running (whole-queue controller)')).toBeInTheDocument();
+    // A keyed slot still wins on its own row.
+    expect(within(await rowOf('github.com/acme/alpha')).getByText('running')).toBeInTheDocument();
+  });
+
   it('auto-merge: on confirms, off posts at once, by identity; no checkout cannot enable', async () => {
     mount('#/repos');
     await ready();
