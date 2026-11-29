@@ -391,6 +391,7 @@ export function waitJob(
 ): Job {
   return mutate(store, id, auth, (job, tx, ts) => {
     const on = [...new Set(input.on)];
+    // Job-state refusals (exit 1) first, before a missing --on ticket (exit 3) can mask them.
     assertMayWait(job, []);
     assertMayWait(
       job,

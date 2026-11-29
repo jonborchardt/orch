@@ -1145,13 +1145,9 @@ function stranded(store: Store, jobId: string | null): boolean {
   );
 }
 
-/** Whether the job still waits on another ticket; false for no job or one that is gone. */
+/** Whether the job still waits on another ticket; false for no job. Job rows are never deleted. */
 function waits(store: Store, jobId: string | null): boolean {
-  try {
-    return jobId !== null && waitingOn(store.db, getJob(store.db, jobId)).length > 0;
-  } catch {
-    return false;
-  }
+  return jobId !== null && waitingOn(store.db, getJob(store.db, jobId)).length > 0;
 }
 
 /**
@@ -1905,7 +1901,7 @@ export interface ParkedJob {
   on: number[];
 }
 
-/** The parked jobs among `results`, once per job; never throws. */
+/** The parked jobs among `results`, once per job. Job rows are never deleted. */
 function parkedOf(
   store: Store,
   results: readonly Pick<TicketResult, 'ticketId' | 'jobId'>[],
@@ -1914,12 +1910,8 @@ function parkedOf(
   return results.flatMap((r) => {
     if (r.jobId === null || seen.has(r.jobId)) return [];
     seen.add(r.jobId);
-    try {
-      const on = waitingOn(store.db, getJob(store.db, r.jobId));
-      return on.length > 0 ? [{ ticketId: r.ticketId, jobId: r.jobId, on }] : [];
-    } catch {
-      return [];
-    }
+    const on = waitingOn(store.db, getJob(store.db, r.jobId));
+    return on.length > 0 ? [{ ticketId: r.ticketId, jobId: r.jobId, on }] : [];
   });
 }
 

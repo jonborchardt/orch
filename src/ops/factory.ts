@@ -13,13 +13,7 @@ import { type Flake, integrateFirst, integrateFirstAdvice } from '../core/flake.
 import { leaseExpired } from '../core/ownership.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import type { SensitiveReport } from '../core/sensitive.ts';
-import {
-  CHECKLIST_DELIMITER,
-  openChecklist,
-  ticketKey,
-  type TicketStatus,
-  waitToIntegrate,
-} from '../core/tickets.ts';
+import { CHECKLIST_DELIMITER, openChecklist, ticketKey, waitToIntegrate } from '../core/tickets.ts';
 import {
   detectUi,
   drawnModelsOf,
@@ -924,13 +918,8 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
             createdAt: waited.createdAt,
             on: (waited.payload['on'] as number[] | undefined) ?? [],
           },
-          (t): TicketStatus | undefined => {
-            try {
-              return getTicket(store.db, t).status;
-            } catch {
-              return undefined;
-            }
-          },
+          // Tickets are never deleted, and `orch job wait` checked each one exists.
+          (t) => getTicket(store.db, t).status,
           integrations.map((i) => i.startedAt),
         )
       : null;

@@ -352,7 +352,7 @@ export function assertMayWait(
  */
 export function waitToIntegrate(
   waited: { createdAt: string; on: readonly number[] } | undefined,
-  status: (id: number) => TicketStatus | undefined,
+  status: (id: number) => TicketStatus,
   integrationsStartedAt: readonly string[],
 ): number[] | null {
   if (waited === undefined || waited.on.length === 0) return null;
