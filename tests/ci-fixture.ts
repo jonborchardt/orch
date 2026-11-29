@@ -6,9 +6,23 @@
  */
 import { beforeEach, expect } from 'vitest';
 import { reconcileCi } from '../src/ops/github.ts';
+import { setMergeAuthorization } from '../src/ops/merge.ts';
+import { addTicket } from '../src/ops/tickets.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { getJob } from '../src/storage/jobs.ts';
-import { add, approve, type Ctx, deliverPr, go, passRound, simplify, verify } from './drive.ts';
+import {
+  add,
+  approve,
+  type Ctx,
+  deliverPr,
+  fastBuild,
+  go,
+  head,
+  passRound,
+  simplify,
+  startFast,
+  verify,
+} from './drive.ts';
 import {
   commitFile,
   fixture,
@@ -76,6 +90,27 @@ export function advanceBase(file = 'docs/notes.md', body = 'upstream\n'): void {
 }
 export const ghCalls = (sub: string) =>
   shim.read().calls.filter((x) => x[0] === 'pr' && x[1] === sub);
+
+/** GitHub's compare answer for `main...<sha>`. */
+export const behind = (sha: string, by: number) => {
+  shim.write({ api: { [`repos/acme/alpha/compare/main...${sha}`]: { behind_by: by } } });
+};
+
+/** A fast job on a new ticket, delivered and completed on a passing verdict at H1. */
+export function completed(): { c: Ctx; h1: string; ticketId: number } {
+  setMergeAuthorization(store, clone, true);
+  const ticketId = addTicket(store, { title: 'Export CSV', repo: clone }).id;
+  const c = startFast(store, clone, ticketId);
+  fastBuild(store, c);
+  go(store, c, 'start');
+  deliverPr(store, c);
+  go(store, c, 'start');
+  const h1 = head(c.wt);
+  checks(h1, [run('test', 'success')]);
+  expect(reconcile(c)).toMatchObject({ action: 'complete' });
+  expect(job(c).stage).toBe('completed');
+  return { c, h1, ticketId };
+}
 
 /** The builder's repair after a CI rework: commit, verify, build.md, review, approve, push. */
 export function repair(c: Ctx, file: string): string {
