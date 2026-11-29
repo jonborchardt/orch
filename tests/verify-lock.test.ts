@@ -205,15 +205,21 @@ describe('verify lock', () => {
     const lock = verifyLockPath(store.paths);
     const out = join(tempDir('orch-holder-'), 'released');
     mkdirSync(dirname(lock), { recursive: true });
-    // Another process holds the lock for 2.5 s, then records when it let go.
+    // Another process takes the lock, holds it for 1.5 s after the waiter's queue entry appears
+    // (so the wait does not depend on how long the waiter takes to get there), then records when
+    // it let go.
     const holder = spawn(
       process.execPath,
       [
         '-e',
-        "const fs = require('fs'); const [lock, out] = process.argv.slice(1);" +
+        "const fs = require('fs'); const [lock, queue, out] = process.argv.slice(1);" +
           "fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), jobId: 'job-holder' }), { flag: 'wx' });" +
-          'setTimeout(() => { fs.writeFileSync(out, String(Date.now())); fs.unlinkSync(lock); }, 2500);',
+          'const queued = () => { try { return fs.readdirSync(queue).length > 0; } catch { return false; } };' +
+          'const release = () => { fs.writeFileSync(out, String(Date.now())); fs.unlinkSync(lock); process.exit(0); };' +
+          'const until = Date.now() + 120000;' +
+          'const poll = setInterval(() => { if (queued() || Date.now() > until) { clearInterval(poll); setTimeout(release, 1500); } }, 20);',
         lock,
+        verifyQueueDir(store.paths),
         out,
       ],
       { stdio: 'ignore' },
@@ -229,11 +235,12 @@ describe('verify lock', () => {
       listEvents(store.db, c.id, 10_000).filter((e) => e.type === 'verification.started');
     const waited = started()[0]?.payload ?? {};
     const run = listRuns(store.db, c.id)[0];
-    expect(Math.abs(Number(waited['waitedMs']) - (releasedAt - called))).toBeLessThan(1000);
-    expect(Number(waited['waitedMs'])).toBeGreaterThanOrEqual(1000);
-    expect(Date.parse(String(waited['requestedAt']))).toBeLessThan(
-      Date.parse(run?.startedAt ?? ''),
-    );
+    const requested = Date.parse(String(waited['requestedAt']));
+    expect(requested).toBeGreaterThanOrEqual(called - 5);
+    // The wait the holder measured: from this run's request to the holder's release.
+    expect(Math.abs(Number(waited['waitedMs']) - (releasedAt - requested))).toBeLessThan(1000);
+    expect(Number(waited['waitedMs'])).toBeGreaterThanOrEqual(1400);
+    expect(requested).toBeLessThan(Date.parse(run?.startedAt ?? ''));
     expect(Number.isInteger(waited['waiters']) && Number(waited['waiters']) >= 0).toBe(true);
 
     // Uncontended: next to no wait, nobody else queued.
