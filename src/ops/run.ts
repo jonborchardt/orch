@@ -24,7 +24,7 @@ import { runForeground } from '../core/exec.ts';
 import { installRoot, jobArtifactDir } from '../core/paths.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import { OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
-import { orderTickets, ticketKey } from '../core/tickets.ts';
+import { orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import {
   endsRun,
   now,
@@ -52,7 +52,7 @@ import {
   renewLease,
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
-import { ticketJobs } from '../storage/tickets.ts';
+import { ticketJobs, waitingOn } from '../storage/tickets.ts';
 import { type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
 import { BASE_FAILING, needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
@@ -430,7 +430,8 @@ function promptFor(job: Job): string {
     `and nobody can answer it: pass --session ${RUNNER_SESSION} to every orch command that takes ` +
     'one, run every subagent and orch verify in the foreground, and do not end your turn while ' +
     'the plan still has a step for you. End it when the job is completed, waits in needs-human, ' +
-    'is cancelled, or the plan tells you to release it. Never merge; orch does that afterwards.'
+    'is cancelled, waits on another ticket, or the plan tells you to release it. Never merge; orch ' +
+    'does that afterwards.'
   );
 }
 
@@ -623,6 +624,10 @@ export async function runJob(run: Run, jobId: string): Promise<JobRun> {
     if (TERMINAL_STATUSES.includes(job.status) || job.stage === 'needs-human') {
       return { kind: 'finished' };
     }
+    // Parked on another ticket, in any stage: no CI read, no child, until that ticket is done.
+    const on = waitingOn(store.db, job);
+    if (on.length > 0)
+      return { kind: 'blocked', code: WAITING_ON_TICKET, reason: waitLine(store, job, on) };
     if (job.stage === 'ci' && job.prUrl !== null) {
       const ci = await pollCi(run, jobId);
       if (ci !== null) return ci;
@@ -866,6 +871,16 @@ async function merge(run: Run, jobId: string): Promise<MergeRun> {
   }
 }
 
+/** `waits on 0210, 0213 in build: <the newest job.waiting reason>`, for the summary and the stop record. */
+function waitLine(store: Store, job: Job, on: readonly number[]): string {
+  const why = latestEventsByJob(store.db, [job.id], ['job.waiting']).get(job.id)?.get('job.waiting')
+    ?.payload['reason'];
+  return (
+    `waits on ${on.map(ticketKey).join(', ')} in ${job.stage}: ` +
+    (typeof why === 'string' ? why : 'a dependency of its ticket is not done')
+  );
+}
+
 function blockedReason(store: Store, jobId: string): string {
   const reason = latestEventsByJob(store.db, [jobId], ['job.blocked'])
     .get(jobId)
@@ -1042,7 +1057,9 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
           ? 'orch resume'
           : r.code === BASE_FAILING
             ? `nothing for a person: this session takes it again after another ticket lands, else orch do ${key} once the base is green`
-            : retry;
+            : r.code === WAITING_ON_TICKET
+              ? `nothing for a person: it continues where it stopped once the tickets it waits on are done (this session takes it again; else orch start or orch do ${key})`
+              : retry;
         return out('blocked', r.reason, jobId, next, r.code);
       }
       const after = getJob(store.db, jobId);
@@ -1113,7 +1130,8 @@ const passesOver = (r: TicketResult): boolean =>
 /**
  * Whether the queue continues this in-progress ticket's job (decision
  * 2026-11-24-queue-resumes-stranded-tickets): active, pending or running, not waiting for a
- * person, and nobody holds a live lease on it. Read from the job row, never from events.
+ * person or on another ticket, and nobody holds a live lease on it. Read from the job row and
+ * ticket links, never from events.
  */
 function stranded(store: Store, jobId: string | null): boolean {
   if (jobId === null) return false;
@@ -1122,8 +1140,14 @@ function stranded(store: Store, jobId: string | null): boolean {
     (job.status === 'pending' || job.status === 'running') &&
     job.stage !== 'needs-human' &&
     job.stage !== 'completed' &&
-    (job.ownerSession === null || leaseExpired(job, now()))
+    (job.ownerSession === null || leaseExpired(job, now())) &&
+    waitingOn(store.db, job).length === 0
   );
+}
+
+/** Whether the job still waits on another ticket; false for no job. Job rows are never deleted. */
+function waits(store: Store, jobId: string | null): boolean {
+  return jobId !== null && waitingOn(store.db, getJob(store.db, jobId)).length > 0;
 }
 
 /**
@@ -1175,6 +1199,11 @@ async function runQueue(
   };
   retakeForBase();
   for (;;) {
+    // A ticket passed over while its job waited on another ticket is taken again once it no
+    // longer waits (`stranded` then picks it); results hold one entry per ticket.
+    for (const r of session.results) {
+      if (r.code === WAITING_ON_TICKET && !waits(store, r.jobId)) passed.delete(r.ticketId);
+    }
     if (run.stopNow()) return null;
     if (stopRequests(store.paths, run.slot).next)
       return 'stopped after the current ticket (orch stop next)';
@@ -1858,6 +1887,32 @@ export interface RunnerStatus {
    * now, with their choices and links: display only, never decided from.
    */
   waiting: WaitingJob[];
+  /**
+   * The same tickets whose job waits on other tickets now (`waitingOn`), which needs no person:
+   * display only, like `waiting`.
+   */
+  parked: ParkedJob[];
+}
+
+/** A job parked on other tickets, as `orch status` shows it. */
+export interface ParkedJob {
+  ticketId: number;
+  jobId: string;
+  on: number[];
+}
+
+/** The parked jobs among `results`, once per job. Job rows are never deleted. */
+function parkedOf(
+  store: Store,
+  results: readonly Pick<TicketResult, 'ticketId' | 'jobId'>[],
+): ParkedJob[] {
+  const seen = new Set<string>();
+  return results.flatMap((r) => {
+    if (r.jobId === null || seen.has(r.jobId)) return [];
+    seen.add(r.jobId);
+    const on = waitingOn(store.db, getJob(store.db, r.jobId));
+    return on.length > 0 ? [{ ticketId: r.ticketId, jobId: r.jobId, on }] : [];
+  });
 }
 
 /** What `orch status` says next when no controller is open. */
@@ -1960,6 +2015,16 @@ export function runnerStatus(store: Store): RunnerStatus {
   const slots = runnerSlots(store.paths);
   const last = lastFinished(slots);
   const started = (c: ControllerStatus) => c.startedAt ?? '';
+  const recorded = slots.flatMap(({ session }) =>
+    session === null
+      ? []
+      : [
+          ...(session.ticketId === null
+            ? []
+            : [{ ticketId: session.ticketId, jobId: session.jobId }]),
+          ...session.results,
+        ],
+  );
   const controllers = slots
     .filter(slotOpen)
     .map((s) => controllerStatus(store, s))
@@ -1983,18 +2048,7 @@ export function runnerStatus(store: Store): RunnerStatus {
       installBuild(),
       controllers.some((c) => c.state === 'running'),
     ),
-    waiting: waitingOf(
-      store,
-      slots.flatMap(({ session }) =>
-        session === null
-          ? []
-          : [
-              ...(session.ticketId === null
-                ? []
-                : [{ ticketId: session.ticketId, jobId: session.jobId }]),
-              ...session.results,
-            ],
-      ),
-    ),
+    waiting: waitingOf(store, recorded),
+    parked: parkedOf(store, recorded),
   };
 }

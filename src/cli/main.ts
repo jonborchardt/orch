@@ -168,6 +168,8 @@ export async function main(argv: string[]): Promise<number> {
         replace: bool,
         by: str,
         choice: { type: 'string', multiple: true },
+        // job wait
+        on: { type: 'string', multiple: true },
         // job notice
         message: str,
         through: str,

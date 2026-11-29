@@ -3,7 +3,7 @@
  * unattended run, printed by the CLI and mailed as is (`reportRunMail`). Pure formatting of a
  * `RunSummary`: what merged, what needs you, what was passed over, and what it cost.
  */
-import { ticketKey } from '../core/tickets.ts';
+import { ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import { choiceLine } from './actions.ts';
 import type { MergedTicket, RunSummary, WaitingJob } from './run.ts';
 import type { TokenCounts } from '../server/types.ts';
@@ -16,8 +16,9 @@ export const BASE_FAILING = 'base-failing';
 
 const NEEDS_YOU = ['needs-human', 'blocked', 'refused'];
 const waitsForBase = (t: RunSummary['tickets'][number]) => t.code === BASE_FAILING;
+const waitsOnTicket = (t: RunSummary['tickets'][number]) => t.code === WAITING_ON_TICKET;
 const needsYou = (s: RunSummary) =>
-  s.tickets.filter((t) => NEEDS_YOU.includes(t.outcome) && !waitsForBase(t));
+  s.tickets.filter((t) => NEEDS_YOU.includes(t.outcome) && !waitsForBase(t) && !waitsOnTicket(t));
 
 const duration = (s: number) => `${String(Math.floor(s / 60))} min ${String(s % 60)} s`;
 
@@ -83,6 +84,10 @@ export function formatSummary(s: RunSummary): string {
   const base = s.tickets.filter(waitsForBase);
   if (base.length > 0) lines.push('', `Waiting for the base branch (${String(base.length)})`);
   for (const t of base) lines.push(`${ticketKey(t.ticketId)} waits for its base: ${t.reason}`);
+  const parked = s.tickets.filter(waitsOnTicket);
+  if (parked.length > 0) lines.push('', `Waiting on another ticket (${String(parked.length)})`);
+  // The reason reads `waits on 0210, 0213 in build: <why>` (`waitLine` in run.ts).
+  for (const t of parked) lines.push(`${ticketKey(t.ticketId)} ${t.reason}`);
   const other = s.tickets.filter((t) => t.outcome !== 'done' && !NEEDS_YOU.includes(t.outcome));
   if (other.length + s.skipped.length > 0) lines.push('', 'Passed over');
   for (const t of other) lines.push(`${ticketKey(t.ticketId)} ${t.outcome}: ${t.reason}`);

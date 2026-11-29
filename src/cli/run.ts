@@ -131,7 +131,13 @@ export function formatStatus(s: RunnerStatus): string {
     ...w.choices.map((c) => `              ${choiceLine(c)}`),
     `              job ${w.jobId}`,
   ]);
-  return [...waiting, ...lines].join('\n');
+  // A job parked on other tickets needs nobody: it continues once they are done.
+  const parked = s.parked.map(
+    (p) =>
+      `waiting on  ${p.on.map(ticketKey).join(', ')}: ticket ${ticketKey(p.ticketId)} ` +
+      `(job ${p.jobId}); no person needed`,
+  );
+  return [...waiting, ...parked, ...lines].join('\n');
 }
 
 /**

@@ -64,9 +64,12 @@ import { findArtifact, listArtifacts, upsertArtifact, validateArtifact } from '.
 import type { Db, Store } from './client.ts';
 import { appendEvent, eventsOfTypes, latestEventsByJob, listEvents } from './events.ts';
 import { type Artifact, type Event, type Job, jobs, type Review, reviews } from './schema.ts';
+import { assertMayWait } from '../core/tickets.ts';
 import {
   activeJobOf,
+  addWaitDependencies,
   claimTicketForJob,
+  getTicket,
   releaseTicketForCancel,
   settleTicketForMerge,
   type TicketMergeOutcome,
@@ -373,6 +376,34 @@ export function releaseJob(store: Store, id: string, auth: Auth): Job {
     patch: RELEASED,
     events: [{ type: 'job.released', payload: { session: job.ownerSession } }],
   }));
+}
+
+/**
+ * `orch job wait`: as the owner, make the job's ticket depend on each of `on` and park the job in
+ * its stage, `pending` and released, with a `job.waiting` event. One transaction: a refusal (a
+ * missing ticket, the rule `assertMayWait`, a cycle) writes nothing.
+ */
+export function waitJob(
+  store: Store,
+  id: string,
+  auth: Auth,
+  input: { on: readonly number[]; reason: string },
+): Job {
+  return mutate(store, id, auth, (job, tx, ts) => {
+    const on = [...new Set(input.on)];
+    // Job-state refusals (exit 1) first, before a missing --on ticket (exit 3) can mask them.
+    assertMayWait(job, []);
+    assertMayWait(
+      job,
+      on.map((t) => ({ id: t, status: getTicket(tx, t).status })),
+    );
+    // assertMayWait refused a job without a ticket.
+    addWaitDependencies(tx, job.ticketId ?? 0, on, job.ownerSession, ts);
+    return {
+      patch: { status: 'pending', ...RELEASED },
+      events: [{ type: 'job.waiting', payload: { stage: job.stage, on, reason: input.reason } }],
+    };
+  });
 }
 
 export interface TransitionOptions extends Auth {

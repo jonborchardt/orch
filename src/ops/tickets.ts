@@ -24,10 +24,12 @@ import {
   TICKET_TYPES,
   ticketKey,
   uncheckedItems,
+  waitsOn,
 } from '../core/tickets.ts';
 import { TERMINAL_STATUSES } from '../core/workflow.ts';
 import { findArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
+import { getJob } from '../storage/jobs.ts';
 import type { Job, Ticket, TicketEvent } from '../storage/schema.ts';
 import {
   activeJobsByTicket,
@@ -62,6 +64,11 @@ export interface TicketView extends LinkedTicket {
   blockedBy: BlockReason[];
   /** The unfinished job working on it. */
   activeJob: string | null;
+  /**
+   * The tickets its active job waits on (core `waitsOn`: its unfinished dependencies while the job
+   * is not in needs-human); empty when it does not wait.
+   */
+  waitingOn: number[];
 }
 /** A list row: the view without the Markdown body. */
 export type TicketSummary = Omit<TicketView, 'body'>;
@@ -256,12 +263,22 @@ function views(store: Store): TicketView[] {
             repoProblem: repoProblem(t),
           })
         : [];
+    const deps = t.dependsOn.flatMap((d) => {
+      const dep = byId.get(d);
+      return dep ? [{ id: d, status: dep.status }] : [];
+    });
+    // Only a job with an unfinished dependency is read: the job row decides needs-human.
+    const waitingOn =
+      activeJob !== null && deps.some((d) => d.status !== 'done')
+        ? waitsOn(getJob(store.db, activeJob), deps)
+        : [];
     return {
       ...t,
       key: ticketKey(t.id),
       ready: t.status === 'open' && blockedBy.length === 0,
       blockedBy,
       activeJob,
+      waitingOn,
     };
   });
 }

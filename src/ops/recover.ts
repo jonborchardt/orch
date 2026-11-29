@@ -23,6 +23,7 @@ import {
   type RecoveryClass,
 } from '../core/recovery.ts';
 import { sessionLinks } from '../core/session.ts';
+import { ticketKey } from '../core/tickets.ts';
 import { now, type Stage, type Status, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { probeGitHub } from '../integrations/github.ts';
 import type { Store } from '../storage/client.ts';
@@ -36,6 +37,7 @@ import {
   sessionsByJob,
 } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
+import { waitingOn } from '../storage/tickets.ts';
 import { resumeFactoryJob } from './factory.ts';
 import { transitionGuarded } from './gates.ts';
 import { isObservation, reconcileCi } from './github.ts';
@@ -177,7 +179,10 @@ export function recoverPass(store: Store, owned?: () => boolean): RecoveryPass {
       waitSeconds:
         job.stage === 'ci' && job.ciStatus === 'pending' ? waitSeconds(pollsOf(job, events)) : null,
     };
-    if (online && c.class === 'recoverable' && !lost) {
+    // A job parked on another ticket is left alone until that ticket is done.
+    const on = c.class === 'recoverable' ? waitingOn(store.db, job) : [];
+    if (on.length > 0) entry.reason = `waits on ${on.map(ticketKey).join(', ')}; no person needed`;
+    else if (online && c.class === 'recoverable' && !lost) {
       if (owned && !owned()) lost = true;
       else episode(store, job, entry);
     }

@@ -57,6 +57,7 @@ function ticket(over: Partial<TicketView> & { id: number }): TicketView {
     ready: (over.status ?? 'open') === 'open',
     blockedBy: [],
     activeJob: null,
+    waitingOn: [],
     ...over,
   };
 }
@@ -111,6 +112,7 @@ const idle = (over: Partial<RunnerStatus> = {}): RunnerStatus => ({
   last: null,
   build: null,
   waiting: [],
+  parked: [],
   ...over,
 });
 const controller = (over: Partial<ControllerStatus> = {}): ControllerStatus => ({

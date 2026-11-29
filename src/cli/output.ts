@@ -92,6 +92,7 @@ const NEXT_LABEL: Record<Step, string> = {
   'create-worktree': 'Create the worktree',
   'run-stage': 'Run the stage',
   'needs-human': 'A human decides',
+  waiting: 'Nothing; the job waits on other tickets',
   done: 'Nothing; the job is done',
   cancelled: 'Nothing; the job was cancelled',
 };
