@@ -31,24 +31,24 @@ import {
   store,
 } from '../run-fixture.ts';
 import { reviewedHeadFacts } from './invariants.ts';
-import { MULTI_OPS, type Scenario, scenario, usedOps } from './ops.ts';
-import { approve, CI, ci, merge, passReview, pr, stage, toApprove, toSimplified } from './steps.ts';
+import { MULTI_OPS, scenario, usedOps } from './ops.ts';
+import {
+  approve,
+  CI,
+  ci,
+  deliverFull,
+  merge,
+  passReview,
+  PR,
+  pr,
+  stage,
+  toApprove,
+  toSimplified,
+} from './steps.ts';
 
 const job = (id: string) => getJob(store.db, id);
 const ready = () => listTickets(store, { view: 'ready' }).tickets.map((t) => t.id);
 const jobOf = (ticket: number) => jobsOf(ticket)[0]?.id ?? '';
-
-/** A full job for `t` to approve, approved with `lines`, delivered, and merged at `SHA`. */
-function deliverFull(s: Scenario, t: number, lines: string[], account: (id: string) => void) {
-  const id = s.createJob(t);
-  s.claim(id);
-  toApprove(s, id, SHA);
-  account(id);
-  approve(s, id, ...lines);
-  pr(s, id);
-  ci(s, id, SHA);
-  return { id, merged: merge(s, id, SHA) };
-}
 
 describe('multi-feature sequences', () => {
   it('(1) a box deferred to a follow-up leaves with the merge, and the follow-up becomes ready', () => {
@@ -56,7 +56,7 @@ describe('multi-feature sequences', () => {
     const t = s.addTicket('Two parts', { body: '- [ ] part one\n- [ ] part two\n' });
     const later = s.addTicket('Part two', { body: '- [ ] part two\n' });
     s.depAdd(later, t);
-    deliverFull(s, t, [`- [ ] part two — deferred to ${ticketKey(later)}`], () => {
+    deliverFull(s, t, SHA, [`- [ ] part two — deferred to ${ticketKey(later)}`], () => {
       // Before approval the session ticks what it delivered and moves the rest out.
       s.edit(t, { body: '- [x] part one\n' });
       s.note(t, `part two: deferred to ${ticketKey(later)}`);
@@ -74,6 +74,7 @@ describe('multi-feature sequences', () => {
     const { merged } = deliverFull(
       s,
       t,
+      SHA,
       ['- [ ] if slow: cache it — does not apply: it is fast'],
       () => {
         s.edit(t, { body: '- [x] if fast: say so\n' });
@@ -191,7 +192,7 @@ describe('multi-feature sequences', () => {
     s.start(id);
     s.integrate(id, SHA, OTHER);
     s.artifact(id, 'pr.md');
-    s.recordPr(id, 'https://github.com/acme/alpha/pull/1');
+    s.recordPr(id, PR);
     s.complete(id, CI);
     ci(s, id, OTHER, CI);
     const facts = reviewedHeadFacts(listIntegrations(store.db, id), SHA, OTHER);
@@ -240,6 +241,7 @@ describe('multi-feature sequences', () => {
     const { id, merged } = deliverFull(
       s,
       t,
+      SHA,
       ['- [ ] measure a week — needs a week of production data'],
       () => s.edit(t, { body: '- [x] ship it\n- [ ] measure a week\n' }),
     );

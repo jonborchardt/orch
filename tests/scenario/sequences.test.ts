@@ -15,19 +15,12 @@ import { getJob } from '../../src/storage/jobs.ts';
 import { waitingOn } from '../../src/storage/tickets.ts';
 import { type Act, clone, jobsOf, launcher, OTHER, SHA, status, store } from '../run-fixture.ts';
 import { MULTI_OPS, OP_NAMES, type Scenario, scenario, usedOps } from './ops.ts';
+import { PR, stage } from './steps.ts';
 
-const PR = 'https://github.com/acme/alpha/pull/1';
 /** GitHub merged the head the passing CI verdict was read for. */
 const MERGE = { head: '', mergeCommit: OTHER, verified: true, reason: null };
 const body = (ticket: number) => showTicket(store, ticket).ticket.body;
 const job = (id: string) => getJob(store.db, id);
-
-/** One stage as its session runs it: start, register what the stage requires, complete. */
-function stage(s: Scenario, id: string, ...artifacts: string[]) {
-  s.start(id);
-  for (const rel of artifacts) s.artifact(id, rel);
-  return s.complete(id);
-}
 
 /** The delivery stages: a recorded PR, then GitHub's passing verdict for `SHA`. */
 function deliver(s: Scenario, id: string) {

@@ -128,6 +128,10 @@ export function reviewedHeadFacts(
   return { ownCommits: [], editedMerges: merges.filter((m) => m.files.length > 0) };
 }
 
+/** The outcome of the job's newest `ci.observed` event (`base-failing`, ...), if any. */
+const latestCiOutcome = (store: Store, jobId: string): unknown =>
+  eventsOfTypes(store.db, jobId, ['ci.observed'])[0]?.payload['outcome'];
+
 /** The registered decision.md's text, or null when the job has none. */
 function decisionText(store: Store, job: Job): string | null {
   if (findArtifact(store.db, job.id, 'decision.md') === undefined) return null;
@@ -142,7 +146,7 @@ function decisionText(store: Store, job: Job): string | null {
  */
 function needlessEscalation(store: Store, j: Job): string | null {
   if (j.returnStage === 'ci') {
-    const observed = eventsOfTypes(store.db, j.id, ['ci.observed'])[0]?.payload['outcome'];
+    const observed = latestCiOutcome(store, j.id);
     return observed === 'base-failing'
       ? 'escalated from ci, but its newest CI observation says the base fails the same checks: it waits in ci'
       : null;
@@ -326,7 +330,7 @@ export function checkInvariants(store: Store): Violation[] {
     const on = waitingOn(store.db, j);
     // In ci, a job the queue would not take still waits on something named: GitHub's verdict, or
     // a base branch that fails the same checks.
-    const observed = eventsOfTypes(store.db, j.id, ['ci.observed'])[0]?.payload['outcome'];
+    const observed = latestCiOutcome(store, j.id);
     const waitsOnCi =
       j.stage === 'ci' &&
       !pickable &&

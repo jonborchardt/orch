@@ -75,6 +75,27 @@ export function ci(s: Scenario, id: string, head: string, gate: Gate = {}) {
   return s.complete(id, gate);
 }
 
+/**
+ * A full job for ticket `t` to approve at `head`; `account` runs before approval, which records
+ * `lines`; then delivered and merged at `head`.
+ */
+export function deliverFull(
+  s: Scenario,
+  t: number,
+  head: string,
+  lines: string[],
+  account: (id: string) => void = () => undefined,
+) {
+  const id = s.createJob(t);
+  s.claim(id);
+  toApprove(s, id, head);
+  account(id);
+  approve(s, id, ...lines);
+  pr(s, id);
+  ci(s, id, head);
+  return { id, merged: merge(s, id, head) };
+}
+
 /** The verified merge of `head`, as `mergeJob` records it, by the job's session. */
 export function merge(s: Scenario, id: string, head: string) {
   s.claim(id);

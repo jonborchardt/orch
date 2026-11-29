@@ -44,7 +44,7 @@ import { finishIntegration, startIntegration } from '../../src/storage/verificat
 import { fixture, writeArtifact } from '../helpers.ts';
 import { assertInvariants } from './invariants.ts';
 
-export const SESSION = 'scenario-session';
+const SESSION = 'scenario-session';
 
 interface Ctx {
   store: Store;

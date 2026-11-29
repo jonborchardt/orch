@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import { OwnershipError } from '../../src/core/errors.ts';
 import { ticketKey } from '../../src/core/tickets.ts';
-import { ciCarriesThroughIntegration, reviewedHeadRefusal } from '../../src/core/workflow.ts';
+import { ciCarriesThroughIntegration, now, reviewedHeadRefusal } from '../../src/core/workflow.ts';
 import { currentChoices } from '../../src/ops/actions.ts';
 import { RUNNER_SESSION, stranded } from '../../src/ops/run.ts';
 import { listTickets, showTicket } from '../../src/ops/tickets.ts';
@@ -27,12 +27,11 @@ import {
   unansweredEscalation,
 } from './invariants.ts';
 import { type Scenario, scenario } from './ops.ts';
-import { approve, CI, ci, merge, passReview, pr, stage, toApprove, toSimplified } from './steps.ts';
+import { CI, ci, deliverFull, passReview, pr, stage, toSimplified } from './steps.ts';
 
 const subject = (ticket: number) => `ticket ${ticketKey(ticket)}`;
 const job = (id: string) => getJob(store.db, id);
 const body = (ticket: number) => showTicket(store, ticket).ticket.body;
-const now = () => new Date().toISOString();
 
 /**
  * The pre-fix state, in a store of its own: `build` runs the sequence, makes the write the fix
@@ -55,23 +54,6 @@ function preFix(build: (s: Scenario, other: TempStore) => string): {
 function breaks(invariant: string, subject: string, op: () => unknown): string {
   expect(op).toThrow(`Invariant ${invariant} broken by ${subject}: it`);
   return subject;
-}
-
-/** A checklist ticket's full job to its verified merge; `account` runs before approval. */
-function checklistMerge(
-  s: Scenario,
-  t: number,
-  lines: string[],
-  account: () => void = () => undefined,
-) {
-  const id = s.createJob(t);
-  s.claim(id);
-  toApprove(s, id, SHA);
-  account();
-  approve(s, id, ...lines);
-  pr(s, id);
-  ci(s, id, SHA);
-  return merge(s, id, SHA);
 }
 
 /** A ci-authority job through simplify, the pre-review pr/ci pass for `head`, into review. */
@@ -145,14 +127,14 @@ describe('the historical stranded states are reported, and current code passes',
     const add = (s: Scenario) => s.addTicket('Checklist', { body: '- [ ] one\n- [ ] two\n' });
     const pre = preFix((s) => {
       const t = add(s);
-      return breaks(INVARIANTS.I7, subject(t), () => checklistMerge(s, t, []));
+      return breaks(INVARIANTS.I7, subject(t), () => deliverFull(s, t, SHA, []));
     });
     expect(pre.found).toEqual([[INVARIANTS.I7, pre.subject]]);
 
     // Approval now accounts for every box (tests/ticket-checklist.test.ts drives the gate): ticked.
     const s = scenario(store, clone);
     const t = add(s);
-    checklistMerge(s, t, [], () => s.edit(t, { body: '- [x] one\n- [x] two\n' }));
+    deliverFull(s, t, SHA, [], () => s.edit(t, { body: '- [x] one\n- [x] two\n' }));
     expect(status(t)).toBe('done');
     expect(checkInvariants(store)).toEqual([]);
   });
@@ -168,13 +150,15 @@ describe('the historical stranded states are reported, and current code passes',
     const pre = preFix((s) => {
       const [t, next] = add(s);
       const tick = () => s.edit(t, { body: '- [x] shipped\n- [ ] later\n' });
-      return breaks(INVARIANTS.I7, subject(t), () => checklistMerge(s, t, [deferred(next)], tick));
+      return breaks(INVARIANTS.I7, subject(t), () =>
+        deliverFull(s, t, SHA, [deferred(next)], tick),
+      );
     });
     expect(pre.found).toEqual([[INVARIANTS.I7, pre.subject]]);
 
     const s = scenario(store, clone);
     const [t, next] = add(s);
-    checklistMerge(s, t, [deferred(next)], () => {
+    deliverFull(s, t, SHA, [deferred(next)], () => {
       s.edit(t, { body: '- [x] shipped\n' });
       s.note(t, `later: deferred to ${ticketKey(next)}`);
     });
@@ -193,13 +177,13 @@ describe('the historical stranded states are reported, and current code passes',
       const t = add(s);
       const tick = () =>
         s.edit(t, { body: '- [x] if accidental: fix it\n- [ ] if intended: document it\n' });
-      return breaks(INVARIANTS.I7, subject(t), () => checklistMerge(s, t, [moot], tick));
+      return breaks(INVARIANTS.I7, subject(t), () => deliverFull(s, t, SHA, [moot], tick));
     });
     expect(pre.found).toEqual([[INVARIANTS.I7, pre.subject]]);
 
     const s = scenario(store, clone);
     const t = add(s);
-    checklistMerge(s, t, [moot], () => {
+    deliverFull(s, t, SHA, [moot], () => {
       s.edit(t, { body: '- [x] if accidental: fix it\n' });
       s.note(t, 'if intended: document it: does not apply: it was accidental');
     });
