@@ -2,9 +2,10 @@
  * `orch verify` runs checks one at a time per runtime home: a waiting command renews the lease
  * (never the token), a dead holder's lock is taken over, and the lock is always released.
  */
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -12,10 +13,11 @@ import { verifyLockPath, verifyQueueDir } from '../src/core/paths.ts';
 import { planJob } from '../src/ops/factory.ts';
 import { showVerification, verifyJob } from '../src/ops/verify.ts';
 import { acquireVerifyLock, alive, verifyQueueState } from '../src/ops/verify-lock.ts';
+import { listEvents } from '../src/storage/events.ts';
 import { authorize, getJob } from '../src/storage/jobs.ts';
 import { listRuns } from '../src/storage/verification.ts';
 import { makePolicyRepo, start } from './drive.ts';
-import { commitFile, json, orch, orchAsync } from './helpers.ts';
+import { commitFile, json, orch, orchAsync, tempDir } from './helpers.ts';
 import { clone, extra, store } from './verify-fixture.ts';
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -87,12 +89,14 @@ describe('verify lock', () => {
   it('reusing a still-valid run never waits for the lock', () => {
     const c = start(store, clone);
     const first = verifyJob(store, c.id, { token: c.token });
+    const events = listEvents(store.db, c.id, 10_000).length;
     const held = acquireVerifyLock(verifyLockPath(store.paths), { jobId: 'job-holder' });
     try {
       const r = orch(store.home, tmpdir(), ['--json', 'verify', c.id, '--token', c.token]);
       expect(r.code).toBe(0);
       expect(r.err).not.toContain('waiting');
       expect(json(r)).toMatchObject({ reused: true, runId: first.runId });
+      expect(listEvents(store.db, c.id, 10_000)).toHaveLength(events);
     } finally {
       held();
     }
@@ -194,5 +198,86 @@ describe('verify lock', () => {
     expect(notice).toMatch(/\(pid \d+\)/);
     expect(queued).toMatchObject({ state: 'queued', holderJobId: null });
     expect(entries()).toEqual([]);
+  });
+
+  it('records how long a run waited for the lock, and how many others waited (ticket 0267)', async () => {
+    const c = start(store, clone);
+    const lock = verifyLockPath(store.paths);
+    const out = join(tempDir('orch-holder-'), 'released');
+    mkdirSync(dirname(lock), { recursive: true });
+    // Another process takes the lock, holds it for 1.5 s after the waiter's queue entry appears
+    // (so the wait does not depend on how long the waiter takes to get there), then records when
+    // it let go.
+    const holder = spawn(
+      process.execPath,
+      [
+        '-e',
+        "const fs = require('fs'); const [lock, queue, out] = process.argv.slice(1);" +
+          "fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), jobId: 'job-holder' }), { flag: 'wx' });" +
+          'const queued = () => { try { return fs.readdirSync(queue).length > 0; } catch { return false; } };' +
+          'const release = () => { fs.writeFileSync(out, String(Date.now())); fs.unlinkSync(lock); process.exit(0); };' +
+          'const until = Date.now() + 120000;' +
+          'const poll = setInterval(() => { if (queued() || Date.now() > until) { clearInterval(poll); setTimeout(release, 1500); } }, 20);',
+        lock,
+        verifyQueueDir(store.paths),
+        out,
+      ],
+      { stdio: 'ignore' },
+    );
+    const exited = new Promise((r) => holder.on('exit', r));
+    await until(() => existsSync(lock));
+    const called = Date.now();
+    const r = verifyJob(store, c.id, { token: c.token }, { pollMs: 50, loadSampleMs: 10 });
+    await exited;
+    const releasedAt = Number(readFileSync(out, 'utf8'));
+    expect(r.status).toBe('passed');
+    const started = () =>
+      listEvents(store.db, c.id, 10_000).filter((e) => e.type === 'verification.started');
+    const waited = started()[0]?.payload ?? {};
+    const run = listRuns(store.db, c.id)[0];
+    const requested = Date.parse(String(waited['requestedAt']));
+    expect(requested).toBeGreaterThanOrEqual(called - 5);
+    // The wait the holder measured: from this run's request to the holder's release.
+    expect(Math.abs(Number(waited['waitedMs']) - (releasedAt - requested))).toBeLessThan(1000);
+    expect(Number(waited['waitedMs'])).toBeGreaterThanOrEqual(1400);
+    expect(requested).toBeLessThan(Date.parse(run?.startedAt ?? ''));
+    expect(Number.isInteger(waited['waiters']) && Number(waited['waiters']) >= 0).toBe(true);
+
+    // Uncontended: next to no wait, nobody else queued.
+    commitFile(c.wt, 'again.txt', 'x\n');
+    expect(verifyJob(store, c.id, { token: c.token }, { loadSampleMs: 10 }).status).toBe('passed');
+    const alone = started()[1]?.payload ?? {};
+    expect(Number(alone['waitedMs'])).toBeLessThan(1000);
+    expect(alone['waiters']).toBe(0);
+  });
+
+  it('a waiter that took the lock reports its acquisition time, not its request time', () => {
+    const lock = verifyLockPath(store.paths);
+    const dir = verifyQueueDir(store.paths);
+    const first = acquireVerifyLock(lock, { jobId: 'job-first' });
+    const t0 = Date.now();
+    const second = acquireVerifyLock(lock, {
+      jobId: 'job-second',
+      queueDir: dir,
+      pollMs: 20,
+      onPoll: () => {
+        if (Date.now() - t0 >= 300) first();
+      },
+    });
+    try {
+      const since = verifyQueueState(lock, dir, 'job-second')?.since ?? '';
+      expect(since).toBe(second.acquiredAt);
+      const gap = Date.parse(since) - Date.parse(second.requestedAt);
+      expect(gap).toBeGreaterThanOrEqual(250);
+      expect(Math.abs(gap - second.waitedMs)).toBeLessThan(50);
+      expect(JSON.parse(readFileSync(lock, 'utf8'))).toMatchObject({
+        requestedAt: second.requestedAt,
+        startedAt: second.acquiredAt,
+        jobId: 'job-second',
+      });
+    } finally {
+      second();
+    }
+    expect(existsSync(lock)).toBe(false);
   });
 });
