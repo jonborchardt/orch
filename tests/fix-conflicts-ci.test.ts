@@ -59,7 +59,8 @@ describe('ci stage: base integration reworks without spending a CI repair', () =
     expect(r.message).toContain('No CI repair was used');
     expect(r.resumeCommand).toBe(`orch factory resume ${c.id} --session <name>`);
     // The next session's build plan names base integration, not a CI repair.
-    const reason = resumeFactoryJob(store, c.id, { session: 'next-builder' }).plan.reason;
+    const reason = resumeFactoryJob(store, c.id, { source: 'cli', session: 'next-builder' }).plan
+      .reason;
     expect(reason).toContain('Base integration needs the builder');
     expect(reason).not.toContain('CI repair');
   });

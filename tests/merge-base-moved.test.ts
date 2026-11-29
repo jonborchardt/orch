@@ -72,7 +72,7 @@ describe('merge when the base moved after CI passed', () => {
     expect(r.reason).toContain(h2.slice(0, 7));
 
     // The ordinary pr and ci stages, as /factory runs them.
-    c.token = resumeFactoryJob(store, c.id, { session: SESSION }).token;
+    c.token = resumeFactoryJob(store, c.id, { source: 'cli', session: SESSION }).token;
     go(store, c, 'start');
     verify(store, c);
     deliverPr(store, c);

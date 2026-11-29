@@ -626,6 +626,9 @@ State lives in a slot per scope: `runner-lock/` (one small file per session; the
 is the current lock), `runner.json`, `runner.stop-next`, and `runner.stop-now`. The whole-queue
 controller's slot is those files in `<data>/`; a repository's is the same files plus `scope.json`
 in `<data>/runners/<key>/`.
+`sessions.jsonl` in the same slot is an append-only record of every run's start, resume, and end
+(with its code and counts), closing a killed run as `interrupted` at the next start, resume, or
+discard; it is evidence only (decision 2026-11-29-controller-session-log).
 `runner.json` holds what the session was asked to do and which ticket, job, and child PID are in
 flight; everything else `orch status` prints is read from the job row. After a crash,
 `orch resume` re-runs `runTicket` for the ticket in flight, which continues the same job or

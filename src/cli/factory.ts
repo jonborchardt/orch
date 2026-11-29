@@ -151,6 +151,7 @@ export function runFactory(
       const session = needSession();
       const resumed = resumeFactoryJob(store, jobId, {
         session,
+        source: 'cli',
         to: oneOf<Stage>(o.to, STAGES, '--to'),
         force: o.force,
         ui,
@@ -166,7 +167,15 @@ export function runFactory(
         throw new UsageError('cancel needs --reason "<why>"; it is recorded with the job');
       }
       const session = needSession();
-      return { session, ...cancelJob(store, jobId, { session, reason: o.reason, force: o.force }) };
+      return {
+        session,
+        ...cancelJob(store, jobId, {
+          session,
+          source: 'cli',
+          reason: o.reason,
+          force: o.force,
+        }),
+      };
     }
     case 'check-readonly':
       return checkReadonly(store, needId(), need(o.fingerprint, '--fingerprint <f>'));

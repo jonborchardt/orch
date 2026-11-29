@@ -72,7 +72,7 @@ export function startFast(store: Store, clone: string, ticket?: number): Ctx {
     cwd: clone,
     mode: 'fast',
   });
-  const r = resumeFactoryJob(store, job.id, { session: SESSION });
+  const r = resumeFactoryJob(store, job.id, { source: 'cli', session: SESSION });
   return { id: job.id, token: r.token, dir: r.plan.artifactDir, wt: r.job.worktreePath ?? '' };
 }
 

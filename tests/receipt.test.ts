@@ -25,7 +25,7 @@ const prBodyOnGitHub = () => (shim.read().prs[0] as { body: string }).body;
 function ticketJobAtCi(): { c: Ctx; ticket: number; sha: string } {
   const ticket = addTicket(store, { title: 'Export CSV', repo: clone }).id;
   const { job: j } = dispatchJob(store, { ticket, session: SESSION, cwd: clone });
-  const r = resumeFactoryJob(store, j.id, { session: SESSION });
+  const r = resumeFactoryJob(store, j.id, { source: 'cli', session: SESSION });
   const c = { id: j.id, token: r.token, dir: r.plan.artifactDir, wt: r.job.worktreePath ?? '' };
   toCi(store, c);
   const sha = head(c.wt);

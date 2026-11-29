@@ -123,7 +123,12 @@ describe('dashboard merge', () => {
     expect(() => merge(d)).toThrow(ValidationError);
     for (let i = 0; i < 10 && job(d).stage === 'ci'; i++) reconcile(d);
     expect(job(d).stage).toBe('needs-human');
-    resumeFactoryJob(store, d.id, { session: 'human-decided', to: 'completed', force: true });
+    resumeFactoryJob(store, d.id, {
+      source: 'cli',
+      session: 'human-decided',
+      to: 'completed',
+      force: true,
+    });
     expect(job(d).stage).toBe('completed');
     expect(detail(store, d.id).actions).not.toContain('merge');
     expect(() => merge(d)).toThrow(ValidationError);

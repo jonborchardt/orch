@@ -59,7 +59,13 @@ import { dispatchJob } from './dispatch.ts';
 import { loadConfig, resumeFactoryJob, specResumeSteps } from './factory.ts';
 import { transitionGuarded } from './gates.ts';
 import { reconcileCi } from './github.ts';
-import { buildStamp, type InstallBuild, installBuild, REBUILD_STEPS } from './install-build.ts';
+import {
+  buildStamp,
+  type InstallBuild,
+  installBuild,
+  REBUILD_STEPS,
+  stampCommit,
+} from './install-build.ts';
 import { mailWatermark, reportJobMail, reportRunMail } from './mail.ts';
 import { mergeAuthorized, mergeJob } from './merge.ts';
 import { mergedHead } from './merge-view.ts';
@@ -67,6 +73,7 @@ import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts
 import { runnerScope, scopesOverlap, ticketRunnerScope } from './repo.ts';
 import {
   acquireRunnerLock,
+  appendSessionLog,
   awaitsPerson,
   childIdentity,
   childMayBeAlive,
@@ -275,6 +282,8 @@ interface Run {
    * (decision 2026-11-26-per-model-limit-falls-back); ones with a reset time are read from events.
    */
   limits: LimitRecord[];
+  /** The commit of the build this process started from (`stampCommit`); null without a stamp. */
+  buildCommit: string | null;
   /** Whether this controller still holds the lock it took. */
   owned(): boolean;
   /**
@@ -338,6 +347,11 @@ function leave(store: Store, jobId: string, note?: (job: Job) => Note | null): s
 
 /** How the queue took the ticket, for a `runner.*` payload; absent for `orch do`. */
 const pickOf = (session: RunnerSession) => (session.pick ? { pick: session.pick } : {});
+/** Which controller session and build a `runner.*` event came from: evidence, never decided on. */
+const idsOf = (run: Run) => ({
+  controllerSession: run.session.id ?? null,
+  buildCommit: run.buildCommit,
+});
 
 function leaveJob(run: Run, jobId: string, note?: (job: Job) => Note | null): void {
   run.assertOwned();
@@ -451,7 +465,10 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
   run.assertOwned();
   // Claim under the controller's name and make sure the worktree exists: the child's own
   // `orch factory resume` then renews this claim instead of meeting a foreign lease.
-  const resumed = resumeFactoryJob(store, job.id, { session: RUNNER_SESSION });
+  const resumed = resumeFactoryJob(store, job.id, {
+    session: RUNNER_SESSION,
+    source: 'controller',
+  });
   const cwd = resumed.job.worktreePath ?? job.repoPath;
   const env: NodeJS.ProcessEnv = { ...process.env, ORCH_SESSION: RUNNER_SESSION };
   delete env['ORCH_TOKEN'];
@@ -522,7 +539,10 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
 async function pollCi(run: Run, jobId: string): Promise<JobRun | null> {
   const { store } = run;
   run.assertOwned();
-  const { token } = resumeFactoryJob(store, jobId, { session: RUNNER_SESSION });
+  const { token } = resumeFactoryJob(store, jobId, {
+    session: RUNNER_SESSION,
+    source: 'controller',
+  });
   const auth = { token };
   // Failures in a row: transient ones back off on `githubBackoff`, others retry on `RETRY_SECONDS`.
   let failures = 0;
@@ -671,6 +691,7 @@ export async function runJob(run: Run, jobId: string): Promise<JobRun> {
         stderrTail: exit.stderrTail ?? null,
         result: exit.result ?? null,
         ...pickOf(run.session),
+        ...idsOf(run),
       },
     }));
     // The session ended: record its token counts once. Evidence only, like the note above.
@@ -934,6 +955,7 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
                 status: job.status,
                 next,
                 ...pickOf(session),
+                ...idsOf(run),
               },
             },
       );
@@ -1394,6 +1416,7 @@ async function drive(
   // The build this process's code came from; null (no stamp) turns the check off.
   const build = opts.build ?? buildStamp;
   const builtAt = build();
+  const buildCommit = stampCommit(builtAt);
   // The run-wide stop an `environment` check found; it ends the session unfinished.
   let halted = null as Blocked | null; // set from a closure: no narrowing to null
   // ponytail: a starter can take the next generation between a check and the write after it;
@@ -1410,6 +1433,7 @@ async function drive(
     limitWaits: { ...LIMIT_WAITS, ...opts.limitWaits },
     checkoutWaits: { ...CHECKOUT_WAITS, ...opts.checkoutWaits },
     limits: [],
+    buildCommit,
     owned: () => lock.owned(),
     assertOwned: () => {
       if (!lock.owned()) throw new LostLockError(slotPid(paths, slot));
@@ -1440,6 +1464,12 @@ async function drive(
   };
   // A stop-now request was for the controller alive when it was made.
   clearStop(paths, 'now', slot);
+  // Evidence only (decision 2026-11-29-controller-session-log): before the first save, so a run a
+  // killed controller left open is closed at that session's last heartbeat.
+  const entry = (kind: 'start' | 'resume' | 'end', end?: { code: string; reason: string }) => {
+    appendSessionLog(paths, slot, lock, { kind, session, build: buildCommit, end }, run.log);
+  };
+  entry(resuming ? 'resume' : 'start');
   session.pid = process.pid;
   session.child = null;
   session.wait = null;
@@ -1493,6 +1523,7 @@ async function drive(
     // before a ticket has none in flight, so the reason comes from here, not from a result.
     if (halted !== null) {
       run.save();
+      entry('end', { code: halted.code, reason: halted.reason });
       const s = { ...summarize(store, session, halted.reason, false), interrupted: true };
       return halted.code === 'orch-rebuilt'
         ? { ...s, handoff: { repo: slotRepo(store, session, slot) } }
@@ -1501,12 +1532,9 @@ async function drive(
     if (stopped || reason === null) {
       run.save(); // first: a lost lock leaves the stop request to the controller that has it
       clearStop(paths, 'now', slot);
-      return summarize(
-        store,
-        session,
-        'stopped on request; orch resume continues the session',
-        true,
-      );
+      const stop = 'stopped on request; orch resume continues the session';
+      entry('end', { code: 'stopped', reason: stop });
+      return summarize(store, session, stop, true);
     }
     // Only a resumably ended ticket is still in flight here (`attempt`): the run ended on it, and
     // the session stays unfinished with it, so `orch resume` continues it.
@@ -1515,6 +1543,7 @@ async function drive(
     );
     if (limited !== undefined) {
       run.save();
+      entry('end', { code: limited.code ?? 'limit', reason: limited.reason });
       return summarize(store, session, limited.reason, false);
     }
     session.finished = { at: now(), reason };
@@ -1523,7 +1552,12 @@ async function drive(
     session.jobId = null;
     run.save();
     clearStop(paths, 'next', slot);
+    entry('end', { code: 'finished', reason });
     return summarize(store, session, reason, false);
+  } catch (err) {
+    // After a lost lock this appends nothing (`appendSessionLog`); the error goes on as it was.
+    entry('end', { code: 'error', reason: (err as Error).message });
+    throw err;
   } finally {
     clearInterval(beat);
   }
@@ -1625,6 +1659,7 @@ export async function startSession(
     clearStop(store.paths, 'next', slot);
     const ts = now();
     const session: RunnerSession = {
+      id: randomUUID(),
       pid: process.pid,
       startedAt: ts,
       beatAt: ts,
@@ -1714,6 +1749,7 @@ export async function resumeSession(
       if (identity === 'original' || identity === 'unknown')
         throw new ValidationError(orphanRefusal(session, identity, 'orch resume'));
     }
+    session.id ??= randomUUID(); // a record written before ids gets one, kept from here on
     return await ended(store, await drive(store, release, session, true, opts, slot), opts);
   } finally {
     release();
@@ -1817,15 +1853,14 @@ export function stopSession(
   try {
     if (!release.owned()) throw new LostLockError(slotPid(paths, slot));
     if (session.jobId !== null) kept = leave(store, session.jobId);
-    writeSession(
-      paths,
-      {
-        ...session,
-        child: null,
-        finished: { at: now(), reason: 'discarded by orch stop after an interruption' },
-      },
-      slot,
-    );
+    const reason = 'discarded by orch stop after an interruption';
+    writeSession(paths, { ...session, child: null, finished: { at: now(), reason } }, slot);
+    appendSessionLog(paths, slot, release, {
+      kind: 'end',
+      session,
+      build: stampCommit(buildStamp()),
+      end: { code: 'discarded', reason },
+    });
     clearStop(paths, 'next', slot);
     clearStop(paths, 'now', slot);
   } finally {
