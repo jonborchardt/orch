@@ -108,7 +108,6 @@ export function CiChip({
         label={label}
         color={color}
         variant={secondary ? 'outlined' : 'filled'}
-        // Outlined: the border carries the colour; the label stays text.primary for AA contrast.
         sx={secondary ? { color: 'text.primary' } : undefined}
         data-ci={ci.status ?? 'unobserved'}
         data-completion={ci.completion ?? ''}
