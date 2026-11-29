@@ -50,6 +50,7 @@ import {
 import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView } from '../ops/merge-view.ts';
+import { metrics } from '../ops/metrics.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
@@ -235,7 +236,6 @@ export function runs(store: Store, repo?: string): RunsView {
     ['job.completed', 'job.cancelled', 'job.blocked', 'job.reworked'],
   );
   const completed = jobs.filter((j) => j.status === 'completed');
-  const cancelled = jobs.filter((j) => j.status === 'cancelled').length;
   const durations: number[] = [];
   let lastFinish = -Infinity;
   for (const j of completed) {
@@ -247,13 +247,14 @@ export function runs(store: Store, repo?: string): RunsView {
   }
   const firstCreated = Math.min(...jobs.map((j) => Date.parse(j.createdAt)));
   const hours = (lastFinish - firstCreated) / 3_600_000;
-  const finished = completed.length + cancelled;
+  // The counts are the metrics read model's (docs/metrics.md); `repo` is a full identity.
+  const m = metrics(store, { repo });
   return {
-    total: jobs.length,
-    completed: completed.length,
-    cancelled,
-    active: jobs.length - finished,
-    completionRate: finished === 0 ? null : completed.length / finished,
+    total: m.jobs.finished + m.unfinished.total,
+    completed: m.jobs.completed,
+    cancelled: m.jobs.cancelled,
+    active: m.unfinished.total,
+    completionRate: m.jobs.finished === 0 ? null : m.jobs.completed / m.jobs.finished,
     durationMs: { average: average(durations), median: median(durations) },
     durationUnknown: completed.length - durations.length,
     completedPerHour:

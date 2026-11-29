@@ -2,12 +2,13 @@
 import { UsageError } from '../core/errors.ts';
 import { TICKET_TYPES } from '../core/tickets.ts';
 import { JOB_MODES } from '../core/workflow.ts';
-import { type Dist, type Metrics, metrics } from '../ops/metrics.ts';
+import { type Cost, type Dist, LOAD_BUCKETS, type Metrics, metrics } from '../ops/metrics.ts';
 import type { Store } from '../storage/client.ts';
 import { oneOf } from './args.ts';
 
 export const METRICS_HELP = `Usage: orch metrics [--repo <path|identity|name>] [--since <date>] [--until <date>]
-                    [--type ${TICKET_TYPES.join('|')}] [--mode ${JOB_MODES.join('|')}] [--json]
+                    [--type ${TICKET_TYPES.join('|')}] [--mode ${JOB_MODES.join('|')}]
+                    [--build <commit prefix>] [--json]
 
 Factory-level measurements computed from what orch already records. Read-only. Every metric's
 definition, source, and denominator is in docs/metrics.md.
@@ -18,6 +19,12 @@ definition, source, and denominator is in docs/metrics.md.
             for that instant instead of read from the job rows
   --type    Only jobs whose ticket has this type (a job without a ticket matches none)
   --mode    Only jobs of this mode
+  --build   Only controller runs of builds whose commit starts with this prefix, and only jobs
+            a controller of such a build ran
+
+Controller sessions come from each controller slot's session log. --type and --mode do not
+apply to them (a run has no ticket type or job mode), so under either the delivered rate puts a
+narrowed numerator over unfiltered active hours; the output says so.
 
 A date is an ISO date (2026-11-28, UTC midnight) or datetime (2026-11-28T02:15:00Z). Rates,
 medians, and P90s (nearest rank) are over jobs finished in [since, until) and carry "n of m":
@@ -38,7 +45,14 @@ function instant(value: string | undefined, flag: string): string | undefined {
 export function runMetrics(
   store: Store,
   args: string[],
-  o: { repo?: string; since?: string; until?: string; type?: string; mode?: string },
+  o: {
+    repo?: string;
+    since?: string;
+    until?: string;
+    type?: string;
+    mode?: string;
+    build?: string;
+  },
 ): Metrics {
   if (args.length > 0)
     throw new UsageError(`Unexpected argument ${args[0] ?? ''}\n\n${METRICS_HELP}`);
@@ -47,12 +61,14 @@ export function runMetrics(
   if (since !== undefined && until !== undefined && since >= until) {
     throw new UsageError('--since must be before --until');
   }
+  if (o.build === '') throw new UsageError('--build needs a commit prefix');
   return metrics(store, {
     repo: o.repo,
     since,
     until,
     type: oneOf(o.type, TICKET_TYPES, '--type'),
     mode: oneOf(o.mode, JOB_MODES, '--mode'),
+    build: o.build,
   });
 }
 
@@ -73,6 +89,62 @@ const counts = (m: Record<string, number>) =>
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([k, v]) => `${k} ${n(v)}`)
         .join(', ');
+
+const pct = (r: number | null) => (r === null ? 'n/a' : `${(r * 100).toFixed(1)}%`);
+const num = (x: number | null) => (x === null ? 'n/a' : x.toFixed(2));
+const cost = (c: Cost) => `${n(c.count)}, ${dur(c.ms)} (${n(c.n)} of ${n(c.of)} timed)`;
+
+function formatSessions(m: Metrics): string[] {
+  const s = m.sessions;
+  const ignored =
+    s.filtersIgnored.length === 0 ? '' : ` (--${s.filtersIgnored.join(' and --')} not applied)`;
+  if (s.runs === null || s.ends === null || s.rows === null) {
+    return [`Controller sessions: n/a, no controller slot resolves for ${s.unresolved.join(', ')}`];
+  }
+  return [
+    `Controller sessions: ${n(s.count)} (${n(s.runs.count)} runs, ${n(s.runs.open)} open), active ${dur(s.activeMs)}${ignored}`,
+    `  covered from: ${s.coverageFrom ?? 'no session log entry'}`,
+    `  ends: ${n(s.ends.count)}; by code: ${counts(s.ends.byCode)}`,
+    `  ends by reason: ${counts(s.ends.byReason)}`,
+    ...s.rows.map(
+      (r) =>
+        `  run ${r.startedAt} to ${r.endedAt ?? 'open'}: session ${r.session ?? 'none'}, build ${r.build ?? 'none'}, ${r.mode}, ${r.scope ?? 'every repository'}, active ${dur(r.activeMs)}, ended ${r.code ?? 'n/a'}`,
+    ),
+  ];
+}
+
+function formatCosts(m: Metrics): string[] {
+  const d = m.delivered;
+  const c = m.costs;
+  const i = m.interventions;
+  const split = m.buildSplit;
+  const load = m.failureByLoad;
+  return [
+    `Delivered tickets: ${n(d.tickets)} (${d.covered === null ? 'n/a' : n(d.covered)} covered), ${num(d.perActiveHour)} per active hour over ${num(d.activeHours)} active hours${m.sessions.filtersIgnored.length > 0 ? ' (active hours unfiltered)' : ''}`,
+    `  base integration: ${cost(c.integration)}`,
+    `  re-verification after a base move: ${cost(c.reverification)}`,
+    `  repeat visits: ${cost(c.repeats)}`,
+    `  discarded work (jobs): ${cost(c.discarded)}`,
+    `  failed verification runs: ${n(c.failedRuns.failed)} of ${n(c.failedRuns.of)}, flaky ${n(c.failedRuns.flaky)}`,
+    `  intervention events: ${n(c.interventions.count)} (${n(c.interventions.covered)} with a source)`,
+    `Interventions: ${n(i.events)} events over ${n(i.finishedJobs)} finished jobs, ${num(i.perFinishedJob)} per job (${n(i.covered)} of ${n(i.events)} with a source)`,
+    `  by source: ${
+      Object.keys(i.bySource).length === 0
+        ? 'none'
+        : Object.entries(i.bySource)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => `${k} ${n(v.events)} (${num(v.perFinishedJob)} per job)`)
+            .join(', ')
+    }`,
+    `  by choice: ${counts(i.byChoice)}`,
+    `Build split (${n(split.n)} of ${n(split.of)} build visits): agent ${dur(split.agentMs)}, verification ${dur(split.executionMs)}, waiting for verification ${dur(split.waitMs)}`,
+    `Verification wait: ${dist(m.verificationWait)}`,
+    `Failure by load (${n(load.n)} of ${n(load.of)} runs with a load): ${LOAD_BUCKETS.map(
+      (b) =>
+        `${b} ${n(load.buckets[b].failed)} of ${n(load.buckets[b].runs)} (${pct(load.buckets[b].rate)})`,
+    ).join(', ')}`,
+  ];
+}
 
 export function formatMetrics(m: Metrics): string {
   const f = m.filters;
@@ -107,5 +179,9 @@ export function formatMetrics(m: Metrics): string {
     '',
     `Unfinished jobs ${f.until == null ? 'now' : `at ${f.until} (derived)`}: ${n(m.unfinished.total)}${f.since === null ? '' : ' (--since does not apply)'}`,
     `  by stage: ${counts(m.unfinished.byStage)}`,
+    '',
+    ...formatSessions(m),
+    '',
+    ...formatCosts(m),
   ].join('\n');
 }
