@@ -1,0 +1,53 @@
+# Parallel tickets within a repository: reopened, gated by measurement
+
+Revises the non-goal "parallel across repositories, serial within each" in
+[2026-11-24-positioning-and-non-goals](2026-11-24-positioning-and-non-goals.md) and the "parallel
+tickets within a repository stay out" part of
+[2026-11-25-one-controller-per-repository](2026-11-25-one-controller-per-repository.md). Decided
+by the user on 2026-11-28.
+
+**Decision.** More than one job of a repository in flight at once is no longer a non-goal. It is
+a goal that may be built step by step, each step justified by a measurement and none weakening a
+gate. This record changes direction only. Until a ticket lands that changes the code and the rules
+in `CLAUDE.md`, one controller still works one ticket at a time per repository.
+
+What any implementation must keep:
+
+- **One head per piece of evidence.** Verification, review, and CI evidence stay pinned to a
+  commit. A job whose base moved delivers only after its branch contains the base and the checks
+  passed on that head, exactly as today (`mergeDecision`, `integrateBase`).
+- **Integration is serial per repository.** Merges of one repository happen one at a time, in the
+  controller.
+- **No gate is skipped or relaxed**, and no evidence is reused once what it was pinned to changed.
+- **Single-job operation stays supported** and stays the default until a measurement says
+  otherwise.
+- **Foreground, one controller per repository.** No daemon and no second controller on a
+  repository; concurrency is inside the one controller.
+
+How it is approached:
+
+1. Measure first. Stage time, verification wait, CI wait, and controller idle time become
+   first-class metrics before any concurrency lands.
+2. Start with the smallest mode: a second job may start while the first waits for remote CI. In
+   that mode the controller still runs one Claude child at a time, because a job waiting for CI
+   has no child, so machine load and usage-limit pressure do not grow.
+3. Compare serial against that mode on real work before widening it. Two Claude children at once
+   is a separate, later decision that depends on what the verification-load measurements show.
+4. Coordination uses deterministic inputs first: ticket dependencies, areas, files actually
+   changed. An agent's prediction of what it will touch may become a scheduling hint, never a
+   safety argument.
+5. A base that moved because `orch` merged other verified work is expected and must not use up a
+   budget meant for failures (`MAX_BASE_REOPENS` was sized for serial work). Conflicts and churn
+   keep a bound.
+
+**Why the earlier decision was right for its time, and what changed.** Serial work kept evidence
+pinned to one head with no coordination to get wrong, while stranded states at feature
+intersections were still the main defect. The user now wants throughput as a fit criterion
+([2026-11-28-fifth-fit-criterion-throughput](2026-11-28-fifth-fit-criterion-throughput.md)).
+Measured on 2026-11-28, a controller-run job spends a median of 9.5 minutes of its 59 waiting in
+the `ci` stage with nothing else running in that repository, and CI is 17% of all stage time; that
+is the idle time the first mode can use, and it bounds what the first mode can gain.
+
+**What stays out.** Indiscriminate parallel sessions; live steering; a custom merge queue that
+duplicates GitHub's; file ownership as a hard restriction; raising retry budgets without telling
+expected base movement from failure.
