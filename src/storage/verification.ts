@@ -186,10 +186,8 @@ export function finishRun(
     return {
       patch: {},
       events: [
-        {
-          type: 'verification.completed',
-          payload: load === undefined ? { runId, status } : { runId, status, load },
-        },
+        // JSON storage drops an undefined `load`, as `startRun` relies on for `wait`.
+        { type: 'verification.completed', payload: { runId, status, load } },
       ],
       value: must(
         tx
