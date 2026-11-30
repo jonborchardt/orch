@@ -36,9 +36,9 @@ export interface PassedOver {
   code?: string | undefined;
   /** Attempts of this ticket in the session so far. */
   attempts: number;
-  /** Results that ended after this one in the session, and how many of them `done`. */
-  endedAfter: number;
-  doneAfter: number;
+  /** Whether any result ended after this one in the session, and whether one of them `done`. */
+  endedAfter: boolean;
+  doneAfter: boolean;
   /** Seconds since the result was recorded; null when the record has no time. */
   ageSeconds: number | null;
   /** The job row's `prState` and `ciHead` when the result was recorded; null when not recorded. */
@@ -60,18 +60,22 @@ export interface Retake {
   reason: string;
 }
 
+/** A result's code; older records carry none, and an outcome is its own code, as `runTicket` records it. */
+export function codeOf(r: { outcome: string; code?: string | undefined }): string {
+  return r.code ?? r.outcome;
+}
+
 /** Retake now, or still passed over, and why. `ciWaitSeconds` defaults to `CI_PENDING_RETAKE_SECONDS`. */
 export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS): Retake {
   const take = (reason: string): Retake => ({ retake: true, reason });
   const still = (reason: string): Retake => ({ retake: false, reason });
-  // Older records carry no code: an outcome is its own code, as `runTicket` records it.
-  const code = f.outcome === SKIPPED ? SKIPPED : (f.code ?? f.outcome);
+  const code = codeOf(f);
   if (f.attempts >= attemptBudget(code)) return still('attempt budget spent');
   const job = f.job;
   const free = job !== null && (job.ownerSession === null || leaseExpired(job, f.now));
   switch (code) {
     case 'needs-human':
-      return job !== null && job.stage !== 'needs-human' && job.status !== 'cancelled' && free
+      return free && job.stage !== 'needs-human' && job.status !== 'cancelled'
         ? take('a person moved its job on')
         : still('its job still waits for a person');
     case 'claimed':
@@ -83,7 +87,7 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
         ? take('merging is now enabled for its repository')
         : still('merging is not enabled for its repository');
     case 'ci-pending':
-      return f.endedAfter > 0 || (f.ageSeconds !== null && f.ageSeconds >= ciWaitSeconds)
+      return f.endedAfter || (f.ageSeconds !== null && f.ageSeconds >= ciWaitSeconds)
         ? take('CI is read once more')
         : still('CI was pending, and nothing ended since');
     case 'pr-draft':
@@ -96,7 +100,7 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
         : still('its PR is unchanged on record');
     case 'no-progress':
     case 'error':
-      return f.endedAfter > 0
+      return f.endedAfter
         ? take('one more try after another ticket ended')
         : still('no other ticket ended since');
     case WAITING_ON_TICKET:
@@ -104,9 +108,7 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
         ? take('it no longer waits on another ticket')
         : still('it still waits on another ticket');
     case BASE_FAILING:
-      return f.doneAfter > 0
-        ? take('another ticket landed since')
-        : still('no ticket landed since');
+      return f.doneAfter ? take('another ticket landed since') : still('no ticket landed since');
     default:
       return still(`no retake condition for ${code}`);
   }

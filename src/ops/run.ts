@@ -23,7 +23,14 @@ import { apiUnreachable, claudeLimit, limitUntil } from '../core/claude-limit.ts
 import { runForeground } from '../core/exec.ts';
 import { installRoot, jobArtifactDir } from '../core/paths.ts';
 import { leaseExpired } from '../core/ownership.ts';
-import { attemptBudget, BASE_FAILING, type PassedOver, retake, SKIPPED } from '../core/retake.ts';
+import {
+  attemptBudget,
+  BASE_FAILING,
+  codeOf,
+  type PassedOver,
+  retake,
+  SKIPPED,
+} from '../core/retake.ts';
 import { OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
 import { orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import {
@@ -75,6 +82,7 @@ import { runnerScope, scopesOverlap, ticketRunnerScope } from './repo.ts';
 import {
   acquireRunnerLock,
   appendSessionLog,
+  attemptsOf,
   childIdentity,
   childMayBeAlive,
   clearStop,
@@ -1182,54 +1190,47 @@ function nextRetake(
   ciWaitSeconds: number | undefined,
 ): { ticketId: number; reason: string } | null {
   const at = now();
-  const attempts = (id: number) => session.attempts?.[String(id)] ?? 0;
   const jobFacts = (jobId: string | null): PassedOver['job'] => {
     if (jobId === null) return null;
     const job = getJob(store.db, jobId); // job rows are never deleted
     return { ...job, waits: waitingOn(store.db, job).length > 0 };
   };
-  const entries: [number, PassedOver][] = [
-    ...session.results.flatMap((r, i): [number, PassedOver][] => {
+  const entries: { ticketId: number; facts: PassedOver }[] = [
+    ...session.results.flatMap((r, i) => {
       if (!passesOver(r)) return [];
       const later = session.results.slice(i + 1);
-      return [
-        [
-          r.ticketId,
-          {
-            outcome: r.outcome,
-            code: r.code,
-            attempts: attempts(r.ticketId),
-            endedAfter: later.length,
-            doneAfter: later.filter((x) => x.outcome === 'done').length,
-            ageSeconds:
-              r.endedAt === undefined ? null : (Date.parse(at) - Date.parse(r.endedAt)) / 1000,
-            ended:
-              r.endedAt === undefined
-                ? null
-                : { prState: r.prState ?? null, ciHead: r.ciHead ?? null },
-            job: jobFacts(r.jobId),
-            mergeAuthorized: mergeAuthorized(store, r.repo),
-            now: at,
-          },
-        ],
-      ];
+      const { endedAt } = r;
+      const ended = endedAt !== undefined;
+      const facts: PassedOver = {
+        outcome: r.outcome,
+        code: r.code,
+        attempts: attemptsOf(session, r.ticketId),
+        endedAfter: later.length > 0,
+        doneAfter: later.some((x) => x.outcome === 'done'),
+        ageSeconds: ended ? (Date.parse(at) - Date.parse(endedAt)) / 1000 : null,
+        ended: ended ? { prState: r.prState ?? null, ciHead: r.ciHead ?? null } : null,
+        job: jobFacts(r.jobId),
+        mergeAuthorized: mergeAuthorized(store, r.repo),
+        now: at,
+      };
+      return [{ ticketId: r.ticketId, facts }];
     }),
-    ...session.skipped.map((s): [number, PassedOver] => [
-      s.ticketId,
-      {
+    ...session.skipped.map((s) => ({
+      ticketId: s.ticketId,
+      facts: {
         outcome: SKIPPED,
-        attempts: attempts(s.ticketId),
-        endedAfter: 0,
-        doneAfter: 0,
+        attempts: attemptsOf(session, s.ticketId),
+        endedAfter: false,
+        doneAfter: false,
         ageSeconds: null,
         ended: null,
         job: null,
         mergeAuthorized: mergeAuthorized(store, showTicket(store, s.ticketId).ticket.repo),
         now: at,
       },
-    ]),
+    })),
   ];
-  for (const [ticketId, facts] of entries) {
+  for (const { ticketId, facts } of entries) {
     const answer = retake(facts, ciWaitSeconds);
     if (answer.retake) return { ticketId, reason: answer.reason };
   }
@@ -1358,8 +1359,8 @@ function summarize(
       .map((r) => mergedTicket(store, r)),
     waiting: waitingOf(store, session.results),
     spent: session.results.flatMap((r) => {
-      const attempts = session.attempts?.[String(r.ticketId)] ?? 0;
-      return passesOver(r) && attempts >= attemptBudget(r.code ?? r.outcome)
+      const attempts = attemptsOf(session, r.ticketId);
+      return passesOver(r) && attempts >= attemptBudget(codeOf(r))
         ? [{ ticketId: r.ticketId, attempts }]
         : [];
     }),
@@ -1522,8 +1523,10 @@ async function drive(
     session.pick = pick ?? null;
     session.jobId = null;
     if (counted) {
-      const key = String(ticketId);
-      session.attempts = { ...session.attempts, [key]: (session.attempts?.[key] ?? 0) + 1 };
+      session.attempts = {
+        ...session.attempts,
+        [String(ticketId)]: attemptsOf(session, ticketId) + 1,
+      };
     }
     run.save();
     const mark = mailWatermark(store);

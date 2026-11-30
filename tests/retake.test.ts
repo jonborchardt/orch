@@ -29,8 +29,8 @@ const job = (o: Partial<NonNullable<PassedOver['job']>> = {}): NonNullable<Passe
 const facts = (o: Partial<PassedOver>): PassedOver => ({
   outcome: 'blocked',
   attempts: 1,
-  endedAfter: 0,
-  doneAfter: 0,
+  endedAfter: false,
+  doneAfter: false,
   ageSeconds: 0,
   ended: { prState: 'ready', ciHead: 'a'.repeat(40) },
   job: job(),
@@ -68,7 +68,7 @@ describe('the retake rule', () => {
   it('ci-pending: once another ticket ended after it, or the wait elapsed', () => {
     const ci = { code: 'ci-pending', ageSeconds: 10 };
     expect(taken(facts(ci))).toBe(false);
-    expect(taken(facts({ ...ci, endedAfter: 1 }))).toBe(true);
+    expect(taken(facts({ ...ci, endedAfter: true }))).toBe(true);
     expect(taken(facts({ ...ci, ageSeconds: CI_PENDING_RETAKE_SECONDS }))).toBe(true);
     expect(taken(facts(ci), 5)).toBe(true);
     expect(taken(facts({ ...ci, ageSeconds: null }), 0)).toBe(false);
@@ -88,8 +88,8 @@ describe('the retake rule', () => {
   it('no-progress and error: one more try after another ticket ended, two attempts at most', () => {
     for (const code of ['no-progress', 'error']) {
       expect(taken(facts({ code }))).toBe(false);
-      expect(taken(facts({ code, endedAfter: 1 }))).toBe(true);
-      expect(retake(facts({ code, endedAfter: 3, attempts: 2 }))).toEqual({
+      expect(taken(facts({ code, endedAfter: true }))).toBe(true);
+      expect(retake(facts({ code, endedAfter: true, attempts: 2 }))).toEqual({
         retake: false,
         reason: 'attempt budget spent',
       });
@@ -115,16 +115,16 @@ describe('the retake rule', () => {
   });
 
   it('base-failing: once a done ended after it, not any ticket', () => {
-    expect(taken(facts({ code: BASE_FAILING, endedAfter: 2 }))).toBe(false);
-    expect(taken(facts({ code: BASE_FAILING, endedAfter: 2, doneAfter: 1 }))).toBe(true);
+    expect(taken(facts({ code: BASE_FAILING, endedAfter: true }))).toBe(false);
+    expect(taken(facts({ code: BASE_FAILING, endedAfter: true, doneAfter: true }))).toBe(true);
   });
 
   it('an unlisted code, or a record without one, is never taken again', () => {
-    expect(retake(facts({ code: 'ticket-open', endedAfter: 5, doneAfter: 5 }))).toEqual({
+    expect(retake(facts({ code: 'ticket-open', endedAfter: true, doneAfter: true }))).toEqual({
       retake: false,
       reason: 'no retake condition for ticket-open',
     });
-    expect(taken(facts({ endedAfter: 5, doneAfter: 5, mergeAuthorized: true }))).toBe(false);
+    expect(taken(facts({ endedAfter: true, doneAfter: true, mergeAuthorized: true }))).toBe(false);
   });
 
   it('no ticket is taken a fourth time, whatever the reason', () => {

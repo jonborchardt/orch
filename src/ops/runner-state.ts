@@ -451,6 +451,11 @@ export function childIdentity(
   return classifyStart(Date.parse(child.startedAt), startTime(child.pid));
 }
 
+/** Attempts of a ticket in this session so far. */
+export function attemptsOf(session: RunnerSession, ticketId: number): number {
+  return session.attempts?.[String(ticketId)] ?? 0;
+}
+
 /**
  * A needs-human result the queue takes again in the same session once a person moves its job on
  * (decision 2026-11-24-default-needs-human-choices): an escalation (code `needs-human`; older
