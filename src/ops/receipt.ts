@@ -18,7 +18,6 @@ import {
 } from '../core/sensitive.ts';
 import type { MergeAssurance } from '../core/workflow.ts';
 import { changesBetween } from '../git/worktree.ts';
-import { findArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
 import { listReviews, mergeEvidence, recordedMerge } from '../storage/jobs.ts';
@@ -128,9 +127,7 @@ export function buildReceipt(store: Store, job: Job): Receipt {
     sensitive && scan
       ? coverageReasons(
           coverageItems(sensitive, scan),
-          findArtifact(store.db, job.id, 'decision.md') && existsSync(decision)
-            ? readFileSync(decision, 'utf8')
-            : '',
+          existsSync(decision) ? readFileSync(decision, 'utf8') : '',
         )
       : null;
   const evidence = job.prState === 'merged' ? mergeEvidence(store.db, job.id) : null;
