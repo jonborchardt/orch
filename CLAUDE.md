@@ -178,6 +178,9 @@ framework. Upgrade Drizzle deliberately, both packages together.
   and base-integration gates.
   `tests/drive.ts` drives a job through its stages the way the CLI does (through `ops/gates.ts`
   and `ops/verify.ts`); reuse it instead of re-implementing stage helpers in a new test file.
+- A change that adds a stage action, a ticket state, a wait, or a controller outcome adds its
+  operation and any invariant to `tests/scenario/` (`COVERAGE` in `walk.ts`;
+  `tests/scenario/contract.test.ts` fails until it does).
 - The suite spawns many Git and Node processes and runs its files in parallel; on a loaded
   Windows machine a CLI-heavy file can take minutes. A single failure in `tests/factory.test.ts`
   or `tests/cli.test.ts` that passes alone is load, not a defect; rerun it in isolation first.
