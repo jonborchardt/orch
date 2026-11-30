@@ -1,0 +1,57 @@
+/**
+ * The harness-membership rule (ticket 0261, CLAUDE.md `## Tests`): every stage action and every
+ * controller outcome names the vocabulary operations that produce it, each one a walk can offer,
+ * or is exempt with a reason and a ticket. Checked over the runtime lists, so a new entry fails
+ * here until `COVERAGE` in ./walk.ts names it.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { ACTIONS, RUN_ENDING_CODES } from '../../src/core/workflow.ts';
+import { TICKET_OUTCOMES } from '../../src/ops/runner-state.ts';
+import { OP_NAMES } from './ops.ts';
+import { type Covered, COVERAGE, coverageProblems, POOL } from './walk.ts';
+
+const LISTS: [string, readonly string[], Record<string, Covered>][] = [
+  ['ACTIONS', ACTIONS, COVERAGE.actions],
+  ['TICKET_OUTCOMES', TICKET_OUTCOMES, COVERAGE.ticketOutcomes],
+  ['RUN_ENDING_CODES', RUN_ENDING_CODES, COVERAGE.runEndingCodes],
+];
+
+describe('harness membership', () => {
+  it.each(LISTS)(
+    'every entry of %s has operations a walk offers, or an exemption',
+    (_, list, d) => {
+      expect(list.length).toBeGreaterThan(0);
+      expect(coverageProblems(list, d)).toEqual([]);
+      // Nothing is declared for an entry the list no longer has.
+      expect(Object.keys(d).filter((k) => !list.includes(k))).toEqual([]);
+    },
+  );
+
+  it('reports by name an entry with neither, a wrong operation, and a bad exemption', () => {
+    const declared = {
+      ...COVERAGE.actions,
+      typo: { ops: ['nope' as never] },
+      unoffered: { ops: ['recordMerge' as const] },
+      empty: { ops: [] },
+      both: { ops: ['start' as const], exempt: 'x', ticket: '0001' },
+      unexplained: { exempt: ' ', ticket: '0317' },
+      unticketed: { exempt: 'no such operation yet', ticket: '' },
+    };
+    expect(coverageProblems(['brand-new', ...Object.keys(declared)], declared)).toEqual([
+      'brand-new: no operation and no exemption',
+      'typo: nope is not an operation',
+      'unoffered: recordMerge is never offered by a walk',
+      'empty: no operation named',
+      'both: both declared and exempt',
+      'unexplained: an exemption needs a reason and a ticket key',
+      'unticketed: an exemption needs a reason and a ticket key',
+    ]);
+  });
+
+  it('the pool is part of the vocabulary', () => {
+    expect(POOL.filter((op) => !OP_NAMES.includes(op))).toEqual([]);
+    expect(OP_NAMES).toContain('recordMerge');
+    expect(POOL).not.toContain('recordMerge');
+  });
+});
