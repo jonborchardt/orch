@@ -66,6 +66,13 @@ export interface TicketResult {
   relands: number;
   /** What a person does about it, when something is left to do. */
   next: string | null;
+  /**
+   * When the controller recorded it, and its job row's `prState` and `ciHead` then, for the retake
+   * rule (`retake` in core/retake.ts); absent in older records, which have no snapshot.
+   */
+  endedAt?: string | undefined;
+  prState?: string | null | undefined;
+  ciHead?: string | null | undefined;
 }
 
 export interface RunnerSession {
@@ -110,6 +117,8 @@ export interface RunnerSession {
    */
   wait?: { reason: string; until: string } | null | undefined;
   results: TicketResult[];
+  /** Attempts per ticket id in this session, across `orch resume`; absent in older records (none). */
+  attempts?: Record<string, number> | undefined;
   /** Tickets passed over without an attempt, with why. */
   skipped: { ticketId: number; reason: string }[];
   /** Set when the session ended on its own terms; an interrupted session has none. */

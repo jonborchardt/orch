@@ -146,14 +146,16 @@ What the code guarantees (`drive` and `runQueue` in `src/ops/run.ts`):
   `orch start repo` for the current directory's);
 - dependencies decide readiness: the queue is `orch ticket ready`;
 - in queue mode a ticket whose repository lacks the merge opt-in is passed over and recorded as
-  skipped, never started, and the queue continues; it stays skipped for the whole of that
-  session, `orch resume` included, so after enabling one, start a new session;
+  skipped, never started, and the queue continues; once you enable it, the running session takes
+  the ticket at its next pick;
 - `orch do <ticket>` refuses to start a new job without the opt-in, but continues an existing job,
   whose merge is then blocked with `not-authorized`;
 - a ticket outcome of `done` continues to the next ready ticket; in queue mode every other
   outcome that concerns only its ticket (`needs-human`, `claimed`, and any `blocked` or `refused`,
-  for example a merge that left a checklist box open) releases the job, passes the ticket over for
-  the rest of the session, and continues (tickets that depend on it stay unready; the
+  for example a merge that left a checklist box open) releases the job, passes the ticket over,
+  and continues; the session takes it again only once its condition changed (a lease released,
+  merging enabled, a decided escalation; the list is in `docs/operations.md`), at most three
+  attempts per ticket per session (tickets that depend on it stay unready; the
   end-of-session summary lists it with its next step and the exit status is 1); only an outcome
   that would hit every ticket ends the run with that reason: claude cannot start, GitHub cannot
   be read or answers nothing, or refuses the merge call (`RUN_ENDING_CODES` in

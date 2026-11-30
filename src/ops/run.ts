@@ -23,6 +23,7 @@ import { apiUnreachable, claudeLimit, limitUntil } from '../core/claude-limit.ts
 import { runForeground } from '../core/exec.ts';
 import { installRoot, jobArtifactDir } from '../core/paths.ts';
 import { leaseExpired } from '../core/ownership.ts';
+import { attemptBudget, BASE_FAILING, type PassedOver, retake, SKIPPED } from '../core/retake.ts';
 import { OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
 import { orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import {
@@ -54,7 +55,7 @@ import {
 import type { Job } from '../storage/schema.ts';
 import { ticketJobs, waitingOn } from '../storage/tickets.ts';
 import { type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
-import { BASE_FAILING, needsHumanLines } from './run-report.ts';
+import { needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
 import { loadConfig, resumeFactoryJob, specResumeSteps } from './factory.ts';
 import { transitionGuarded } from './gates.ts';
@@ -74,7 +75,6 @@ import { runnerScope, scopesOverlap, ticketRunnerScope } from './repo.ts';
 import {
   acquireRunnerLock,
   appendSessionLog,
-  awaitsPerson,
   childIdentity,
   childMayBeAlive,
   clearStop,
@@ -203,6 +203,8 @@ export interface RunOptions {
   build?: (() => string | null) | undefined;
   /** How often the session heartbeat runs; tests shorten it. Defaults to `BEAT_MS`. */
   beatMs?: number | undefined;
+  /** When a `ci-pending` ticket is taken again; tests shorten it. Defaults to `CI_PENDING_RETAKE_SECONDS`. */
+  ciRetakeSeconds?: number | undefined;
 }
 
 export interface RunSummary {
@@ -224,6 +226,8 @@ export interface RunSummary {
   merged: MergedTicket[];
   /** Tickets whose job still waits in needs-human, with its choices: display only, like `merged`. */
   waiting: WaitingJob[];
+  /** Passed-over tickets whose attempts in this session reached their bound (`attemptBudget`). */
+  spent: { ticketId: number; attempts: number }[];
   /**
    * Set only when the run halted on `orch-rebuilt`: the session is handed to the new build's
    * `orch resume` (`handOff`). `repo` names the slot to resume (`--repo`); null is the unscoped one.
@@ -1142,7 +1146,7 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
 }
 
 /**
- * Whether the queue passes this ticket over for the rest of the session and goes on: every
+ * Whether the queue passes this ticket over (until `retake` takes it again) and goes on: every
  * outcome but done and stopped, unless its code would hit every ticket (`endsRun`, decision
  * 2026-11-23-queue-ends-only-on-run-wide-outcomes).
  */
@@ -1167,89 +1171,110 @@ export function stranded(store: Store, jobId: string | null): boolean {
   );
 }
 
-/** Whether the job still waits on another ticket; false for no job. Job rows are never deleted. */
-function waits(store: Store, jobId: string | null): boolean {
-  return jobId !== null && waitingOn(store.db, getJob(store.db, jobId)).length > 0;
-}
-
 /**
- * Whether a person moved the job on from needs-human: it left that stage, was not cancelled, and
- * no live lease holds it.
+ * The first passed-over ticket the retake rule (`retake` in core/retake.ts) takes now, in the
+ * order they ended (skips last), with its answer; null when none. Facts come from the job row,
+ * its ticket links, the session record, and the merge configuration only: never GitHub or Git.
  */
-function movedOn(store: Store, jobId: string | null): boolean {
-  if (jobId === null) return false;
-  try {
-    const job = getJob(store.db, jobId);
-    return (
-      job.stage !== 'needs-human' &&
-      job.status !== 'cancelled' &&
-      (job.ownerSession === null || leaseExpired(job, now()))
-    );
-  } catch {
-    return false;
+function nextRetake(
+  store: Store,
+  session: RunnerSession,
+  ciWaitSeconds: number | undefined,
+): { ticketId: number; reason: string } | null {
+  const at = now();
+  const attempts = (id: number) => session.attempts?.[String(id)] ?? 0;
+  const jobFacts = (jobId: string | null): PassedOver['job'] => {
+    if (jobId === null) return null;
+    const job = getJob(store.db, jobId); // job rows are never deleted
+    return { ...job, waits: waitingOn(store.db, job).length > 0 };
+  };
+  const entries: [number, PassedOver][] = [
+    ...session.results.flatMap((r, i): [number, PassedOver][] => {
+      if (!passesOver(r)) return [];
+      const later = session.results.slice(i + 1);
+      return [
+        [
+          r.ticketId,
+          {
+            outcome: r.outcome,
+            code: r.code,
+            attempts: attempts(r.ticketId),
+            endedAfter: later.length,
+            doneAfter: later.filter((x) => x.outcome === 'done').length,
+            ageSeconds:
+              r.endedAt === undefined ? null : (Date.parse(at) - Date.parse(r.endedAt)) / 1000,
+            ended:
+              r.endedAt === undefined
+                ? null
+                : { prState: r.prState ?? null, ciHead: r.ciHead ?? null },
+            job: jobFacts(r.jobId),
+            mergeAuthorized: mergeAuthorized(store, r.repo),
+            now: at,
+          },
+        ],
+      ];
+    }),
+    ...session.skipped.map((s): [number, PassedOver] => [
+      s.ticketId,
+      {
+        outcome: SKIPPED,
+        attempts: attempts(s.ticketId),
+        endedAfter: 0,
+        doneAfter: 0,
+        ageSeconds: null,
+        ended: null,
+        job: null,
+        mergeAuthorized: mergeAuthorized(store, showTicket(store, s.ticketId).ticket.repo),
+        now: at,
+      },
+    ]),
+  ];
+  for (const [ticketId, facts] of entries) {
+    const answer = retake(facts, ciWaitSeconds);
+    if (answer.retake) return { ticketId, reason: answer.reason };
   }
+  return null;
 }
 
 /**
  * One ticket at a time, until none is left, a stop was requested, or one ended with a run-wide
- * outcome. First an escalation a person has since decided (`awaitsPerson`, `movedOn`), taken
- * again; else a stranded in-progress ticket (`stranded`); else the best ready one. Any other
- * ticket that could not be finished is passed over for the rest of the session (`passesOver`);
- * its dependents are not ready until it is done. Returns why it ended, or null when `orch stop`
- * interrupted it.
+ * outcome. First a passed-over ticket the retake rule takes again (`nextRetake`); else a stranded
+ * in-progress ticket (`stranded`); else the best ready one. Any other ticket that could not be
+ * finished stays passed over (`passesOver`); its dependents are not ready until it is done.
+ * Returns why it ended, or null when `orch stop` interrupted it.
  */
 async function runQueue(
   run: Run,
   attempt: (ticketId: number, pick: RunnerSession['pick']) => Promise<TicketResult>,
+  ciWaitSeconds: number | undefined,
 ): Promise<string | null> {
   const { store, session } = run;
-  // Passed-over tickets stay passed over for the session, across `orch resume` too (only a
-  // decided escalation is taken again, from `session.results`).
   const isHuman = (r: TicketResult): boolean => r.outcome === 'needs-human';
-  const passed = new Set([
-    ...session.skipped.map((s) => s.ticketId),
-    ...session.results.filter(passesOver).map((r) => r.ticketId),
-  ]);
-  // A ticket passed over because its base fails the same checks is taken again once another
-  // ticket ended done after it (that merge may be the base's fix); results are in the order
-  // they ended.
-  const retakeForBase = () => {
-    const done = session.results.findLastIndex((r) => r.outcome === 'done');
-    session.results.forEach((r, i) => {
-      if (i < done && r.code === BASE_FAILING) passed.delete(r.ticketId);
-    });
-  };
-  retakeForBase();
   for (;;) {
-    // A ticket passed over while its job waited on another ticket is taken again once it no
-    // longer waits (`stranded` then picks it); results hold one entry per ticket.
-    for (const r of session.results) {
-      if (r.code === WAITING_ON_TICKET && !waits(store, r.jobId)) passed.delete(r.ticketId);
-    }
     if (run.stopNow()) return null;
     if (stopRequests(store.paths, run.slot).next)
       return 'stopped after the current ticket (orch stop next)';
     // Before any ticket is taken, and before `mergeNotEnabled` reads the config.
     const env = run.environment();
     if (env !== null) return env.reason;
-    // A ticket passed over for a person whose job a person has since moved on is taken again
-    // before anything else (decision 2026-11-24-default-needs-human-choices).
-    const again = session.results.find((r) => awaitsPerson(r) && movedOn(store, r.jobId));
-    if (again !== undefined) {
-      run.log(
-        `ticket ${ticketKey(again.ticketId)} taken again: a person moved job ${again.jobId ?? ''} on`,
-      );
-      passed.delete(again.ticketId);
+    // Taken directly, the way `orch do` would: a completed job goes straight to `mergeJob`.
+    const again = nextRetake(store, session, ciWaitSeconds);
+    if (again !== null) {
+      const key = ticketKey(again.ticketId);
+      run.log(`ticket ${key} taken again: ${again.reason}`);
+      session.skipped = session.skipped.filter((s) => s.ticketId !== again.ticketId);
       const r = await attempt(again.ticketId, 'resume');
       if (r.outcome === 'stopped') return null;
-      if (r.outcome === 'done') {
-        retakeForBase();
-        continue;
-      }
-      if (!passesOver(r)) return `ticket ${ticketKey(again.ticketId)} is ${r.outcome}: ${r.reason}`;
-      passed.add(again.ticketId);
+      if (r.outcome !== 'done' && !passesOver(r))
+        return `ticket ${key} is ${r.outcome}: ${r.reason}`;
       continue;
     }
+    // Passed-over tickets stay passed over for the session, across `orch resume` too, until the
+    // retake rule takes them again; results hold one entry per ticket.
+    const passed = new Set([
+      ...session.skipped.map((s) => s.ticketId),
+      ...session.results.filter(passesOver).map((r) => r.ticketId),
+    ]);
     const scope = session.repo === null ? {} : { repo: session.repo };
     // `orderTickets` ranks open tickets only, so the in-progress ones are ranked as if open.
     const inProgress = listTickets(store, { view: 'all', status: 'in-progress', ...scope }).tickets;
@@ -1272,8 +1297,10 @@ async function runQueue(
     const refused = mergeNotEnabled(store, next);
     if (refused !== null) {
       run.log(`ticket ${next.key} [${next.repo}] passed over: ${refused}`);
-      passed.add(next.id);
-      session.skipped.push({ ticketId: next.id, reason: refused });
+      session.skipped = [
+        ...session.skipped.filter((s) => s.ticketId !== next.id),
+        { ticketId: next.id, reason: refused },
+      ];
       run.save();
       continue;
     }
@@ -1284,13 +1311,9 @@ async function runQueue(
     );
     const r = await attempt(next.id, resume === undefined ? 'ready' : 'resume');
     if (r.outcome === 'stopped') return null;
-    if (r.outcome === 'done') {
-      retakeForBase();
-      continue;
-    }
+    if (r.outcome === 'done') continue;
     if (!passesOver(r)) return `ticket ${next.key} is ${r.outcome}: ${r.reason}`;
     run.log(`ticket ${next.key} passed over: ${r.code ?? r.outcome}`);
-    passed.add(next.id);
   }
 }
 
@@ -1334,6 +1357,12 @@ function summarize(
       )
       .map((r) => mergedTicket(store, r)),
     waiting: waitingOf(store, session.results),
+    spent: session.results.flatMap((r) => {
+      const attempts = session.attempts?.[String(r.ticketId)] ?? 0;
+      return passesOver(r) && attempts >= attemptBudget(r.code ?? r.outcome)
+        ? [{ ticketId: r.ticketId, attempts }]
+        : [];
+    }),
   };
 }
 
@@ -1483,15 +1512,32 @@ async function drive(
   }, opts.beatMs ?? BEAT_MS);
   beat.unref();
 
-  const attempt = async (ticketId: number, pick: RunnerSession['pick']): Promise<TicketResult> => {
+  // `counted` is false only for the ticket `orch resume` continues: the same attempt goes on.
+  const attempt = async (
+    ticketId: number,
+    pick: RunnerSession['pick'],
+    counted = true,
+  ): Promise<TicketResult> => {
     session.ticketId = ticketId;
     session.pick = pick ?? null;
     session.jobId = null;
+    if (counted) {
+      const key = String(ticketId);
+      session.attempts = { ...session.attempts, [key]: (session.attempts?.[key] ?? 0) + 1 };
+    }
     run.save();
     const mark = mailWatermark(store);
-    const result = await runTicket(run, ticketId);
+    const ran = await runTicket(run, ticketId);
     run.assertOwned();
     await reportJobMail(store, mark);
+    // The snapshot the retake rule compares with later (`nextRetake`).
+    const job = ran.jobId === null ? null : getJob(store.db, ran.jobId);
+    const result: TicketResult = {
+      ...ran,
+      endedAt: now(),
+      prState: job?.prState ?? null,
+      ciHead: job?.ciHead ?? null,
+    };
     session.results = [...session.results.filter((r) => r.ticketId !== ticketId), result];
     // A stopped or resumably ended ticket stays the one in flight, for `orch resume`.
     if (result.outcome !== 'stopped' && !resumable(result.code)) {
@@ -1509,14 +1555,14 @@ async function drive(
     const first = session.mode === 'ticket' ? session.ticket : resuming ? session.ticketId : null;
     if (first !== null && run.environment() === null) {
       // `orch resume` keeps how the ticket in flight was taken.
-      const r = await attempt(first, session.mode === 'ticket' ? null : session.pick);
+      const r = await attempt(first, session.mode === 'ticket' ? null : session.pick, !resuming);
       if (r.outcome === 'stopped') stopped = true;
       else if (session.mode === 'ticket' || (r.outcome !== 'done' && !passesOver(r))) {
         reason = `ticket ${ticketKey(first)} is ${r.outcome}: ${r.reason}`;
       }
     }
     if (!stopped && reason === null && halted === null) {
-      reason = await runQueue(run, attempt);
+      reason = await runQueue(run, attempt, opts.ciRetakeSeconds);
       stopped = reason === null;
     }
     // Rebuilt or bad config: unfinished, so `orch resume` continues once the cause is gone. A stop

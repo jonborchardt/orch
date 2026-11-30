@@ -1,0 +1,113 @@
+/**
+ * Whether the factory controller's queue takes a passed-over ticket again in the same session
+ * (decision 2026-11-29-passed-over-tickets-are-reconsidered): one rule per code, from facts the
+ * caller read from SQLite and configuration only, under a per-ticket attempt budget. Pure.
+ */
+import { leaseExpired } from './ownership.ts';
+import { WAITING_ON_TICKET } from './tickets.ts';
+import type { Job } from '../storage/schema.ts';
+
+/**
+ * The ticket code of a job whose failing checks fail on its base branch too: it waits in ci for a
+ * green base, which needs no person (decision 2026-11-28-base-failures-wait-not-escalate).
+ */
+export const BASE_FAILING = 'base-failing';
+
+/** The outcome standing for a ticket the queue skipped for a missing merge opt-in. */
+export const SKIPPED = 'skipped';
+
+/** Attempts of one ticket per session, whatever the reason. */
+export const MAX_ATTEMPTS = 3;
+/** Attempts of a ticket that made no progress or failed with an error. */
+const RETRY_ONCE = ['no-progress', 'error'];
+
+/** A `ci-pending` ticket is taken again this long after it ended, if nothing ended after it. */
+export const CI_PENDING_RETAKE_SECONDS = 30 * 60;
+
+/** The attempts a ticket that ended with `code` gets in one session. */
+export function attemptBudget(code: string | undefined): number {
+  return code !== undefined && RETRY_ONCE.includes(code) ? 2 : MAX_ATTEMPTS;
+}
+
+export interface PassedOver {
+  /** The result's outcome, or `SKIPPED`. */
+  outcome: string;
+  /** The result's code; absent in older records. */
+  code?: string | undefined;
+  /** Attempts of this ticket in the session so far. */
+  attempts: number;
+  /** Results that ended after this one in the session, and how many of them `done`. */
+  endedAfter: number;
+  doneAfter: number;
+  /** Seconds since the result was recorded; null when the record has no time. */
+  ageSeconds: number | null;
+  /** The job row's `prState` and `ciHead` when the result was recorded; null when not recorded. */
+  ended: { prState: string | null; ciHead: string | null } | null;
+  /** The result's job now, with whether it waits on another ticket; null for no job. */
+  job:
+    | (Pick<Job, 'stage' | 'status' | 'ownerSession' | 'leaseExpiresAt' | 'prState' | 'ciHead'> & {
+        waits: boolean;
+      })
+    | null;
+  /** Whether the ticket's repository is in `mergeRepos` now. */
+  mergeAuthorized: boolean;
+  /** The current time, ISO. */
+  now: string;
+}
+
+export interface Retake {
+  retake: boolean;
+  reason: string;
+}
+
+/** Retake now, or still passed over, and why. `ciWaitSeconds` defaults to `CI_PENDING_RETAKE_SECONDS`. */
+export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS): Retake {
+  const take = (reason: string): Retake => ({ retake: true, reason });
+  const still = (reason: string): Retake => ({ retake: false, reason });
+  // Older records carry no code: an outcome is its own code, as `runTicket` records it.
+  const code = f.outcome === SKIPPED ? SKIPPED : (f.code ?? f.outcome);
+  if (f.attempts >= attemptBudget(code)) return still('attempt budget spent');
+  const job = f.job;
+  const free = job !== null && (job.ownerSession === null || leaseExpired(job, f.now));
+  switch (code) {
+    case 'needs-human':
+      return job !== null && job.stage !== 'needs-human' && job.status !== 'cancelled' && free
+        ? take('a person moved its job on')
+        : still('its job still waits for a person');
+    case 'claimed':
+    case 'ownership':
+      return free ? take('no live lease holds its job') : still('another session holds its job');
+    case SKIPPED:
+    case 'not-authorized':
+      return f.mergeAuthorized
+        ? take('merging is now enabled for its repository')
+        : still('merging is not enabled for its repository');
+    case 'ci-pending':
+      return f.endedAfter > 0 || (f.ageSeconds !== null && f.ageSeconds >= ciWaitSeconds)
+        ? take('CI is read once more')
+        : still('CI was pending, and nothing ended since');
+    case 'pr-draft':
+    case 'head-changed':
+    case 'pr-closed':
+      return f.ended !== null &&
+        job !== null &&
+        (job.prState !== f.ended.prState || job.ciHead !== f.ended.ciHead)
+        ? take('its PR changed on record')
+        : still('its PR is unchanged on record');
+    case 'no-progress':
+    case 'error':
+      return f.endedAfter > 0
+        ? take('one more try after another ticket ended')
+        : still('no other ticket ended since');
+    case WAITING_ON_TICKET:
+      return !job?.waits
+        ? take('it no longer waits on another ticket')
+        : still('it still waits on another ticket');
+    case BASE_FAILING:
+      return f.doneAfter > 0
+        ? take('another ticket landed since')
+        : still('no ticket landed since');
+    default:
+      return still(`no retake condition for ${code}`);
+  }
+}
