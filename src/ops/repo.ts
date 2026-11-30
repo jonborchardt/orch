@@ -266,6 +266,31 @@ export function repoCheckout(
   return { candidate, checkout: repo.root, reason: null };
 }
 
+/**
+ * Which controller slots count for the repositories `identities` (`orch metrics --repo`): the
+ * unscoped slot, and each identity's slot as its Repos row resolves it (`repoCheckout`, then
+ * `repoScope`). `unresolved` names each identity no slot can be found for.
+ */
+export function repoSlots(
+  rows: Parameters<typeof repoCheckout>[0],
+  identities: readonly string[],
+): { inScope: (slotKey: string | undefined) => boolean; unresolved: string[] } {
+  const keys = new Set<string>();
+  const unresolved: string[] = [];
+  for (const identity of identities) {
+    let scope: RunnerScope | null;
+    try {
+      scope = repoScope(identity, repoCheckout(rows, identity).checkout);
+    } catch {
+      // A checkout that does not answer Git: resolved by identity alone, as its Repos row is.
+      scope = repoScope(identity, null);
+    }
+    if (scope === null) unresolved.push(identity);
+    else keys.add(scope.key);
+  }
+  return { inScope: (key) => key === undefined || keys.has(key), unresolved };
+}
+
 /** Refuse unless the checkout at `path` still resolves to `identity`; nothing is changed either way. */
 export function requireIdentityAt(path: string, identity: string): void {
   const now = jobRepository(path).repo.identity;

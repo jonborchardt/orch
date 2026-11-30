@@ -36,6 +36,12 @@ roadmap is aimed at outcomes and not at a list of tickets.
 - **First reading (2026-11-28, not a threshold):** 142 controller-run jobs had merged without a
   person
   ([2026-11-28-fifth-fit-criterion-throughput](decisions/2026-11-28-fifth-fit-criterion-throughput.md)).
+- **Baseline (2026-11-29):** `orch metrics --until 2026-11-29T22:30:00Z`, read on a read-only copy
+  of the database and session logs, reports unattended completion **152 of 181** finished
+  controller-run jobs (84.0%) over 251 finished jobs. Interventions by recorded source: 56 events,
+  1 of 56 covered (with a `source`; the field is recorded from 2026-11-29).
+- **Proposed threshold (proposed, not accepted):** at least 84% of finished controller-run jobs
+  unattended, the baseline, over any later week.
 
 ### 2. Queue liveness
 
@@ -56,6 +62,10 @@ roadmap is aimed at outcomes and not at a list of tickets.
   `tests/recovery.test.ts`.
 - **Threshold:** 0 work lost, 0 work duplicated, and at most 1 command to continue after an
   interrupted controller, session, or machine. This is the user's stated outcome in ticket 0295.
+- **Baseline (2026-11-29):** `orch metrics --until 2026-11-29T22:30:00Z`, read on a read-only copy
+  of the database and session logs, reports **0** ends coded `interrupted` of 3 ends, over 5 runs
+  (2 open, not covered) in 4 sessions; covered from the first session log entry,
+  2026-11-29T17:51:18Z. What an interruption lost or duplicated is not computed.
 
 ### 4. Merge assurance
 
@@ -94,6 +104,17 @@ roadmap is aimed at outcomes and not at a list of tickets.
   a person, the median time from job creation to merge was 59 minutes and the 90th percentile 131
   minutes
   ([2026-11-28-fifth-fit-criterion-throughput](decisions/2026-11-28-fifth-fit-criterion-throughput.md)).
+- **Baseline (2026-11-29):** `orch metrics --until 2026-11-29T22:30:00Z`, read on a read-only copy
+  of the database and session logs, reports **1.02 verified tickets per active hour**: 6 of 195
+  delivered tickets covered (merged since the first session log entry, 2026-11-29T17:51:18Z) over
+  5.86 active hours of 3 closed runs (2 open runs not covered). Its costs over the 251 finished
+  jobs: 197 base integrations (2.9 minutes, 197 of 197 timed); 185 re-verifications after a base
+  move (17.1 hours, 185 of 186 merged integrations); 370 repeat visits (57.0 hours); 14 discarded
+  jobs (11.4 hours, 38 of 38 visits timed); 85 of 583 verification runs failed and 40 flagged
+  flaky; 56 intervention events (1 of 56 with a source). The rate covers about six hours of one
+  day.
+- **Proposed threshold (proposed, not accepted):** at least 1.0 verified ticket per active hour,
+  the baseline, with none of the costs above rising per delivered ticket.
 
 ### 7. Autonomous management of discovered work
 
@@ -155,3 +176,7 @@ prose for an agent to follow and at most made visible afterwards; nothing preven
 
 - 2026-11-28: first version, from ticket 0295. No criterion has been reworded and no threshold has
   been set from a baseline.
+- 2026-11-29: ticket 0298 added baseline lines from `orch metrics` to dimensions 1, 3, and 6, and
+  proposed thresholds for dimensions 1 and 6. The thresholds are proposed, not accepted: no
+  criterion has been reworded, and each dimension's threshold line still stands until the user
+  decides.

@@ -69,7 +69,8 @@ Commands:
                          Archive the database, artifacts, and ticket assets, or restore one
                          into an empty data directory (orch backup --help)
   metrics                Factory-level measurements from recorded events: unattended rate,
-                         time to merge, stage times and repeats (orch metrics --help)
+                         time to merge, stage times and repeats, controller sessions, tickets
+                         per active hour (orch metrics --help)
   usage backfill         Record finished jobs' token usage from their transcripts, matched by
                          worktree path (orch usage --help)
 
@@ -223,6 +224,7 @@ export async function main(argv: string[]): Promise<number> {
         since: str,
         until: str,
         mode: str,
+        build: str,
         // backup
         'data-dir': str,
         // ui

@@ -13,13 +13,15 @@ import {
   SCOPE_GAP_REASON,
   STAGES,
 } from '../core/workflow.ts';
-import { ENDS, visits } from '../ops/usage.ts';
+import { ciWaitSamples, deliveredTicketMerge, failedRun, finishedAt } from '../ops/metrics.ts';
+import { ENDS } from '../ops/usage.ts';
 import { artifactsByJob } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsByJob } from '../storage/events.ts';
 import { listJobs, reviewsByJob } from '../storage/jobs.ts';
 import type { Event } from '../storage/schema.ts';
-import { median, span, terminalAt } from './api.ts';
+import { allRuns } from '../storage/verification.ts';
+import { median } from './api.ts';
 import { HOUR_MS, rangeOf, USAGE_RANGES } from './token-usage.ts';
 import type { HealthSeries, HealthView } from './types.ts';
 
@@ -41,7 +43,6 @@ const TYPES = [
   'stage.started',
   ...ENDS,
   'job.completed',
-  'verification.completed',
   'ci.observed',
   'pr.merged',
   'runner.stopped',
@@ -93,8 +94,9 @@ export function health(store: Store, hours: string | null, at = Date.now()): Hea
   // Series id -> the samples of each bucket: a count series counts them, a median series takes
   // their median. An id that is in no series (an unknown stage or reviewer) is never read.
   const samples = new Map<string, number[][]>();
-  const hit = (id: string, when: string | null, value = 1) => {
-    const i = when === null ? NaN : Math.floor(Date.parse(when) / HOUR_MS) - first / HOUR_MS;
+  const hit = (id: string, when: string | number | null, value = 1) => {
+    const t = typeof when === 'string' ? Date.parse(when) : (when ?? NaN);
+    const i = Math.floor(t / HOUR_MS) - first / HOUR_MS;
     if (!(i >= 0 && i < range)) return;
     let s = samples.get(id);
     if (!s) samples.set(id, (s = Array.from({ length: range }, () => [])));
@@ -115,8 +117,6 @@ export function health(store: Store, hours: string | null, at = Date.now()): Hea
       else if (e.type === 'job.blocked') {
         hit(`blocked.from.${str(e, 'from')}`, t);
         hit(`blocked.reason.${REASON_CODE.get(str(e, 'reason')) ?? 'other'}`, t);
-      } else if (e.type === 'verification.completed') {
-        if (p['status'] === 'failed') hit('verification.failed', t);
       } else if (e.type === 'ci.observed') {
         if (p['outcome'] === 'failing') hit('ci.failed', t);
       } else if (e.type === 'job.reworked') {
@@ -124,29 +124,29 @@ export function health(store: Store, hours: string | null, at = Date.now()): Hea
         if (p['from'] === 'ci' && p['integration'] !== true) hit('ci.repair', t);
       } else if (e.type === 'pr.merged') {
         if (p['ok'] === false) hit('merge.failed', t);
-        // The event `recordMerge` writes for a verified merge of a ticket's job.
-        const merged = p['ok'] === true && typeof p['mergeCommit'] === 'string';
-        if (merged && p['verified'] === true && (p['ticketId'] ?? null) !== null)
-          hit('tickets.merged', t);
+        if (deliveredTicketMerge(e)) hit('tickets.merged', t);
       } else if (e.type === 'runner.stopped' && typeof p['code'] === 'string') {
         hit(`stop.${p['code']}`, t);
         if (MERGE_STOPS.has(p['code'])) hit('merge.stopped', t);
       }
     }
-    for (const v of visits(events)) {
-      if (v.stage !== 'ci' || v.endedAt === null) continue;
+    for (const v of ciWaitSamples(events)) {
       hit('ci.visits', v.endedAt);
-      if (v.durationMs !== null) hit('ci.wait', v.endedAt, v.durationMs);
+      hit('ci.wait', v.endedAt, v.durationMs);
     }
-    if (job.status === 'completed' || job.status === 'cancelled') {
-      const end = terminalAt(job, new Map(events.map((e) => [e.type, e])));
+    const end = finishedAt(job, events);
+    if (end !== null) {
       hit('review.rounds', end, job.round);
       if (job.status === 'completed') {
         hit('jobs.completed', end);
-        const ms = span(job.createdAt, end);
-        if (ms !== null) hit('jobs.duration', end, ms);
+        const ms = end - Date.parse(job.createdAt);
+        if (ms >= 0) hit('jobs.duration', end, ms);
       }
     }
+  }
+  // Failed verification runs come from the rows, so a run without its event still counts.
+  for (const r of allRuns(store.db)) {
+    if (failedRun(r)) hit('verification.failed', r.completedAt);
   }
   for (const r of [...reviewsByJob(store.db, ids).values()].flat()) {
     if (r.verdict === null || r.completedAt === null) continue;
