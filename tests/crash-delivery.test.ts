@@ -101,7 +101,7 @@ describe('delivery crashed at a boundary and run again', () => {
     const after = gitIn(clone, 'worktree', 'list', '--porcelain');
     expect(resume().job.worktreePath).toBe(wt);
     expect(gitIn(clone, 'worktree', 'list', '--porcelain')).toBe(after);
-    expect(after.split('\n').filter((l) => l.startsWith('worktree '))).toHaveLength(2);
+    expect(after.match(/^worktree /gm)).toHaveLength(2);
   });
 
   it('boundary 3: a push whose record aborted is not pushed again, and delivery continues', () => {
