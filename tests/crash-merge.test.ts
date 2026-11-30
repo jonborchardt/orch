@@ -50,7 +50,7 @@ const integrated = (c: Ctx) =>
   listIntegrations(store.db, c.id).filter((i) => i.status === 'merged');
 
 /** Boundary 1 up to the crash: the base's merge commit exists, the job was never reopened. */
-function crashedAfterBaseMerge(): { c: Ctx; merged: string } {
+function crashedAfterBaseMerge(): { c: Ctx; merged: string; tip: string } {
   const { c, h1 } = completed();
   advanceBase();
   const tip = head(clone);
@@ -65,35 +65,27 @@ function crashedAfterBaseMerge(): { c: Ctx; merged: string } {
   expect(integrated(c)).toHaveLength(1);
   expect(job(c)).toMatchObject({ stage: 'completed', status: 'completed' });
   expect(events(c, 'job.reopened')).toHaveLength(0);
-  return { c, merged };
+  return { c, merged, tip };
 }
 
 describe('mergeJob crashed at a boundary and run again', () => {
-  it('boundary 1: a crash after the base merge never merges twice, and the re-run strands the job', () => {
-    const { c, merged } = crashedAfterBaseMerge();
+  it('boundary 1: the re-run reopens the job at the merge commit (ticket 0306)', () => {
+    const { c, merged, tip } = crashedAfterBaseMerge();
     const r = rerun(c);
-    // Invariants.
+    expect(r.outcome).toBe('base-moved');
+    expect(job(c)).toMatchObject({ stage: 'pr', status: 'pending', ownerToken: null });
+    const reopened = events(c, 'job.reopened');
+    expect(reopened).toHaveLength(1);
+    expect(reopened[0]?.payload).toMatchObject({ mergeHead: merged, baseSha: tip });
+    // Never twice: no second merge commit, nothing merged on GitHub.
     expect(head(c.wt)).toBe(merged);
     expect(integrated(c)).toHaveLength(1);
     expect(ghCalls('merge')).toHaveLength(0);
-    expect(job(c).ownerToken).toBeNull();
-    // What the re-run did: stranded. The merge commit stays unpushed and the job completed.
-    expect(listIntegrations(store.db, c.id)[0]?.status).toBe('up-to-date');
-    expect(r.outcome).toBe('error');
-    expect(r.reason).toMatch(/GitHub and origin disagree/);
-    expect(job(c)).toMatchObject({ stage: 'completed', status: 'completed' });
-    expect(events(c, 'job.reopened')).toHaveLength(0);
-  });
 
-  // Expected to fail until ticket 0306 is fixed; that fix turns this into a plain `it`.
-  it.fails('boundary 1: the re-run reopens the job at the merge commit (ticket 0306)', () => {
-    const { c, merged } = crashedAfterBaseMerge();
-    const r = rerun(c);
-    expect(r.outcome).toBe('base-moved');
-    expect(job(c)).toMatchObject({ stage: 'pr', status: 'pending' });
-    const reopened = events(c, 'job.reopened');
-    expect(reopened).toHaveLength(1);
-    expect(reopened[0]?.payload['mergeHead']).toBe(merged);
+    // A second re-run finds a job that is no longer completed and reopens nothing.
+    expect(rerun(c).outcome).toBe('blocked');
+    expect(events(c, 'job.reopened')).toHaveLength(1);
+    expect(integrated(c)).toHaveLength(1);
   });
 
   it('boundary 2: a crash after the re-land job was created leaves one re-land, resumable', () => {
