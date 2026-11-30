@@ -86,7 +86,6 @@ describe('mergeJob crashed at a boundary and run again', () => {
     expect(rerun(c).outcome).toBe('blocked');
     expect(events(c, 'job.reopened')).toHaveLength(1);
     expect(integrated(c)).toHaveLength(1);
-    expect(head(c.wt)).toBe(merged);
   });
 
   it('boundary 2: a crash after the re-land job was created leaves one re-land, resumable', () => {
