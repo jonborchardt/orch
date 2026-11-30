@@ -15,6 +15,7 @@ import { listEvents } from '../src/storage/events.ts';
 import { claimJob, recordCi, transitionJob } from '../src/storage/jobs.ts';
 import { type Ctx, head, start, toCi } from './drive.ts';
 import { checks, clone, ghCalls, job, reconcile, run, shim, store } from './ci-fixture.ts';
+import { SHIM_BASE_SHA, TREE_MATCHES } from './helpers.ts';
 
 const URL = 'https://github.com/acme/alpha/pull/1';
 const events = (c: Ctx, type: string) =>
@@ -71,6 +72,9 @@ describe('dashboard merge', () => {
         mergeCommit: 'c'.repeat(40),
         verifiedHead: sha,
         verified: true,
+        reason: null,
+        ...TREE_MATCHES,
+        baseSha: SHIM_BASE_SHA,
         base: 'main',
         prUrl: URL,
         ticketId: null,

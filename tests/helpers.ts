@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 
 import { installRoot, type RuntimePaths } from '../src/core/paths.ts';
+import type { MergedTree } from '../src/core/workflow.ts';
 import { openStore, type Store } from '../src/storage/client.ts';
 
 const created: string[] = [];
@@ -369,7 +370,8 @@ export function json<T = Record<string, unknown>>(r: CliResult): T {
  * pages of 100 under `--paginate --slurp`), `protection`, `rules`, `logs` (keyed by job id), or
  * `api` (keyed by path; a `compare/<base>...<head>` defaults to `{ behind_by: 0 }`, a branch's
  * `commits/<branch>` to `{ sha: baseSha }`, default `SHIM_BASE_SHA`, whose checks never fall back
- * to `*`), `rate_limit`
+ * to `*`, a `git/commits/<sha>` to tree `SHIM_TREE` with parent `baseSha`, so every merge matches
+ * unless `api` answers for that path), `rate_limit`
  * (the recovery worker's probe), else HTTP 404. A PR's
  * `pulls/<n>/files` come from its `files` entries (paginated the same way; a string is printed
  * as is), and its `changedFiles`, unless set, is their count (0 without any). `gh run rerun` succeeds and is only logged; `gh pr ready`
@@ -379,6 +381,18 @@ export function json<T = Record<string, unknown>>(r: CliResult): T {
  * `failTimes`, when set, limits them to that many failing calls: it counts down in the state, so
  * later calls succeed.
  */
+/** The tree the shim reports for any commit (`git/commits/<sha>`) without an `api` answer. */
+export const SHIM_TREE = '7ree'.repeat(10);
+
+/** The tree facts of a merge whose merged tree is the verified one, for direct `recordMerge` calls. */
+export const TREE_MATCHES: MergedTree = {
+  baseSha: null,
+  verifiedTree: SHIM_TREE,
+  mergedTree: SHIM_TREE,
+  treeMatches: true,
+  assurance: 'detected',
+};
+
 /** The base tip the shim reports for any branch unless `baseSha` is set; `*` checks skip it. */
 export const SHIM_BASE_SHA = 'ba5e'.repeat(10);
 
@@ -457,6 +471,7 @@ else if (a === 'pr' && b === 'view') {
   } else if (state.api && state.api[path] !== undefined) out(state.api[path]);
   else if (/\/compare\/[^/]+$/.test(path)) out({ behind_by: 0 });
   else if (/^repos\/[^/]+\/[^/]+\/commits\/[^/]+$/.test(path)) out({ sha: baseSha });
+  else if ((m = /\/git\/commits\/([0-9a-f]+)$/.exec(path))) out({ sha: m[1], tree: { sha: '${SHIM_TREE}' }, parents: [{ sha: baseSha }] });
   else if (path === 'rate_limit') out({ resources: {} });
   else notFound();
 } else if (a === 'pr' && b === 'create') {

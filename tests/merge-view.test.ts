@@ -14,7 +14,14 @@ import { detail } from '../src/server/api.ts';
 import { getJob, recordMerge, recordPrState } from '../src/storage/jobs.ts';
 import { jobs } from '../src/storage/schema.ts';
 import { type Ctx, head, start, verify } from './drive.ts';
-import { commitFile, gitIn, makeRepoWithOrigin, type TempStore, tempStore } from './helpers.ts';
+import {
+  commitFile,
+  gitIn,
+  makeRepoWithOrigin,
+  type TempStore,
+  tempStore,
+  TREE_MATCHES,
+} from './helpers.ts';
 
 let store: TempStore;
 let clone: string;
@@ -85,7 +92,7 @@ describe('detail().merge', () => {
       store,
       c.id,
       { token: c.token },
-      { head: merged, mergeCommit, verified: true, reason: null },
+      { head: merged, mergeCommit, verified: true, reason: null, ...TREE_MATCHES },
     );
 
     const d = detail(store, c.id);

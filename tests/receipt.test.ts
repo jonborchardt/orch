@@ -16,7 +16,7 @@ import { claimJob, getJob, recordMerge } from '../src/storage/jobs.ts';
 import { events } from '../src/storage/schema.ts';
 import { checks, clone, job, reconcile, run, shim, store } from './ci-fixture.ts';
 import { type Ctx, go, head, SESSION, start, toCi, toReview, verdict } from './drive.ts';
-import { gitIn } from './helpers.ts';
+import { gitIn, SHIM_TREE, TREE_MATCHES } from './helpers.ts';
 
 const markdown = (id: string) => receiptMarkdown(buildReceipt(store, getJob(store.db, id)));
 const prBodyOnGitHub = () => (shim.read().prs[0] as { body: string }).body;
@@ -66,12 +66,84 @@ describe('merge receipt', () => {
     // Once merged, the receipt carries the merge evidence.
     const { token } = claimJob(store, c.id, { session: SESSION });
     const mergeCommit = gitIn(clone, 'rev-parse', 'HEAD');
-    recordMerge(store, c.id, { token }, { head: sha, mergeCommit, verified: true, reason: null });
+    recordMerge(
+      store,
+      c.id,
+      { token },
+      {
+        head: sha,
+        mergeCommit,
+        verified: true,
+        reason: null,
+        ...TREE_MATCHES,
+        baseSha: 'b'.repeat(40),
+      },
+    );
     const merged = showTicket(store, ticket).receipt?.markdown ?? '';
     expect(merged).toContain(
       `Merged head \`${sha}\`, merge commit \`${mergeCommit}\`, verified: yes`,
     );
+    expect(merged).toContain(`- Verified head: \`${sha}\`, tree \`${SHIM_TREE}\``);
+    expect(merged).toContain(
+      `- Merge commit: \`${mergeCommit}\`, base \`${'b'.repeat(40)}\`, tree \`${SHIM_TREE}\``,
+    );
+    expect(merged).toContain('- Trees match: yes');
+    expect(merged).toContain('Assurance detected: ');
     expect(merged).not.toContain('Not merged.');
+  });
+
+  it('states the assurance level in exactly one sentence, and unknown values as unknown (ticket 0276 AC7)', () => {
+    const c = start(store, clone);
+    const base = buildReceipt(store, getJob(store.db, c.id));
+    const facts = {
+      head: 'a'.repeat(40),
+      mergeCommit: 'c'.repeat(40),
+      verified: false,
+      verifiedHead: 'a'.repeat(40),
+      verifiedTree: 'd'.repeat(40),
+      baseSha: 'b'.repeat(40),
+      mergedTree: 'e'.repeat(40),
+      treeMatches: false,
+    };
+    const level = (md: string) => md.split('\n').filter((l) => l.startsWith('Assurance '));
+
+    const prevented = receiptMarkdown({ ...base, merge: { ...facts, assurance: 'prevented' } });
+    expect(level(prevented)).toEqual([
+      'Assurance prevented: the base branch required an up-to-date head, so the merged tree was the checked one.',
+    ]);
+    expect(prevented).toContain(
+      `- Verified head: \`${'a'.repeat(40)}\`, tree \`${'d'.repeat(40)}\``,
+    );
+    expect(prevented).toContain(
+      `- Merge commit: \`${'c'.repeat(40)}\`, base \`${'b'.repeat(40)}\`, tree \`${'e'.repeat(40)}\``,
+    );
+    expect(prevented).toContain('- Trees match: no');
+
+    const detected = receiptMarkdown({ ...base, merge: { ...facts, assurance: 'detected' } });
+    expect(level(detected)).toEqual([
+      'Assurance detected: nothing prevented the base from moving before the merge, so the merged tree was compared with the verified one after it.',
+    ]);
+
+    const legacy = receiptMarkdown({
+      ...base,
+      merge: {
+        head: null,
+        mergeCommit: 'c'.repeat(40),
+        verified: true,
+        verifiedHead: null,
+        verifiedTree: null,
+        baseSha: null,
+        mergedTree: null,
+        treeMatches: null,
+        assurance: null,
+      },
+    });
+    expect(legacy).toContain('- Verified head: unknown, tree unknown');
+    expect(legacy).toContain(`- Merge commit: \`${'c'.repeat(40)}\`, base unknown, tree unknown`);
+    expect(legacy).toContain('- Trees match: unknown');
+    expect(level(legacy)).toEqual([
+      'Assurance not recorded: this merge was recorded before orch compared trees.',
+    ]);
   });
 
   it('a failed PR body write leaves the completed job as it is and reports the error (AC5)', () => {

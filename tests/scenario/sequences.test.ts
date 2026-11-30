@@ -15,10 +15,11 @@ import { getJob } from '../../src/storage/jobs.ts';
 import { waitingOn } from '../../src/storage/tickets.ts';
 import { type Act, clone, jobsOf, launcher, OTHER, SHA, status, store } from '../run-fixture.ts';
 import { MULTI_OPS, OP_NAMES, type Scenario, scenario, usedOps } from './ops.ts';
+import { TREE_MATCHES } from '../helpers.ts';
 import { PR, stage } from './steps.ts';
 
 /** GitHub merged the head the passing CI verdict was read for. */
-const MERGE = { head: '', mergeCommit: OTHER, verified: true, reason: null };
+const MERGE = { head: '', mergeCommit: OTHER, verified: true, reason: null, ...TREE_MATCHES };
 const body = (ticket: number) => showTicket(store, ticket).ticket.body;
 const job = (id: string) => getJob(store.db, id);
 

@@ -5,6 +5,7 @@
  */
 import { type DrawnModels, drawnModelsOf } from '../core/roles.ts';
 import { classifyChanges, type SensitiveChange } from '../core/sensitive.ts';
+import type { MergeAssurance } from '../core/workflow.ts';
 import { changesBetween } from '../git/worktree.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
@@ -36,7 +37,18 @@ export interface Receipt {
   /** Null when the merge base or the verified commit could not be read from Git. */
   sensitive: SensitiveChange[] | null;
   decisions: string[];
-  merge: { head: string | null; mergeCommit: string | null; verified: boolean | null } | null;
+  /** The recorded merge evidence; a field an older event did not record is null. */
+  merge: {
+    head: string | null;
+    mergeCommit: string | null;
+    verified: boolean | null;
+    verifiedHead: string | null;
+    verifiedTree: string | null;
+    baseSha: string | null;
+    mergedTree: string | null;
+    treeMatches: boolean | null;
+    assurance: MergeAssurance | null;
+  } | null;
 }
 
 const DECISION_EVENTS = [
@@ -48,6 +60,7 @@ const DECISION_EVENTS = [
 ];
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
 const short = (v: unknown): string => str(v)?.slice(0, 7) ?? 'unknown';
 
 /** Each escalation with the human answer that followed it, and every other human decision. */
@@ -122,7 +135,16 @@ export function buildReceipt(store: Store, job: Job): Receipt {
         ? {
             head: mergedHead(store, job.id),
             mergeCommit: str(evidence?.['mergeCommit']),
-            verified: typeof evidence?.['verified'] === 'boolean' ? evidence['verified'] : null,
+            verified: bool(evidence?.['verified']),
+            verifiedHead: str(evidence?.['verifiedHead']),
+            verifiedTree: str(evidence?.['verifiedTree']),
+            baseSha: str(evidence?.['baseSha']),
+            mergedTree: str(evidence?.['mergedTree']),
+            treeMatches: bool(evidence?.['treeMatches']),
+            assurance:
+              evidence?.['assurance'] === 'prevented' || evidence?.['assurance'] === 'detected'
+                ? evidence['assurance']
+                : null,
           }
         : null,
   };
@@ -130,6 +152,16 @@ export function buildReceipt(store: Store, job: Job): Receipt {
 
 const seconds = (ms: number | null) => (ms === null ? '-' : `${(ms / 1000).toFixed(1)} s`);
 const code = (v: string | null) => (v ? `\`${v}\`` : 'unknown');
+const yesNo = (v: boolean | null) => (v === null ? 'unknown' : v ? 'yes' : 'no');
+
+/** The one sentence on which protection applied to a recorded merge. */
+const ASSURANCE: Record<MergeAssurance | 'none', string> = {
+  prevented:
+    'Assurance prevented: the base branch required an up-to-date head, so the merged tree was the checked one.',
+  detected:
+    'Assurance detected: nothing prevented the base from moving before the merge, so the merged tree was compared with the verified one after it.',
+  none: 'Assurance not recorded: this merge was recorded before orch compared trees.',
+};
 /** "opus, same as author: no"; the flag is left out for roles without an author. */
 const modelText = (model: string | null, same: boolean | null | undefined) =>
   (model ?? 'model not recorded') +
@@ -139,9 +171,17 @@ const modelText = (model: string | null, same: boolean | null | undefined) =>
 
 export function receiptMarkdown(r: Receipt): string {
   const rounds = [...new Set(r.reviews.map((x) => x.round))];
-  const merge = r.merge
-    ? `Merged head ${code(r.merge.head)}, merge commit ${code(r.merge.mergeCommit)}, ` +
-      `verified: ${r.merge.verified === null ? 'unknown' : r.merge.verified ? 'yes' : 'no'}`
+  const m = r.merge;
+  const merge = m
+    ? [
+        `Merged head ${code(m.head)}, merge commit ${code(m.mergeCommit)}, verified: ${yesNo(m.verified)}`,
+        '',
+        `- Verified head: ${code(m.verifiedHead ?? r.verifiedHead)}, tree ${code(m.verifiedTree)}`,
+        `- Merge commit: ${code(m.mergeCommit)}, base ${code(m.baseSha)}, tree ${code(m.mergedTree)}`,
+        `- Trees match: ${yesNo(m.treeMatches)}`,
+        '',
+        ASSURANCE[m.assurance ?? 'none'],
+      ].join('\n')
     : 'Not merged.';
   const sensitive =
     r.sensitive === null
