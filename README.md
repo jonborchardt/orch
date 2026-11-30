@@ -329,8 +329,11 @@ Optional email reports when a job needs a person or merged, and of each controll
   cannot be reopened is `reopen-refused`); a conflict becomes one re-land job; the ticket closes
   only on a verified merge with no unchecked checklist item.
 - Sensitive changes (tests, CI, dependencies, the policy, and files the policy's commands run
-  directly) are labelled and must be named in the consolidated review and the PR body. Labelling is
-  not prevention: the policy fixes which commands run, not what the job's scripts do.
+  directly) are labelled and must be named in the consolidated review and the PR body; each
+  disabled, removed, or deleted test must also be justified with a reason in the consolidated
+  review and the decision, and the merge receipt lists them. Labelling is not prevention: the
+  policy fixes which commands run, not what the job's scripts do, and a reason is checked for
+  presence, not quality.
 - Isolation: worktrees outside every checkout (under the data directory for jobs `orch` starts;
   VS Code's `<repo>.worktrees/<slug>` beside the repository for a job that adopted a session's
   worktree with `--adopt`); two jobs never

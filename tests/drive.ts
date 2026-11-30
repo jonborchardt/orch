@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { COVERAGE_HEADING, coverageLine } from '../src/core/sensitive.ts';
 import { dispatchJob } from '../src/ops/dispatch.ts';
 import { type Plan, planJob, resumeFactoryJob, startJob } from '../src/ops/factory.ts';
 import { addArtifact, recordVerdict, transitionGuarded } from '../src/ops/gates.ts';
@@ -119,10 +120,25 @@ function sensitiveSection(store: Store, c: Ctx): string {
   return `\n## Sensitive changes\n\n${paths.length ? paths.map((p) => `- ${p}`).join('\n') : 'None'}\n`;
 }
 
+/** The `## Test coverage changes` section justifying each item the plan currently lists. */
+function coverageSection(store: Store, c: Ctx): string {
+  const items = planJob(store, c.id).sensitive?.coverage ?? [];
+  if (items.length === 0) return '';
+  return `\n## ${COVERAGE_HEADING}\n\n${items.map((i) => coverageLine(i, 'accepted in test')).join('\n')}\n`;
+}
+
 /** Consolidated findings that name whatever the plan currently flags as sensitive. */
 export function consolidated(store: Store, c: Ctx, blocking = '0'): string {
   const rel = `round-${String(getJob(store.db, c.id).round)}/consolidated.md`;
-  return fixture(rel, blocking).replace('\nBLOCKING:', `${sensitiveSection(store, c)}\nBLOCKING:`);
+  return fixture(rel, blocking).replace(
+    '\nBLOCKING:',
+    `${sensitiveSection(store, c)}${coverageSection(store, c)}\nBLOCKING:`,
+  );
+}
+
+/** An APPROVE decision.md justifying each test coverage change the plan currently lists. */
+export function decision(store: Store, c: Ctx): string {
+  return fixture('decision.md').replace('\nDECISION:', `${coverageSection(store, c)}\nDECISION:`);
 }
 
 export function prBody(store: Store, c: Ctx): string {
@@ -168,7 +184,7 @@ export function passRound(store: Store, c: Ctx, blocking = '0'): void {
 
 export function approve(store: Store, c: Ctx, replace = false): void {
   go(store, c, 'start');
-  add(store, c, 'decision.md', fixture('decision.md'), replace);
+  add(store, c, 'decision.md', decision(store, c), replace);
   go(store, c, 'complete');
 }
 

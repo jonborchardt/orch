@@ -18,7 +18,12 @@ import { jobArtifactDir } from '../core/paths.ts';
 import { baseRef } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
 import { containsRef, editedMerges, parseNameStatus } from '../git/worktree.ts';
-import { sensitiveSummary } from '../core/sensitive.ts';
+import {
+  COVERAGE_HEADING,
+  coverageLine,
+  coverageReasons,
+  sensitiveSummary,
+} from '../core/sensitive.ts';
 import {
   CHECKLIST_DELIMITER,
   deferredItems,
@@ -80,6 +85,33 @@ function requireSensitiveSection(store: Store, job: Job, info: Tree, rel: string
       `${rel}: the Sensitive changes section does not mention ${missing.join(', ')}`,
     );
   }
+}
+
+/**
+ * A full job that disables or removes tests completes review and approve only when the round's
+ * consolidated.md (review) or an APPROVE decision.md (approve) justifies each one under
+ * `Test coverage changes`, with a non-empty reason. Items are recomputed for HEAD; whether a
+ * reason is good is the reviewers' call, not this check's.
+ */
+function requireCoverageAccounted(store: Store, job: Job, info: Tree): void {
+  if (job.mode !== 'full') return;
+  const rel = job.stage === 'review' ? `round-${String(job.round)}/consolidated.md` : 'decision.md';
+  const artifact = findArtifact(store.db, job.id, rel);
+  // Without the artifact (or an APPROVE decision) transitionJob refuses the completion on its own.
+  if (!artifact || (job.stage === 'approve' && artifact.marker !== 'approve')) return;
+  const items = sensitiveReport(info, effectivePolicy(job, info)).coverage;
+  if (items.length === 0) return;
+  const text = readFileSync(join(jobArtifactDir(job.id, store.paths), ...rel.split('/')), 'utf8');
+  const missing = coverageReasons(items, text)
+    .filter((e) => e.reason === null)
+    .map((e) => e.item);
+  if (missing.length === 0) return;
+  throw new ValidationError(
+    `${rel} does not justify test coverage change(s): ${missing.map((m) => `"${m}"`).join(', ')}. ` +
+      `Add under a "## ${COVERAGE_HEADING}" heading the line(s) to copy: ` +
+      `${missing.map((m) => coverageLine(m)).join(' | ')}, with a non-empty reason, register it ` +
+      'with --replace, and complete again.',
+  );
 }
 
 /** Evidence about code needs the job's worktree; without one there is nothing it can describe. */
@@ -621,6 +653,9 @@ export function transitionGuarded(
         requireFastScope(job, info, 'completing build');
       }
       if (job.stage === 'approve') requireAuthorizedPolicy(job, info, 'completing approve');
+      if (job.stage === 'review' || job.stage === 'approve') {
+        requireCoverageAccounted(store, job, info);
+      }
     }
     if (job.stage === 'approve') requireChecklistAccounted(store, job);
     if (job.stage === 'pr') {
