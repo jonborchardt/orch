@@ -77,26 +77,28 @@ describe('the queue resumes stranded in-progress tickets first', () => {
     expect(eventsOf(readyJob, 'runner.session')[0]?.payload['pick']).toBe('ready');
   });
 
-  it('passes a stranded ticket over once when it ends again, and not again after orch resume', async () => {
+  it('passes a stranded no-progress ticket over, tries it once more after the next, then stops', async () => {
     const stranded = ticket('Still stuck', { priority: 'P1' });
     const job = strand(stranded);
     const ready = ticket('Ready', { priority: 'P2' });
-    const l = launcher(idle, idle, done);
+    const l = launcher(idle, idle, done, idle);
 
     const s = await queue(l);
 
     expect(s.tickets.map((t) => [t.ticketId, t.outcome, t.code])).toEqual([
-      [stranded, 'blocked', 'no-progress'],
       [ready, 'done', 'done'],
+      [stranded, 'blocked', 'no-progress'],
     ]);
-    expect(l.calls.filter((c) => c.jobId === job.id)).toHaveLength(2);
+    // Two attempts of two launches each (ticket 0263: no-progress gets one more attempt).
+    expect(l.calls.filter((c) => c.jobId === job.id)).toHaveLength(4);
+    expect(s.spent).toEqual([{ ticketId: stranded, attempts: 2 }]);
     expect(eventsOf(job.id, 'runner.stopped').at(-1)?.payload).toMatchObject({
       code: 'no-progress',
       pick: 'resume',
     });
   });
 
-  it('orch resume keeps a passed-over stranded ticket passed over', async () => {
+  it('orch resume keeps a stranded ticket whose attempts are spent passed over', async () => {
     const stranded = ticket('Still stuck', { priority: 'P1' });
     const job = strand(stranded);
     const ready = ticket('Ready', { priority: 'P2' });
@@ -111,7 +113,8 @@ describe('the queue resumes stranded in-progress tickets first', () => {
       relands: 0,
       next: null,
     };
-    writeSession(store.paths, session({ results: [blocked] }));
+    // The attempt count `runner.json` kept before the interruption (ticket 0263).
+    writeSession(store.paths, session({ results: [blocked], attempts: { [String(stranded)]: 2 } }));
     const l = launcher(done);
 
     const r = await resumeSession(store, {}, { launch: l.launch, ...quick });

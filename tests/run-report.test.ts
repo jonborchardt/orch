@@ -155,6 +155,7 @@ describe('the end-of-session report', () => {
       skipped: [],
       merged: [],
       waiting: [],
+      spent: [],
     };
     const text = formatSummary(s);
     expect(text).toContain('Needs you (0)');
@@ -162,6 +163,28 @@ describe('the end-of-session report', () => {
       `Waiting for the base branch (1)\n${ticketKey(7)} waits for its base: ${waiting.reason}`,
     );
     expect(runSubject(s)).toBe('session ended: 0 merged, 0 need you');
+  });
+
+  it('names the tickets whose attempts reached the bound (ticket 0263)', () => {
+    const s = (spent: RunSummary['spent']): RunSummary => ({
+      reason: 'no ready ticket is left (1 passed over)',
+      stopped: false,
+      interrupted: false,
+      attempted: 1,
+      completed: 0,
+      blocked: 1,
+      relands: 0,
+      elapsedSeconds: 1,
+      tickets: [],
+      skipped: [],
+      merged: [],
+      waiting: [],
+      spent,
+    });
+    expect(formatSummary(s([{ ticketId: 7, attempts: 2 }]))).toContain(
+      `Attempt bound reached (1)\n${ticketKey(7)} attempted 2 times this session`,
+    );
+    expect(formatSummary(s([]))).not.toContain('Attempt bound');
   });
 });
 
