@@ -110,8 +110,8 @@ export function initRepo(input: InitInput): InitResult {
     );
   }
   const policy = parsePolicy({ verification: { commands: raw } });
-  // `--force` keeps the replaced file's regression command; an unparseable file contributes nothing.
-  const regression = replaced ? existingRegression(target) : undefined;
+  // `--force` keeps the replaced file's regression command; an absent or unparseable file contributes nothing.
+  const regression = existingRegression(target);
   if (regression) policy.regression = regression;
   writeAtomically(target, formatPolicy(policy));
   const push = tryGit(info.root, 'remote', 'get-url', 'origin') ? ' && git push' : '';
