@@ -31,6 +31,7 @@ import {
   type GhPrFile,
   listPrFiles,
   mergePr,
+  prRepo,
   readCommit,
   viewPr,
 } from '../integrations/github.ts';
@@ -403,10 +404,8 @@ function confirmed(
   const cwd = ghCwd(job);
   const verifiedCommit = job.ciHead === null ? null : readCommit(url, job.ciHead, cwd);
   const mergedCommit = readCommit(url, mergeCommit, cwd);
-  const nameWithOwner = /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/pull\//.exec(url)?.[1];
-  const upToDate = nameWithOwner
-    ? branchRuleFacts(nameWithOwner, job.baseBranch, cwd).upToDate
-    : null;
+  const repo = prRepo(url);
+  const upToDate = repo ? branchRuleFacts(repo, job.baseBranch, cwd).upToDate : null;
   const verdict = mergedTreeVerdict(mergeCommit, head, verifiedCommit, mergedCommit, upToDate);
   return { head: pr.headSha, mergeCommit, ...verdict };
 }

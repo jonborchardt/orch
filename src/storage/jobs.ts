@@ -986,8 +986,7 @@ export interface MergeRecord {
 function planMerge(tx: Db, job: Job, fresh: ConfirmedMerge, ts: string, write: boolean) {
   if (!job.prUrl) throw new ValidationError('No PR recorded for this job.');
   const prior = recordedMerge(tx, job.id, fresh.mergeCommit);
-  // An older event did not record its reason; the fresh one names the same head mismatch.
-  const m = prior ? { ...prior, reason: prior.reason ?? fresh.reason } : fresh;
+  const m = prior ?? fresh;
   const events = prior
     ? []
     : [

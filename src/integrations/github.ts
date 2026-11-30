@@ -217,6 +217,10 @@ export function listPrFiles(prUrl: string, cwd: string): GhPrFile[] {
     });
 }
 
+/** `owner/name` of a github.com pull request URL; null for any other URL. */
+export const prRepo = (prUrl: string): string | null =>
+  /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d+$/.exec(prUrl)?.[1] ?? null;
+
 /**
  * Whether `head` contains the current tip of `base` in the PR's repository, from GitHub's compare
  * (`behind_by === 0`); false when the base moved past it, null when GitHub gave no usable answer.
@@ -227,9 +231,9 @@ export function baseContains(
   head: string,
   cwd: string,
 ): boolean | null {
-  const m = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/\d+$/.exec(prUrl);
-  if (!m) return null;
-  const path = `repos/${m[1] ?? ''}/${m[2] ?? ''}/compare/${encodeURIComponent(base)}...${head}`;
+  const repo = prRepo(prUrl);
+  if (!repo) return null;
+  const path = `repos/${repo}/compare/${encodeURIComponent(base)}...${head}`;
   try {
     const behind = ghJson<{ behind_by?: unknown } | null>(['api', path], cwd)?.behind_by;
     return typeof behind === 'number' && behind >= 0 ? behind === 0 : null;
@@ -244,9 +248,9 @@ export function baseContains(
  * (`git/commits/<sha>`), never the local clone; null when GitHub gave no usable answer.
  */
 export function readCommit(prUrl: string, sha: string, cwd: string): CommitTree | null {
-  const m = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/\d+$/.exec(prUrl);
-  if (!m) return null;
-  const path = `repos/${m[1] ?? ''}/${m[2] ?? ''}/git/commits/${sha}`;
+  const repo = prRepo(prUrl);
+  if (!repo) return null;
+  const path = `repos/${repo}/git/commits/${sha}`;
   try {
     const c = ghJson<{ tree?: { sha?: unknown }; parents?: { sha?: unknown }[] } | null>(
       ['api', path],

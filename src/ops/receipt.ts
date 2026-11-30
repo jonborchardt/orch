@@ -9,7 +9,7 @@ import type { MergeAssurance } from '../core/workflow.ts';
 import { changesBetween } from '../git/worktree.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
-import { listReviews, mergeEvidence } from '../storage/jobs.ts';
+import { listReviews, mergeEvidence, recordedMerge } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { listChecks, listRuns } from '../storage/verification.ts';
 import { mergedHead } from './merge-view.ts';
@@ -60,7 +60,6 @@ const DECISION_EVENTS = [
 ];
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
 const short = (v: unknown): string => str(v)?.slice(0, 7) ?? 'unknown';
 
 /** Each escalation with the human answer that followed it, and every other human decision. */
@@ -102,6 +101,8 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   const base = atHead.find((r) => r.policySource === 'baseline')?.policyHead ?? null;
   const changes = verifiedHead && base ? changesBetween(job.repoPath, base, verifiedHead) : null;
   const evidence = job.prState === 'merged' ? mergeEvidence(store.db, job.id) : null;
+  const mergeCommit = str(evidence?.['mergeCommit']);
+  const rec = mergeCommit ? recordedMerge(store.db, job.id, mergeCommit) : null;
   return {
     jobId: job.id,
     verifiedHead,
@@ -134,17 +135,14 @@ export function buildReceipt(store: Store, job: Job): Receipt {
       job.prState === 'merged'
         ? {
             head: mergedHead(store, job.id),
-            mergeCommit: str(evidence?.['mergeCommit']),
-            verified: bool(evidence?.['verified']),
+            mergeCommit,
+            verified: rec?.verified ?? null,
             verifiedHead: str(evidence?.['verifiedHead']),
-            verifiedTree: str(evidence?.['verifiedTree']),
-            baseSha: str(evidence?.['baseSha']),
-            mergedTree: str(evidence?.['mergedTree']),
-            treeMatches: bool(evidence?.['treeMatches']),
-            assurance:
-              evidence?.['assurance'] === 'prevented' || evidence?.['assurance'] === 'detected'
-                ? evidence['assurance']
-                : null,
+            verifiedTree: rec?.verifiedTree ?? null,
+            baseSha: rec?.baseSha ?? null,
+            mergedTree: rec?.mergedTree ?? null,
+            treeMatches: rec?.treeMatches ?? null,
+            assurance: rec?.assurance ?? null,
           }
         : null,
   };
