@@ -249,6 +249,18 @@ describe('skill', () => {
     expect(skill).toContain('factory-fast-builder');
     expect(skill).toContain('orch ticket reopen');
   });
+
+  it('a bug without a deterministic red escalates naming the reclassification (ticket 0270)', () => {
+    for (const file of [
+      join(skillDir, 'SKILL.md'),
+      join(agentsDir, 'factory-builder.md'),
+      join(agentsDir, 'factory-fast-builder.md'),
+    ]) {
+      const text = readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+      expect(text, file).toContain('orch ticket edit <key> --type chore');
+      expect(text, file).toContain('lucky red');
+    }
+  });
 });
 
 describe('orch install with the real skill and agents', () => {
