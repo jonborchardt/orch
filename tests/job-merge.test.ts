@@ -34,8 +34,10 @@ import {
   json,
   makeRepo,
   orch,
+  SHIM_BASE_SHA,
   type TempStore,
   tempStore,
+  TREE_MATCHES,
   useJobRepo,
 } from './helpers.ts';
 
@@ -298,6 +300,9 @@ describe('merging', () => {
         mergeCommit: MERGE_COMMIT,
         verifiedHead: SHA,
         verified: true,
+        reason: null,
+        ...TREE_MATCHES,
+        baseSha: SHIM_BASE_SHA,
         base: 'main',
         prUrl: job.prUrl,
         ticketId: null,
@@ -925,6 +930,12 @@ describe('a PR that changes .github/workflows/ needs a human merge', () => {
       'compare',
       'pr merge',
       'pr view',
+      // After the merge: both commits' trees, and the base branch's rule for the assurance level.
+      `api repos/acme/alpha/git/commits/${SHA}`,
+      `api repos/acme/alpha/git/commits/${MERGE_COMMIT}`,
+      'api repos/acme/alpha/branches/main/protection/required_status_checks',
+      'api repos/acme/alpha/rules/branches/main',
+      'api repos/acme/alpha/branches/main',
     ]);
     const moved = jobWith([{ filename: WORKFLOW }], { headRefOid: OTHER });
     expect(merge(moved)).toMatchObject({ outcome: 'blocked', code: 'head-changed' });

@@ -113,7 +113,8 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             already merged is recorded without that. Safe to repeat. Prints an outcome: merged,
             already_merged, waiting, reland, base-moved (the base moved after CI passed: it is
             merged into the branch and the job reopened in pr), blocked, or error; exit 0 only
-            for the first two, and only when the merged head is the CI-verified one (verified: true)
+            for the first two, and only when the merged head is the CI-verified one and the
+            merge commit's tree is its tree (verified: true)
   session attach <id> --provider <${SESSION_PROVIDERS.join('|')}> --ref <link|uuid> [--cwd <dir>] [--token <t>]
             record the execution session driving the job (metadata; the owner's token is
             required while the job is claimed, none while it is unowned)
@@ -139,6 +140,14 @@ export function formatMerge(r: MergeResult): string {
   ];
   if (r.prHead !== null) lines.push(`pr head       ${r.prHead}`);
   if (r.mergeCommit !== null) lines.push(`merge commit  ${r.mergeCommit}`);
+  if (r.assurance !== null) {
+    const tree = r.treeMatches === null ? 'unknown' : r.treeMatches ? 'yes' : 'no';
+    lines.push(
+      `base sha      ${r.baseSha ?? 'unknown'}`,
+      `trees         verified ${r.verifiedTree ?? 'unknown'}, merged ${r.mergedTree ?? 'unknown'}, match: ${tree}`,
+      `assurance     ${r.assurance}`,
+    );
+  }
   if (r.ticket !== null) {
     lines.push(`ticket        ${ticketKey(r.ticket.id)} ${r.ticket.status}`);
   } else if (r.ticketId !== null) lines.push(`ticket        ${ticketKey(r.ticketId)}`);

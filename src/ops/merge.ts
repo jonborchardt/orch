@@ -17,17 +17,22 @@ import { MergeConflictError, ToolError, ValidationError, WorkflowError } from '.
 import {
   type Completion,
   completionOf,
+  type MergeAssurance,
   type MergeBlock,
   mergeDecision,
+  mergedTreeVerdict,
   type MergeStep,
   touchesWorkflows,
 } from '../core/workflow.ts';
 import {
   baseContains,
+  branchRuleFacts,
   type GhPr,
   type GhPrFile,
   listPrFiles,
   mergePr,
+  prRepo,
+  readCommit,
   viewPr,
 } from '../integrations/github.ts';
 import type { ReadinessGrade } from '../core/readiness.ts';
@@ -39,6 +44,7 @@ import {
   getJob,
   pendingMerge,
   predecessorsOf,
+  recordedMerge,
   recordMerge,
   recordEvent,
   recordPrState,
@@ -52,7 +58,7 @@ import { ticketKey } from '../core/tickets.ts';
 import { dispatchJob } from './dispatch.ts';
 import { configPath, loadConfig } from './factory.ts';
 import { gradedReadiness } from './init.ts';
-import { ghCwd, observePr } from './github.ts';
+import { ghCwd, observePr, writeReceipt } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { jobRepository, requireIdentityAt } from './repo.ts';
 import { dropWorktree, integrateBase, type IntegrateResult } from './worktree.ts';
@@ -94,8 +100,17 @@ export interface MergeResult {
   /** The head the job's passing CI verdict was recorded for (`ciHead`). */
   verifiedHead: string | null;
   mergeCommit: string | null;
-  /** Merged, and the merged head is `verifiedHead`. */
+  /** Merged, the merged head is `verifiedHead`, and the merged tree is its tree. */
   verified: boolean;
+  /** The merge commit's first parent; null before a merge or when it could not be read. */
+  baseSha: string | null;
+  /** The verified head's tree and the merge commit's tree, as GitHub reported them. */
+  verifiedTree: string | null;
+  mergedTree: string | null;
+  /** Whether the two trees are equal; null when either could not be read. */
+  treeMatches: boolean | null;
+  /** Which protection applied (`mergedTreeVerdict`); null before a merge is recorded. */
+  assurance: MergeAssurance | null;
   /** The job's ticket after this call; null without a ticket or before a merge is recorded. */
   ticket: TicketMergeOutcome | null;
   /** The job that re-lands (or already replaced) this one. */
@@ -319,6 +334,11 @@ function result(
     verifiedHead: job.ciHead,
     mergeCommit: pr?.mergeCommit ?? null,
     verified: false,
+    baseSha: null,
+    verifiedTree: null,
+    mergedTree: null,
+    treeMatches: null,
+    assurance: null,
     ticket: null,
     relandJob: null,
     ...o,
@@ -335,6 +355,29 @@ export function ticketText(t: TicketMergeOutcome | null): string {
   return ` Ticket ${key} stays ${t.status}: ${t.reason ?? 'not closed'}.`;
 }
 
+/** A recorded merge as the call's result, with the recorded facts and `extra` after its text. */
+function merged(
+  job: Job,
+  pr: GhPr,
+  m: ConfirmedMerge,
+  outcome: 'merged' | 'already_merged',
+  ticket: TicketMergeOutcome | null,
+  extra: string,
+): MergeResult {
+  return result(job, pr, {
+    outcome,
+    verified: m.verified,
+    ticket,
+    mergeCommit: m.mergeCommit,
+    baseSha: m.baseSha,
+    verifiedTree: m.verifiedTree,
+    mergedTree: m.mergedTree,
+    treeMatches: m.treeMatches,
+    assurance: m.assurance,
+    reason: mergedText(job, pr, m, ticket) + extra,
+  });
+}
+
 function mergedText(job: Job, pr: GhPr, m: ConfirmedMerge, t: TicketMergeOutcome | null): string {
   const unverified = m.verified ? '' : ` Not verified: ${m.reason ?? 'the head differs'}.`;
   return (
@@ -343,12 +386,28 @@ function mergedText(job: Job, pr: GhPr, m: ConfirmedMerge, t: TicketMergeOutcome
   );
 }
 
+/**
+ * The merge GitHub confirmed at `mergeCommit`, judged: the recorded evidence when there is some
+ * (it is final), else the merge commit and the verified head read from GitHub and compared
+ * (`mergedTreeVerdict`), with the base branch's rule as the assurance level.
+ */
 function confirmed(
+  store: Store,
+  job: Job,
   pr: GhPr,
   mergeCommit: string,
-  step: { verified: boolean; reason: string | null },
+  head: { verified: boolean; reason: string | null },
 ): ConfirmedMerge {
-  return { head: pr.headSha, mergeCommit, verified: step.verified, reason: step.reason };
+  const recorded = recordedMerge(store.db, job.id, mergeCommit);
+  if (recorded !== null) return recorded;
+  const url = job.prUrl ?? '';
+  const cwd = ghCwd(job);
+  const verifiedCommit = job.ciHead === null ? null : readCommit(url, job.ciHead, cwd);
+  const mergedCommit = readCommit(url, mergeCommit, cwd);
+  const repo = prRepo(url);
+  const upToDate = repo ? branchRuleFacts(repo, job.baseBranch, cwd).upToDate : null;
+  const verdict = mergedTreeVerdict(mergeCommit, head, verifiedCommit, mergedCommit, upToDate);
+  return { head: pr.headSha, mergeCommit, ...verdict };
 }
 
 /** GitHub says MERGED but has not named the merge commit yet: nothing is recorded without it. */
@@ -376,15 +435,12 @@ function idle(store: Store, job: Job, seen: Seen, input: MergeInput): MergeResul
   }
   if (step.step === 'record' && pr !== null) {
     if (pr.mergeCommit === null) return noCommit(job, pr);
-    const m = confirmed(pr, pr.mergeCommit, step);
-    const pending = pendingMerge(store.db, job.id, m);
+    // A first record needs the lease, and `act` reads the commits once inside it.
+    const recorded = recordedMerge(store.db, job.id, pr.mergeCommit);
+    if (recorded === null) return null;
+    const pending = pendingMerge(store.db, job.id, recorded);
     if (pending.changed) return null;
-    return result(job, pr, {
-      outcome: 'already_merged',
-      verified: step.verified,
-      ticket: pending.ticket,
-      reason: mergedText(job, pr, m, pending.ticket),
-    });
+    return merged(job, pr, pending.merge, 'already_merged', pending.ticket, '');
   }
   return null;
 }
@@ -528,18 +584,15 @@ function act(
   const url = job.prUrl ?? '';
   if (pr === null) throw new Error('unreachable: a step that writes has a PR');
   const record = (now: GhPr, m: ConfirmedMerge, outcome: 'merged' | 'already_merged') => {
-    const { ticket } = recordMerge(store, job.id, auth, m);
-    return result(job, now, {
-      outcome,
-      verified: m.verified,
-      ticket,
-      reason: mergedText(job, now, m, ticket) + (m.verified ? cleanUp(store, job, token) : ''),
-    });
+    const { merge, ticket, recorded } = recordMerge(store, job.id, auth, m);
+    if (recorded) writeReceipt(store, getJob(store.db, job.id), ghCwd(job)); // best effort
+    const after = merge.verified ? cleanUp(store, job, token) : '';
+    return merged(job, now, merge, outcome, ticket, after);
   };
 
   if (step.step === 'record') {
     if (pr.mergeCommit === null) return noCommit(job, pr);
-    return record(pr, confirmed(pr, pr.mergeCommit, step), 'already_merged');
+    return record(pr, confirmed(store, job, pr, pr.mergeCommit, step), 'already_merged');
   }
 
   if (step.step === 'reland') return reland(store, job, pr, step.reason, input, token, fault);
@@ -571,7 +624,7 @@ function act(
       : `the PR was merged at ${short(after.headSha)}, not the verified ${short(step.head)}`;
     return record(
       after,
-      { head: after.headSha, mergeCommit: after.mergeCommit, verified, reason },
+      confirmed(store, job, after, after.mergeCommit, { verified, reason }),
       'merged',
     );
   }

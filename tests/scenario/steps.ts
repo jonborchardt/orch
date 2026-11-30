@@ -4,6 +4,7 @@
  */
 import { REQUIRED_REVIEWERS } from '../../src/core/workflow.ts';
 import type { TransitionOptions } from '../../src/storage/jobs.ts';
+import { TREE_MATCHES } from '../helpers.ts';
 import type { Scenario } from './ops.ts';
 
 export const PR = 'https://github.com/acme/alpha/pull/1';
@@ -104,6 +105,7 @@ export function merge(s: Scenario, id: string, head: string) {
     mergeCommit: 'f'.repeat(40),
     verified: true,
     reason: null,
+    ...TREE_MATCHES,
   });
   s.release(id);
   return merged;
