@@ -30,6 +30,12 @@ Examine, in this order:
 6. Sensitive changes from the plan (tests, CI, dependencies, `factory.json`): did every reviewer
    examine them, and is any weakening of checks justified by the spec? A verification policy
    change without a recorded human acceptance is an ESCALATE.
+7. Test coverage changes (`plan.sensitive.coverage`, in your prompt: each disabled test, file
+   with test definitions removed, and deleted test file): `decision.md` carries a
+   `## Test coverage changes` section with one line per item, `- <item> — <reason>`, copying the
+   item exactly and saying why you accept it. orch refuses an APPROVE while an item has no entry
+   with a reason; it checks that you named it, not that the reason is good, so judge that
+   yourself. An unjustified weakening is not an APPROVE.
 
 Decide:
 

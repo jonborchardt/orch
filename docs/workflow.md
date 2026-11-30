@@ -1361,6 +1361,19 @@ tests alone need no special attention; everything else sets `needsReview`, and `
 Reviewers are told to read those diffs. Classification is a label, not a block: disabling a test is
 caught because a reviewer must address it, not because the CLI understands the test.
 
+**Test coverage changes.** For a full job, each skipped, focused, or commented-out test line, each
+test file with more test definitions removed than added, and each deleted test file is one item in
+`plan.sensitive.coverage`, with a fixed label (`<file>: disabled test: <line>`,
+`<file>: test definitions removed`, `<file>: test file deleted`); the plan's notes give the line to
+copy. Completing `review` needs the round's `consolidated.md` (whatever its BLOCKING count), and
+completing `approve` needs an APPROVE `decision.md`, to carry a `Test coverage changes` heading
+with one `- <label> — <reason>` line per item and a non-empty reason; both gates recompute the
+items for HEAD and name each missing one. The merge receipt lists the items at the verified commit
+with the reason `decision.md` gave. This proves the weakening was seen and accepted by the
+reviewing agents; it does not prove the reason is good, and nothing is blocked outright. A test
+file renamed out of the test classification is not a deleted test file here (the plan's diff
+follows renames); a fast job that touches tests this way is still refused outright.
+
 ## Ownership and resumability
 
 Several VS Code sessions may run at once, so each job has at most one owner.

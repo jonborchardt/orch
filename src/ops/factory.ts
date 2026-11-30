@@ -12,7 +12,7 @@ import { ValidationError } from '../core/errors.ts';
 import { type Flake, integrateFirst, integrateFirstAdvice } from '../core/flake.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import { jobArtifactDir } from '../core/paths.ts';
-import type { SensitiveReport } from '../core/sensitive.ts';
+import { COVERAGE_HEADING, coverageLine, type SensitiveReport } from '../core/sensitive.ts';
 import { CHECKLIST_DELIMITER, openChecklist, ticketKey, waitToIntegrate } from '../core/tickets.ts';
 import {
   detectUi,
@@ -634,6 +634,14 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
   if (sensitive?.needsReview) {
     notes.push(
       `Sensitive changes need explicit review: ${sensitive.changes.map((c) => c.path).join(', ') || 'see sensitive.scan'}.`,
+    );
+  }
+  if (job.mode === 'full' && sensitive && sensitive.coverage.length > 0) {
+    notes.push(
+      `Test coverage changes: round-N/consolidated.md and decision.md each need a ` +
+        `"## ${COVERAGE_HEADING}" section with one line per item and a reason (orch refuses ` +
+        `review and approve otherwise); the lines to copy: ` +
+        `${sensitive.coverage.map((i) => coverageLine(i)).join(' | ')}.`,
     );
   }
   const add = (p: string, replace = false) =>

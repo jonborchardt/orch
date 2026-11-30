@@ -28,7 +28,9 @@ import {
 import { canonicalPath, jobArtifactDir, verifyLockPath, verifyQueueDir } from '../core/paths.ts';
 import {
   buildReport,
+  type ChangedPath,
   classifyPath,
+  type DiffScan,
   policyScriptPaths,
   scanDiff,
   type SensitiveReport,
@@ -241,18 +243,30 @@ function regressionRefusal(
   return { reason, logs };
 }
 
-/** Sensitive-path report for the job's diff against its base. */
-export function sensitiveReport(wt: Tree, eff: EffectivePolicy): SensitiveReport {
-  const testFiles = wt.changes
+/**
+ * Disabled and removed tests in the surviving test files of `changes` (`from...to`); undefined
+ * when Git cannot produce the diff.
+ */
+export function testScan(
+  repo: string,
+  from: string,
+  to: string,
+  changes: readonly ChangedPath[],
+): DiffScan | undefined {
+  const testFiles = changes
     .filter((c) => c.status !== 'deleted' && classifyPath(c.path)?.kind === 'tests')
     .map((c) => c.path);
-  const diff =
-    wt.baseRef && testFiles.length > 0
-      ? (tryGit(wt.path, 'diff', `${wt.baseRef}...HEAD`, '--', ...testFiles) ?? '')
-      : '';
+  if (testFiles.length === 0) return scanDiff('');
+  const diff = tryGit(repo, 'diff', `${from}...${to}`, '--', ...testFiles);
+  return diff === undefined ? undefined : scanDiff(diff);
+}
+
+/** Sensitive-path report for the job's diff against its base. */
+export function sensitiveReport(wt: Tree, eff: EffectivePolicy): SensitiveReport {
+  const scan = wt.baseRef ? testScan(wt.path, wt.baseRef, 'HEAD', wt.changes) : undefined;
   return buildReport(
     wt.changes,
-    scanDiff(diff),
+    scan ?? scanDiff(''),
     eff.diff,
     eff.source === 'authorized',
     policyScriptPaths(eff.policy.commands),

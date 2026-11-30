@@ -5,6 +5,7 @@
  */
 import { posix } from 'node:path';
 
+import { CHECKLIST_DELIMITER } from './tickets.ts';
 import type { PolicyDiff } from './verification.ts';
 
 export type ChangeStatus = 'added' | 'modified' | 'deleted' | 'renamed';
@@ -172,6 +173,8 @@ export interface SensitiveReport {
   authorization: Authorization;
   /** True when a reviewer must look: anything beyond plainly added tests. */
   needsReview: boolean;
+  /** Labels of disabled, removed, or deleted tests a full job's review and approval must justify. */
+  coverage: string[];
 }
 
 export function buildReport(
@@ -193,7 +196,65 @@ export function buildReport(
     scan.disabled.length > 0 ||
     scan.removedTests.length > 0 ||
     authorization === 'required';
-  return { changes: classified, scan, policy, authorization, needsReview };
+  return {
+    changes: classified,
+    scan,
+    policy,
+    authorization,
+    needsReview,
+    coverage: coverageItems(classified, scan),
+  };
+}
+
+/** The heading under which consolidated.md and decision.md justify each test coverage change. */
+export const COVERAGE_HEADING = 'Test coverage changes';
+
+/**
+ * One stable label per weakened test: each disabled line (identical file+line pairs collapse),
+ * each file with more test definitions removed than added, each deleted test file.
+ */
+export function coverageItems(changes: readonly SensitiveChange[], scan: DiffScan): string[] {
+  return [
+    ...new Set([
+      ...scan.disabled.map((d) => `${d.path}: disabled test: ${d.line}`),
+      ...scan.removedTests.map((r) => `${r.path}: test definitions removed`),
+      ...changes
+        .filter((c) => c.kind === 'tests' && c.status === 'deleted')
+        .map((c) => `${c.path}: test file deleted`),
+    ]),
+  ];
+}
+
+/** The line that justifies `item` under the coverage heading. */
+export const coverageLine = (item: string, reason = '<reason>'): string =>
+  `- ${item}${CHECKLIST_DELIMITER}${reason}`;
+
+/**
+ * Each item with the reason its entry gives under a `Test coverage changes` heading (any level,
+ * case-insensitive, up to the next heading) in `text`; null when there is no entry or its reason
+ * is empty. The label is matched as a prefix, since a disabled test's line may contain the
+ * delimiter itself.
+ */
+export function coverageReasons(
+  items: readonly string[],
+  text: string,
+): { item: string; reason: string | null }[] {
+  const lines: string[] = [];
+  let inside = false;
+  for (const line of text.split(/\r?\n/)) {
+    const heading = /^#{1,6}\s+(.*)$/.exec(line);
+    if (heading)
+      inside = (heading[1] ?? '').trim().toLowerCase() === COVERAGE_HEADING.toLowerCase();
+    else if (inside) lines.push(line.trim());
+  }
+  return items.map((item) => {
+    const prefix = coverageLine(item, '');
+    const reason = lines
+      .filter((l) => l.startsWith(prefix))
+      .map((l) => l.slice(prefix.length).trim())
+      .find((r) => r.length > 0);
+    return { item, reason: reason ?? null };
+  });
 }
 
 /** The lines a consolidated review or PR body must carry when a report is not empty. */

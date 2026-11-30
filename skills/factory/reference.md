@@ -179,6 +179,13 @@ For each path in `plan.sensitive` (tests, CI, dependency manifests, verification
 changed in the actual diff, whether a check was added, removed, or weakened, and whether the
 effective verification baseline changed. "None" when the plan lists nothing.
 
+## Test coverage changes
+
+One line per item in `plan.sensitive.coverage`, copied exactly, with why the weakening is or is
+not acceptable. Leave the section out when the plan lists none.
+
+- src/export.test.ts: disabled test: it.skip('exports an empty table', () => {}); — the empty-table path moved to export-empty.test.ts in this diff
+
 VERDICT: PASS
 ```
 
@@ -215,6 +222,14 @@ Reported but not actionable for this job (out of scope, duplicate, incorrect), w
 Every path from `plan.sensitive.changes` (orch refuses the file otherwise), why it is sensitive,
 whether checks were added, removed, or modified, whether the required verification baseline
 changed, and whether human authorization is still needed. "None" when there are none.
+
+## Test coverage changes
+
+Every item from `plan.sensitive.coverage`, copied exactly, then a spaced em dash and the
+reviewers' reason (orch refuses review completion while an item has no line with a non-empty
+reason, whatever the BLOCKING count). Leave the section out when the plan lists none.
+
+- src/export.test.ts: disabled test: it.skip('exports an empty table', () => {}); — the empty-table path moved to export-empty.test.ts in this diff
 
 BLOCKING: 1
 ```
@@ -258,6 +273,14 @@ dropped, whichever reviewer raised it.
 - [ ] <item, copied verbatim from the ticket> — <reason it is not delivered by this PR>
 - [ ] <item, copied verbatim from the ticket> — deferred to <follow-up key>: <why>
 - [ ] <item, copied verbatim from the ticket> — does not apply: <why the PR shows it false>
+
+## Test coverage changes
+
+Every item from `plan.sensitive.coverage`, copied exactly, then a spaced em dash and why it is
+accepted (orch refuses an APPROVE while an item has no line with a non-empty reason; the merge
+receipt lists these lines). Leave the section out when the plan lists none.
+
+- src/export.test.ts: disabled test: it.skip('exports an empty table', () => {}); — the empty-table path moved to export-empty.test.ts in this diff
 
 ## Rationale
 

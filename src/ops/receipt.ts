@@ -3,16 +3,29 @@
  * verified commit and its checks, review verdicts, budgets used, sensitive-path labels, human
  * decisions, and the merge). Read-only over existing rows and Git objects; it decides nothing.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { jobArtifactDir } from '../core/paths.ts';
 import { type DrawnModels, drawnModelsOf } from '../core/roles.ts';
-import { classifyChanges, type SensitiveChange } from '../core/sensitive.ts';
+import {
+  classifyChanges,
+  COVERAGE_HEADING,
+  coverageItems,
+  coverageLine,
+  coverageReasons,
+  type SensitiveChange,
+} from '../core/sensitive.ts';
 import type { MergeAssurance } from '../core/workflow.ts';
 import { changesBetween } from '../git/worktree.ts';
+import { findArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
 import { listReviews, mergeEvidence, recordedMerge } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { listChecks, listRuns } from '../storage/verification.ts';
 import { mergedHead } from './merge-view.ts';
+import { testScan } from './verify.ts';
 
 export interface Receipt {
   jobId: string;
@@ -36,6 +49,11 @@ export interface Receipt {
   ciReruns: number;
   /** Null when the merge base or the verified commit could not be read from Git. */
   sensitive: SensitiveChange[] | null;
+  /**
+   * Disabled, removed, or deleted tests at the verified commit, each with the reason decision.md
+   * gave (null for a job that recorded none); null when Git could not answer.
+   */
+  coverage: { item: string; reason: string | null }[] | null;
   decisions: string[];
   /** The recorded merge evidence; a field an older event did not record is null. */
   merge: {
@@ -100,6 +118,21 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   // The merge base recorded with the verified commit's baseline run, as ops/merge-view.ts reads it.
   const base = atHead.find((r) => r.policySource === 'baseline')?.policyHead ?? null;
   const changes = verifiedHead && base ? changesBetween(job.repoPath, base, verifiedHead) : null;
+  const sensitive = changes ? classifyChanges(changes) : null;
+  const scan =
+    changes && verifiedHead && base
+      ? testScan(job.repoPath, base, verifiedHead, changes)
+      : undefined;
+  const decision = join(jobArtifactDir(job.id, store.paths), 'decision.md');
+  const coverage =
+    sensitive && scan
+      ? coverageReasons(
+          coverageItems(sensitive, scan),
+          findArtifact(store.db, job.id, 'decision.md') && existsSync(decision)
+            ? readFileSync(decision, 'utf8')
+            : '',
+        )
+      : null;
   const evidence = job.prState === 'merged' ? mergeEvidence(store.db, job.id) : null;
   const mergeCommit = str(evidence?.['mergeCommit']);
   const rec = mergeCommit ? recordedMerge(store.db, job.id, mergeCommit) : null;
@@ -129,7 +162,8 @@ export function buildReceipt(store: Store, job: Job): Receipt {
     maxCiRepairs: job.maxCiRepairs,
     ciReruns: eventsOfTypes(store.db, job.id, ['ci.rerun']).filter((e) => e.payload['ok'] === true)
       .length,
-    sensitive: changes ? classifyChanges(changes) : null,
+    sensitive,
+    coverage,
     decisions: decisions(store, job.id),
     merge:
       job.prState === 'merged'
@@ -195,6 +229,14 @@ export function receiptMarkdown(r: Receipt): string {
     `- Review rounds ${String(r.round)}/${String(r.maxRounds)}, CI repairs ` +
       `${String(r.ciRepairs)}/${String(r.maxCiRepairs)}, CI re-runs ${String(r.ciReruns)}`,
     `- Sensitive changes: ${sensitive}`,
+    '',
+    `### ${COVERAGE_HEADING}`,
+    '',
+    ...(r.coverage === null
+      ? ['Unknown (the merge base or the verified commit is not available).']
+      : r.coverage.length === 0
+        ? ['None.']
+        : r.coverage.map((c) => coverageLine(c.item, c.reason ?? 'no reason recorded'))),
     '',
     '### Verification checks',
     '',
