@@ -188,6 +188,38 @@ re-claim. Not modelled: a crash inside `createWorktree` between `git worktree ad
 `setWorktree`. A throw there runs its `catch`, which removes the new worktree; a dead process would
 leave it, and nothing short of killing a real process reproduces that.
 
+## Generated scenario walks
+
+`tests/scenario/walk.ts` walks seeded random sequences of the harness's operations (`ops.ts`),
+checks the invariants after every step, and reduces a failing walk by dropping steps; its header
+describes the generator, the strict replay, and the reducer.
+
+`npm run check` walks the fixed seeds (`FIXED_SEEDS` in `walk.test.ts`). To walk more:
+
+```sh
+ORCH_SCENARIO_SWEEP=40 npx vitest run tests/scenario/walk.test.ts   # also seeds 1..40
+```
+
+In PowerShell: `$env:ORCH_SCENARIO_SWEEP = 40; npx vitest run tests/scenario/walk.test.ts`. A walk
+takes about ten seconds, more on a loaded machine. Unset, only the fixed seeds run.
+
+A failing seed prints its seed, the broken invariant, and the reduced sequence. Then:
+
+1. Read the sequence and decide what it shows. A product defect is filed, not fixed in the same
+   change: `orch ticket add "<title>" --repo <path> --type bug --body-file <file>`, the body holding
+   the seed, the reduced sequence, and the invariant. One ticket per defect, not per seed.
+2. Add the seed to `DEFECT_SEEDS` in `walk.test.ts` under the ticket's key (an expected failure),
+   and a `KNOWN_DEFECTS` entry in `walk.ts` that withholds the candidate that leads there, so other
+   seeds find the next defect instead of the same one.
+3. A sequence that no CLI or dashboard user could perform is the generator's mistake (`OFFERS` in
+   `walk.ts`), and an invariant that misreads a sound state is the invariant's: fix those here.
+4. When the defect is fixed, its seed starts passing and the expected failure fails: remove the
+   `KNOWN_DEFECTS` entry and move the seed to `FIXED_SEEDS`.
+
+The per-ticket stop codes that are literals in `src/ops/run.ts` (`ci-pending`, `no-progress`, ...)
+are in no exported list, so the contract test (`tests/scenario/contract.test.ts`) does not see
+them.
+
 ## Database and migrations
 
 `src/storage/schema.ts` is the schema, in TypeScript. `npm run db:generate` turns changes into a

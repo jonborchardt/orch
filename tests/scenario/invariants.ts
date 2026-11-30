@@ -17,6 +17,7 @@ import {
   deferredItems,
   inapplicableItems,
   openChecklist,
+  TICKET_STATUSES,
   ticketKey,
   unaccountedItems,
 } from '../../src/core/tickets.ts';
@@ -192,8 +193,9 @@ export function checkInvariants(store: Store): Violation[] {
     const subject = `ticket ${t.key}`;
     if (t.status === 'done') {
       // Every status change says where it went (`to`); the newest one must be the completion.
-      const last = listTicketEvents(store.db, t.id).findLast(
-        (e) => typeof e.payload['to'] === 'string',
+      // (A priority change has a `to` as well: a priority, never a status.)
+      const last = listTicketEvents(store.db, t.id).findLast((e) =>
+        (TICKET_STATUSES as readonly unknown[]).includes(e.payload['to']),
       );
       const job = last?.payload['job'];
       if (last?.type !== 'ticket.completed' || last.payload['to'] !== 'done') {
