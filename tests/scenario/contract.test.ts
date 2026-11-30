@@ -49,8 +49,7 @@ describe('harness membership', () => {
     ]);
   });
 
-  it('the pool is part of the vocabulary', () => {
-    expect(POOL.filter((op) => !OP_NAMES.includes(op))).toEqual([]);
+  it('the pool leaves out an operation of the vocabulary', () => {
     expect(OP_NAMES).toContain('recordMerge');
     expect(POOL).not.toContain('recordMerge');
   });

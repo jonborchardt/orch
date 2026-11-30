@@ -22,7 +22,7 @@ import { allTickets } from '../../src/storage/tickets.ts';
 import type { Store } from '../../src/storage/client.ts';
 import { getJob, listJobs } from '../../src/storage/jobs.ts';
 import { checkInvariants } from './invariants.ts';
-import { OP_NAMES, type OpName, type Scenario, scenario } from './ops.ts';
+import { OP_NAMES, type OpName, type Scenario } from './ops.ts';
 
 /** mulberry32: a 32-bit seeded generator returning floats in [0, 1). */
 export function prng(seed: number): () => number {
@@ -46,14 +46,11 @@ export interface World {
   store: Store;
   s: Scenario;
 }
-export const world = (store: Store, repo: string): World => ({ store, s: scenario(store, repo) });
 /** An extra check after every accepted step (a test's injected failure, or an observer): the name of what it broke, or null. */
 export type Check = (w: World, step: Step, result: unknown) => string | null;
 
-const ticketIds = (store: Store) =>
-  allTickets(store.db)
-    .map((t) => t.id)
-    .sort((a, b) => a - b);
+/** `allTickets` orders by id. */
+const ticketIds = (store: Store) => allTickets(store.db).map((t) => t.id);
 /** `listJobs` orders by creation (createdAt, then rowid). */
 const jobIds = (store: Store) => listJobs(store.db).map((j) => j.id);
 

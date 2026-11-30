@@ -12,6 +12,7 @@ import { listJobs } from '../../src/storage/jobs.ts';
 import { waitingOn } from '../../src/storage/tickets.ts';
 import { type TempStore, tempStore } from '../helpers.ts';
 import { clone } from '../run-fixture.ts';
+import { scenario } from './ops.ts';
 import {
   type Check,
   checkSeed,
@@ -23,7 +24,7 @@ import {
   type Step,
   type Walk,
   walk,
-  world,
+  type World,
 } from './walk.ts';
 
 /** The seeds every `npm run check` walks: 40 steps each, at most one controller pass of each kind. */
@@ -41,17 +42,16 @@ const DEFECT_SEEDS = [
 const SWEEP = Number(process.env['ORCH_SCENARIO_SWEEP'] ?? 0);
 
 const stores: TempStore[] = [];
-const fresh = () => {
+const fresh = (): World => {
   const store = tempStore();
   stores.push(store);
   setMergeAuthorization(store, clone, true);
-  return world(store, clone);
+  return { store, s: scenario(store, clone) };
 };
 afterEach(() => {
   for (const s of stores.splice(0)) s.cleanup();
 });
 
-const same = (a: readonly Step[], b: readonly Step[]) => format(a) === format(b);
 const jobOf = (step: Step) => (step.args[0] as { j: number }).j;
 
 /** The AC6 states the fixed seeds reached, each read from production's own models. */
@@ -95,7 +95,7 @@ describe('the seeded generator', () => {
     ];
     expect(a.steps).toHaveLength(10);
     expect(format(a.steps)).toBe(format(b.steps));
-    expect(same(a.steps, other.steps)).toBe(false);
+    expect(format(a.steps)).not.toBe(format(other.steps));
   });
 });
 
