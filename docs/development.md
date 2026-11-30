@@ -154,7 +154,7 @@ void` and calls it at three named points, each after a side effect and before th
   cannot be reached from either, and `grep "mergeJob(" src` shows it.
 - **The trigger.** A crash inside a storage transaction needs no seam: the test creates a
   `BEFORE ... BEGIN SELECT RAISE(ABORT, 'crash'); END` trigger in its own temporary database
-  (`abortOn` in the test file), which aborts the real transaction at that statement, and drops it
+  (`abortOn` in `tests/ci-fixture.ts`), which aborts the real transaction at that statement, and drops it
   before the re-run.
 
 | Boundary                                                 | Test in `tests/crash-merge.test.ts`                                                           | Verdict                                                                                                       |
@@ -171,8 +171,22 @@ What the tests do not model: a thrown fault is not a dead process. `finally` blo
 session. Every test therefore re-claims the job as the crashed session before a re-run. A re-run
 that writes takes that lease over and releases it; a re-run that only refuses (boundary 2,
 `superseded`) writes nothing, so the dead session's lease on the old job simply lapses. Anything
-else a real crash leaves behind, such as a held Git lock, is not modelled. The delivery side has
-its own ticket (0299).
+else a real crash leaves behind, such as a held Git lock, is not modelled.
+
+`tests/crash-delivery.test.ts` does the same for delivery (ticket 0299), with no seam in `src/`:
+
+| Boundary                                                  | Test in `tests/crash-delivery.test.ts`                                                     | Technique                         | Verdict                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. `ensureDraftPr`: PR created, `pr.recorded` not written | "boundary 1: a PR created before pr.recorded is reused and recorded once"                  | trigger                           | Safe: the re-run finds the open PR, creates none, records it once, and the `pr` stage completes into `ci`.                                                                                                                                                                                          |
+| 1. the same, as a 502 from `gh pr create`                 | "boundary 1: a 502 after GitHub created the PR is reused and recorded once"                | shim `failAfter: 'pr create'`     | Safe: as above.                                                                                                                                                                                                                                                                                     |
+| 2. `dispatchJob`: job row and ticket claim, no worktree   | "boundary 2: a dispatched job without a worktree is not dispatched twice and resumes once" | none needed (the state it leaves) | Safe: a second dispatch is refused (`job <id> is already working on it`), the job is unowned, and `resumeFactoryJob` creates its one worktree; a second resume reuses it.                                                                                                                           |
+| 3. `pushBranch`: pushed, `branch.pushed` not written      | "boundary 3: a push whose record aborted is not pushed again, and delivery continues"      | trigger                           | Safe, with a harmless gap: the re-run sees origin at HEAD, returns `pushed: false`, and records nothing, so no `branch.pushed` event exists for that head. Delivery reads origin, not the event; only the dashboard's `pushedHeads` misses it, and `branchUnpushed` shows until the PR is recorded. |
+
+`pushBranch` and `ensureDraftPr` authorize with the token and take no lease, so a throw releases
+nothing: the re-runs use the same token and the same session still owns the job, with no
+re-claim. Not modelled: a crash inside `createWorktree` between `git worktree add` and
+`setWorktree`. A throw there runs its `catch`, which removes the new worktree; a dead process would
+leave it, and nothing short of killing a real process reproduces that.
 
 ## Database and migrations
 
