@@ -394,8 +394,12 @@ checks and the merge (one automatic re-run per commit, so a run Actions never st
 cycle); a loopback-only, single-user dashboard needs no login and cannot start the controller.
 
 Still open: the base can move between the compare read and `gh pr merge` (`--match-head-commit`
-pins only the head), and no merge queue tests the merged result; GitHub's "require branches to be
-up to date" rule closes that window. GitHub's free plan hides a private repository's required
+pins only the head), and orch does not close that window. It detects it after the fact: once GitHub
+confirms a merge, orch compares the merge commit's tree with the verified head's tree, and a
+mismatch (or a commit it cannot read) is recorded as an unverified merge, the ticket stays open, and
+the controller reports `unverified-merge`. GitHub's "require branches to be up to date" rule, or a
+merge queue rule, prevents it; the merge records which applied (`assurance`: `prevented` or
+`detected`). GitHub's free plan hides a private repository's required
 checks (HTTP 403), so every reported check must pass there. Ownership is advisory on the
 filesystem: a write outside the worktree is not counted as progress, but it is not prevented.
 No cost accounting: token

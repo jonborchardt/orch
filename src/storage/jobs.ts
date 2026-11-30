@@ -49,6 +49,7 @@ import {
   isSpecChallenge,
   type JobMode,
   looksLikeSpecChallenge,
+  type MergedTree,
   now,
   type PrState,
   requiredArtifact,
@@ -930,34 +931,63 @@ export function recordPrState(store: Store, id: string, auth: Auth, o: PrObserva
   });
 }
 
-/** A merge GitHub confirmed for the job's PR. */
-export interface ConfirmedMerge {
+/** A merge GitHub confirmed for the job's PR, with what comparing its tree found. */
+export interface ConfirmedMerge extends MergedTree {
   /** The PR head GitHub merged. */
   head: string | null;
   /** The commit GitHub created on the base. */
   mergeCommit: string;
-  /** `head` is the job's `ciHead`, recorded by a passing CI verdict. */
+  /** `head` is the job's `ciHead` and the merged tree is its tree (`mergedTreeVerdict`). */
   verified: boolean;
   /** Why not, when `verified` is false. */
   reason: string | null;
 }
 
+/**
+ * The merge recorded for `mergeCommit` (the first `pr.merged` evidence for it, which is final),
+ * or null. Fields an older event did not record read as null.
+ */
+export function recordedMerge(db: Db, id: string, mergeCommit: string): ConfirmedMerge | null {
+  const p = eventsOfTypes(db, id, ['pr.merged']).findLast(
+    (e) => e.payload['ok'] === true && e.payload['mergeCommit'] === mergeCommit,
+  )?.payload;
+  if (!p) return null;
+  const str = (v: unknown) => (typeof v === 'string' ? v : null);
+  return {
+    head: str(p['head']),
+    mergeCommit,
+    verified: p['verified'] === true,
+    reason: str(p['reason']),
+    baseSha: str(p['baseSha']),
+    verifiedTree: str(p['verifiedTree']),
+    mergedTree: str(p['mergedTree']),
+    treeMatches: typeof p['treeMatches'] === 'boolean' ? p['treeMatches'] : null,
+    assurance:
+      p['assurance'] === 'prevented' || p['assurance'] === 'detected' ? p['assurance'] : null,
+  };
+}
+
 export interface MergeRecord {
   /** A `pr.merged` evidence event was (or would be) appended; false when it already existed. */
   recorded: boolean;
+  /** The merge as recorded: the earlier evidence for this merge commit when there is one. */
+  merge: ConfirmedMerge;
   /** What happened to the job's ticket; null for a job without one. */
   ticket: TicketMergeOutcome | null;
   /** Anything was (or would be) written. */
   changed: boolean;
 }
 
-/** What recording `m` for `job` writes: the evidence event unless it is there, and the ticket's part. */
-function planMerge(tx: Db, job: Job, m: ConfirmedMerge, ts: string, write: boolean) {
+/**
+ * What recording `fresh` for `job` writes: the evidence event unless it is there, and the ticket's
+ * part. The first evidence for a merge commit is final: a repeat settles the ticket from it, never
+ * from a fresh comparison.
+ */
+function planMerge(tx: Db, job: Job, fresh: ConfirmedMerge, ts: string, write: boolean) {
   if (!job.prUrl) throw new ValidationError('No PR recorded for this job.');
-  const have = eventsOfTypes(tx, job.id, ['pr.merged']).some(
-    (e) => e.payload['ok'] === true && e.payload['mergeCommit'] === m.mergeCommit,
-  );
-  const events = have
+  const prior = recordedMerge(tx, job.id, fresh.mergeCommit);
+  const m = prior ?? fresh;
+  const events = prior
     ? []
     : [
         {
@@ -969,6 +999,12 @@ function planMerge(tx: Db, job: Job, m: ConfirmedMerge, ts: string, write: boole
             mergeCommit: m.mergeCommit,
             verifiedHead: job.ciHead,
             verified: m.verified,
+            reason: m.reason,
+            baseSha: m.baseSha,
+            verifiedTree: m.verifiedTree,
+            mergedTree: m.mergedTree,
+            treeMatches: m.treeMatches,
+            assurance: m.assurance,
             base: job.baseBranch,
             prUrl: job.prUrl,
             ticketId: job.ticketId,
@@ -987,9 +1023,10 @@ function planMerge(tx: Db, job: Job, m: ConfirmedMerge, ts: string, write: boole
           write,
         );
   const record: MergeRecord = {
-    recorded: !have,
+    recorded: prior === null,
+    merge: m,
     ticket,
-    changed: !have || job.prState !== 'merged' || ticket?.changed === true,
+    changed: prior === null || job.prState !== 'merged' || ticket?.changed === true,
   };
   return { events, record };
 }

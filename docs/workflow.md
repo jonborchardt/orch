@@ -974,8 +974,26 @@ disagree) is `error` and safe to repeat; a missing worktree, a dirty tree, or a 
 `base-moving`, a step only a person takes. The reopen is a storage rule of its own, not an
 `orch job transition` action, and refuses a job not completed by CI, superseded, or without an
 open PR. The base can still move between the compare read and `gh pr merge`
-(`--match-head-commit` pins only the head); without GitHub's "require branches to be up to date"
-rule that window remains, and there is no merge queue.
+(`--match-head-commit` pins only the head); orch does not close that window, and there is no merge
+queue.
+
+**The merged tree.** Once GitHub's second read says MERGED (on the `merge` step and on the `record`
+step for a merge GitHub already made), `mergeJob` reads the merge commit and the verified head from
+GitHub (`gh api repos/<owner>/<repo>/git/commits/<sha>`, never the local clone) and compares their
+trees (`mergedTreeVerdict` in `core/workflow.ts`). `pr.merged` records `baseSha` (the merge commit's
+first parent), `verifiedTree`, `mergedTree`, `treeMatches`, `reason`, and `assurance`. The merge is
+`verified` only when the merged head is `ciHead` and the trees are equal. A different tree means the
+base moved in the window: the merge is recorded with `verified: false`, the ticket stays open,
+`orch job merge` exits 1, the controller's outcome is `unverified-merge`, and the reason names the
+merge commit and the next step (run the base's checks on it, or revert it). A commit GitHub cannot
+read is the same, with `treeMatches: null`; it is never assumed to match, and nothing retries it.
+`assurance` is `prevented` when the base branch requires an up-to-date head (classic protection
+`strict`, or a ruleset with a strict `required_status_checks` or a `merge_queue` rule, from
+`branchRuleFacts`), so GitHub could not merge a tree nobody checked; otherwise, or when the rules
+could not be read, it is `detected`: orch finds a moved base after the merge, it does not prevent it.
+The first `pr.merged` evidence for a merge commit is final: a repeat call reports it and never
+re-reads, upgrades, or closes the ticket from a fresh comparison. After a merge is newly recorded,
+the PR body is rewritten once more with the receipt (best effort; a failure changes nothing).
 
 The merge is `gh pr merge <url> --merge --match-head-commit <ciHead>`: a merge commit GitHub
 refuses if the head moved. There is no `--admin`, `--auto`, squash, rebase, or branch deletion, so
@@ -1079,7 +1097,7 @@ The cases, as implemented in `src/ops/merge.ts`:
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gh pr merge` times out after GitHub accepted the merge      | gh's exit status is only a hint: the PR is read again. `MERGED` with a merge commit is recorded as `merged`. If that read fails too, the outcome is `error` and nothing is recorded; the next call sees `MERGED` and records it as `already_merged`. `MERGED` without a merge commit yet is `error`: call again.                                                                                                                                                                                           |
 | the controller crashes after the merge, before the write     | nothing local says merged. `orch resume` re-runs the ticket: it is in progress and its last job completed, so it goes to `mergeJob`, which reads `MERGED` and records `already_merged`, with the ticket's settlement, in one transaction.                                                                                                                                                                                                                                                                  |
-| the PR is already merged (a person on GitHub, the dashboard) | `already_merged`: recorded without the opt-in, nothing merged. It is `verified: true` only when the merged head equals `ciHead` and the job completed on a CI verdict; otherwise it is recorded as observed with `verified: false`, the ticket stays open, and `orch job merge` exits 1 (the controller: `unverified-merge`).                                                                                                                                                                              |
+| the PR is already merged (a person on GitHub, the dashboard) | `already_merged`: recorded without the opt-in, nothing merged. It is `verified: true` only when the merged head equals `ciHead`, the job completed on a CI verdict, and the merge commit's tree is the verified head's tree; otherwise it is recorded as observed with `verified: false`, the ticket stays open, and `orch job merge` exits 1 (the controller: `unverified-merge`).                                                                                                                        |
 | the PR head changed after CI passed                          | an open PR whose head is not `ciHead` is `blocked` / `head-changed` and nothing is called: those commits were never verified. If the head moves between the read and the merge, `--match-head-commit` makes GitHub refuse it (`github-refused`). A head that moved while the job was still in `ci` escalated there.                                                                                                                                                                                        |
 | the PR conflicts with the base                               | `orch job merge` and the controller create a re-land job; the dashboard's Merge refuses with `conflict` (Fix merge conflicts re-lands instead). A completed job cannot rework, so the conflict is resolved as new code in a new job.                                                                                                                                                                                                                                                                       |
 | a re-land produces a new job                                 | one transaction creates `<title> (re-land)` on the same ticket and marks the old job `supersededBy` it. Its branch starts at the old job's branch head and its builder merges the base. The re-land runs every stage and is merged like any job; the superseded job is `blocked` / `superseded` forever and its PR is left open. A re-land that conflicts again is `second-conflict`: no third job. An interrupted re-land is simply the ticket's unfinished job, continued by `orch do` or `orch resume`. |

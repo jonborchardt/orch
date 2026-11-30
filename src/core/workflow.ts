@@ -1258,6 +1258,66 @@ export function mergeDecision(
 }
 
 /**
+ * `prevented`: the base branch required an up-to-date head (strict checks or a merge queue), so
+ * GitHub could not merge a tree nobody checked. `detected`: nothing prevented the base from
+ * moving, or that could not be read; the trees are compared after the merge.
+ */
+export type MergeAssurance = 'prevented' | 'detected';
+
+/** A commit as GitHub reports it: its tree and its parents, first parent first. */
+export interface CommitTree {
+  tree: string;
+  parents: string[];
+}
+
+/** What the comparison of the merged tree with the verified one found (`pr.merged` fields). */
+export interface MergedTree {
+  /** The merge commit's first parent: the base it was merged onto. */
+  baseSha: string | null;
+  verifiedTree: string | null;
+  mergedTree: string | null;
+  /** Null when either commit could not be read. */
+  treeMatches: boolean | null;
+  /** Null only on evidence recorded before this was read. */
+  assurance: MergeAssurance | null;
+}
+
+/**
+ * The verdict on a merge GitHub confirmed, from the head comparison `head` (`mergeDecision`'s
+ * rule) and the two commits read after the merge. Verified only when the head was the verified
+ * one and the merge commit's tree is the verified head's tree; an unread commit is never assumed
+ * to match. Pure: the caller reads the commits and the branch rule.
+ */
+export function mergedTreeVerdict(
+  mergeCommit: string,
+  head: { verified: boolean; reason: string | null },
+  verifiedCommit: CommitTree | null,
+  mergedCommit: CommitTree | null,
+  upToDate: boolean | null,
+): MergedTree & { verified: boolean; reason: string | null } {
+  const short = (sha: string | null) => sha?.slice(0, 7) ?? '?';
+  const facts: MergedTree = {
+    baseSha: mergedCommit?.parents[0] ?? null,
+    verifiedTree: verifiedCommit?.tree ?? null,
+    mergedTree: mergedCommit?.tree ?? null,
+    treeMatches: verifiedCommit && mergedCommit ? verifiedCommit.tree === mergedCommit.tree : null,
+    assurance: upToDate === true ? 'prevented' : 'detected',
+  };
+  const next = `run the base's checks on ${mergeCommit}, or revert it`;
+  const reason = !head.verified
+    ? head.reason
+    : facts.treeMatches === null
+      ? `the ${mergedCommit === null ? `merge commit ${short(mergeCommit)}` : 'verified head'} ` +
+        `could not be read from GitHub, so the merged tree was not compared with the verified one; ${next}`
+      : !facts.treeMatches
+        ? `merge commit ${short(mergeCommit)} has tree ${short(facts.mergedTree)}, not the verified ` +
+          `head's ${short(facts.verifiedTree)}: the base moved to ${short(facts.baseSha)} before ` +
+          `GitHub merged, so the merged tree was never checked; ${next}`
+        : null;
+  return { ...facts, verified: head.verified && facts.treeMatches === true, reason };
+}
+
+/**
  * Reopen a job completed on a passing CI verdict whose base moved before its PR merged: back to
  * pr/pending, so the merge commit `integrateBase` made is verified, pushed, and checked like any
  * delivery. The one way out of `completed`; not an `ACTIONS` entry, so `orch job transition`

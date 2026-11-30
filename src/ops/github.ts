@@ -725,7 +725,7 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
  * Rewrite the PR body of a completed job as its registered pr.md followed by the merge receipt.
  * Runs after the completion committed: an error is returned, never thrown, and changes no state.
  */
-function writeReceipt(store: Store, job: Job, cwd: string): string | null {
+export function writeReceipt(store: Store, job: Job, cwd: string): string | null {
   try {
     const dir = jobArtifactDir(job.id, store.paths);
     const pr = readFileSync(join(dir, 'pr.md'), 'utf8').trimEnd();

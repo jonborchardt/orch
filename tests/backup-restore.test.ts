@@ -40,7 +40,7 @@ import {
 import { listRuns } from '../src/storage/verification.ts';
 import { entries, rewrite, seedJob, withFile } from './backup-fixture.ts';
 import { go, head, makePolicyRepo, start, toReview, verdict } from './drive.ts';
-import { homePaths, orch, tempDir, type TempStore, tempStore } from './helpers.ts';
+import { homePaths, orch, tempDir, type TempStore, tempStore, TREE_MATCHES } from './helpers.ts';
 
 let store: TempStore;
 let out: string;
@@ -92,6 +92,7 @@ describe('restore round trip', () => {
         mergeCommit: head(clone),
         verified: true,
         reason: null,
+        ...TREE_MATCHES,
       },
     );
     addTicket(store, { title: 'First', repo: clone });

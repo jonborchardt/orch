@@ -7,7 +7,7 @@
 import type { CiCheck } from '../core/ci.ts';
 import { ToolError } from '../core/errors.ts';
 import { spawnTool, type ToolResult, whichSync } from '../core/exec.ts';
-import type { CiStatus, PrState } from '../core/workflow.ts';
+import type { CiStatus, CommitTree, PrState } from '../core/workflow.ts';
 import { normalizeRemote } from '../git/repo.ts';
 
 export const GH_SHIM_ENV = 'ORCH_GH_SHIM';
@@ -217,6 +217,10 @@ export function listPrFiles(prUrl: string, cwd: string): GhPrFile[] {
     });
 }
 
+/** `owner/name` of a github.com pull request URL; null for any other URL. */
+export const prRepo = (prUrl: string): string | null =>
+  /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d+$/.exec(prUrl)?.[1] ?? null;
+
 /**
  * Whether `head` contains the current tip of `base` in the PR's repository, from GitHub's compare
  * (`behind_by === 0`); false when the base moved past it, null when GitHub gave no usable answer.
@@ -227,12 +231,35 @@ export function baseContains(
   head: string,
   cwd: string,
 ): boolean | null {
-  const m = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/\d+$/.exec(prUrl);
-  if (!m) return null;
-  const path = `repos/${m[1] ?? ''}/${m[2] ?? ''}/compare/${encodeURIComponent(base)}...${head}`;
+  const repo = prRepo(prUrl);
+  if (!repo) return null;
+  const path = `repos/${repo}/compare/${encodeURIComponent(base)}...${head}`;
   try {
     const behind = ghJson<{ behind_by?: unknown } | null>(['api', path], cwd)?.behind_by;
     return typeof behind === 'number' && behind >= 0 ? behind === 0 : null;
+  } catch (err) {
+    if (err instanceof ToolError) return null;
+    throw err;
+  }
+}
+
+/**
+ * The tree and parents of commit `sha` in the PR's repository, from GitHub
+ * (`git/commits/<sha>`), never the local clone; null when GitHub gave no usable answer.
+ */
+export function readCommit(prUrl: string, sha: string, cwd: string): CommitTree | null {
+  const repo = prRepo(prUrl);
+  if (!repo) return null;
+  const path = `repos/${repo}/git/commits/${sha}`;
+  try {
+    const c = ghJson<{ tree?: { sha?: unknown }; parents?: { sha?: unknown }[] } | null>(
+      ['api', path],
+      cwd,
+    );
+    const tree = c?.tree?.sha;
+    const parents = (c?.parents ?? []).map((p) => p.sha);
+    if (typeof tree !== 'string' || !parents.every((p) => typeof p === 'string')) return null;
+    return { tree, parents };
   } catch (err) {
     if (err instanceof ToolError) return null;
     throw err;
