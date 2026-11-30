@@ -355,10 +355,6 @@ const manualStart = ({ op, args }: Step) => op === 'lifecycle' && args[1] === 's
  * one instead (`steer: false` offers them again; walk.test.ts keeps one such seed per ticket).
  */
 export const KNOWN_DEFECTS: Record<string, (step: Step, f: Facts) => boolean> = {
-  // A failed job nobody holds is never picked up.
-  '0305': ({ op, args }, f) =>
-    (op === 'release' || op === 'expireLease') &&
-    getJob(f.store.db, f.jobs[(args[0] as { j: number }).j] ?? '').status === 'failed',
   // A ticket started by hand without a job stays in progress when a dependency blocks it.
   '0315': manualStart,
   // The same command after the ticket's job was cancelled: its last job is never replaced.

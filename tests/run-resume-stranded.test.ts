@@ -1,6 +1,6 @@
 /**
  * Between tickets the queue first continues a stranded in-progress ticket (its job released,
- * pending or running, not waiting for a person, no live lease), then takes the next ready one
+ * pending, running, failed, or interrupted, not waiting for a person, no live lease), then takes the next ready one
  * (decision 2026-11-24-queue-resumes-stranded-tickets). Uses tests/run-fixture.ts.
  */
 import { eq } from 'drizzle-orm';
@@ -75,6 +75,19 @@ describe('the queue resumes stranded in-progress tickets first', () => {
     expect(eventsOf(job.id, 'runner.session')[0]?.payload['pick']).toBe('resume');
     const readyJob = jobsOf(ready)[0]?.id ?? '';
     expect(eventsOf(readyJob, 'runner.session')[0]?.payload['pick']).toBe('ready');
+  });
+
+  it('continues a released failed job instead of leaving it to orch do (ticket 0305)', async () => {
+    const stranded = ticket('Failed, released', { priority: 'P1' });
+    const job = strand(stranded, { status: 'failed', ownerSession: null });
+    const l = launcher(done);
+
+    const s = await queue(l);
+
+    expect(s.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([[stranded, 'done']]);
+    expect(jobsOf(stranded).map((j) => j.id)).toEqual([job.id]);
+    expect(l.calls[0]?.jobId).toBe(job.id);
+    expect(eventsOf(job.id, 'runner.session')[0]?.payload['pick']).toBe('resume');
   });
 
   it('passes a stranded no-progress ticket over, tries it once more after the next, then stops', async () => {

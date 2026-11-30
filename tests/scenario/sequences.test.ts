@@ -177,14 +177,26 @@ describe('cross-feature sequences', () => {
     expect(listTickets(store, { view: 'ready' }).tickets.map((x) => x.id)).toContain(t);
   });
 
-  // Found by I3 and filed, not fixed here: the queue takes only pending and running jobs.
-  it.fails('a failed job its session released is still picked up (ticket 0305)', () => {
+  it('a failed job its session released is still picked up (ticket 0305)', () => {
     const s = scenario(store, clone);
     const id = s.createJob(s.addTicket('Fails and lets go'));
     s.claim(id);
     s.start(id);
     s.fail(id, 'the build broke');
     s.release(id);
+    expect(stranded(store, id)).toBe(true);
+  });
+
+  it('an interrupted job a second session released is still picked up (ticket 0305)', () => {
+    const s = scenario(store, clone);
+    const id = s.createJob(s.addTicket('Interrupted and let go'));
+    s.claim(id, 'first');
+    s.start(id);
+    s.expireLease(id);
+    s.claim(id, 'second');
+    s.release(id);
+    expect(job(id)).toMatchObject({ status: 'interrupted', ownerSession: null });
+    expect(stranded(store, id)).toBe(true);
   });
 
   it('every operation of the vocabulary was used by a sequence above (AC4)', () => {

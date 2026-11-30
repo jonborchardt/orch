@@ -28,14 +28,13 @@ import {
 } from './walk.ts';
 
 /** The seeds every `npm run check` walks: 40 steps each, at most one controller pass of each kind. */
-const FIXED_SEEDS = [8, 21, 10];
+const FIXED_SEEDS = [8, 21, 10, 11];
 /**
  * Seeds that found a defect, by its ticket, with what the walk reports. They walk with the
  * candidates `KNOWN_DEFECTS` withholds offered again; when one starts passing, the defect is
  * fixed: drop its `KNOWN_DEFECTS` entry and move the seed to `FIXED_SEEDS`.
  */
 const DEFECT_SEEDS = [
-  { ticket: '0305', seed: 11, breaks: 'nothing picks it up' },
   { ticket: '0315', seed: 17, breaks: 'none can be created for it' },
   { ticket: '0316', seed: 7, breaks: 'was cancelled and is never replaced' },
 ];
