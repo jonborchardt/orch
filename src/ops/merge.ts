@@ -54,6 +54,7 @@ import {
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import type { TicketMergeOutcome } from '../storage/tickets.ts';
+import { listIntegrations } from '../storage/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { dispatchJob } from './dispatch.ts';
 import { configPath, loadConfig } from './factory.ts';
@@ -498,7 +499,8 @@ function reland(
  * The base moved after CI passed: merge it into the job's branch with `integrateBase` while the job
  * is still completed, and only once a merge commit exists reopen the job into pr, so that commit is
  * verified, pushed, and checked before a later merge (decision 2026-11-24-merge-requires-current-base).
- * A conflict re-lands; anything else leaves the job completed.
+ * A conflict re-lands; anything else leaves the job completed. A call that died between the merge
+ * commit and the reopen is continued by the next one, at that same commit.
  */
 function baseMoved(
   store: Store,
@@ -531,7 +533,16 @@ function baseMoved(
     if (err instanceof ValidationError || err instanceof ToolError) return refused(err.message);
     throw err;
   }
-  const { integration } = integrated;
+  const latest = integrated.integration;
+  // Up to date because an earlier call already merged the base on top of the verified head and
+  // died before the reopen (ticket 0306): continue from that recorded merge, never a second one.
+  const integration =
+    latest.status === 'up-to-date'
+      ? (listIntegrations(store.db, job.id).find(
+          (i) =>
+            i.status === 'merged' && i.resultHead === latest.fromHead && i.fromHead === job.ciHead,
+        ) ?? latest)
+      : latest;
   if (integration.status !== 'merged' || integration.resultHead === null) {
     return result(job, pr, {
       outcome: 'error',

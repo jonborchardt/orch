@@ -968,7 +968,9 @@ once that merge commit exists is the job reopened from `completed` to `pr`/`pend
 a merge with material edits then reworks to `build` as an integration in `pr` does. The controller
 (`orch do`, `orch start`) then runs `/factory <job>` for `pr` like any delivery, and a later merge
 happens only at the new `ciHead`. A conflict is not reopened: it re-lands (or is `blocked`
-`conflict` where re-landing was not asked for). An `up-to-date` integration (origin and GitHub
+`conflict` where re-landing was not asked for). When an earlier call made that merge commit on the
+verified head and died before the reopen, the next call finds the base already in the branch and
+reopens at the recorded commit instead of merging again. Any other `up-to-date` integration (origin and GitHub
 disagree) is `error` and safe to repeat; a missing worktree, a dirty tree, or a Git failure is
 `reopen-refused`. A job is reopened at most twice (`MAX_BASE_REOPENS`); a third moved base is
 `base-moving`, a step only a person takes. The reopen is a storage rule of its own, not an
