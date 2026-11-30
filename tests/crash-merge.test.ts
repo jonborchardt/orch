@@ -6,7 +6,6 @@
  * dead process would not, so every re-run first re-claims the job as the crashed session.
  * Uses tests/ci-fixture.ts.
  */
-import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { resumeFactoryJob } from '../src/ops/factory.ts';
@@ -15,7 +14,17 @@ import { showTicket, ticketHistory } from '../src/ops/tickets.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { claimJob, listJobs, predecessorsOf } from '../src/storage/jobs.ts';
 import { listIntegrations } from '../src/storage/verification.ts';
-import { advanceBase, behind, clone, completed, ghCalls, job, shim, store } from './ci-fixture.ts';
+import {
+  abortOn,
+  advanceBase,
+  behind,
+  clone,
+  completed,
+  ghCalls,
+  job,
+  shim,
+  store,
+} from './ci-fixture.ts';
 import { type Ctx, head, SESSION } from './drive.ts';
 import { gitIn } from './helpers.ts';
 
@@ -39,16 +48,6 @@ const conflicting = () => {
 };
 const integrated = (c: Ctx) =>
   listIntegrations(store.db, c.id).filter((i) => i.status === 'merged');
-
-/** A transaction that does `when` aborts until the returned function drops the trigger. */
-function abortOn(when: string): () => void {
-  store.db.run(
-    sql.raw(`CREATE TRIGGER crash BEFORE ${when} BEGIN SELECT RAISE(ABORT, 'crash'); END`),
-  );
-  return () => {
-    store.db.run(sql.raw('DROP TRIGGER crash'));
-  };
-}
 
 /** Boundary 1 up to the crash: the base's merge commit exists, the job was never reopened. */
 function crashedAfterBaseMerge(): { c: Ctx; merged: string } {

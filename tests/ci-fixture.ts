@@ -4,6 +4,7 @@
  * file, so files running in parallel never share it). Split out so the slow ci-stage scenarios can
  * run as several files in parallel instead of one long serial file.
  */
+import { sql } from 'drizzle-orm';
 import { beforeEach, expect } from 'vitest';
 import { reconcileCi } from '../src/ops/github.ts';
 import { setMergeAuthorization } from '../src/ops/merge.ts';
@@ -127,4 +128,14 @@ export function repair(c: Ctx, file: string): string {
   deliverPr(store, c);
   go(store, c, 'start');
   return sha;
+}
+
+/** A transaction that does `when` aborts until the returned function drops the trigger. */
+export function abortOn(when: string): () => void {
+  store.db.run(
+    sql.raw(`CREATE TRIGGER crash BEFORE ${when} BEGIN SELECT RAISE(ABORT, 'crash'); END`),
+  );
+  return () => {
+    store.db.run(sql.raw('DROP TRIGGER crash'));
+  };
 }
