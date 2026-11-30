@@ -10,10 +10,13 @@ import { type JobMode, type Stage, STAGES, TERMINAL_STATUSES } from '../core/wor
 import type { Store } from '../storage/client.ts';
 import { eventsByJob, eventsOfType } from '../storage/events.ts';
 import { listJobs } from '../storage/jobs.ts';
-import type { Event, Job, TicketEvent } from '../storage/schema.ts';
+import type { Event, Job, TicketEvent, VerificationRun } from '../storage/schema.ts';
 import { allTickets, ticketEventsOfTypes } from '../storage/tickets.ts';
 import { allIntegrations, allRuns } from '../storage/verification.ts';
+import type { RuntimePaths } from '../core/paths.ts';
+import { repoSlots } from './repo.ts';
 import { RUNNER_SESSION } from './run.ts';
+import { readSessionLog, runnerSlots, type SessionLogEntry } from './runner-state.ts';
 import { median, p90, span, terminalAt } from './stats.ts';
 import { repoFilter } from './tickets.ts';
 import { ENDS, type StageVisit, visits } from './usage.ts';
@@ -27,7 +30,52 @@ export interface MetricsFilter {
   /** The type of the job's ticket; a job without a ticket matches none. */
   type?: TicketType | undefined;
   mode?: JobMode | undefined;
+  /** A build-commit prefix: controller runs of that build, and jobs a controller of it ran. */
+  build?: string | undefined;
 }
+
+/** A time cost: `count` items; `ms` sums the `n` samples measured out of `of` (null for none). */
+export interface Cost {
+  count: number;
+  ms: number | null;
+  n: number;
+  of: number;
+}
+
+/** One controller run: a `start` or `resume` entry of a slot's session log and the next `end`. */
+export interface RunRow {
+  /** The slot's key; null for the unscoped slot. */
+  slot: string | null;
+  session: string | null;
+  scope: string | null;
+  mode: string;
+  build: string | null;
+  startedAt: string;
+  /** Null while the run is open. */
+  endedAt: string | null;
+  /** End minus start, clipped to the window; null for an open run. */
+  activeMs: number | null;
+  code: string | null;
+}
+
+/** Controller sessions from the slots' session logs; every value null when a repository is unresolved. */
+export interface Sessions {
+  /** The filters these values ignore: runs carry no ticket type or job mode. */
+  filtersIgnored: ('type' | 'mode')[];
+  /** Identities of `--repo` with no resolvable controller slot. */
+  unresolved: string[];
+  /** The first session log entry in scope: coverage starts here. */
+  coverageFrom: string | null;
+  count: number | null;
+  runs: { count: number; open: number } | null;
+  /** Closed runs only; null when no session log entry is in scope. */
+  activeMs: number | null;
+  ends: { count: number; byCode: Record<string, number>; byReason: Record<string, number> } | null;
+  rows: RunRow[] | null;
+}
+
+export const LOAD_BUCKETS = ['<0.5', '0.5-0.8', '>=0.8'] as const;
+export type LoadBucket = (typeof LOAD_BUCKETS)[number];
 
 /** A duration metric: `n` samples measured out of `of` that should have one. */
 export interface Dist {
@@ -73,6 +121,52 @@ export interface Metrics {
   dependencyWait: { ticket: Dist; job: Dist };
   /** A point-in-time count: `since` does not apply. Derived from events when `filters.until` is set. */
   unfinished: { total: number; byStage: Record<string, number> };
+  sessions: Sessions;
+  /**
+   * Distinct tickets of completed cohort jobs with a verified ticket merge; `covered` were merged
+   * at or after `sessions.coverageFrom`, and only they are in the rate.
+   */
+  delivered: {
+    tickets: number;
+    covered: number | null;
+    activeHours: number | null;
+    perActiveHour: number | null;
+  };
+  costs: {
+    integration: Cost;
+    /** The first verification run of a job after each of its `merged` integrations. */
+    reverification: Cost;
+    repeats: Cost;
+    /** Closed visit time of cohort jobs that are cancelled or superseded. */
+    discarded: Cost;
+    failedRuns: { failed: number; flaky: number; of: number };
+    interventions: { count: number; covered: number };
+  };
+  /** `job.resumed`, `job.cancelled`, and `policy.authorized` events of the cohort, by `source`. */
+  interventions: {
+    events: number;
+    /** Events that carry a `source`. */
+    covered: number;
+    finishedJobs: number;
+    perFinishedJob: number | null;
+    bySource: Record<string, { events: number; perFinishedJob: number | null }>;
+    byChoice: Record<string, number>;
+  };
+  /** Sums over the `n` of `of` closed `build` visits whose verification runs are all measured. */
+  buildSplit: {
+    executionMs: number | null;
+    waitMs: number | null;
+    agentMs: number | null;
+    n: number;
+    of: number;
+  };
+  verificationWait: Dist;
+  /** Verification runs by `load.start.busy`; `n` of `of` runs have a load. */
+  failureByLoad: {
+    buckets: Record<LoadBucket, { runs: number; failed: number; rate: number | null }>;
+    n: number;
+    of: number;
+  };
 }
 
 const JOB_EVENTS = [
@@ -86,8 +180,12 @@ const JOB_EVENTS = [
   'policy.authorized',
   'runner.session',
   'runner.stopped',
+  'verification.started',
+  'verification.completed',
   FLAKY_EVENT,
 ];
+/** The events an intervention by recorded source is counted from. */
+const SOURCED = new Set(['job.resumed', 'job.cancelled', 'policy.authorized']);
 const TICKET_EVENTS = [
   'ticket.created',
   'ticket.dependency-added',
@@ -114,10 +212,121 @@ function dist(samples: readonly (number | null)[]): Dist {
   return { medianMs: median(xs), p90Ms: p90(xs), n: xs.length, of: samples.length };
 }
 
+const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+
+/** `count` items; `ms` sums the measured `samples`, out of `of`. */
+function cost(count: number, samples: readonly (number | null)[], of = samples.length): Cost {
+  const xs = samples.filter((x) => x !== null);
+  return { count, ms: xs.length === 0 ? null : sum(xs), n: xs.length, of };
+}
+
+/** A `verification.started` event's wait for the machine-wide lock; null when not recorded. */
+const waited = (e: Event): number | null =>
+  typeof e.payload['waitedMs'] === 'number' ? e.payload['waitedMs'] : null;
+
 const verifiedMerge = (e: Event) =>
   e.type === 'pr.merged' &&
   e.payload['ok'] === true &&
   typeof e.payload['mergeCommit'] === 'string';
+
+// The per-sample definitions `metrics()` and the dashboard's `health()` share (docs/metrics.md).
+
+/** A finished job's finish time (`terminalAt`), NaN when unrecorded; null for an unfinished job. */
+export function finishedAt(job: Job, events: readonly Event[]): number | null {
+  if (!TERMINAL_STATUSES.includes(job.status)) return null;
+  const t = terminalAt(job, new Map(events.map((e) => [e.type, e])));
+  return t === null ? NaN : Date.parse(t);
+}
+
+/** The event `recordMerge` writes for a verified merge of a ticket's job. */
+export const deliveredTicketMerge = (e: Event): boolean =>
+  verifiedMerge(e) && e.payload['verified'] === true && (e.payload['ticketId'] ?? null) !== null;
+
+/** The closed `ci` visits among `events`, each with its end time and duration. */
+export function ciWaitSamples(events: Event[]): { endedAt: string; durationMs: number }[] {
+  return visits(events).flatMap((v) =>
+    v.stage === 'ci' && v.endedAt !== null && v.durationMs !== null
+      ? [{ endedAt: v.endedAt, durationMs: v.durationMs }]
+      : [],
+  );
+}
+
+/** A failed verification run; callers time it at its `completedAt`. */
+export const failedRun = (row: VerificationRun): boolean => row.status === 'failed';
+
+/**
+ * Controller runs, ends, and sessions of the slots `inScope` admits, in `[lo, hi)`; see
+ * docs/metrics.md "Controller sessions" for the units.
+ */
+function sessionsOf(
+  paths: RuntimePaths,
+  inScope: (key: string | undefined) => boolean,
+  build: string | undefined,
+  lo: number,
+  hi: number,
+): Omit<Sessions, 'filtersIgnored' | 'unresolved'> {
+  const ofBuild = (b: string | null) => build === undefined || (b ?? '').startsWith(build);
+  let first = Infinity;
+  const rows: RunRow[] = [];
+  const ends: SessionLogEntry[] = [];
+  for (const { key } of runnerSlots(paths)) {
+    if (!inScope(key)) continue;
+    const runs: { open: SessionLogEntry; end: SessionLogEntry | null }[] = [];
+    let open: SessionLogEntry | null = null;
+    let last: SessionLogEntry | null = null;
+    for (const e of readSessionLog(paths, key)) {
+      first = Math.min(first, Date.parse(e.at));
+      if (e.kind !== 'end') {
+        if (open !== null) runs.push({ open, end: null });
+        open = e;
+      } else if (open !== null) {
+        runs.push({ open, end: e });
+        if (ofBuild(open.build)) ends.push(e);
+        last = open;
+        open = null;
+      } else {
+        // An end with no run open (a discard after an interrupted run) follows the session's last run.
+        const run = last !== null && last.session === e.session ? last : null;
+        if (build === undefined || (run !== null && ofBuild(run.build))) ends.push(e);
+      }
+    }
+    if (open !== null) runs.push({ open, end: null });
+    for (const r of runs) {
+      const start = Date.parse(r.open.at);
+      const end = r.end === null ? null : Date.parse(r.end.at);
+      if (!ofBuild(r.open.build) || start >= hi || (end !== null && end < lo)) continue;
+      rows.push({
+        slot: key ?? null,
+        session: r.open.session,
+        scope: r.open.scope,
+        mode: r.open.mode,
+        build: r.open.build,
+        startedAt: r.open.at,
+        endedAt: r.end?.at ?? null,
+        activeMs: end === null ? null : Math.max(0, Math.min(end, hi) - Math.max(start, lo)),
+        code: r.end?.code ?? null,
+      });
+    }
+  }
+  const inWindow = ends.filter((e) => Date.parse(e.at) >= lo && Date.parse(e.at) < hi);
+  const byCode: Record<string, number> = {};
+  const byReason: Record<string, number> = {};
+  for (const e of inWindow) {
+    bump(byCode, e.code ?? 'unrecorded');
+    bump(byReason, e.reason ?? 'unrecorded');
+  }
+  const covered = Number.isFinite(first);
+  // Each run without a session id is its own session; the rest are one per slot and id.
+  const named = rows.flatMap((r) => (r.session === null ? [] : [`${r.slot ?? ''}\0${r.session}`]));
+  return {
+    coverageFrom: covered ? new Date(first).toISOString() : null,
+    count: rows.length - named.length + new Set(named).size,
+    runs: { count: rows.length, open: rows.filter((r) => r.endedAt === null).length },
+    activeMs: covered ? rows.reduce((a, r) => a + (r.activeMs ?? 0), 0) : null,
+    ends: { count: inWindow.length, byCode, byReason },
+    rows,
+  };
+}
 
 /** Why a controller-run job was not unattended; empty when it was. */
 function interventions(events: readonly Event[]): Set<string> {
@@ -239,8 +448,14 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   const since = filter.since === undefined ? null : Date.parse(filter.since);
   const until = filter.until === undefined ? null : Date.parse(filter.until);
 
-  let jobs = listJobs(db);
-  if (filter.repo !== undefined) jobs = jobs.filter(repoFilter(jobs, filter.repo));
+  const all = listJobs(db);
+  let jobs = all;
+  // Without --repo every slot counts.
+  let slots: ReturnType<typeof repoSlots> = { inScope: () => true, unresolved: [] };
+  if (filter.repo !== undefined) {
+    jobs = jobs.filter(repoFilter(jobs, filter.repo));
+    slots = repoSlots([...allTickets(db), ...all], [...new Set(jobs.map((j) => j.repo))].sort());
+  }
   if (filter.mode !== undefined) jobs = jobs.filter((j) => j.mode === filter.mode);
   if (filter.type !== undefined) {
     const types = new Map(allTickets(db).map((t) => [t.id, t.type]));
@@ -252,17 +467,20 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     JOB_EVENTS,
   );
   const eventsOf = (j: Job) => events.get(j.id) ?? [];
-  const finishOf = (j: Job): number | null => {
-    if (!TERMINAL_STATUSES.includes(j.status)) return null;
-    const t = terminalAt(j, new Map(eventsOf(j).map((e) => [e.type, e])));
-    return t === null ? NaN : Date.parse(t);
-  };
-  const finish = new Map(jobs.map((j) => [j.id, finishOf(j)]));
-  const finishedAt = (j: Job) => finish.get(j.id) ?? null;
-
+  const build = filter.build;
+  if (build !== undefined) {
+    jobs = jobs.filter((j) =>
+      eventsOf(j).some(
+        (e) =>
+          e.type === 'runner.session' &&
+          typeof e.payload['buildCommit'] === 'string' &&
+          e.payload['buildCommit'].startsWith(build),
+      ),
+    );
+  }
   // A finished job with no recorded finish time (NaN) belongs to the whole history only.
   const cohort = jobs.filter((j) => {
-    const t = finishedAt(j);
+    const t = finishedAt(j, eventsOf(j));
     if (t === null) return false;
     if (since === null && until === null) return true;
     return (since === null || t >= since) && (until === null || t < until);
@@ -285,13 +503,20 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   const perJob = new Map<Stage, (number | null)[]>();
   const counts = new Map<Stage, { visits: number; repeats: number }>();
   const byRule: Record<string, number> = {};
+  const repeatMs: (number | null)[] = [];
+  const discardedMs: (number | null)[] = [];
+  let discardedJobs = 0;
   for (const j of cohort) {
     for (const e of eventsOf(j))
       if (e.type === FLAKY_EVENT) bump(byRule, String(e.payload['rule']));
     const vs = visits(eventsOf(j));
     const repeat = repeatFlags(vs);
+    const discarded = j.status === 'cancelled' || j.supersededBy !== null;
+    if (discarded) discardedJobs += 1;
     const total = new Map<Stage, number | null>();
     vs.forEach((v, i) => {
+      if (repeat[i]) repeatMs.push(v.durationMs);
+      if (discarded) discardedMs.push(v.durationMs);
       perVisit.set(v.stage, [...(perVisit.get(v.stage) ?? []), v.durationMs]);
       const c = counts.get(v.stage) ?? { visits: 0, repeats: 0 };
       counts.set(v.stage, { visits: c.visits + 1, repeats: c.repeats + (repeat[i] ? 1 : 0) });
@@ -308,10 +533,111 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   const runs = allRuns(db).filter((r) => ids.has(r.jobId));
   const flagged = eventsOfType(db, FLAKY_EVENT).map((e) => Number(e.payload['runId']));
   const firstFlagged = Math.min(...flagged); // Infinity when nothing was ever flagged
+  const cohortEvents = cohort.flatMap(eventsOf);
+  const ofType = (type: string) => cohortEvents.filter((e) => e.type === type);
+
+  // Re-verification: the first run of a job that started after each of its merged integrations.
+  const mergedIntegrations = integrations.filter((r) => r.status === 'merged');
+  const reruns = mergedIntegrations.flatMap((r) => {
+    const from = r.completedAt ?? r.startedAt;
+    return runs.find((x) => x.jobId === r.jobId && x.startedAt >= from) ?? [];
+  });
+
+  // Interventions by recorded source.
+  const sourced = cohortEvents.filter((e) => SOURCED.has(e.type));
+  const bySource: Record<string, number> = {};
+  const byChoice: Record<string, number> = {};
+  for (const e of sourced) {
+    const source = e.payload['source'];
+    bump(bySource, typeof source === 'string' ? source : 'unrecorded');
+    const kind = (e.payload['choice'] as { kind?: unknown } | null | undefined)?.kind;
+    if (typeof kind === 'string') bump(byChoice, kind);
+  }
+  const perFinishedJob = (k: number) => (cohort.length === 0 ? null : k / cohort.length);
+  const recordedSource = sourced.filter((e) => typeof e.payload['source'] === 'string').length;
+
+  // Build split: closed build visits, with the verification runs started inside each.
+  const runById = new Map(runs.map((r) => [r.id, r]));
+  const split = { executionMs: 0, waitMs: 0, agentMs: 0, n: 0, of: 0 };
+  for (const j of cohort) {
+    const started = eventsOf(j).filter((e) => e.type === 'verification.started');
+    for (const v of visits(eventsOf(j))) {
+      if (v.stage !== 'build' || v.endedAt === null || v.durationMs === null) continue;
+      split.of += 1;
+      const [from, to] = [Date.parse(v.startedAt), Date.parse(v.endedAt)];
+      const inside = started.filter((e) => at(e) >= from && at(e) <= to);
+      const exec = inside.map((e) => {
+        const r = runById.get(Number(e.payload['runId']));
+        return r === undefined ? null : span(r.startedAt, r.completedAt);
+      });
+      const wait = inside.map((e) => waited(e));
+      if (exec.includes(null) || wait.includes(null)) continue;
+      const [x, w] = [sum(exec as number[]), sum(wait as number[])];
+      split.n += 1;
+      split.executionMs += x;
+      split.waitMs += w;
+      split.agentMs += v.durationMs - x - w;
+    }
+  }
+  const splitValue = (ms: number) => (split.n === 0 ? null : ms);
+
+  // Failure by load: each run's `load.start.busy` from its `verification.completed` event.
+  const busyOf = new Map<number, number>();
+  for (const e of ofType('verification.completed')) {
+    const busy = (e.payload['load'] as { start?: { busy?: unknown } } | null | undefined)?.start
+      ?.busy;
+    if (typeof busy === 'number') busyOf.set(Number(e.payload['runId']), busy);
+  }
+  const buckets = Object.fromEntries(
+    LOAD_BUCKETS.map((b) => [b, { runs: 0, failed: 0, rate: null as number | null }]),
+  ) as Metrics['failureByLoad']['buckets'];
+  let loaded = 0;
+  for (const r of runs) {
+    const busy = busyOf.get(r.id);
+    if (busy === undefined) continue;
+    loaded += 1;
+    const b = buckets[busy < 0.5 ? '<0.5' : busy < 0.8 ? '0.5-0.8' : '>=0.8'];
+    b.runs += 1;
+    if (failedRun(r)) b.failed += 1;
+    b.rate = b.failed / b.runs;
+  }
+
+  const filtersIgnored = (['type', 'mode'] as const).filter((k) => filter[k] !== undefined);
+  const sessions: Sessions =
+    slots.unresolved.length > 0
+      ? {
+          filtersIgnored,
+          unresolved: slots.unresolved,
+          coverageFrom: null,
+          count: null,
+          runs: null,
+          activeMs: null,
+          ends: null,
+          rows: null,
+        }
+      : {
+          filtersIgnored,
+          unresolved: [],
+          ...sessionsOf(store.paths, slots.inScope, build, since ?? -Infinity, until ?? Infinity),
+        };
+
+  // Delivered tickets: each one's first verified ticket merge among completed cohort jobs.
+  const mergedAt = new Map<number, number>();
+  for (const e of completed.flatMap(eventsOf)) {
+    if (!deliveredTicketMerge(e)) continue;
+    const t = Number(e.payload['ticketId']);
+    mergedAt.set(t, Math.min(mergedAt.get(t) ?? Infinity, at(e)));
+  }
+  const from = sessions.coverageFrom === null ? null : Date.parse(sessions.coverageFrom);
+  const deliveredCovered =
+    sessions.unresolved.length > 0
+      ? null
+      : [...mergedAt.values()].filter((t) => from !== null && t >= from).length;
+  const activeHours = sessions.activeMs === null ? null : sessions.activeMs / 3_600_000;
 
   const byStage: Record<string, number> = {};
   for (const j of jobs) {
-    const t = finishedAt(j);
+    const t = finishedAt(j, eventsOf(j));
     if (until === null) {
       if (t === null) bump(byStage, j.stage);
     } else if (Date.parse(j.createdAt) < until && (t === null || t >= until)) {
@@ -326,6 +652,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       until: filter.until ?? null,
       type: filter.type ?? null,
       mode: filter.mode ?? null,
+      build: filter.build ?? null,
     },
     jobs: {
       finished: cohort.length,
@@ -349,7 +676,11 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       perVisit: dist(perVisit.get(stage) ?? []),
       perJob: dist(perJob.get(stage) ?? []),
     })),
-    ciWait: dist(perVisit.get('ci') ?? []),
+    // Closed samples measured out of every `ci` visit (an open visit is not measured).
+    ciWait: {
+      ...dist(cohort.flatMap((j) => ciWaitSamples(eventsOf(j)).map((s) => s.durationMs))),
+      of: counts.get('ci')?.visits ?? 0,
+    },
     integration: {
       time: dist(integrations.map((r) => span(r.startedAt, r.completedAt))),
       byStatus,
@@ -357,7 +688,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     verification: {
       runs: runs.length,
       duration: dist(runs.map((r) => span(r.startedAt, r.completedAt))),
-      failed: runs.filter((r) => r.status === 'failed').length,
+      failed: runs.filter(failedRun).length,
       flaky: {
         byRule,
         covered: runs.filter((r) => r.id >= firstFlagged).length,
@@ -370,5 +701,56 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       total: Object.values(byStage).reduce((a, b) => a + b, 0),
       byStage,
     },
+    sessions,
+    delivered: {
+      tickets: mergedAt.size,
+      covered: deliveredCovered,
+      activeHours,
+      perActiveHour:
+        deliveredCovered === null || activeHours === null || activeHours === 0
+          ? null
+          : deliveredCovered / activeHours,
+    },
+    costs: {
+      integration: cost(
+        integrations.length,
+        integrations.map((r) => span(r.startedAt, r.completedAt)),
+      ),
+      reverification: cost(
+        reruns.length,
+        reruns.map((r) => span(r.startedAt, r.completedAt)),
+        mergedIntegrations.length,
+      ),
+      repeats: cost(repeatMs.length, repeatMs),
+      discarded: cost(discardedJobs, discardedMs),
+      failedRuns: {
+        failed: runs.filter(failedRun).length,
+        flaky: sum(Object.values(byRule)),
+        of: runs.length,
+      },
+      interventions: { count: sourced.length, covered: recordedSource },
+    },
+    interventions: {
+      events: sourced.length,
+      covered: recordedSource,
+      finishedJobs: cohort.length,
+      perFinishedJob: perFinishedJob(sourced.length),
+      bySource: Object.fromEntries(
+        Object.entries(bySource).map(([k, v]) => [
+          k,
+          { events: v, perFinishedJob: perFinishedJob(v) },
+        ]),
+      ),
+      byChoice,
+    },
+    buildSplit: {
+      executionMs: splitValue(split.executionMs),
+      waitMs: splitValue(split.waitMs),
+      agentMs: splitValue(split.agentMs),
+      n: split.n,
+      of: split.of,
+    },
+    verificationWait: dist(ofType('verification.started').map(waited)),
+    failureByLoad: { buckets, n: loaded, of: runs.length },
   };
 }

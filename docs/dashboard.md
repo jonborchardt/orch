@@ -153,7 +153,8 @@ so.
 archived ones included, from rows already stored; nothing is estimated, and a value that cannot be
 measured is null and reads "Unavailable". `total` is every job; `completed` and `cancelled` count
 those statuses; `active` counts `pending`, `running`, `blocked`, `interrupted`, and `failed`.
-`completionRate` is completed / (completed + cancelled). Average and median duration cover
+`completionRate` is completed / (completed + cancelled). These five come from the `orch metrics`
+read model (`metrics(store, { repo })` in `src/ops/metrics.ts`, [metrics.md](metrics.md)). Average and median duration cover
 completed jobs only, from `createdAt` to the finish the board's Elapsed uses (`completedAt`, else
 the newest `job.completed` or `job.cancelled` event); completed jobs with no known finish are
 counted in `durationUnknown`. `completedPerHour` is completed jobs divided by the hours from the
@@ -275,7 +276,10 @@ escalations by reason, failed verification runs, failing CI, CI repairs, refused
 `stop.<code>` series per controller stop code seen in the range), **reviewers** (finished reviews
 and CHANGES per reviewer, spec challenges, sent-back counts, median review rounds of finished
 jobs), and **throughput** (verified ticket merges, completed jobs and their median duration, ended
-CI waits and their median). A count is 0 in an empty hour; a median counts in the hour its span
+CI waits and their median). Completed jobs, verified ticket merges, ended CI waits, and failed
+verification runs use the per-sample definitions `orch metrics` uses (`finishedAt`,
+`deliveredTicketMerge`, `ciWaitSamples`, `failedRun` in `src/ops/metrics.ts`); failed verification
+runs are counted from `verification_runs` rows at their `completedAt`, not from events. A count is 0 in an empty hour; a median counts in the hour its span
 ended, is `null` with no spans, and its total is the median over the whole range. Any other
 `hours` is a 400. It writes nothing, and nothing decides from it.
 

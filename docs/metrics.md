@@ -1,13 +1,15 @@
 # Metrics
 
 `orch metrics` prints factory-level measurements computed from what orch already records: job
-rows, job and ticket events, verification runs, and base integrations. It writes nothing, adds no
-instrumentation, and estimates nothing. `--json` returns the same numbers as the text.
+rows, job and ticket events, verification runs, base integrations, and the controller slots'
+session logs. It writes nothing, adds no instrumentation, and estimates nothing. `--json` returns
+the same numbers as the text.
 
 ```sh
 orch metrics                                  # the whole history
 orch metrics --since 2026-11-21 --until 2026-11-28
 orch metrics --repo orch --type bug --mode full --json
+orch metrics --build 8cdae79                  # controller runs of that build, and their jobs
 ```
 
 The read model is `metrics()` in `src/ops/metrics.ts`; `src/cli/metrics.ts` parses and prints.
@@ -110,6 +112,9 @@ before the instant has no `job.resumed` after it; `not-started` with no `stage.s
 
 ## Baseline
 
+The baselines of the session values are in [completion.md](completion.md) (dimensions 1, 3,
+and 6).
+
 Checked read-only on a copy of the database on 2026-11-28:
 
 ```sh
@@ -119,9 +124,89 @@ orch metrics --until 2026-11-29T02:15:00Z
 reports the unattended completion rate as **130 of 155** (83.9%). The cut-off matters: the same
 copy without `--until` reads 133 of 161, because six more controller-run jobs finished after it.
 
+## Controller sessions, delivered tickets, and costs
+
+These come from the measures tickets 0266 and 0267 made recordable: each controller slot's
+append-only session log (`sessions.jsonl`, decision 2026-11-29-controller-session-log), the
+`source` and `choice` on `job.resumed`, `job.cancelled`, and `policy.authorized`, and the
+`waitedMs` and `load` on verification events (decision 2026-11-29-verification-wait-and-load).
+Nothing earlier is back-filled or estimated: a value whose field was not recorded is not covered.
+
+### Units
+
+- **Run:** within one slot's session log, a `start` or `resume` entry together with the next
+  `end` entry (closed), or with none yet (open). Its `build`, `mode`, and `scope` are those of its
+  opening entry; its end code and reason are those of its closing `end`. The active time of a
+  closed run is `end.at - open.at`, clipped to `[since, until)`. An open run has no active time.
+- **End:** every `end` entry. Most close a run; an `end` with no run open (the `discarded` written
+  after an `interrupted`) closes none, but is still an end.
+- **Session:** the runs of one slot that share a non-null `session` id. Each run whose opening
+  entry has `session: null` is a session of its own. A resumed session has several runs and
+  several ends.
+- **Window:** a run is in the window when its span overlaps `[since, until)` (an open run when its
+  opening entry is before `until`); an end when its `at` is inside; a session when any of its runs
+  is.
+- **Verification run** always means a `verification_runs` row; **run** alone means a controller
+  run.
+
+### Filters on these values
+
+- `--repo`, `--since`/`--until`, and `--build` apply to everything. `--repo` is resolved to job
+  identities as above; each identity maps to a controller slot as the dashboard's Repos row does
+  (`repoSlots` in `src/ops/repo.ts`). A run counts for the repository when its slot is that slot or
+  the unscoped (whole-queue) one, so whole-queue hours count for every repository and a
+  per-repository rate understates throughput. When an identity has no resolvable slot, every
+  session value is `null` and `sessions.unresolved` names it.
+- `--build <prefix>` keeps runs whose `build` starts with the prefix (sessions and ends follow their
+  runs; an end that closes no run follows the session's last run), and jobs with a
+  `runner.session` event whose `buildCommit` starts with it.
+- `--type` and `--mode` narrow only the cohort values (delivered tickets, costs, interventions,
+  build split, verification wait, failure by load). A run has no ticket type or job mode, so the
+  session values ignore them, and `sessions.filtersIgnored` and the text say so. Under either, the
+  delivered rate puts a narrowed numerator over unfiltered active hours.
+
+### Table
+
+Each value carries `n of m` or `covered` beside its count. Coverage starts at the first session
+log entry in scope (`sessions.coverageFrom`) for the session values and the rate: a delivered
+ticket merged before it is not covered and is not in the rate, and an open run is not measured.
+For the other values it starts at the first record that carries the field; a sample without it
+is not covered.
+
+| metric                    | definition                                                                                                                                                                                            | source                                                    | denominator                                                                          | kind                         | coverage starts                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------- | -------------------------------------------------------------- |
+| Controller sessions       | Sessions with a run in the window (`sessions.count`)                                                                                                                                                  | session logs                                              | none (a count)                                                                       | exact                        | the first log entry in scope                                   |
+| Controller runs           | Runs in the window, and how many are open (`sessions.runs`); one row per run with its session id, scope, mode, build, start, end, active time, and end code                                           | session logs                                              | none (a count)                                                                       | exact                        | the first log entry in scope                                   |
+| Active hours              | The sum of the active time of closed runs in the window (`sessions.activeMs`), `null` with no log entry in scope. An `interrupted` end is timed at the last heartbeat when known, so it can overstate | session logs                                              | closed runs; an open run is not measured                                             | derived from wall-clock gaps | the first log entry in scope                                   |
+| Ends by code and reason   | `end` entries in the window per `code` and per `reason` (`sessions.ends`); `interrupted` is a killed or crashed run                                                                                   | session logs                                              | none (a count)                                                                       | exact                        | the first log entry in scope                                   |
+| Delivered tickets         | Distinct tickets of completed cohort jobs with a verified ticket merge: `pr.merged` with `ok: true`, a `mergeCommit`, `verified: true`, and a `ticketId`                                              | `pr.merged`                                               | `covered`: merged at or after the first log entry in scope                           | exact                        | the first log entry in scope                                   |
+| Delivered per active hour | Covered delivered tickets divided by active hours (`delivered.perActiveHour`); `null` with no active hours                                                                                            | `pr.merged`, session logs                                 | active hours                                                                         | derived from wall-clock gaps | the first log entry in scope                                   |
+| Cost: base integration    | Integrations of the cohort's jobs, and the sum of their times                                                                                                                                         | `integrations` rows                                       | integrations; one not finished is not timed                                          | derived from wall-clock gaps | every integration row                                          |
+| Cost: re-verification     | The first verification run of a job that started after each of its `merged` integrations, counted and timed                                                                                           | `integrations`, `verification_runs` rows                  | `merged` integrations of the cohort                                                  | derived from wall-clock gaps | every row                                                      |
+| Cost: repeat visits       | Repeat visits ([Repeat visits](#repeat-visits)), counted and timed                                                                                                                                    | stage events                                              | repeat visits; an open one is not timed                                              | derived from wall-clock gaps | every stage event                                              |
+| Cost: discarded work      | Cohort jobs that are `cancelled` or have a `supersededBy`, and the sum of their closed visits                                                                                                         | job rows, stage events                                    | their visits; an open one is not timed                                               | derived from wall-clock gaps | every stage event                                              |
+| Cost: failed and flaky    | Failed verification runs (rows with status `failed`) and `verification.flaky` events                                                                                                                  | `verification_runs`, `verification.flaky`                 | verification runs of the cohort                                                      | exact                        | every row; flags as in Flaky by rule                           |
+| Cost: intervention events | `job.resumed`, `job.cancelled`, and `policy.authorized` events of the cohort, by any actor and source                                                                                                 | job events                                                | `covered`: the events that carry a `source`                                          | exact                        | the first event with a `source`                                |
+| Interventions by source   | Those events per `source` (`dashboard`, `cli`, `controller`, `recovery`; `unrecorded` when absent), each also per finished job, and per `choice.kind`                                                 | job events                                                | finished jobs of the cohort                                                          | exact                        | the first event with a `source`; `choice` on dashboard answers |
+| Build split               | Over closed `build` visits: execution (the durations of the verification runs whose `verification.started` lies in the visit), wait (their `waitedMs`), and agent (the visit minus both)              | stage events, `verification.started`, `verification_runs` | closed `build` visits; one with a run not timed or without `waitedMs` is not covered | derived from wall-clock gaps | the first `verification.started` with `waitedMs`               |
+| Verification wait         | Median and P90 of `waitedMs` on `verification.started`                                                                                                                                                | `verification.started`                                    | `verification.started` events of the cohort                                          | measured by orch             | the first event with `waitedMs`                                |
+| Failure by load           | Verification runs, failed ones, and the failure rate per bucket of `load.start.busy`: `<0.5`, `0.5-0.8`, `>=0.8`                                                                                      | `verification_runs`, `verification.completed`             | verification runs of the cohort; one without `load` is not covered                   | exact                        | the first `verification.completed` with `load`                 |
+
+`source: cli` means "through the CLI", which a `/factory` session uses too, so it never proves a
+person acted (decision 2026-11-29-controller-session-log). Telling headless `/factory` children
+apart needs new instrumentation, which is not here.
+
+### Shared with the dashboard
+
+`src/ops/metrics.ts` exports four per-sample definitions that `metrics()` uses itself and the
+dashboard's `health()` calls: `finishedAt` (a finished job's finish time), `deliveredTicketMerge`
+(the verified ticket merge above), `ciWaitSamples` (closed `ci` visits with their end time and
+duration), and `failedRun` (a failed `verification_runs` row, timed at `completedAt`). `health()`
+keeps its own population, every job bucketed by event time with unfinished jobs included, and
+counts failed verification runs from rows, not events. `/api/runs` takes `total`, `completed`,
+`cancelled`, `active`, and `completionRate` from `metrics(store, { repo })`.
+
 ## Not measured here
 
-Controller sessions and active hours, tickets per active hour, the split of build time into
-agent work, verification, and waiting for verification, and interventions by recorded source
-need new instrumentation. Tokens are in the dashboard's Usage section
-([dashboard.md](dashboard.md)); cost is not recorded. Per-job durations are in `orch job usage`.
+Tokens are in the dashboard's Usage section ([dashboard.md](dashboard.md)); cost is not recorded.
+Per-job durations are in `orch job usage`. Agent transcripts are not read.

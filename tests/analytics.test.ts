@@ -17,7 +17,7 @@ import { rangeOf } from '../src/server/token-usage.ts';
 import type { AgentsView, HealthView, RunsView } from '../src/server/types.ts';
 import { appendEvent } from '../src/storage/events.ts';
 import { claimJob, createJob, getJob, listJobs } from '../src/storage/jobs.ts';
-import { artifacts, events, jobs, reviews } from '../src/storage/schema.ts';
+import { artifacts, events, jobs, reviews, verificationRuns } from '../src/storage/schema.ts';
 import { createTicket } from '../src/storage/tickets.ts';
 import { insertUsage } from '../src/storage/usage.ts';
 import * as drive from './drive.ts';
@@ -743,8 +743,25 @@ describe('GET /api/health', () => {
     ev(a, 'pr.merged', 69, { ok: true, mergeCommit: 'abd', verified: true, ticketId: null });
     ev(a, 'job.reworked', 9, { from: 'ci' });
     ev(a, 'job.reworked', 70, { from: 'ci', integration: true });
-    ev(a, 'verification.completed', 11, { status: 'failed' });
-    ev(a, 'verification.completed', 11, { status: 'passed' });
+    // Failed verification runs are counted from the rows (ticket 0298), not from events.
+    const vrun = (status: 'failed' | 'passed', min: number) =>
+      store.db
+        .insert(verificationRuns)
+        .values({
+          jobId: a,
+          head: 'h',
+          tree: 't',
+          dirty: [],
+          configFingerprint: 'f',
+          policySource: 'baseline',
+          status,
+          startedAt: at(min * MIN),
+          completedAt: at(min * MIN),
+        })
+        .run();
+    vrun('failed', 11);
+    vrun('passed', 11);
+    ev(a, 'verification.completed', 65, { status: 'failed' }); // an event without a row: not counted
     ev(a, 'ci.observed', 12, { outcome: 'failing' });
     ev(a, 'ci.observed', 13); // a `pr status` observation: no outcome
 

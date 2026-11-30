@@ -324,7 +324,8 @@ describe('nothing decides from the log (AC6)', () => {
       (m) => m[1] ?? '',
     );
 
-  it('no src/ module but runner-state.ts takes readSessionLog, and run.ts imports the writer', () => {
+  // The one report that reads it (ticket 0298): `orch metrics`, which the controller never imports.
+  it('no src/ module but runner-state.ts and ops/metrics.ts takes readSessionLog, and run.ts imports the writer', () => {
     const src = join(import.meta.dirname, '..', 'src');
     const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) =>
       /\.tsx?$/.test(f),
@@ -335,9 +336,14 @@ describe('nothing decides from the log (AC6)', () => {
         (names) => names.includes('readSessionLog') || names.includes('*'),
       ),
     );
-    expect(readers).toEqual([]);
-    const run = imports(readFileSync(join(src, 'ops', 'run.ts'), 'utf8'));
+    expect(readers).toEqual([join('ops', 'metrics.ts')]);
+    const runText = readFileSync(join(src, 'ops', 'run.ts'), 'utf8');
+    const run = imports(runText);
     expect(run.join()).toContain('appendSessionLog');
+    expect(run.join()).not.toContain('readSessionLog');
+    const importsMetrics = (text: string) => /from\s+'[^']*metrics\.ts'/.test(text);
+    expect(importsMetrics(runText)).toBe(false);
+    expect(importsMetrics("import { metrics } from './metrics.ts';")).toBe(true);
     // The check itself sees a reader.
     expect(imports("import { readSessionLog } from './runner-state.ts';")).toEqual([
       '{ readSessionLog }',
