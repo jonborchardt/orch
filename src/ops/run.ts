@@ -1164,10 +1164,9 @@ const passesOver = (r: TicketResult): boolean =>
 
 /**
  * Whether the queue continues this in-progress ticket's job (decision
- * 2026-11-24-queue-resumes-stranded-tickets): active, pending or running, or failed or
- * interrupted (resumable, as `orch do` resumes them; ticket 0305), not waiting for a person or on
- * another ticket, and nobody holds a live lease on it. Read from the job row and ticket links,
- * never from events.
+ * 2026-11-24-queue-resumes-stranded-tickets): active (pending, running, failed, or interrupted;
+ * ticket 0305), not waiting for a person or on another ticket, and nobody holds a live lease on
+ * it. Read from the job row and ticket links, never from events.
  */
 export function stranded(store: Store, jobId: string | null): boolean {
   if (jobId === null) return false;
