@@ -63,6 +63,32 @@ describe('parsing authority', () => {
     expect(() => local({ authority: 'both' })).toThrow(/verification.authority must be one of/);
   });
 
+  it('formatPolicy writes regression (defaults omitted) and round-trips it', () => {
+    const vitest = { command: 'npx', args: ['vitest', 'run'] };
+    for (const regression of [vitest, { ...vitest, cwd: 'pkg', timeoutMs: 1_800_000 }]) {
+      for (const extra of [{}, { authority: 'ci' }]) {
+        const p = local({ ...extra, regression });
+        expect(p.regression).toBeDefined();
+        expect(parsePolicyText(formatPolicy(p))).toEqual(p);
+      }
+    }
+    expect(formatPolicy(local({ regression: vitest }))).not.toMatch(/cwd|timeoutMs/);
+    expect(formatPolicy(local())).not.toContain('regression');
+    expect(formatPolicy(local({ authority: 'ci' }))).not.toContain('regression');
+  });
+
+  it("orch's own factory.json turns on the bug-regression gate (ticket 0270)", () => {
+    const p = parsePolicyText(readFileSync(join(installRoot(), 'factory.json'), 'utf8'));
+    expect(p.regression).toEqual({
+      command: 'npx',
+      args: ['vitest', 'run'],
+      cwd: '.',
+      timeoutMs: 1_800_000,
+    });
+    expect(p.authority).toBe('ci');
+    expect(p.commands.map((c) => c.id)).toEqual(['typecheck', 'lint', 'format', 'build']);
+  });
+
   it('a change of authority is a policy change; local -> ci weakens', () => {
     const ci = local({ authority: 'ci' });
     expect(diffPolicy(local(), ci)).toEqual({

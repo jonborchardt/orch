@@ -37,6 +37,9 @@ Hard rules:
   `verification.regression`, `orch verify` reports `failed` and every gate refuses the job until
   that test fails on the merge base and passes at HEAD. Never reclassify the ticket
   (`orch ticket edit --type`) yourself; if no such test is possible, say so and escalate.
+  A defect that cannot fail deterministically (flaky, load-dependent) escalates with a reason
+  naming `orch ticket edit <key> --type chore` for a person to run; never rerun the test until a
+  lucky red, which is not evidence.
 - Never edit `factory.json`, CI workflows, or test configuration to make a check pass. If the
   repository has no `factory.json`, propose one (commands the project's own instructions name,
   argument arrays, no shell strings) and say so in `build.md`; a human must accept it, and the

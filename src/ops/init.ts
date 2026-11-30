@@ -110,6 +110,9 @@ export function initRepo(input: InitInput): InitResult {
     );
   }
   const policy = parsePolicy({ verification: { commands: raw } });
+  // `--force` keeps the replaced file's regression command; an absent or unparseable file contributes nothing.
+  const regression = existingRegression(target);
+  if (regression) policy.regression = regression;
   writeAtomically(target, formatPolicy(policy));
   const push = tryGit(info.root, 'remote', 'get-url', 'origin') ? ' && git push' : '';
   return {
@@ -125,6 +128,14 @@ export function initRepo(input: InitInput): InitResult {
       'Start a job: /factory <request> in Claude Code, or orch factory start --title <t> --session <name>',
     ],
   };
+}
+
+function existingRegression(file: string): VerificationPolicy['regression'] {
+  try {
+    return parsePolicyText(readFileSync(file, 'utf8')).regression;
+  } catch {
+    return undefined;
+  }
 }
 
 function describe(checks: readonly RawCheck[]): string[] {

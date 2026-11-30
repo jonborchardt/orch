@@ -138,7 +138,30 @@ export function formatPolicy(policy: VerificationPolicy): string {
     ...(c.timeoutMs === DEFAULT_TIMEOUT_MS ? {} : { timeoutMs: c.timeoutMs }),
   }));
   const ci = authorityOf(policy) === 'ci' ? { authority: 'ci' } : {};
-  return JSON.stringify({ verification: { ...ci, commands } }, null, 2) + '\n';
+  const r = policy.regression;
+  const regression = r
+    ? {
+        regression: {
+          command: r.command,
+          args: r.args,
+          ...(r.cwd === '.' ? {} : { cwd: r.cwd }),
+          ...(r.timeoutMs === DEFAULT_TIMEOUT_MS ? {} : { timeoutMs: r.timeoutMs }),
+        },
+      }
+    : {};
+  return JSON.stringify({ verification: { ...ci, commands, ...regression } }, null, 2) + '\n';
+}
+
+/**
+ * What a bug job does when its fix cannot show a deterministic red (decision
+ * 2026-11-25-bug-regression-evidence): escalate; a person reclassifies the ticket.
+ */
+export function regressionEscalation(ticketKey: string): string {
+  return (
+    `If the defect cannot fail deterministically (flaky, load-dependent), escalate the job: a ` +
+    `person, never an agent, runs orch ticket edit ${ticketKey} --type chore; a red obtained by ` +
+    'chance (retrying until the test fails) is not accepted as evidence.'
+  );
 }
 
 function parseCheck(item: unknown, where: string): VerificationCheckSpec {
