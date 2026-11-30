@@ -3,16 +3,11 @@
  * unattended run, printed by the CLI and mailed as is (`reportRunMail`). Pure formatting of a
  * `RunSummary`: what merged, what needs you, what was passed over, and what it cost.
  */
+import { BASE_FAILING } from '../core/retake.ts';
 import { ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import { choiceLine } from './actions.ts';
 import type { MergedTicket, RunSummary, WaitingJob } from './run.ts';
 import type { TokenCounts } from '../server/types.ts';
-
-/**
- * The ticket code of a job whose failing checks fail on its base branch too: it waits in ci for a
- * green base, which needs no person (decision 2026-11-28-base-failures-wait-not-escalate).
- */
-export const BASE_FAILING = 'base-failing';
 
 const NEEDS_YOU = ['needs-human', 'blocked', 'refused'];
 const waitsForBase = (t: RunSummary['tickets'][number]) => t.code === BASE_FAILING;
@@ -92,6 +87,10 @@ export function formatSummary(s: RunSummary): string {
   if (other.length + s.skipped.length > 0) lines.push('', 'Passed over');
   for (const t of other) lines.push(`${ticketKey(t.ticketId)} ${t.outcome}: ${t.reason}`);
   for (const k of s.skipped) lines.push(`${ticketKey(k.ticketId)} passed over: ${k.reason}`);
+  if (s.spent.length > 0) lines.push('', `Attempt bound reached (${String(s.spent.length)})`);
+  for (const t of s.spent) {
+    lines.push(`${ticketKey(t.ticketId)} attempted ${String(t.attempts)} times this session`);
+  }
   return lines.join('\n');
 }
 

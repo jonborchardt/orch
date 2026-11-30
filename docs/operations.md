@@ -80,8 +80,8 @@ which runs alone; a second start that overlaps a live one is refused, see
 `runner.json` (`<data>/` for the whole queue, `<data>/runners/<key>/` for a repository), and
 loops:
 
-1. First take again a ticket passed over in this session for a person whose job a person has
-   since moved on (decision 2026-11-24-default-needs-human-choices). Else look for a stranded
+1. First take again a ticket passed over in this session whose condition changed (see
+   [Taking a passed-over ticket again](#taking-a-passed-over-ticket-again)). Else look for a stranded
    in-progress ticket: its active job is `pending` or `running`, not in
    `needs-human` or `completed`, and unowned or with an expired lease (for example one sent back
    with `orch factory resume <job> --to build --release`), and the ticket was not passed over in
@@ -106,9 +106,10 @@ loops:
    job's branch head, and its builder merges the base and resolves the conflicts.
 6. A ticket whose merge was verified and whose lifecycle says `done` is finished; take the next.
 
-A ticket whose job waits for a person is released and passed over for the rest of the session,
-until a person decides it on the dashboard: the running queue then takes it again before the next
-ready ticket (decision 2026-11-24-default-needs-human-choices). The queue takes the next ready
+A ticket whose job waits for a person is released and passed over until a person decides it on
+the dashboard: the running queue then takes it again before the next ready ticket (decision
+2026-11-24-default-needs-human-choices). Every passed-over ticket is reconsidered the same way
+when its own condition changes ([Taking a passed-over ticket again](#taking-a-passed-over-ticket-again)). The queue takes the next ready
 ticket, and the end-of-session summary lists the passed-over ticket
 with its next step. So is a completed job whose merge only a person can unblock (`personMergeStep`
 in `src/core/workflow.ts`): `workflow-changed` (next step: Merge on the dashboard),
@@ -381,6 +382,36 @@ wrong", timeouts, network errors; never a refusal or a rate limit) is first retr
 ends the wait. A ticket of a repository without the merge
 opt-in is not an outcome: the queue records it as skipped and moves on. `orch do` reports its one
 ticket's outcome and exits either way.
+
+### Taking a passed-over ticket again
+
+Before each pick the queue asks `retake` in `src/core/retake.ts` about every ticket it passed
+over in this session, from the job row, its ticket links, the session record, and the merge
+configuration only (never GitHub or Git; decision
+2026-11-29-passed-over-tickets-are-reconsidered). The first one it takes is attempted directly,
+before any stranded or ready ticket, the way `orch do` would, so a completed job goes straight to
+`mergeJob`. "Ended after it" means a later result of the same session.
+
+| code                                    | taken again once                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------- |
+| `needs-human` (an escalation)           | a person moved its job on: out of needs-human, not cancelled, no live lease       |
+| `claimed`, `ownership`                  | its job has no live lease (released, or expired)                                  |
+| skipped for the merge opt-in            | the repository is in `mergeRepos` (`orch factory config merge enable`)            |
+| `not-authorized`                        | the same                                                                          |
+| `ci-pending`                            | another ticket ended after it, or 30 minutes passed (`CI_PENDING_RETAKE_SECONDS`) |
+| `pr-draft`, `head-changed`, `pr-closed` | the job row's `prState` or `ciHead` differs from when it ended                    |
+| `no-progress`, `error`                  | another ticket ended after it; two attempts at most                               |
+| `waiting-on-ticket`                     | its job no longer waits on another ticket                                         |
+| `base-failing`                          | another ticket ended `done` after it                                              |
+| any other code                          | none: it stays passed over for the session                                        |
+
+`prState` and `ciHead` change only when something reads GitHub (`orch gh pr status`, the
+dashboard, the recovery worker): fixing the PR on GitHub alone takes it again only after such a
+read, and removing unverified commits leaves `ciHead` unchanged, so `head-changed` then needs
+`orch do <ticket>`. Whatever the code, a ticket is attempted at most three times per session
+(`MAX_ATTEMPTS`); the count is `attempts` in `runner.json`, kept across `orch resume` (continuing
+the ticket in flight is the same attempt). The end-of-session summary lists the passed-over
+tickets that reached their bound under "Attempt bound reached".
 
 ### Runner events on the job
 

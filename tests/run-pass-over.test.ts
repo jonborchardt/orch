@@ -49,19 +49,25 @@ describe('the queue passes over a ticket-specific outcome', () => {
     });
   });
 
-  it('a code no list ever named (no-progress) is passed over too', async () => {
+  it('a no-progress ticket is passed over, then tried once more after another ticket ended', async () => {
     const first = ticket('Stuck', { priority: 'P1' });
     const second = ticket('Plain', { priority: 'P2' });
     const l = launcher(idle, idle, done);
 
     const s = await queue(l);
 
-    expect(s.tickets.map((t) => [t.ticketId, t.outcome, t.code])).toEqual([
-      [first, 'blocked', 'no-progress'],
-      [second, 'done', 'done'],
+    const jobFirst = jobsOf(first)[0]?.id;
+    expect(l.calls.map((c) => c.jobId)).toEqual([
+      jobFirst,
+      jobFirst,
+      jobsOf(second)[0]?.id,
+      jobFirst,
     ]);
-    expect(l.calls).toHaveLength(3);
-    expect(s.reason).toBe('no ready ticket is left that can be started (1 passed over)');
+    expect(s.tickets.map((t) => [t.ticketId, t.outcome, t.code])).toEqual([
+      [second, 'done', 'done'],
+      [first, 'done', 'done'],
+    ]);
+    expect(s.reason).toBe('no ready ticket is left');
   });
 
   it('a run-ending code (claude-failed) ends the run before the next ticket', async () => {

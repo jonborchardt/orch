@@ -193,6 +193,8 @@ describe('orch start: the queue', () => {
     let theirs = '';
     race.before = () => {
       theirs = dispatchJob(store, { ticket: id, session: 'someone-else', cwd: clone }).job.id;
+      // The other session holds its job, so the queue does not take the ticket again (ticket 0263).
+      claimJob(store, theirs, { session: 'someone-else' });
     };
     const l = launcher(done);
 
