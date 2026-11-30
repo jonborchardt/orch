@@ -136,6 +136,26 @@ describe('orch init: writing factory.json', () => {
     expect(parsePolicyText(readFileSync(r.path, 'utf8')).commands[0]?.id).toBe('noop');
   });
 
+  it('--force keeps the replaced file regression block, and only when that file parses', () => {
+    const dir = repo();
+    const file = join(dir, 'factory.json');
+    const regression = { command: 'npx', args: ['vitest', 'run'], timeoutMs: 1_800_000 };
+    writeFileSync(
+      file,
+      JSON.stringify({ verification: { authority: 'ci', commands: [], regression } }),
+    );
+    const before = parsePolicyText(readFileSync(file, 'utf8')).regression;
+    initRepo({ cwd: dir, commands: [NODE_OK], force: true });
+    expect(parsePolicyText(readFileSync(file, 'utf8')).regression).toEqual(before);
+    for (const old of ['{"verification":{"commands":[]}}', '{ not json', '{"verification":1}']) {
+      writeFileSync(file, old);
+      initRepo({ cwd: dir, commands: [NODE_OK], force: true });
+      const text = readFileSync(file, 'utf8');
+      expect(text).not.toContain('regression');
+      expect(parsePolicyText(text).regression).toBeUndefined();
+    }
+  });
+
   it('rejects invalid commands before writing anything', () => {
     const dir = repo();
     expect(() => initRepo({ cwd: dir, commands: ['Bad Id=node -e 0'] })).toThrow(ValidationError);

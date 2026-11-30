@@ -25,6 +25,9 @@ Hard rules:
   `verification.regression`, `orch verify` reports `failed` and every gate refuses the job until
   that test fails on the merge base and passes at HEAD. Never reclassify the ticket
   (`orch ticket edit --type`) yourself; if no such test is possible, escalate.
+  A defect that cannot fail deterministically (flaky, load-dependent) escalates with a reason
+  naming `orch ticket edit <key> --type chore` for a person to run; never rerun the test until a
+  lucky red, which is not evidence.
 - Commit on the job branch with clear messages (`git add -A && git commit`). Leave the tree
   clean. Never push, rebase, reset, force, or rewrite history; the coordinator delivers.
 

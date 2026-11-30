@@ -13,6 +13,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { jobArtifactDir } from '../src/core/paths.ts';
+import { ticketKey } from '../src/core/tickets.ts';
 import { jobs, regressionRuns } from '../src/storage/schema.ts';
 import { createTicket } from '../src/storage/tickets.ts';
 import { type Ctx, head, POLICY, start, verify } from './drive.ts';
@@ -40,12 +41,20 @@ function baseline(
   gitIn(clone, 'push', '-q', 'origin', 'main');
 }
 
-function job(type: 'bug' | 'feature' = 'bug'): Ctx {
+function job(type: 'bug' | 'feature' = 'bug'): Ctx & { key: string } {
   const c = start(store, clone);
   const t = createTicket(store, { title: 'Add is wrong', type, repo: 'r', repoPath: '/r' });
   store.db.update(jobs).set({ ticketId: t.id }).where(eq(jobs.id, c.id)).run();
   inBuild(c);
-  return c;
+  return { ...c, key: ticketKey(t.id) };
+}
+
+/** Ticket 0270: a refusal names the interim path for a defect that cannot fail deterministically. */
+function expectEscalation(hint: string | null, key: string) {
+  expect(hint).toContain(`orch ticket edit ${key} --type chore`);
+  expect(hint).toContain('a person, never an agent, runs');
+  expect(hint).toContain('a red obtained by chance');
+  expect(hint).toContain('is not accepted');
 }
 
 const rows = (c: Ctx) =>
@@ -118,6 +127,7 @@ describe('bug-fix regression evidence', () => {
     expect(out.status).toBe('failed');
     expect(out.hint).toContain('test passed at the base (not red)');
     expect(out.hint).toContain(`verification/${String(out.runId)}/regression-red.log`);
+    expectEscalation(out.hint, c.key);
     expect(out.regression).toMatchObject({
       status: 'not-red',
       files: ['tests/ok.test.js'],
@@ -143,6 +153,7 @@ describe('bug-fix regression evidence', () => {
     const r = verify(store, c);
     expect(r.status).toBe('failed');
     expect(r.regression).toMatchObject({ status: 'no-tests', files: [], red: null, green: null });
+    expectEscalation(r.hint, c.key);
     expect(rows(c)).toHaveLength(1);
     expect(existsSync(log(c, r.runId ?? 0, 'red'))).toBe(false);
     expectClean(c, sha);

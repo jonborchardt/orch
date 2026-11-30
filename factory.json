@@ -6,6 +6,7 @@
       { "id": "lint", "command": "npm", "args": ["run", "lint"], "required": true },
       { "id": "format", "command": "npm", "args": ["run", "format:check"], "required": true },
       { "id": "build", "command": "npm", "args": ["run", "build"], "required": true }
-    ]
+    ],
+    "regression": { "command": "npx", "args": ["vitest", "run"], "timeoutMs": 1800000 }
   }
 }

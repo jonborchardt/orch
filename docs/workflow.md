@@ -1272,7 +1272,21 @@ green exit codes and logs) and a `verification.regression` event, with status `p
 nothing runs), or `exempt` (every changed path is `*.md`; nothing runs). `orch verify` reports it
 as `regression` (`null` for a non-bug job or a policy without the command); a reused run reports
 the latest attempt for the same HEAD and fingerprint. Any non-zero exit at the base counts as red,
-including a test that cannot import code the base lacks.
+including a test that cannot import code the base lacks; such a red does not show the bug, so a
+reviewer should not accept it. When a test needs a fixture module the base lacks, put the fixture
+under a path `src/core/sensitive.ts` labels `tests` (for example `tests/`): test paths stay at HEAD
+on the red side, while a non-test module is removed there, so the red is the test's own assertion.
+Changed files labelled `tests` that are not test files themselves (`tests/helpers.ts`,
+`*-fixture.ts`, `e2e/`) are appended too; when they are the only ones, the runner finds no test
+file on either side and the record is `not-green`.
+
+orch's own `factory.json` sets the command, so orch's bug tickets carry this evidence:
+`{ "command": "npx", "args": ["vitest", "run"], "timeoutMs": 1800000 }` (Vitest on the changed
+test files; 30 minutes per side, since a file's tests run serially and one CLI-heavy file can take
+minutes on a loaded Windows machine). `tests/verify-regression-vitest.test.ts` proves it: it reads
+that block from the committed file and drives a fixture bug red at the base and green at HEAD.
+`orch init --force` keeps an existing parseable file's `regression` block when it rewrites the
+policy.
 
 The record is a gate (decision
 [2026-11-25-bug-regression-evidence](decisions/2026-11-25-bug-regression-evidence.md)). It applies
@@ -1288,6 +1302,14 @@ this: completing build, simplify, and approve, delivery, and the integration row
 regression logs, and never reuses it. There is no waiver flag: a human who decides the ticket is
 not a bug reclassifies it (`orch ticket edit <key> --type chore`), which lifts the gate at once
 and stays in the ticket's history. Agents never reclassify.
+
+Intermittent and environmental defects (flaky, load- or timing-dependent) cannot show a
+deterministic red. Until evidence rules exist for them, such a job escalates: the needs-human
+reason names `orch ticket edit <key> --type chore`, a person (never an agent) decides and runs it,
+and the change is recorded in the ticket's history. A red obtained by chance, by rerunning until
+the test happens to fail, is never evidence. The refusal hint of `orch verify` for a bug job says
+so with the ticket's key. When the gate was enabled for orch itself (ticket 0270), orch had no open
+bug ticket of this kind.
 
 **What a run records** (`verification_runs`, `verification_checks`): job, run id, commit and tree,
 dirty files (always none, since a dirty worktree is refused), the policy fingerprint and where it

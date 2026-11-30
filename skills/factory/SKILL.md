@@ -215,7 +215,9 @@ with it. When the effective policy sets `verification.regression`, orch runs tha
 merge base and green at HEAD on `orch verify`; without a `passed` or `exempt` record for HEAD the
 run reports `failed` and build, simplify, approve, and delivery are refused. Neither you nor any
 agent reclassifies the ticket (`orch ticket edit --type`) to lift it; a job that cannot add such a
-test escalates, and a human decides.
+test escalates, and a human decides. A defect that cannot fail deterministically (flaky,
+load-dependent) escalates with a reason naming `orch ticket edit <key> --type chore` (the ticket's
+real key) for a person to run; never retry the test until a lucky red, which is not evidence.
 
 ### Fast jobs
 

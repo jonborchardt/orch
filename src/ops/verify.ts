@@ -35,6 +35,7 @@ import {
   scanDiff,
   type SensitiveReport,
 } from '../core/sensitive.ts';
+import { ticketKey } from '../core/tickets.ts';
 import {
   type Authority,
   authorityOf,
@@ -45,6 +46,7 @@ import {
   type PolicyDiff,
   policyFingerprint,
   type PolicySource,
+  regressionEscalation,
   regressionPlan,
   regressionReason,
   type RegressionStatus,
@@ -574,7 +576,8 @@ function runPolicy(
       : refused
         ? `The checks passed, but ${refused.reason}` +
           (refused.logs.length ? `; see ${refused.logs.join(', ')}` : '') +
-          '. Add a test that fails on the merge base and passes with the fix, commit, and run orch verify again.'
+          '. Add a test that fails on the merge base and passes with the fix, commit, and run orch verify again. ' +
+          regressionEscalation(ticketKey(job.ticketId ?? 0))
         : null,
     reused: false,
     regression,
