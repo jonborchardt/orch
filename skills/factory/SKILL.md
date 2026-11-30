@@ -34,6 +34,10 @@ Rules that are never relaxed:
   it on the dashboard (or commits one with `orch init`). `plan.verification.policy.authorization ===
 'required'` (the worktree changed the policy) also needs that human acceptance.
 - Put every path in `plan.sensitive.needsReview` into the reviewer prompts.
+- Put every item of `plan.sensitive.coverage` (disabled, removed, or deleted tests) into the
+  reviewer and approver prompts, and carry each into the `## Test coverage changes` section of
+  `round-N/consolidated.md` with the reviewers' reason; orch refuses review and approve
+  completion while an item has no `- <item> — <reason>` line there or in `decision.md`.
 - Escalate rather than approve around a blocking finding.
 - Never run `git push --force`, `gh pr merge`, `gh pr ready`, or `gh run rerun`; never push outside
   `orch gh push`; never delete branches or worktrees. `orch gh ci` requests the bounded re-runs

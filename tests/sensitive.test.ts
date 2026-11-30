@@ -10,6 +10,9 @@ import {
   buildReport,
   classifyChanges,
   classifyPath,
+  coverageItems,
+  coverageLine,
+  coverageReasons,
   policyScriptPaths,
   scanDiff,
   sensitiveSummary,
@@ -231,6 +234,48 @@ describe('classification (pure)', () => {
     const authorized = buildReport([], scanDiff(''), null, true);
     expect(authorized.authorization).toBe('authorized');
     expect(authorized.needsReview).toBe(false);
+  });
+
+  it('test coverage items: one label per disabled line, removed-definition file, deleted test file (ticket 0278)', () => {
+    const diff = [
+      '+++ b/src/a.test.ts',
+      "+it.skip('x — y', () => {});",
+      "+it.skip('x — y', () => {});",
+      '+++ b/src/b.test.ts',
+      "-it('gone', () => {});",
+    ].join('\n');
+    const report = buildReport(
+      [
+        { path: 'src/a.test.ts', status: 'modified' },
+        { path: 'src/b.test.ts', status: 'modified' },
+        { path: 'src/c.test.ts', status: 'deleted' },
+        { path: 'src/d.test.ts', status: 'added' },
+      ],
+      scanDiff(diff),
+      null,
+      false,
+    );
+    const skip = "src/a.test.ts: disabled test: it.skip('x — y', () => {});";
+    const removed = 'src/b.test.ts: test definitions removed';
+    const deleted = 'src/c.test.ts: test file deleted';
+    expect(report.coverage).toEqual([skip, removed, deleted]);
+    expect(coverageItems([], scanDiff(''))).toEqual([]);
+
+    // Entries live under the heading (any level, any case) up to the next heading; the label is a
+    // prefix, so a delimiter inside the test line does not split it; an empty reason is no entry.
+    const text = [
+      `- ${deleted} — outside the section`,
+      '### test COVERAGE changes',
+      coverageLine(skip, 'quarantined, ticket 12'),
+      coverageLine(removed, ''),
+      '## Next',
+      coverageLine(deleted, 'too late'),
+    ].join('\n');
+    expect(coverageReasons(report.coverage, text)).toEqual([
+      { item: skip, reason: 'quarantined, ticket 12' },
+      { item: removed, reason: null },
+      { item: deleted, reason: null },
+    ]);
   });
 });
 

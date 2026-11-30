@@ -28,6 +28,11 @@ Rules:
   `factory.json`, disabled or removed tests) get a `## Sensitive changes` section in your review:
   read the actual diff of each and say whether a check was added, removed, or weakened. A new test
   is not a finding; a skipped, deleted, or weakened one is at least MAJOR.
+- Test coverage changes (listed in your prompt from `plan.sensitive.coverage`: each disabled test,
+  file with test definitions removed, and deleted test file) get a `## Test coverage changes`
+  section in your review: one line per item, `- <item> — <reason>`, copying the item exactly and
+  saying why the weakening is or is not acceptable. The consolidation and the decision must carry
+  the same section; orch refuses review and approval while an item has no entry with a reason.
 - Stay inside your ownership (below) and the spec's scope. Do not report style preferences or
   unrelated improvements as findings; at most list them under `## Out of scope (not counted)`.
 - A scope gap is BLOCKING, whatever your ownership: anything the spec puts in scope that the diff

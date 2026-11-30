@@ -13,6 +13,7 @@ import { runInstall } from '../src/cli/install.ts';
 import { TICKET_HELP } from '../src/cli/ticket.ts';
 import { checkArtifact } from '../src/core/artifact-rules.ts';
 import { installRoot } from '../src/core/paths.ts';
+import { COVERAGE_HEADING, coverageReasons } from '../src/core/sensitive.ts';
 import { MODELS, ROLES } from '../src/core/roles.ts';
 import { tempDir } from './helpers.ts';
 
@@ -100,6 +101,14 @@ describe('agents', () => {
     expect(approver).toContain('REWORK-SPEC');
     for (const r of ROLES.filter((x) => x.kind === 'review')) {
       expect(read(r.agent), r.agent).toContain('A scope gap is BLOCKING, whatever your ownership');
+    }
+    // Ticket 0278: every reviewer and the approver write the Test coverage changes section.
+    for (const agent of [
+      ...ROLES.filter((x) => x.kind === 'review').map((x) => x.agent),
+      'factory-approver',
+    ]) {
+      expect(read(agent), agent).toContain(`## ${COVERAGE_HEADING}`);
+      expect(read(agent), agent).toContain('plan.sensitive.coverage');
     }
     expect(read('factory-spec-challenger')).toContain(
       'A spec that drops part of the request gets CHANGES unless the request itself or a human said to leave it out',
@@ -208,6 +217,14 @@ describe('skill', () => {
     }
     // build.md's Validation lists each targeted check as run with its result, or as not run.
     expect(template('build.md')).toContain('not run');
+    // Ticket 0278: the review, consolidated, and decision templates carry a Test coverage changes
+    // section whose example entry satisfies the gate's own entry rule.
+    for (const h of ['round-N/review-<reviewer>.md', 'round-N/consolidated.md', 'decision.md']) {
+      const body = template(h);
+      expect(body, h).toContain(`## ${COVERAGE_HEADING}`);
+      const example = /^- (.+?: disabled test: .+?;) — /m.exec(body)?.[1] ?? '';
+      expect(coverageReasons([example], body)[0]?.reason, h).toBeTruthy();
+    }
   });
 
   it('the fast builder is the one fast-job agent and escalates instead of widening scope', () => {
