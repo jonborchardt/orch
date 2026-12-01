@@ -3,7 +3,7 @@
  * write is an owner mutation through `mutate` in jobs.ts, so a revoked token stops the record
  * mid-run and the run stays `running` (which never counts as evidence).
  */
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { NotFoundError, ValidationError } from '../core/errors.ts';
 import { type Flake, FLAKY_EVENT } from '../core/flake.ts';
@@ -460,7 +460,7 @@ export function recordFailures(db: Db, rows: readonly FailureInput[]): number {
 }
 
 /** A recorded failure with what classifying it needs from its run and job. */
-export interface FailureRow {
+interface FailureRow {
   runId: number;
   jobId: string;
   repo: string;
@@ -495,13 +495,11 @@ export function allFailures(db: Db): FailureRow[] {
       configFingerprint: verificationRuns.configFingerprint,
       policySource: verificationRuns.policySource,
       policyHead: verificationRuns.policyHead,
-      completedAt: verificationRuns.completedAt,
-      startedAt: verificationRuns.startedAt,
+      at: sql<string>`coalesce(${verificationRuns.completedAt}, ${verificationRuns.startedAt})`,
     })
     .from(verificationFailures)
     .innerJoin(verificationRuns, eq(verificationRuns.id, verificationFailures.runId))
     .innerJoin(jobs, eq(jobs.id, verificationRuns.jobId))
     .orderBy(verificationFailures.id)
-    .all()
-    .map(({ completedAt, startedAt, ...r }) => ({ ...r, at: completedAt ?? startedAt }));
+    .all();
 }

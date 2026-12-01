@@ -57,7 +57,7 @@ export interface VerifyOutcome {
 }
 
 /** `filter` is the --repo and --test given, so an empty result names what matched nothing. */
-export function formatHistory(
+function formatHistory(
   rows: readonly TestHistory[],
   days: number,
   filter: { repo?: string | undefined; test?: string | undefined } = {},

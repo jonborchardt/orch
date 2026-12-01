@@ -806,7 +806,7 @@ function failuresOf(
   return { rows, logs };
 }
 
-export interface FailureBackfill {
+interface FailureBackfill {
   /** Failed runs in the store. */
   runs: number;
   /** Failure rows added by this pass. */
@@ -908,14 +908,14 @@ function histories(store: Store, days: number, nowMs: number) {
       passedOnTree: passed.has(treeKey(r)),
     });
   }
-  const tests = new Map<string, TestHistory>();
-  for (const [key, g] of groups) {
-    tests.set(key, { ...g.test, jobs: g.jobs.size, class: classify(g.facts) });
+  for (const g of groups.values()) {
+    g.test.jobs = g.jobs.size;
+    g.test.class = classify(g.facts);
   }
-  return { rows, tests };
+  return { rows, tests: new Map([...groups].map(([k, g]) => [k, g.test])) };
 }
 
-export interface HistoryFilter {
+interface HistoryFilter {
   /** A checkout path, a repository identity, or its last segment (`repoFilter`). */
   repo?: string | undefined;
   /** A substring of `file > name`. */
