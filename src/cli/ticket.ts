@@ -257,7 +257,6 @@ export function runTicket(
       if (rest[0] !== 'add') throw new UsageError('Usage: orch ticket asset add <id> <file>');
       return addTicketAsset(store, id(1), need(rest[2], '<file>'), { revision: o.revision, actor });
     case 'cause': {
-      const usage = 'Usage: orch ticket cause add|set <bug> <job> | list <id>';
       if (rest[0] === 'list') return causeList(store, id(1));
       if (rest[0] === 'add') {
         return act(id(1), 'cause-add', {
@@ -273,7 +272,7 @@ export function runTicket(
           status: need(o.status, '--status <s>'),
         });
       }
-      throw new UsageError(usage);
+      throw new UsageError('Usage: orch ticket cause add|set <bug> <job> | list <id>');
     }
     case undefined:
       throw new UsageError(TICKET_HELP);
