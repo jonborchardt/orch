@@ -83,8 +83,10 @@ roadmap is aimed at outcomes and not at a list of tickets.
 - **Intended outcome:** defects that escape are measured and attributed; bug fixes carry regression
   evidence where one can exist; test weakening is accounted for; quality does not fall as throughput
   rises.
-- **Observed by:** a metric, not yet computed: escaped defects (a bug ticket traced to the merged
-  job that introduced it) per merged ticket, read next to dimension 6. Regression evidence is a
+- **Observed by:** `orch metrics`' corrective tickets per 100 merged jobs (confirmed, and
+  confirmed or inferred, from recorded causes; by category, ticket type, and merge week;
+  [metrics.md](metrics.md#corrective-tickets)) and the Agents section's reviewer escapes, read next
+  to dimension 6. Regression evidence is a
   documented guarantee where a repository's policy sets `verification.regression`
   ([2026-11-25-bug-regression-evidence](decisions/2026-11-25-bug-regression-evidence.md),
   `tests/verify-regression-gate.test.ts`). Disabled and removed tests are labelled, not prevented

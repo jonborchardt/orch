@@ -421,7 +421,7 @@ describe('Runs and Agents sections', () => {
       fixed: 0,
       unresolved: 1,
       falseAlarms: { total: 1, declined: 0, overruled: 1, vanished: 0 },
-      escapes: { total: 1, ciRepair: 0, bug: 0, revert: 1 },
+      escapes: { total: 1, of: 4, ciRepair: 0, confirmed: 1, inferred: 0, suspected: 2 },
       medianMs: 60_000,
     };
     const builderModel = (model: string, meanTokens: number | null): BuilderModelRow => ({
@@ -473,7 +473,7 @@ describe('Runs and Agents sections', () => {
       '0',
       '1',
       '1 (declined 0, overruled 1, vanished 0)',
-      '1 (CI repair 0, bug 0, revert 1)',
+      '1 of 4 (CI repair 0, confirmed 1, inferred 0; suspected 2 not counted)',
       '1m',
     ]);
     expect(within(table).getAllByText('not recorded')).toHaveLength(1);
@@ -487,7 +487,9 @@ describe('Runs and Agents sections', () => {
         'Tokens per model are not measured for reviewers; the per-role Tokens above are.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/orch records no Git revert/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Escapes come from recorded causes.*inferred is a blame candidate/),
+    ).toBeInTheDocument();
     const builders = screen.getByRole('table', { name: 'Builders by model' });
     const tokens = (m: string) =>
       within(builders)

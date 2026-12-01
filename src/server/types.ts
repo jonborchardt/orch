@@ -564,8 +564,19 @@ export interface ReviewerModelRow extends ModelKey, RateRow {
   fixed: number;
   unresolved: number;
   falseAlarms: { total: number; declined: number; overruled: number; vanished: number };
-  /** (job, reviewer) pairs with an escape; each cause counted once per pair. */
-  escapes: { total: number; ciRepair: number; bug: number; revert: number };
+  /**
+   * Escapes over (job, reviewer) pairs, each on the row of the reviewer's latest PASS in the job:
+   * `of` pairs with a PASS, `total` those with a CI repair or a confirmed or inferred cause. Each
+   * split field counts pairs with at least one of it; `suspected` is shown, never in `total`.
+   */
+  escapes: {
+    total: number;
+    of: number;
+    ciRepair: number;
+    confirmed: number;
+    inferred: number;
+    suspected: number;
+  };
   medianMs: number | null;
 }
 

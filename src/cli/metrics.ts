@@ -2,7 +2,15 @@
 import { UsageError } from '../core/errors.ts';
 import { TICKET_TYPES } from '../core/tickets.ts';
 import { JOB_MODES } from '../core/workflow.ts';
-import { type Cost, type Dist, LOAD_BUCKETS, type Metrics, metrics } from '../ops/metrics.ts';
+import {
+  type CorrectiveRates,
+  type Cost,
+  type Dist,
+  LOAD_BUCKETS,
+  type Metrics,
+  metrics,
+  type Per100,
+} from '../ops/metrics.ts';
 import type { Store } from '../storage/client.ts';
 import { oneOf } from './args.ts';
 
@@ -29,6 +37,7 @@ narrowed numerator over unfiltered active hours; the output says so.
 A date is an ISO date (2026-11-28, UTC midnight) or datetime (2026-11-28T02:15:00Z). Rates,
 medians, and P90s (nearest rank) are over jobs finished in [since, until) and carry "n of m":
 n samples measured out of m that should have one. A value with no sample prints n/a, never 0.
+Corrective tickets per 100 merged jobs count recorded causes (orch ticket cause).
 --since does not apply to the unfinished count, which is a point in time.
 `;
 
@@ -146,6 +155,26 @@ function formatCosts(m: Metrics): string[] {
   ];
 }
 
+const per100 = (r: Per100) =>
+  `${n(r.n)} of ${n(r.of)} (${r.per100 === null ? 'n/a' : r.per100.toFixed(1)})`;
+const rates = (r: CorrectiveRates) =>
+  `confirmed ${per100(r.confirmed)}, confirmed or inferred ${per100(r.confirmedOrInferred)}`;
+const groups = (label: string, g: Record<string, CorrectiveRates>) =>
+  Object.keys(g).length === 0
+    ? [`  ${label}: none`]
+    : [`  ${label}:`, ...Object.entries(g).map(([k, r]) => `    ${k}: ${rates(r)}`)];
+
+function formatCorrectives(m: Metrics): string[] {
+  const c = m.correctives;
+  return [
+    `Corrective tickets per 100 merged jobs (${n(c.mergedJobs)} merged): ${rates(c)}`,
+    `  suspected: ${n(c.suspected)} (not counted)`,
+    ...groups('by category', c.byCategory),
+    ...groups('by ticket type', c.byType),
+    ...groups('by merge week (UTC Monday)', c.byPeriod),
+  ];
+}
+
 export function formatMetrics(m: Metrics): string {
   const f = m.filters;
   const filters = Object.entries(f).flatMap(([k, v]) => (v == null ? [] : [`${k}=${v}`]));
@@ -183,5 +212,7 @@ export function formatMetrics(m: Metrics): string {
     ...formatSessions(m),
     '',
     ...formatCosts(m),
+    '',
+    ...formatCorrectives(m),
   ].join('\n');
 }

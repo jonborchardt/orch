@@ -11,7 +11,13 @@ import type { Store } from '../storage/client.ts';
 import { eventsByJob, eventsOfType } from '../storage/events.ts';
 import { listJobs } from '../storage/jobs.ts';
 import type { Event, Job, TicketEvent, VerificationRun } from '../storage/schema.ts';
-import { allTickets, ticketEventsOfTypes } from '../storage/tickets.ts';
+import {
+  allTickets,
+  listCauses,
+  mergedJobs,
+  type TicketCause,
+  ticketEventsOfTypes,
+} from '../storage/tickets.ts';
 import { allIntegrations, allRuns } from '../storage/verification.ts';
 import type { RuntimePaths } from '../core/paths.ts';
 import { repoSlots } from './repo.ts';
@@ -94,6 +100,19 @@ export interface StageMetrics {
   perJob: Dist;
 }
 
+/** `n` of `of`, and 100 x n / of; `per100` null when `of` is 0. */
+export interface Per100 {
+  n: number;
+  of: number;
+  per100: number | null;
+}
+
+/** Distinct corrective tickets with a confirmed (or a confirmed or inferred) cause, per 100 merged jobs. */
+export interface CorrectiveRates {
+  confirmed: Per100;
+  confirmedOrInferred: Per100;
+}
+
 export interface Metrics {
   filters: Required<{ [K in keyof MetricsFilter]: MetricsFilter[K] | null }>;
   /** The cohort: finished jobs matching the filters. */
@@ -166,6 +185,20 @@ export interface Metrics {
     buckets: Record<LoadBucket, { runs: number; failed: number; rate: number | null }>;
     n: number;
     of: number;
+  };
+  /**
+   * Corrective tickets per 100 merged cohort jobs, from recorded causes (`ticket_causes`).
+   * `suspected` counts tickets with a suspected cause and is in no rate; rejected causes are ignored.
+   */
+  correctives: CorrectiveRates & {
+    mergedJobs: number;
+    suspected: number;
+    /** By the cause's category (`uncategorized` when none), over every merged cohort job. */
+    byCategory: Record<string, CorrectiveRates>;
+    /** By the type of the corrected job's ticket (`none` without one), over that type's merged jobs. */
+    byType: Record<string, CorrectiveRates>;
+    /** By the UTC week (its Monday) of the corrected job's merge, over that week's merged jobs. */
+    byPeriod: Record<string, CorrectiveRates>;
   };
 }
 
@@ -435,6 +468,81 @@ function dependencyWaits(
     }
   }
   return { ticket: dist(ticketSamples), job: dist(jobSamples) };
+}
+
+const per100 = (n: number, of: number): Per100 => ({
+  n,
+  of,
+  per100: of === 0 ? null : (100 * n) / of,
+});
+
+/** Distinct tickets among `causes` with a status `counts` admits. */
+function tickets(causes: readonly TicketCause[], counts: readonly string[]): number {
+  return new Set(causes.filter((c) => counts.includes(c.status)).map((c) => c.ticketId)).size;
+}
+
+function rates(causes: readonly TicketCause[], of: number): CorrectiveRates {
+  return {
+    confirmed: per100(tickets(causes, ['confirmed']), of),
+    confirmedOrInferred: per100(tickets(causes, ['confirmed', 'inferred']), of),
+  };
+}
+
+/** The Monday (`YYYY-MM-DD`) of the UTC week holding `iso`. */
+function weekOf(iso: string): string {
+  const d = new Date(iso);
+  const back = (d.getUTCDay() + 6) % 7;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back))
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** Corrective tickets per 100 merged jobs of `ids`; see docs/metrics.md "Corrective tickets". */
+function correctives(store: Store, ids: ReadonlySet<string>): Metrics['correctives'] {
+  const merged = new Map(
+    mergedJobs(store.db)
+      .filter((m) => ids.has(m.job.id))
+      .map((m) => [m.job.id, m]),
+  );
+  const causes = listCauses(store.db).filter((c) => merged.has(c.jobId));
+  const types = new Map(allTickets(store.db).map((t) => [t.id, t.type]));
+  /** Each group of merged jobs `key` names, with the causes on its jobs. */
+  const grouped = (key: (m: { job: Job; mergedAt: string }) => string) => {
+    const keys = new Map([...merged].map(([id, m]) => [id, key(m)]));
+    const of = new Map<string, number>();
+    for (const k of keys.values()) of.set(k, (of.get(k) ?? 0) + 1);
+    return Object.fromEntries(
+      [...of]
+        .sort(([x], [y]) => x.localeCompare(y))
+        .map(([k, n]) => [
+          k,
+          rates(
+            causes.filter((c) => keys.get(c.jobId) === k),
+            n,
+          ),
+        ]),
+    );
+  };
+  const counted = causes.filter((c) => c.status === 'confirmed' || c.status === 'inferred');
+  const category = (c: TicketCause) => c.category ?? 'uncategorized';
+  return {
+    mergedJobs: merged.size,
+    ...rates(causes, merged.size),
+    suspected: tickets(causes, ['suspected']),
+    byCategory: Object.fromEntries(
+      [...new Set(counted.map(category))].sort().map((k) => [
+        k,
+        rates(
+          counted.filter((c) => category(c) === k),
+          merged.size,
+        ),
+      ]),
+    ),
+    byType: grouped(({ job }) =>
+      job.ticketId === null ? 'none' : (types.get(job.ticketId) ?? 'none'),
+    ),
+    byPeriod: grouped(({ mergedAt }) => weekOf(mergedAt)),
+  };
 }
 
 /**
@@ -752,5 +860,6 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     },
     verificationWait: dist(ofType('verification.started').map(waited)),
     failureByLoad: { buckets, n: loaded, of: runs.length },
+    correctives: correctives(store, ids),
   };
 }

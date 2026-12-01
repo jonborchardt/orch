@@ -150,7 +150,7 @@ const REVIEWER_MODEL_COLUMNS: [string, (r: ReviewerModelRow) => string][] = [
   [
     'Escapes',
     ({ escapes: e }) =>
-      `${String(e.total)} (CI repair ${String(e.ciRepair)}, bug ${String(e.bug)}, revert ${String(e.revert)})`,
+      `${String(e.total)} of ${String(e.of)} (CI repair ${String(e.ciRepair)}, confirmed ${String(e.confirmed)}, inferred ${String(e.inferred)}; suspected ${String(e.suspected)} not counted)`,
   ],
   ['Median', (r) => duration(r.medianMs)],
 ];
@@ -249,7 +249,7 @@ function ByModel({ data }: { data: AgentsView }) {
         columns={REVIEWER_MODEL_COLUMNS}
         notes={[
           'Findings count attributed blocking findings each reviewer raised; open ones and rounds consolidated before attribution are left out.',
-          'Escapes count a revert only when a ticket titled "revert" names the job or its PR: orch records no Git revert.',
+          'Escapes come from recorded causes (orch ticket cause) and CI repairs, over the jobs each reviewer passed; inferred is a blame candidate, and suspected is shown but not counted.',
           'Tokens per model are not measured for reviewers; the per-role Tokens above are.',
         ]}
       />

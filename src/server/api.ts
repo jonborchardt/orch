@@ -68,7 +68,7 @@ import {
   reviewsByJob,
   sessionOf,
 } from '../storage/jobs.ts';
-import type { Artifact, Event, Job, Review, Ticket } from '../storage/schema.ts';
+import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
 import { allTickets, listCauses, waitingOn } from '../storage/tickets.ts';
 import { latestRunsByJob, listChecks, listRuns, runDetail } from '../storage/verification.ts';
 import {
@@ -459,7 +459,7 @@ const MODEL_EVENTS = [
   'artifact.replaced',
 ];
 
-type EscapeCause = 'ciRepair' | 'bug' | 'revert';
+type EscapeCause = 'ciRepair' | 'confirmed' | 'inferred' | 'suspected';
 
 interface BuilderAcc extends ModelKey {
   jobs: number;
@@ -533,13 +533,10 @@ function modelMetrics(
     jobs.map((j) => j.id),
     MODEL_EVENTS,
   );
-  const ticketById = new Map(allTickets(store.db).map((t) => [t.id, t]));
   // Recorded causes, not text matches: a rejected cause marks nothing.
-  const correctorsOf = new Map<string, Ticket[]>();
+  const causesOf = new Map<string, Set<EscapeCause>>();
   for (const c of listCauses(store.db)) {
-    const t = ticketById.get(c.ticketId);
-    if (c.status === 'rejected' || !t) continue;
-    getOr(correctorsOf, c.jobId, () => []).push(t);
+    if (c.status !== 'rejected') getOr(causesOf, c.jobId, () => new Set()).add(c.status);
   }
   const challengers = new Map<string, ChallengerModelRow>();
   const reviewers = new Map<string, ReviewerModelRow & { ms: (number | null)[] }>();
@@ -555,7 +552,7 @@ function modelMetrics(
       fixed: 0,
       unresolved: 0,
       falseAlarms: { total: 0, declined: 0, overruled: 0, vanished: 0 },
-      escapes: { total: 0, ciRepair: 0, bug: 0, revert: 0 },
+      escapes: { total: 0, of: 0, ciRepair: 0, confirmed: 0, inferred: 0, suspected: 0 },
       medianMs: null,
       ms: [],
     }));
@@ -624,12 +621,18 @@ function modelMetrics(
       }
     }
 
-    // Escapes: a PASS followed by a CI repair, or a bug or revert ticket with a recorded cause on the job.
-    const escaped = new Map<string, { review: Review; causes: Set<EscapeCause> }>();
+    // Escapes: a PASS followed by a CI repair, or a recorded cause on the job. Each (job,
+    // reviewer) pair with a PASS lands, with its escapes, on the row of its latest PASS.
+    const latestPass = new Map<string, Review>();
+    for (const r of judged) {
+      const seen = latestPass.get(r.reviewer);
+      if (r.verdict === 'pass' && (!seen || r.round >= seen.round)) latestPass.set(r.reviewer, r);
+    }
+    const escaped = new Map<string, Set<EscapeCause>>();
     const mark = (round: number | undefined, cause: EscapeCause) => {
       if (round === undefined) return;
       for (const r of inRound(round).filter((x) => x.verdict === 'pass')) {
-        getOr(escaped, r.reviewer, () => ({ review: r, causes: new Set() })).causes.add(cause);
+        getOr(escaped, r.reviewer, () => new Set()).add(cause);
       }
     };
     for (const e of events) {
@@ -643,13 +646,13 @@ function modelMetrics(
         'ciRepair',
       );
     }
-    const naming = correctorsOf.get(job.id) ?? [];
-    if (naming.some((t) => t.type === 'bug')) mark(rounds.at(-1), 'bug');
-    if (naming.some((t) => /revert/i.test(t.title))) mark(rounds.at(-1), 'revert');
-    for (const { review, causes } of escaped.values()) {
-      const row = reviewerRow(keyIn(review));
-      row.escapes.total += 1;
-      for (const c of causes) row.escapes[c] += 1;
+    for (const c of causesOf.get(job.id) ?? []) mark(rounds.at(-1), c);
+    for (const [name, review] of latestPass) {
+      const e = reviewerRow(keyIn(review)).escapes;
+      const causes = escaped.get(name) ?? new Set();
+      e.of += 1;
+      if (causes.has('ciRepair') || causes.has('confirmed') || causes.has('inferred')) e.total += 1;
+      for (const c of causes) e[c] += 1;
     }
 
     // The spec challenger records no review row: its verdicts are the spec reviews.
