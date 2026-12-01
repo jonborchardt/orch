@@ -261,6 +261,20 @@ describe('skill', () => {
       expect(text, file).toContain('lucky red');
     }
   });
+
+  it("an agent's filing is told the held feature and the five-ticket limit (ticket 0284)", () => {
+    for (const file of [
+      join(skillDir, 'SKILL.md'),
+      join(agentsDir, 'factory-builder.md'),
+      join(agentsDir, 'factory-fast-builder.md'),
+      join(agentsDir, 'factory-approver.md'),
+    ]) {
+      const text = readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+      expect(text, file).toMatch(/`feature`.{0,120}held/);
+      expect(text, file).toContain('five per job');
+      expect(text, file).toContain('`bug` or `chore`');
+    }
+  });
 });
 
 describe('orch install with the real skill and agents', () => {

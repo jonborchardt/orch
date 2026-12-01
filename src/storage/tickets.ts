@@ -250,6 +250,8 @@ export interface CreateTicketInput extends TicketFields {
   actor?: string | undefined;
   /** Where it came from; absent leaves the origin unknown (null), as on a row older than the column. */
   origin?: Partial<Origin> | undefined;
+  /** What the agent-filing rule changed and why (`agentFiling`), recorded on `ticket.created`. */
+  filing?: string | null | undefined;
 }
 
 export function createTicket(store: Store, input: CreateTicketInput): LinkedTicket {
@@ -298,7 +300,14 @@ function insertTicket(tx: Db, input: CreateTicketInput, ts: string): LinkedTicke
     row.id,
     {
       type: 'ticket.created',
-      payload: { title: row.title, repo: row.repo, dependsOn, related, ...input.origin },
+      payload: {
+        title: row.title,
+        repo: row.repo,
+        dependsOn,
+        related,
+        ...input.origin,
+        ...(input.filing ? { filing: input.filing } : {}),
+      },
     },
     input.actor ?? null,
     ts,

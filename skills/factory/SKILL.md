@@ -175,6 +175,13 @@ agent's duplicate is refused (exit 1) naming the existing ticket: `orch ticket n
 `orch job wait <job> --on <key>` when this job needs it fixed first, or `--not-duplicate-of <key>`
 after reading it.
 
+`orch` decides when an agent's ticket may run; the add output's `filing` says what it changed. A
+`bug` or `chore` is ready at once, its priority capped at the job's ticket's and never above P2.
+A `feature` is held: filed as a `question`, recorded but not run until a person changes its type.
+The job's sixth and later tickets (five per job) and a ticket three agent filings deep are held
+the same way. So file a blocker this job will `orch job wait --on` as `bug` or `chore`; while the
+job waits, the blocker sorts where the job's ticket would.
+
 When an escalation's question has a few concrete answers, offer them: add one
 `--choice "<kind>[:<stage>]=<label>"` per answer (1 to 5) to the escalate command. `<kind>` is
 `resume:<stage>`, `rework`, `review`, `accept-delivery`, `accept-policy`, or `cancel`, and the

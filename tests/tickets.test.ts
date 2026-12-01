@@ -12,14 +12,17 @@ import {
   WorkflowError,
 } from '../src/core/errors.ts';
 import {
+  agentFiling,
   blockReasons,
   DEFAULT_AREAS,
   dependencyPath,
+  filingDepth,
   mergedAt,
   mergedBefore,
   type MoveTo,
   namesJob,
   orderTickets,
+  type Origin,
   parseTicketId,
   planMove,
   type Schedulable,
@@ -137,6 +140,75 @@ describe('pure rules', () => {
         t(6, { priority: 'P1' }),
       ]),
     ).toEqual([4, 3, 2, 5, 1, 6]);
+  });
+
+  it('puts a blocker where its in-progress waiter would sort (ticket 0284)', () => {
+    const order = (all: Schedulable[]) => orderTickets(all).map((x) => x.id);
+    // B (1) blocks in-progress A (2, rank 1, P1): ahead of an unranked P1 and a rank-2 ticket.
+    expect(
+      order([
+        t(1, { priority: 'P3' }),
+        t(2, { status: 'in-progress', rank: 1, priority: 'P1', dependsOn: [1] }),
+        t(3, { priority: 'P1' }),
+        t(4, { rank: 2 }),
+      ]),
+    ).toEqual([1, 4, 3]);
+    // Unranked in-progress P1 waiter: B sorts as P1, ahead of an unranked P2.
+    expect(
+      order([
+        t(1, { priority: 'P3' }),
+        t(2, { status: 'in-progress', priority: 'P1', dependsOn: [1] }),
+        t(3, { priority: 'P2' }),
+      ]),
+    ).toEqual([1, 3]);
+  });
+
+  it('decides what an agent filing is stored as (ticket 0284)', () => {
+    const f = (o: Partial<Parameters<typeof agentFiling>[0]> = {}) =>
+      agentFiling({ type: 'bug', priority: 'P3', originPriority: 'P3', filed: 0, depth: 1, ...o });
+    expect(f()).toEqual({ type: 'bug', priority: 'P3', reason: null });
+    expect(f({ type: 'chore', priority: 'P4' })).toEqual({
+      type: 'chore',
+      priority: 'P4',
+      reason: null,
+    });
+    expect(f({ priority: 'P0' })).toMatchObject({ type: 'bug', priority: 'P3' });
+    expect(f({ priority: 'P0' }).reason).toMatch(/capped at P3/);
+    expect(f({ priority: 'P0', originPriority: 'P0' }).priority).toBe('P2');
+    expect(f({ priority: 'P1', originPriority: null }).priority).toBe('P2');
+    expect(f({ priority: 'P2', originPriority: null }).reason).toBeNull();
+    const feature = f({ type: 'feature' });
+    expect(feature.type).toBe('question');
+    expect(feature.reason).toMatch(/held as a question: an agent files a feature.*bug or chore/);
+    expect(f({ filed: 4 }).type).toBe('bug');
+    expect(f({ filed: 5 }).type).toBe('question');
+    expect(f({ filed: 5 }).reason).toMatch(/at most 5 per job/);
+    expect(f({ depth: 2 }).type).toBe('bug');
+    expect(f({ depth: 3 }).type).toBe('question');
+    expect(f({ depth: 3 }).reason).toMatch(/3 deep/);
+    expect(f({ type: 'question', filed: 9 })).toEqual({
+      type: 'question',
+      priority: 'P3',
+      reason: null,
+    });
+  });
+
+  it('measures how deep a chain of agent filings is (ticket 0284)', () => {
+    const rows = new Map<number, Pick<Origin, 'origin' | 'originTicket'>>([
+      [1, { origin: 'person', originTicket: null }],
+      [2, { origin: 'agent', originTicket: 1 }],
+      [3, { origin: 'agent', originTicket: 2 }],
+      [4, { origin: 'orch', originTicket: null }],
+      [5, { origin: 'agent', originTicket: 5 }],
+    ]);
+    const depth = (id: number | null) => filingDepth(id, (n) => rows.get(n));
+    expect(depth(null)).toBe(1);
+    expect(depth(1)).toBe(1);
+    expect(depth(4)).toBe(1);
+    expect(depth(2)).toBe(2);
+    expect(depth(3)).toBe(3);
+    // A self-referencing row never loops.
+    expect(depth(5)).toBe(2);
   });
 
   it('plans moves as rank writes and refuses the ones that break the order', () => {

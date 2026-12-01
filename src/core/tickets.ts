@@ -39,6 +39,85 @@ export function originLine(o: Origin): string {
 /** P0 drop everything, P1 fix now, P2 next, P3 someday, P4 parked, P5 below parked. */
 export const PRIORITIES = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'] as const;
 export type Priority = (typeof PRIORITIES)[number];
+
+/** How many tickets one job may file before the rest are held. */
+export const AGENT_FILING_LIMIT = 5;
+/** A filing whose chain of agent origins is this deep or deeper is held. */
+export const AGENT_DEPTH_LIMIT = 3;
+/** The highest priority an agent's filing is stored with. */
+export const AGENT_PRIORITY_CEILING: Priority = 'P2';
+
+/**
+ * How deep an agent's filing is: 1 plus one for each ticket up the chain from the job's ticket
+ * (`originTicket`) that an agent filed; a person's or orch's ticket, or no ticket, ends it.
+ */
+export function filingDepth(
+  originTicket: number | null,
+  lookup: (id: number) => Pick<Origin, 'origin' | 'originTicket'> | undefined,
+): number {
+  let depth = 1;
+  const seen = new Set<number>();
+  for (let id = originTicket; id !== null && !seen.has(id);) {
+    seen.add(id);
+    const t = lookup(id);
+    if (t?.origin !== 'agent') break;
+    depth += 1;
+    id = t.originTicket;
+  }
+  return depth;
+}
+
+/**
+ * What an agent's filing is stored as (decision 2026-12-01-agent-filed-ticket-eligibility): the
+ * priority capped at the originating ticket's and never above P2; held as a `question` when it
+ * is a `feature`, the job's sixth or later filing (`filed` counts the earlier ones), or `depth`
+ * reaches the limit. `reason` says what changed and why, null when nothing did.
+ */
+export function agentFiling(req: {
+  type: TicketType;
+  priority: Priority;
+  originPriority: Priority | null;
+  filed: number;
+  depth: number;
+}): { type: TicketType; priority: Priority; reason: string | null } {
+  const reasons: string[] = [];
+  const holds: [boolean, string][] = [
+    [
+      req.filed >= AGENT_FILING_LIMIT,
+      `the job already filed ${String(req.filed)} tickets (at most ${String(AGENT_FILING_LIMIT)} per job)`,
+    ],
+    [
+      req.depth >= AGENT_DEPTH_LIMIT,
+      `its chain of agent-filed tickets is ${String(req.depth)} deep (at most ${String(AGENT_DEPTH_LIMIT - 1)})`,
+    ],
+    [req.type === 'feature', 'an agent files a feature for a person to accept'],
+  ];
+  const hold = req.type === 'question' ? null : (holds.find(([on]) => on)?.[1] ?? null);
+  if (hold !== null) {
+    reasons.push(
+      `held as a question: ${hold}. It waits for a person to change its type; file a ticket ` +
+        'your job must wait on as bug or chore.',
+    );
+  }
+  const ceiling =
+    PRIORITIES[
+      Math.max(
+        PRIORITIES.indexOf(AGENT_PRIORITY_CEILING),
+        req.originPriority === null ? 0 : PRIORITIES.indexOf(req.originPriority),
+      )
+    ] ?? AGENT_PRIORITY_CEILING;
+  const capped = PRIORITIES.indexOf(req.priority) < PRIORITIES.indexOf(ceiling);
+  if (capped) {
+    reasons.push(
+      `priority ${req.priority} capped at ${ceiling}: an agent's filing is never above its job's ticket or ${AGENT_PRIORITY_CEILING}.`,
+    );
+  }
+  return {
+    type: hold === null ? req.type : 'question',
+    priority: capped ? ceiling : req.priority,
+    reason: reasons.length ? reasons.join(' ') : null,
+  };
+}
 /** Days of elapsed wall-clock time, start to merge; one day is 24 hours (docs/tickets.md). */
 export const EFFORTS: readonly number[] = [0.05, 0.075, 0.1, 0.15, 0.25, 0.5, 1, 2, 3, 5];
 export const CLASSIFIED = ['auto', 'user'] as const;
@@ -456,7 +535,7 @@ export interface Schedulable {
 const byRank = (a: number | null, b: number | null) =>
   a === null ? (b === null ? 0 : 1) : b === null ? -1 : a - b;
 
-/** Open tickets that (transitively, through open tickets) depend on `id`. */
+/** Tickets of `open` that (transitively, through those tickets) depend on `id`. */
 function openDependents(open: readonly Schedulable[], id: number): Set<number> {
   const out = new Set<number>();
   const walk = (target: number) => {
@@ -489,28 +568,38 @@ function openDependencies(open: readonly Schedulable[], id: number): Set<number>
 
 /**
  * Proposed order of the open tickets: dependencies before dependents; then ranked tickets by
- * rank, a dependency taking the lowest rank of its open dependents (its effective rank); then
- * priority, effort, area, id. An in-progress dependency is already under way, so its dependents
- * are not held back here (readiness is stricter). Kahn's algorithm, always taking the
- * best-placed free ticket.
+ * rank, a dependency taking the lowest rank of its open or in-progress dependents (its effective
+ * rank); then priority, a dependency likewise taking the best priority of those dependents; then
+ * effort, area, id. An in-progress dependency is already under way, so its dependents are not
+ * held back here (readiness is stricter). Kahn's algorithm, always taking the best-placed free
+ * ticket.
  */
 export function orderTickets<T extends Schedulable>(all: readonly T[]): T[] {
   const open = all.filter((t) => t.status === 'open');
   const openIds = new Set(open.map((t) => t.id));
   const own = (t: Schedulable | undefined) => t?.rank ?? null;
-  const byId = new Map(open.map((t) => [t.id, t]));
+  const active = all.filter((t) => t.status === 'open' || t.status === 'in-progress');
+  const byId = new Map(active.map((t) => [t.id, t]));
+  const pri = (p: Priority) => PRIORITIES.indexOf(p);
   // ponytail: O(n^2) walk of each ticket's dependents; fine for a personal queue.
   const effective = new Map(
     open.map((t) => {
-      const below = [...openDependents(open, t.id)].map((d) => own(byId.get(d)));
-      const ranks = [own(t), ...below].filter((r): r is number => r !== null);
-      return [t.id, ranks.length ? Math.min(...ranks) : null];
+      const below = [...openDependents(active, t.id)].flatMap((d) => byId.get(d) ?? []);
+      const ranks = [t, ...below].map(own).filter((r): r is number => r !== null);
+      return [
+        t.id,
+        {
+          rank: ranks.length ? Math.min(...ranks) : null,
+          priority: Math.min(...[t, ...below].map((d) => pri(d.priority))),
+        },
+      ];
     }),
   );
   const cmp = (a: T, b: T) =>
-    byRank(effective.get(a.id) ?? null, effective.get(b.id) ?? null) ||
+    byRank(effective.get(a.id)?.rank ?? null, effective.get(b.id)?.rank ?? null) ||
     byRank(own(a), own(b)) ||
-    PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) ||
+    (effective.get(a.id)?.priority ?? pri(a.priority)) -
+      (effective.get(b.id)?.priority ?? pri(b.priority)) ||
     a.effort - b.effort ||
     (a.area < b.area ? -1 : a.area > b.area ? 1 : 0) ||
     a.id - b.id;

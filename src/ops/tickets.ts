@@ -10,6 +10,7 @@ import { basename, isAbsolute, join } from 'node:path';
 import { CheckoutTimeoutError, NotFoundError, ValidationError } from '../core/errors.ts';
 import { DEFAULT_PORT, findProjectRoot, jobArtifactDir, ticketAssetDir } from '../core/paths.ts';
 import {
+  agentFiling,
   type Area,
   type BlockReason,
   blockReasons,
@@ -21,13 +22,17 @@ import {
   namesJob,
   orderTickets,
   parseTicketId,
+  filingDepth,
   type Origin,
+  type Priority,
   PRIORITIES,
   TICKET_ORIGINS,
   TICKET_STATUSES,
   TICKET_TYPES,
+  type TicketType,
   ticketKey,
   uncheckedItems,
+  validateFields,
   waitsOn,
 } from '../core/tickets.ts';
 import { ROLES } from '../core/roles.ts';
@@ -61,6 +66,7 @@ import {
   type TicketCause,
   ticketJobs,
   ticketLifecycle,
+  ticketsFiledBy,
 } from '../storage/tickets.ts';
 import { commonGitDirWithin } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
@@ -590,6 +596,25 @@ interface LikelyDuplicate {
 export interface AddedTicket extends TicketView {
   /** For a person's filing: the tickets it likely duplicates. Always empty for an agent's. */
   likelyDuplicates: LikelyDuplicate[];
+  /** For an agent's filing: what the filing rule held or capped and why; null when nothing. */
+  filing: string | null;
+}
+
+/** The type, priority, and reason the agent-filing rule (`agentFiling`) gives an agent's filing. */
+function applyFilingRule(
+  store: Store,
+  origin: Origin,
+  f: { type?: string | undefined; priority?: string | undefined },
+): { type: TicketType; priority: Priority; reason: string | null } {
+  validateFields({ type: f.type, priority: f.priority }, []);
+  const from = origin.originTicket === null ? null : getTicket(store.db, origin.originTicket);
+  return agentFiling({
+    type: (f.type ?? 'feature') as TicketType,
+    priority: (f.priority ?? 'P3') as Priority,
+    originPriority: from?.priority ?? null,
+    filed: origin.originJob === null ? 0 : ticketsFiledBy(store.db, origin.originJob).length,
+    depth: filingDepth(origin.originTicket, (id) => getTicket(store.db, id)),
+  });
 }
 
 /**
@@ -632,8 +657,10 @@ export function addTicket(store: Store, raw: Raw, cwd?: string): AddedTicket {
     );
   }
   const related = [...new Set([...(idList(raw, 'related') ?? []), ...waived])];
+  const rule = origin.origin === 'agent' ? applyFilingRule(store, origin, f) : null;
   const created = createTicket(store, {
     ...f,
+    ...(rule ? { type: rule.type, priority: rule.priority, filing: rule.reason } : {}),
     title,
     ...where,
     dependsOn: idList(raw, 'dependsOn'),
@@ -641,7 +668,7 @@ export function addTicket(store: Store, raw: Raw, cwd?: string): AddedTicket {
     actor: text(raw, 'actor'),
     origin,
   });
-  return { ...viewOf(store, created.id), likelyDuplicates: likely };
+  return { ...viewOf(store, created.id), likelyDuplicates: likely, filing: rule?.reason ?? null };
 }
 
 export const TICKET_ACTIONS = [
