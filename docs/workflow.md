@@ -560,7 +560,12 @@ whose merge only a person can make is not taken again: Merge on the dashboard co
 by itself (decision 2026-11-24-default-needs-human-choices). A ticket passed over as
 `base-failing` (its job waits in `ci` because the base fails the same checks) is taken again once
 another ticket of the session ended `done` after it, since that merge may have fixed the base; not
-before a further `done` (decision 2026-11-28-base-failures-wait-not-escalate). A ticket passed
+before a further `done` (decision 2026-11-28-base-failures-wait-not-escalate). Before a queue
+session ends for an empty queue it waits, at most 60 minutes in a row and reading CI once per
+tick, for a passed-over ticket whose CI is still running or whose job a live lease holds, and
+takes it again once its job left `ci` or the lease ended (decision
+2026-12-01-controller-waits-for-self-clearing-work,
+[operations.md](operations.md#waiting-before-the-queue-ends)). A ticket passed
 over as `waiting-on-ticket` (its job's ticket depends on an unfinished ticket: `orch job wait`, or
 a dependency a person added) is checked before every pick and taken again once its job no longer
 waits; until then it is never launched, its CI is not read, and `stranded` skips it, in this

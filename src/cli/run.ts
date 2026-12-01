@@ -106,6 +106,7 @@ function controllerLines(s: ControllerStatus): string[] {
       lines.push(`claude      PID ${String(c.childPid)}${c.childAlive ? '' : ' (exited)'}`);
     }
   }
+  if (s.wait !== null) lines.push(`wait        ${s.wait.reason}, until ${s.wait.until}`);
   const stops = [s.stop.next ? 'after the current ticket' : '', s.stop.now ? 'now' : ''];
   lines.push(`stop        ${stops.filter(Boolean).join(', ') || 'not requested'}`);
   lines.push(`next        ${s.next}`);

@@ -10,6 +10,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 
 import type { ChildExit, ClaudeChild, LaunchInput } from '../src/integrations/claude-session.ts';
+import { dispatchJob } from '../src/ops/dispatch.ts';
 import { setMergeAuthorization } from '../src/ops/merge.ts';
 import {
   type ControllerStatus,
@@ -17,7 +18,12 @@ import {
   type RunSummary,
   startSession,
 } from '../src/ops/run.ts';
-import { requestStop, type RunnerSession, runnerSlots } from '../src/ops/runner-state.ts';
+import {
+  requestStop,
+  type RunnerSession,
+  runnerSlots,
+  writeSession,
+} from '../src/ops/runner-state.ts';
 import { addTicket, showTicket } from '../src/ops/tickets.ts';
 import { appendEvent, listEvents } from '../src/storage/events.ts';
 import { getJob } from '../src/storage/jobs.ts';
@@ -119,6 +125,51 @@ export function finish(job: Job, pr: Record<string, unknown> = {}, head = SHA): 
 export function lastSession(): RunnerSession | null {
   const all = runnerSlots(store.paths).flatMap((s) => (s.session === null ? [] : [s.session]));
   return all.sort((a, b) => b.beatAt.localeCompare(a.beatAt))[0] ?? null;
+}
+
+const inAnHour = () => new Date(Date.now() + 3600_000).toISOString();
+
+/** An interrupted queue session whose first ticket ended `claimed` on a job another session holds. */
+export function claimedEarlier(a: number): string {
+  const theirs = dispatchJob(store, { ticket: a, session: 'someone-else', cwd: clone }).job.id;
+  store.db
+    .update(jobs)
+    .set({ ownerSession: 'someone-else', ownerToken: 'theirs', leaseExpiresAt: inAnHour() })
+    .where(eq(jobs.id, theirs))
+    .run();
+  const ts = new Date().toISOString();
+  const session: RunnerSession = {
+    pid: DEAD_PID,
+    startedAt: ts,
+    beatAt: ts,
+    mode: 'queue',
+    repo: null,
+    ticket: null,
+    ticketId: null,
+    jobId: null,
+    child: null,
+    results: [
+      {
+        ticketId: a,
+        title: 'Raced',
+        repo: 'github.com/acme/alpha',
+        jobId: theirs,
+        outcome: 'claimed',
+        code: 'claimed',
+        reason: `job ${theirs} was created for it meanwhile`,
+        relands: 0,
+        next: null,
+        endedAt: ts,
+        prState: null,
+        ciHead: null,
+      },
+    ],
+    attempts: { [String(a)]: 1 },
+    skipped: [],
+    finished: null,
+  };
+  writeSession(store.paths, session);
+  return theirs;
 }
 
 export type Act = (job: Job, input: LaunchInput) => void;
@@ -227,6 +278,7 @@ export const quick = {
   sleep: () => Promise.resolve(),
   pollMs: 1,
   githubBackoff: [0, 0, 0, 0, 0],
+  queueWaits: { boundSeconds: 0 },
 };
 export const queue = (l: Launcher, repo: string | null = null): Promise<RunSummary> =>
   startSession(store, { mode: 'queue', repo }, { launch: l.launch, ...quick });

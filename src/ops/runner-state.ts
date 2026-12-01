@@ -113,7 +113,8 @@ export interface RunnerSession {
   child: { pid: number; startedAt: string } | null;
   /**
    * While the controller waits out a usage limit, a rate limit, or an unreachable API before
-   * relaunching the job (decision 2026-11-26-controller-waits-for-limits): what for, and until
+   * relaunching the job (decision 2026-11-26-controller-waits-for-limits), a slow checkout, or
+   * passed-over tickets before an empty queue ends (`waitOut` in run.ts): what for, and until
    * when. Cleared when the wait ends; absent in older records.
    */
   wait?: { reason: string; until: string } | null | undefined;
