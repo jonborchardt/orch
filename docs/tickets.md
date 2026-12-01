@@ -81,6 +81,30 @@ and `/api/tickets?origin=` filters the same way. `show` prints the origin on one
 model (`GET /api/jobs/<id>`) lists the tickets a job filed as `filedTickets`. Origin is evidence,
 not authorization: a person who sets `ORCH_JOB` by hand is recorded as an agent.
 
+### When an agent's ticket may run
+
+`orch` decides an `agent` filing at creation (`agentFiling` and `filingDepth` in
+`src/core/tickets.ts`, applied by `addTicket`; decision
+[2026-12-01-agent-filed-ticket-eligibility](decisions/2026-12-01-agent-filed-ticket-eligibility.md)).
+A person's and orch's tickets are never changed.
+
+- **Defect or prerequisite** (`bug`, `chore`): ready at once. Its priority is capped at the
+  originating ticket's (`originTicket`) and never above P2.
+- **Discretionary** (`feature`): filed held, as a `question`; recorded, not run, until a person
+  changes its type (`orch ticket edit <id> --type feature`, or the dashboard).
+- **Limits**: a job's sixth and later filings (five per job, counted by `originJob`), and a filing
+  three agent tickets deep, are held the same way. Depth counts the chain of `originTicket`s
+  whose origin is `agent`: a person's ticket is 0, a ticket an agent files from its job is 1,
+  one filed from a job on that ticket is 2, and the next is held.
+- **Blocker**: a ticket a job's ticket depends on (`orch job wait --on`, or any dependency) sorts
+  where that ticket would, also while it is in progress (see Order and readiness). A blocker
+  filed as `bug` or `chore` within the limits is ready at once; one filed as `feature` or held
+  by a limit waits for a person like any held ticket.
+
+Nothing is refused for these rules. What changed and why is `filing` in the `orch ticket add`
+output (text and `--json`) and on the `ticket.created` event; a hold also says to file a ticket
+the job must wait on as `bug` or `chore`.
+
 ## Duplicates
 
 `orch ticket add` (and `POST /api/tickets`) compares a new ticket with the open and in-progress
@@ -163,8 +187,10 @@ The waiting tickets are `plan.waitingOn` and `waitingOn` on the ticket view (dec
 
 `orch ticket order` is the proposed order of the open tickets: dependencies before dependents, then
 ranked tickets by rank, then priority, effort (smallest first), area, id. A ticket's effective rank
-is the lowest rank among itself and its open dependents (transitively), so an unranked dependency
-of a ranked ticket comes right before it. With no ticket ranked the order is priority first. It is
+is the lowest rank among itself and its open or in-progress dependents (transitively), so an
+unranked dependency of a ranked ticket comes right before it; its effective priority, which
+replaces its own in the order, is likewise the best priority among them. A blocker of an
+in-progress ticket therefore sorts where that ticket would. Stored fields are not changed. With no ticket ranked the order is priority first. It is
 deterministic. An in-progress dependency no longer holds its dependents back in this order.
 `orch ticket order|ready|next`, `GET /api/tickets`, the dashboard, and the controller
 (`orch start`, `orch do`) all take this one order from `orderTickets` in `src/core/tickets.ts`.
@@ -192,7 +218,7 @@ rest of the open tickets, each with `blockedBy`: a list of `{kind, detail}` wher
 ## History
 
 `ticket_events` is an append-only log per ticket, separate from job events:
-`ticket.created`, `.edited` (title, body, repository), `.reclassified` (type, area, effort,
+`ticket.created` (with `filing` when the agent-filing rule held or capped it), `.edited` (title, body, repository), `.reclassified` (type, area, effort,
 classified), `.priority-changed`, `.rank-changed`, `.dependency-added` / `-removed`, `.related-added` / `-removed`,
 `.started`, `.completed`, `.dropped`, `.reopened`, `.duplicate-marked`, `.job-linked`, `.note`,
 `.asset-added`, `.cause-added` (job, corrected ticket, status, basis, category), and

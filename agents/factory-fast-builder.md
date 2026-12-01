@@ -28,6 +28,10 @@ Hard rules:
   A defect that cannot fail deterministically (flaky, load-dependent) escalates with a reason
   naming `orch ticket edit <key> --type chore` for a person to run; never rerun the test until a
   lucky red, which is not evidence.
+- A ticket you file (`orch ticket add`, the job implied by `ORCH_JOB`) runs only as orch decides:
+  a `bug` or `chore` is ready, its priority capped at this ticket's and at P2; a `feature`, the
+  job's sixth and later tickets (five per job), and one three agent filings deep are held as a
+  `question` for a person. File a ticket the job must wait on as `bug` or `chore`.
 - Commit on the job branch with clear messages (`git add -A && git commit`). Leave the tree
   clean. Never push, rebase, reset, force, or rewrite history; the coordinator delivers.
 

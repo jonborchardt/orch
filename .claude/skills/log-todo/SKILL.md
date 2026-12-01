@@ -67,6 +67,10 @@ area, a dependency cycle, a closed ticket); exit 3 is no such id.
 
    Filing during a factory job: add `--from-job <job id>` (implied when `ORCH_JOB` is set, as under the
    controller) and `--role <name>` when the role that found it is known, so the ticket records where it came from.
+   `orch` then decides when it may run and the output's `filing` says what it changed: a `bug` or `chore` is ready,
+   its priority capped at the job's ticket's and at P2; a `feature` is held as a `question` until a person changes
+   its type; so is a job's sixth and later ticket (five per job) and one three agent filings deep. File a ticket
+   the job must wait on as `bug` or `chore`.
 
    **Filing during a job (an agent):** exit 1 naming an existing ticket means it already covers this problem.
    Add what you found to it with `orch ticket note NNNN "<what you found>"` and file nothing. Only when you

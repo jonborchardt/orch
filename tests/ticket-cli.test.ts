@@ -85,6 +85,7 @@ describe('orch ticket', () => {
         'dependsOn',
         'duplicateOf',
         'effort',
+        'filing',
         'id',
         'key',
         'likelyDuplicates',
@@ -473,5 +474,26 @@ describe('orch ticket', () => {
     expect(text).toMatch(/status\s+confirmed/);
     expect(text).toMatch(/basis\s+named in body/);
     expect(orch(h, alpha, ['ticket', '--help']).out).toContain('cause add <bug> <job-or-ticket>');
+  });
+
+  it('prints why an agent filing is held, exit 0, in text and JSON (ticket 0284)', () => {
+    const h = tempDir();
+    const store = openStore(homePaths(h));
+    const job = createJob(store, {
+      title: 'j',
+      description: 'd',
+      repo: 'github.com/acme/alpha',
+      repoPath: alpha,
+      baseBranch: 'main',
+    }).id;
+    store.close();
+    const held = orch(h, alpha, ['ticket', 'add', 'Shiny idea', '--from-job', job, '--json']);
+    expect(held.code).toBe(0);
+    const filed = json<TicketView & { filing: string }>(held);
+    expect(filed.type).toBe('question');
+    expect(filed.filing).toMatch(/held as a question.*bug or chore/);
+    const text = orch(h, alpha, ['ticket', 'add', 'Other idea', '--from-job', job]);
+    expect(text.code).toBe(0);
+    expect(text.out).toMatch(/filing\s+held as a question: an agent files a feature/);
   });
 });

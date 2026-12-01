@@ -83,7 +83,10 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               An agent's ticket sharing a title, path:line, or file > test key
                               with an open or in-progress ticket of the repository is refused
                               (exit 1) unless --not-duplicate-of names that ticket, which links
-                              it as related; a person's is filed with likelyDuplicates
+                              it as related; a person's is filed with likelyDuplicates.
+                              An agent's feature, sixth ticket per job, or third-deep filing is
+                              held as a question; its priority is capped at its job's ticket's
+                              and P2 (filing says why)
   list [filters]              Every ticket, by id
   order [filters]             Proposed order of the open tickets: dependencies first, then
                               ranked tickets by rank (a dependency takes its dependents' rank),

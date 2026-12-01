@@ -475,6 +475,8 @@ describe('ticket API', () => {
       post('/api/tickets', {
         title: 'By hand',
         repo: alpha,
+        type: 'feature',
+        priority: 'P0',
         fromJob: j.id,
         role: 'builder',
         origin: 'agent',
@@ -482,7 +484,15 @@ describe('ticket API', () => {
       }),
       201,
     );
-    expect(byHand).toMatchObject({ origin: 'person', originJob: null, originRole: null });
+    // Nor be capped or held like one (ticket 0284): a person's P0 feature stays a P0 feature.
+    expect(byHand).toMatchObject({
+      origin: 'person',
+      originJob: null,
+      originRole: null,
+      type: 'feature',
+      priority: 'P0',
+      filing: null,
+    });
     const filed = addTicket(store, { title: 'Filed', repo: alpha, fromJob: j.id, role: 'builder' });
     expect(filed).toMatchObject({ origin: 'agent', originJob: j.id, originRole: 'builder' });
 
