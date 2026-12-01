@@ -97,6 +97,31 @@ describe('the retake rule', () => {
     }
   });
 
+  it('github-refused and merge-no-answer: on a changed PR or after another ticket, twice at most', () => {
+    for (const code of ['github-refused', 'merge-no-answer']) {
+      expect(taken(facts({ code }))).toBe(false);
+      expect(taken(facts({ code, job: job({ prState: 'draft' }) }))).toBe(true);
+      expect(taken(facts({ code, job: job({ ciHead: 'b'.repeat(40) }) }))).toBe(true);
+      expect(taken(facts({ code, endedAfter: true }))).toBe(true);
+      // An older record has no snapshot, and nothing ended since.
+      expect(taken(facts({ code, ended: null, job: job({ prState: 'draft' }) }))).toBe(false);
+      for (const f of [{ endedAfter: true }, { job: job({ prState: 'draft' }) }]) {
+        expect(retake(facts({ code, ...f, attempts: 2 }))).toEqual({
+          retake: false,
+          reason: 'attempt budget spent',
+        });
+      }
+      expect(attemptBudget(code)).toBe(2);
+    }
+  });
+
+  it('claude-failed, github-unreadable, checkout-timeout: no retake condition', () => {
+    for (const code of ['claude-failed', 'github-unreadable', 'checkout-timeout']) {
+      const f = facts({ code, endedAfter: true, doneAfter: true, job: job({ prState: 'draft' }) });
+      expect(retake(f)).toEqual({ retake: false, reason: `no retake condition for ${code}` });
+    }
+  });
+
   it('a decided escalation (awaitsPerson): once a person moved its job on', () => {
     const f = { outcome: 'needs-human', code: 'needs-human' };
     expect(taken(facts({ ...f, job: job({ stage: 'needs-human', status: 'blocked' }) }))).toBe(

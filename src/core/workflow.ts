@@ -986,31 +986,67 @@ export function personMergeStep(code: string, jobId: string, ticketKey: string):
 }
 
 /**
- * The stop codes of a ticket result that would hit every ticket, so the factory controller's
- * queue ends on them: claude cannot start, hit its account's usage limit, or could not reach its
- * API past the controller's wait (decision 2026-11-26-controller-waits-for-limits), GitHub cannot be
- * read, answers nothing, or refuses the merge call; `orch` was rebuilt since the controller
- * started (`orch-rebuilt`) or `factory.json` fails validation (`bad-config`), both left for
- * `orch resume` (decision 2026-11-25-environment-stops-are-resumable). Any other code, including
- * one added later, concerns only its ticket: it is reported and passed over, and the queue goes
- * on (decision 2026-11-23-queue-ends-only-on-run-wide-outcomes). A stop request and a lost lock
- * end the run on their own and are not ticket codes.
+ * The stop codes of a ticket result that hit every ticket of every repository, so the factory
+ * controller's run always ends on them (decision 2026-11-30-narrowed-run-ending-outcomes):
+ * - `usage-limit`: the Claude account is out of usage past the controller's wait; every launch
+ *   would fail the same way (decision 2026-11-26-controller-waits-for-limits).
+ * - `api-unreachable`: the Claude API did not answer past that wait; no session can run.
+ * - `orch-rebuilt`: `orch` was rebuilt since the controller started; this process runs old code.
+ * - `bad-config`: `factory.json` fails validation; no gate can be trusted until it loads.
+ * All four are left for `orch resume` (decision 2026-11-25-environment-stops-are-resumable). A
+ * stop request and a lost lock end the run on their own and are not ticket codes.
  */
 export const RUN_ENDING_CODES: readonly string[] = [
-  'claude-failed',
   'usage-limit',
   'api-unreachable',
-  'github-unreadable',
-  'merge-no-answer',
-  'github-refused',
   'orch-rebuilt',
   'bad-config',
-  'checkout-timeout',
 ];
 
-/** Whether a ticket that ended with `code` ends the controller's run; no code never does. */
-export function endsRun(code: string | undefined): boolean {
-  return code !== undefined && RUN_ENDING_CODES.includes(code);
+/**
+ * Codes that concern one repository: GitHub could not be read for it (`github-unreadable`), or
+ * its checkout did not answer Git past the controller's wait (`checkout-timeout`). They end a
+ * run over that one repository; a run over every repository suspends the repository's tickets
+ * for the session and goes on with the others.
+ */
+export const REPO_ENDING_CODES: readonly string[] = ['github-unreadable', 'checkout-timeout'];
+
+/**
+ * Codes that concern one ticket and end the run only on a further fact:
+ * - `github-refused`: only when the refusal is a transient GitHub failure (`transientGitHubError`
+ *   of its reason), which `merge` returns once its backoff is spent: GitHub is down for all.
+ * - `merge-no-answer`: never; that job's merge got no answer, and the ticket is passed over.
+ * - `claude-failed`: only when the result that ended just before it was `claude-failed` on
+ *   another ticket: twice in a row, claude cannot start at all.
+ */
+export const TICKET_ENDING_CODES: readonly string[] = [
+  'github-refused',
+  'merge-no-answer',
+  'claude-failed',
+];
+
+/** What `endsRun` needs to know beside the code; the caller reads it from the session record. */
+export interface RunFacts {
+  /** The session runs the queue of every repository (`orch start`, no repository). */
+  wholeQueue: boolean;
+  /** `transientGitHubError` of the result's reason. */
+  transient: boolean;
+  /** The result that ended just before this one was `claude-failed` on another ticket. */
+  afterClaudeFailure: boolean;
+}
+
+/**
+ * Whether a ticket that ended with `code` ends the controller's run: the one place that decides.
+ * No code never does, and neither does a code not named in the three lists above, including one
+ * added later: it concerns only its ticket, which is reported and passed over.
+ */
+export function endsRun(code: string | undefined, facts: RunFacts): boolean {
+  if (code === undefined) return false;
+  if (RUN_ENDING_CODES.includes(code)) return true;
+  if (REPO_ENDING_CODES.includes(code)) return !facts.wholeQueue;
+  if (code === 'github-refused') return facts.transient;
+  if (code === 'claude-failed') return facts.afterClaudeFailure;
+  return false;
 }
 
 /**

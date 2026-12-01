@@ -49,44 +49,53 @@ function rebuiltAfter(n: number): () => string {
   return () => (++reads > n ? 'v2' : 'v1');
 }
 
-const run = (l: Launcher, build?: () => string | null) =>
-  startSession(store, { mode: 'queue' }, { launch: l.launch, ...quick, build });
+const run = (l: Launcher, build?: () => string | null, repo: string | null = null) =>
+  startSession(store, { mode: 'queue', repo }, { launch: l.launch, ...quick, build });
+
+/** Run-wide in either session kind (ticket 0264): every repository, and one. */
+const SCOPES: [string, () => string | null][] = [
+  ['every repository', () => null],
+  ['one repository', () => clone],
+];
 
 describe('a rebuilt orch stops the session resumably', () => {
-  it('stops before the child launch, leaves the job untouched, and orch resume continues it', async () => {
-    const first = ticket('In flight', { priority: 'P1' });
-    const second = ticket('Waits', { priority: 'P2' });
-    const l = launcher(done);
+  it.each(SCOPES)(
+    'over %s: stops before the child launch, leaves the job untouched, and orch resume continues it',
+    async (_, repo) => {
+      const first = ticket('In flight', { priority: 'P1' });
+      const second = ticket('Waits', { priority: 'P2' });
+      const l = launcher(done);
 
-    // Reads: drive's start, the queue's pre-ticket check, then the launch check sees v2.
-    const s = await run(l, rebuiltAfter(2));
+      // Reads: drive's start, the queue's pre-ticket check, then the launch check sees v2.
+      const s = await run(l, rebuiltAfter(2), repo());
 
-    expect(l.calls).toHaveLength(0);
-    expect(s.reason).toContain(REBUILT_REASON);
-    expect(s.tickets).toMatchObject([
-      { ticketId: first, outcome: 'blocked', code: 'orch-rebuilt', next: 'orch resume' },
-    ]);
-    expect(summaryExitCode(s)).toBe(1);
-    const [job] = jobsOf(first);
-    const jobId = job?.id ?? '';
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId });
-    const after = getJob(store.db, jobId);
-    expect([after.stage, after.status, after.round, after.ownerSession]).toEqual([
-      job?.stage,
-      job?.status,
-      job?.round,
-      null,
-    ]);
-    expect(jobsOf(second)).toHaveLength(0);
+      expect(l.calls).toHaveLength(0);
+      expect(s.reason).toContain(REBUILT_REASON);
+      expect(s.tickets).toMatchObject([
+        { ticketId: first, outcome: 'blocked', code: 'orch-rebuilt', next: 'orch resume' },
+      ]);
+      expect(summaryExitCode(s)).toBe(1);
+      const [job] = jobsOf(first);
+      const jobId = job?.id ?? '';
+      expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId });
+      const after = getJob(store.db, jobId);
+      expect([after.stage, after.status, after.round, after.ownerSession]).toEqual([
+        job?.stage,
+        job?.status,
+        job?.round,
+        null,
+      ]);
+      expect(jobsOf(second)).toHaveLength(0);
 
-    const r = await resumeSession(store, {}, { launch: l.launch, ...quick });
-    expect(l.calls[0]?.jobId).toBe(jobId);
-    expect(jobsOf(first).map((j) => j.id)).toEqual([jobId]);
-    expect(r.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
-      [first, 'done'],
-      [second, 'done'],
-    ]);
-  });
+      const r = await resumeSession(store, {}, { launch: l.launch, ...quick });
+      expect(l.calls[0]?.jobId).toBe(jobId);
+      expect(jobsOf(first).map((j) => j.id)).toEqual([jobId]);
+      expect(r.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
+        [first, 'done'],
+        [second, 'done'],
+      ]);
+    },
+  );
 
   it('a rebuild seen before the next ticket dispatches nothing for it', async () => {
     const first = ticket('Runs', { priority: 'P1' });
@@ -118,36 +127,43 @@ describe('a rebuilt orch stops the session resumably', () => {
 });
 
 describe('a bad factory.json stops the session resumably', () => {
-  it('is bad-config, not error, and the ticket is continued on resume', async () => {
-    expect([endsRun('bad-config'), endsRun('orch-rebuilt')]).toEqual([true, true]);
-    const first = ticket('Breaks the config', { priority: 'P1' });
-    const second = ticket('Waits', { priority: 'P2' });
-    let undo: () => void = () => undefined;
-    // The job finishes, then the merge's config read fails: runTicket's catch.
-    const breaks: Act = (job, input) => {
-      undo = breakConfig();
-      done(job, input);
-    };
-    const l = launcher(breaks, done);
+  it.each(SCOPES)(
+    'over %s: is bad-config, not error, and the ticket is continued on resume',
+    async (_, repo) => {
+      expect(
+        ['bad-config', 'orch-rebuilt'].map((c) =>
+          endsRun(c, { wholeQueue: true, transient: false, afterClaudeFailure: false }),
+        ),
+      ).toEqual([true, true]);
+      const first = ticket('Breaks the config', { priority: 'P1' });
+      const second = ticket('Waits', { priority: 'P2' });
+      let undo: () => void = () => undefined;
+      // The job finishes, then the merge's config read fails: runTicket's catch.
+      const breaks: Act = (job, input) => {
+        undo = breakConfig();
+        done(job, input);
+      };
+      const l = launcher(breaks, done);
 
-    const s = await run(l);
+      const s = await run(l, undefined, repo());
 
-    expect(s.reason).toContain(BAD);
-    expect(s.handoff).toBeUndefined(); // never handed to a new build: not a rebuild
-    expect(s.tickets).toMatchObject([
-      { ticketId: first, outcome: 'blocked', code: 'bad-config', next: 'orch resume' },
-    ]);
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: first });
-    expect(jobsOf(second)).toHaveLength(0);
+      expect(s.reason).toContain(BAD);
+      expect(s.handoff).toBeUndefined(); // never handed to a new build: not a rebuild
+      expect(s.tickets).toMatchObject([
+        { ticketId: first, outcome: 'blocked', code: 'bad-config', next: 'orch resume' },
+      ]);
+      expect(lastSession()).toMatchObject({ finished: null, ticketId: first });
+      expect(jobsOf(second)).toHaveLength(0);
 
-    undo();
-    const r = await resumeSession(store, {}, { launch: l.launch, ...quick });
-    expect(r.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
-      [first, 'done'],
-      [second, 'done'],
-    ]);
-    expect(status(first)).toBe('done');
-  });
+      undo();
+      const r = await resumeSession(store, {}, { launch: l.launch, ...quick });
+      expect(r.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
+        [first, 'done'],
+        [second, 'done'],
+      ]);
+      expect(status(first)).toBe('done');
+    },
+  );
 
   it('after a stop before any ticket, orch resume continues the stranded ticket first', async () => {
     const stranded = ticket('Stranded', { priority: 'P3' });

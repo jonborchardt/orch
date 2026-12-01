@@ -93,17 +93,20 @@ describe('a merge only a person can unblock', () => {
     expect(merges()).toHaveLength(0);
   });
 
-  it('a refusal outside the set (github-refused) still ends the queue as blocked', async () => {
+  it('a refusal outside the set (github-refused) is blocked, not needs-human, and passed over (ticket 0264)', async () => {
     const first = ticket('Refused', { priority: 'P1' });
-    const second = ticket('Never started', { priority: 'P2' });
+    const second = ticket('Refused too', { priority: 'P2' });
     shim.write({ fail: 'pr merge' });
 
     const s = await queue(launcher(done));
 
-    expect(s.tickets).toHaveLength(1);
-    expect(s.tickets[0]).toMatchObject({ ticketId: first, outcome: 'blocked' });
+    // Not transient, so it concerns each PR: both are tried, and the run ends on neither.
+    expect(s.tickets.map((t) => [t.ticketId, t.outcome, t.code])).toEqual([
+      [first, 'blocked', 'github-refused'],
+      [second, 'blocked', 'github-refused'],
+    ]);
     expect(s.tickets[0]?.next).toContain('tries again');
-    expect(s.reason).toContain(`ticket ${ticketKey(first)} is blocked: github-refused`);
-    expect(jobsOf(second)).toHaveLength(0);
+    expect(s.reason).toBe('no ready ticket is left that can be started (2 passed over)');
+    expect(jobsOf(second)).toHaveLength(1);
   });
 });

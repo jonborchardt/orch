@@ -6,7 +6,12 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ACTIONS, RUN_ENDING_CODES } from '../../src/core/workflow.ts';
+import {
+  ACTIONS,
+  REPO_ENDING_CODES,
+  RUN_ENDING_CODES,
+  TICKET_ENDING_CODES,
+} from '../../src/core/workflow.ts';
 import { TICKET_OUTCOMES } from '../../src/ops/runner-state.ts';
 import { OP_NAMES } from './ops.ts';
 import { type Covered, COVERAGE, coverageProblems, POOL } from './walk.ts';
@@ -15,6 +20,8 @@ const LISTS: [string, readonly string[], Record<string, Covered>][] = [
   ['ACTIONS', ACTIONS, COVERAGE.actions],
   ['TICKET_OUTCOMES', TICKET_OUTCOMES, COVERAGE.ticketOutcomes],
   ['RUN_ENDING_CODES', RUN_ENDING_CODES, COVERAGE.runEndingCodes],
+  ['REPO_ENDING_CODES', REPO_ENDING_CODES, COVERAGE.repoEndingCodes],
+  ['TICKET_ENDING_CODES', TICKET_ENDING_CODES, COVERAGE.ticketEndingCodes],
 ];
 
 describe('harness membership', () => {

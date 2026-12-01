@@ -24,7 +24,9 @@ import {
   reopenForBase,
   requiredArtifact,
   reviewedHeadRefusal,
+  REPO_ENDING_CODES,
   RUN_ENDING_CODES,
+  type RunFacts,
   SCOPE_GAP_REASON,
   specChallengeState,
   type Stage,
@@ -33,6 +35,7 @@ import {
   touchesWorkflows,
   transition,
   type TransitionContext,
+  TICKET_ENDING_CODES,
   transientGitHubError,
 } from '../src/core/workflow.ts';
 import type { Artifact, Review } from '../src/storage/schema.ts';
@@ -1339,21 +1342,53 @@ describe('personMergeStep: merge refusals only a person can lift', () => {
 });
 
 describe('endsRun: only run-wide outcomes end the queue', () => {
-  it('names the run-wide codes and lets every other code, or none, continue', () => {
-    expect([...RUN_ENDING_CODES].sort()).toEqual(
-      [
-        'api-unreachable',
-        'bad-config',
-        'checkout-timeout',
-        'claude-failed',
-        'orch-rebuilt',
-        'github-refused',
-        'github-unreadable',
-        'merge-no-answer',
-        'usage-limit',
-      ].sort(),
-    );
-    for (const code of RUN_ENDING_CODES) expect(endsRun(code), code).toBe(true);
+  const NO: RunFacts = { wholeQueue: false, transient: false, afterClaudeFailure: false };
+  /** The answer in a single-repository session and in a whole-queue one. */
+  const both = (code: string | undefined, f: Partial<RunFacts> = {}): [boolean, boolean] => [
+    endsRun(code, { ...NO, ...f, wholeQueue: false }),
+    endsRun(code, { ...NO, ...f, wholeQueue: true }),
+  ];
+
+  it('names the always run-wide codes and the conditional ones', () => {
+    expect(RUN_ENDING_CODES).toEqual([
+      'usage-limit',
+      'api-unreachable',
+      'orch-rebuilt',
+      'bad-config',
+    ]);
+    expect(REPO_ENDING_CODES).toEqual(['github-unreadable', 'checkout-timeout']);
+    expect(TICKET_ENDING_CODES).toEqual(['github-refused', 'merge-no-answer', 'claude-failed']);
+  });
+
+  it.each([
+    // code, facts, [single repository, whole queue]
+    ['usage-limit', {}, [true, true]],
+    ['api-unreachable', {}, [true, true]],
+    ['orch-rebuilt', {}, [true, true]],
+    ['bad-config', {}, [true, true]],
+    ['merge-no-answer', {}, [false, false]],
+    ['merge-no-answer', { transient: true, afterClaudeFailure: true }, [false, false]],
+    ['github-refused', {}, [false, false]],
+    ['github-refused', { afterClaudeFailure: true }, [false, false]],
+    ['github-refused', { transient: true }, [true, true]],
+    ['github-unreadable', {}, [true, false]],
+    ['github-unreadable', { transient: true, afterClaudeFailure: true }, [true, false]],
+    ['checkout-timeout', {}, [true, false]],
+    ['checkout-timeout', { transient: true, afterClaudeFailure: true }, [true, false]],
+    ['claude-failed', {}, [false, false]],
+    ['claude-failed', { transient: true }, [false, false]],
+    ['claude-failed', { afterClaudeFailure: true }, [true, true]],
+  ] as [string, Partial<RunFacts>, [boolean, boolean]][])('%s with %o', (code, f, ends) => {
+    expect(both(code, f)).toEqual(ends);
+  });
+
+  it('the always run-wide codes end the run whatever the facts', () => {
+    for (const code of RUN_ENDING_CODES) {
+      expect(both(code, { transient: true, afterClaudeFailure: true })).toEqual([true, true]);
+    }
+  });
+
+  it('every other code, or none, continues whatever the facts', () => {
     for (const code of [
       'ticket-open',
       'unverified-merge',
@@ -1363,7 +1398,8 @@ describe('endsRun: only run-wide outcomes end the queue', () => {
       'some-code-added-later',
       undefined,
     ]) {
-      expect(endsRun(code), String(code)).toBe(false);
+      expect(both(code), String(code)).toEqual([false, false]);
+      expect(both(code, { transient: true, afterClaudeFailure: true })).toEqual([false, false]);
     }
   });
 });

@@ -566,15 +566,19 @@ a dependency a person added) is checked before every pick and taken again once i
 waits; until then it is never launched, its CI is not read, and `stranded` skips it, in this
 session and later ones (decision 2026-11-28-named-blocker-waits-on-a-ticket,
 [tickets.md](tickets.md#a-job-waiting-on-another-ticket)). Only an
-outcome that would hit every ticket ends the whole session there: `claude-failed`, `usage-limit`
+outcome that would hit every ticket ends the whole session there: `usage-limit`
 or `api-unreachable` (after the controller's bounded wait, decision
 2026-11-26-controller-waits-for-limits; left unfinished, so `orch resume` continues the same ticket),
-`checkout-timeout` (the ticket's checkout did not answer Git at dispatch past the controller's
-bounded wait, decision 2026-11-27-controller-waits-for-slow-git; also left unfinished),
-`github-unreadable`, `merge-no-answer`, `github-refused`, or, also left unfinished,
+or, also left unfinished,
 `orch-rebuilt` and `bad-config` (`RUN_ENDING_CODES` in `src/core/workflow.ts`; decision
-2026-11-25-environment-stops-are-resumable; any other code continues, decision
-2026-11-23-queue-ends-only-on-run-wide-outcomes). Before a GitHub failure ends the run there,
+2026-11-25-environment-stops-are-resumable). Five more codes end it only under a condition
+(`REPO_ENDING_CODES`, `TICKET_ENDING_CODES`, and the one rule `endsRun` beside them; decision
+2026-11-30-narrowed-run-ending-outcomes): `github-unreadable` and `checkout-timeout` (the ticket's
+checkout did not answer Git at dispatch past the controller's bounded wait, decision
+2026-11-27-controller-waits-for-slow-git; left unfinished) only in a session over one repository,
+while a session over every repository suspends that repository's tickets and goes on;
+`github-refused` only for a transient failure; `claude-failed` only twice in a row on different
+tickets; `merge-no-answer` never. Any other code continues. Before a GitHub failure ends the run there,
 the controller retries one that `transientGitHubError` calls transient (5xx, GraphQL "Something
 went wrong", timeouts, network errors) after 1, 2, 4, 8, and 16 minutes, then ends with the same
 code and the attempt count (decision 2026-11-25-bounded-github-retry). For `ticket-open` (merged and verified, a box
