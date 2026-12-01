@@ -486,7 +486,10 @@ rules (`detailTabs`, `resolveTab`); deep links to tabs must use those two functi
 of their own.
 
 The **Verification** tab shows the latest run expanded: its id, status, tested HEAD, and checks
-table (check, command, status, exit, duration, log). Every earlier run of the job
+table (check, command, status, exit, duration, log). Under a run's checks, **Failing tests** lists
+the tests recorded for it (`verificationRuns[].failures`), each with its check and its class over
+the last 30 days (`baseline`, `intermittent`, `regression-candidate`, `unknown`, as in
+`orch verify history`); a label, not a verdict, and absent when the run recorded none. Every earlier run of the job
 (`verificationRuns` on the detail, newest first) is listed below it collapsed; its summary shows
 `#<id>`, the status, when it completed (relative, exact time in the tooltip) and how long it took
 (or when it started, for a run that never completed), and the short sha it tested as text, since

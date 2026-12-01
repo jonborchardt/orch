@@ -82,6 +82,7 @@ Low-level commands (used internally and by generated plans):
   gh <subcommand>        GitHub via gh: issue, push, draft PR, CI status (orch gh --help)
   verify <job-id>        Run the repository's verification policy in the job worktree
                          (orch verify --help)
+  verify history         Tests that failed in verification runs, across jobs, with a class
   mail report <subject>  Send one plain-text report to the configured recipient
                          (orch mail --help)
 
@@ -227,6 +228,9 @@ export async function main(argv: string[]): Promise<number> {
         until: str,
         mode: str,
         build: str,
+        // verify history
+        test: str,
+        days: str,
         // backup
         'data-dir': str,
         // ui
@@ -322,8 +326,10 @@ export async function main(argv: string[]): Promise<number> {
         print(await withStore(json, (store) => runGh(store, rest, o)), json);
         return 0;
       case 'verify': {
-        const { result, exitCode } = await withStore(json, (store) => runVerify(store, rest, o));
-        print(result, json);
+        const { result, exitCode, text } = await withStore(json, (store) =>
+          runVerify(store, rest, o),
+        );
+        print(json ? result : (text ?? result), json);
         return exitCode;
       }
       case 'init': {

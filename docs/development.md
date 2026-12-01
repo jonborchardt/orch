@@ -230,15 +230,16 @@ recreates a database, and `drizzle-kit push` is never used.
 
 Tables:
 
-| Table                 | Purpose                                                                                                                    |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `jobs`                | One row per job: identity, repo, branch, worktree, stage, status, round, owner lease, PR, CI (rollup, head, repairs), rev. |
-| `events`              | Append-only activity log (`type`, JSON `payload`, `actor`, timestamp) per job                                              |
-| `artifacts`           | Registered artifact files: relative path, stage, round, size, sha256, parsed marker, HEAD                                  |
-| `reviews`             | One row per reviewer per round: verdict (`pass`/`changes`/pending), artifact, summary, HEAD                                |
-| `verification_runs`   | One `orch verify` invocation: commit, tree, policy fingerprint and source, status                                          |
-| `verification_checks` | One row per check of a run: command, cwd, status, exit code, duration, log path and hash                                   |
-| `integrations`        | One base-integration attempt: inputs recorded before Git runs, outcome after                                               |
+| Table                   | Purpose                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `jobs`                  | One row per job: identity, repo, branch, worktree, stage, status, round, owner lease, PR, CI (rollup, head, repairs), rev. |
+| `events`                | Append-only activity log (`type`, JSON `payload`, `actor`, timestamp) per job                                              |
+| `artifacts`             | Registered artifact files: relative path, stage, round, size, sha256, parsed marker, HEAD                                  |
+| `reviews`               | One row per reviewer per round: verdict (`pass`/`changes`/pending), artifact, summary, HEAD                                |
+| `verification_runs`     | One `orch verify` invocation: commit, tree, policy fingerprint and source, status                                          |
+| `verification_checks`   | One row per check of a run: command, cwd, status, exit code, duration, log path and hash                                   |
+| `verification_failures` | One failing test of a failed run's check, parsed from its log, and whether the job changed it (`orch verify history`)      |
+| `integrations`          | One base-integration attempt: inputs recorded before Git runs, outcome after                                               |
 
 `jobs.worktreePath` and (`repo`, `branch`) are unique, so a managed worktree or branch belongs to
 at most one job.
@@ -281,6 +282,8 @@ orch gh repo | issue <ref> | push <id> | pr create <id> --body-file <md> | pr st
 orch gh ci <id> --token <t>            # reconcile CI for the PR head (ci stage only)
 orch verify <id> --token <t>           # run the repository's verification policy; exit 1 on failure
 orch verify show <id>                  # latest run and validity for HEAD
+orch verify history [--repo <r>] [--test <text>] [--days <N>]   # failing tests across jobs, with a class
+orch verify backfill                   # record failing tests of earlier failed runs from saved logs
 orch mail report "<subject>" (--text "<body>" | --text-file <f>) [--reply-to <message-id>]   # to MAIL_TO; no database
 
 orch factory start  --title <t> --description <d> | --issue <ref> [--title <t>] [--description <d>]

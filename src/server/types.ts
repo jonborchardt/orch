@@ -8,7 +8,7 @@ import type { DashboardAction } from '../ops/actions.ts';
 import type { Plan } from '../ops/factory.ts';
 import type { MergeView } from '../ops/merge-view.ts';
 import type { TicketFinish } from '../ops/tickets.ts';
-import type { VerificationStatus } from '../ops/verify.ts';
+import type { RunFailure, VerificationStatus } from '../ops/verify.ts';
 import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
 
 export type SafeJob = Omit<Job, 'ownerToken'>;
@@ -249,9 +249,11 @@ export interface JobDetailView {
   /**
    * Every verification run recorded for the job with its checks, newest first; read from the
    * database, so it is listed without a worktree. History only: whether a run is evidence for
-   * HEAD is `plan.verification.valid`, about `plan.verification.run` alone.
+   * HEAD is `plan.verification.valid`, about `plan.verification.run` alone. `failures` is the
+   * failing tests recorded for the run, each with its class over the last 30 days in the job's
+   * repository (`orch verify history`): a label, never a verdict.
    */
-  verificationRuns: NonNullable<VerificationStatus['run']>[];
+  verificationRuns: (NonNullable<VerificationStatus['run']> & { failures: RunFailure[] })[];
   blocker: Blocker | null;
   ci: CiView;
   progress: Progress;

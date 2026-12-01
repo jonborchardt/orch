@@ -229,6 +229,17 @@ the last commit to touch lines a bug fix changed, not proof that the job introdu
 `n of m (rate)`, and the rate is `n/a` (`null`) when `m` is 0. The filters apply through the
 corrected job. Grouping by orch build is `--build`. The rates read 0 until causes are recorded.
 
+## Intermittent-failure rate per repository
+
+Not a line of `orch metrics`. Its source is `orch verify history --repo <repo> [--days <N>]`
+(default 30 days): the tests it lists with the class `intermittent`, out of all the tests it
+lists, each with its failure count and the number of jobs it failed in. The rows come from the
+table `verification_failures`, one per failing test of a failed `orch verify` run, parsed from
+the saved check logs; runs from before the table exist only after `orch verify backfill`. CI logs
+are not read, so a repository whose tests run only in CI has few rows. Classes are labels
+([workflow.md](workflow.md), decision
+[2026-12-01-verification-failure-history](decisions/2026-12-01-verification-failure-history.md)).
+
 ## Not measured here
 
 Reviewer escapes are in the dashboard's Agents section ([dashboard.md](dashboard.md)).

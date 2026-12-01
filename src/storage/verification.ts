@@ -24,9 +24,12 @@ import {
   type Integration,
   integrations,
   type Job,
+  jobs,
   type RegressionRun,
   regressionRuns,
   type VerificationCheck,
+  type VerificationFailure,
+  verificationFailures,
   type VerificationRun,
   verificationChecks,
   verificationRuns,
@@ -433,4 +436,72 @@ export function latestRegression(
     )
     .orderBy(desc(regressionRuns.id))
     .get();
+}
+
+export type FailureInput = Omit<VerificationFailure, 'id'>;
+
+/**
+ * Record the failing tests of a failed run; a row already there is left alone. Returns how many
+ * were added. Derived from saved logs, a label only: no job row, run row, or event is written, so
+ * it takes no token.
+ */
+export function recordFailures(db: Db, rows: readonly FailureInput[]): number {
+  let added = 0;
+  // In slices, so a log full of failures stays under SQLite's bound-parameter limit.
+  for (let i = 0; i < rows.length; i += 500) {
+    added += db
+      .insert(verificationFailures)
+      .values(rows.slice(i, i + 500))
+      .onConflictDoNothing()
+      .returning({ id: verificationFailures.id })
+      .all().length;
+  }
+  return added;
+}
+
+/** A recorded failure with what classifying it needs from its run and job. */
+export interface FailureRow {
+  runId: number;
+  jobId: string;
+  repo: string;
+  repoPath: string;
+  check: string;
+  file: string;
+  name: string;
+  changed: boolean | null;
+  head: string;
+  tree: string;
+  configFingerprint: string;
+  policySource: PolicySource;
+  policyHead: string | null;
+  /** When the run finished. */
+  at: string;
+}
+
+/** Every recorded failure of every job, oldest first. */
+export function allFailures(db: Db): FailureRow[] {
+  return db
+    .select({
+      runId: verificationFailures.runId,
+      jobId: verificationRuns.jobId,
+      repo: jobs.repo,
+      repoPath: jobs.repoPath,
+      check: verificationFailures.checkId,
+      file: verificationFailures.file,
+      name: verificationFailures.name,
+      changed: verificationFailures.changed,
+      head: verificationRuns.head,
+      tree: verificationRuns.tree,
+      configFingerprint: verificationRuns.configFingerprint,
+      policySource: verificationRuns.policySource,
+      policyHead: verificationRuns.policyHead,
+      completedAt: verificationRuns.completedAt,
+      startedAt: verificationRuns.startedAt,
+    })
+    .from(verificationFailures)
+    .innerJoin(verificationRuns, eq(verificationRuns.id, verificationFailures.runId))
+    .innerJoin(jobs, eq(jobs.id, verificationRuns.jobId))
+    .orderBy(verificationFailures.id)
+    .all()
+    .map(({ completedAt, startedAt, ...r }) => ({ ...r, at: completedAt ?? startedAt }));
 }
