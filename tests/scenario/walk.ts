@@ -313,15 +313,21 @@ export const COVERAGE = {
   },
   /** `RUN_ENDING_CODES` in core/workflow.ts. */
   runEndingCodes: {
-    'claude-failed': PASSES,
     'usage-limit': WAIT_BOUND,
     'api-unreachable': WAIT_BOUND,
-    'github-unreadable': PASSES,
-    'merge-no-answer': PASSES,
-    'github-refused': exempt('GitHub must refuse, and no operation scripts its answers'),
     'orch-rebuilt': ENVIRONMENT,
     'bad-config': ENVIRONMENT,
+  },
+  /** `REPO_ENDING_CODES` in core/workflow.ts. */
+  repoEndingCodes: {
+    'github-unreadable': PASSES,
     'checkout-timeout': ENVIRONMENT,
+  },
+  /** `TICKET_ENDING_CODES` in core/workflow.ts. */
+  ticketEndingCodes: {
+    'claude-failed': PASSES,
+    'merge-no-answer': PASSES,
+    'github-refused': exempt('GitHub must refuse, and no operation scripts its answers'),
   },
 } satisfies Record<string, Record<string, Covered>>;
 

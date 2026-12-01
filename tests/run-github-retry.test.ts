@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { ticketKey } from '../src/core/tickets.ts';
 import { startSession } from '../src/ops/run.ts';
 import {
+  clone,
   done,
   eventsOf,
   jobsOf,
@@ -24,10 +25,10 @@ import {
 const GRAPHQL = 'GraphQL: Something went wrong while executing your query';
 const BACKOFF = [0, 0];
 
-const queue = () =>
+const queue = (repo: string | null = null) =>
   startSession(
     store,
-    { mode: 'queue', repo: null },
+    { mode: 'queue', repo },
     { launch: launcher(done).launch, ...quick, githubBackoff: BACKOFF },
   );
 const failedMerges = (jobId: string) =>
@@ -64,12 +65,16 @@ describe('a transient GitHub failure at merge', () => {
     expect(merges()).toHaveLength(1);
   });
 
-  it('every time ends the run as github-refused after the budget', async () => {
+  // Still run-wide after ticket 0264: GitHub is down for every ticket, in either session kind.
+  it.each([
+    ['every repository', () => null],
+    ['one repository', () => clone],
+  ])('every time ends a run over %s as github-refused after the budget', async (_, repo) => {
     const first = ticket('GitHub down', { priority: 'P1' });
     const second = ticket('Never started', { priority: 'P2' });
     shim.write({ fail: 'pr merge', failMessage: GRAPHQL });
 
-    const s = await queue();
+    const s = await queue(repo());
 
     const attempts = BACKOFF.length + 1;
     expect(s.tickets).toHaveLength(1);

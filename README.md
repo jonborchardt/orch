@@ -157,9 +157,12 @@ What the code guarantees (`drive` and `runQueue` in `src/ops/run.ts`):
   merging enabled, a decided escalation; the list is in `docs/operations.md`), at most three
   attempts per ticket per session (tickets that depend on it stay unready; the
   end-of-session summary lists it with its next step and the exit status is 1); only an outcome
-  that would hit every ticket ends the run with that reason: claude cannot start, GitHub cannot
-  be read or answers nothing, or refuses the merge call (`RUN_ENDING_CODES` in
-  `src/core/workflow.ts`); a rebuilt `orch` or an invalid `factory.json` also ends it, resumably, and
+  that would hit every ticket ends the run with that reason: a Claude limit or outage past the
+  controller's wait, claude failing to start on two tickets in a row, or GitHub failing
+  transiently at merge past the backoff (`endsRun` in `src/core/workflow.ts`); GitHub that
+  cannot be read, or a checkout that does not answer Git, ends a run over that one repository,
+  while `orch start` over every repository leaves that repository alone for the session and goes
+  on; a rebuilt `orch` or an invalid `factory.json` also ends it, resumably, and
   after a rebuild the controller continues it under the new build in the same terminal;
   `stopped` ends it as a resumable stop; `orch stop next` ends it before
   the next ticket, and so does an empty ready queue;

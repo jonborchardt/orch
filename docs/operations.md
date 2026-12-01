@@ -120,10 +120,14 @@ or `refused` for a reason of its own, such as a merge that left a checklist box 
 `close`, or `rework`, each with its `orch ticket` command), an
 unverified merge, or a job that made no progress. The run ends when no ready ticket is left,
 when `orch stop next` was requested, or at the first ticket whose outcome would hit every ticket:
-claude cannot start (`claude-failed`), Claude's usage or rate limit is still reached after the
-controller's wait (`usage-limit`), the Claude API is still unreachable after it (`api-unreachable`),
-GitHub cannot be read or gives no answer (`github-unreadable`, `merge-no-answer`), or GitHub
-refuses the merge call (`github-refused`). Before a limit or an outage ends the run, the
+Claude's usage or rate limit is still reached after the controller's wait (`usage-limit`), or the
+Claude API is still unreachable after it (`api-unreachable`). Five more codes end the run only
+when they are not one ticket's or one repository's matter (decision
+2026-11-30-narrowed-run-ending-outcomes): `claude-failed` (claude cannot start) the second time in a
+row on different tickets; `github-refused` at merge only when the failure is transient and the
+backoff is spent; `github-unreadable` and `checkout-timeout` only in a run over one repository,
+while `orch start` over every repository suspends that repository's tickets for the session and
+goes on; `merge-no-answer` never. Before a limit or an outage ends the run, the
 controller waits inside its own command and relaunches the same job: until an epoch reset plus a
 minute when it is at most 12 hours away, a probe every 30 minutes when no reset was parsed, and
 1, 2, 4, 8, then every 15 minutes for a rate limit or an unreachable API; at most 12 hours of
@@ -144,8 +148,10 @@ session to the new build itself: it runs the installed `orch resume` for the sam
 same terminal, waits for it, and exits with its code; a handoff refused at once (non-zero within
 10 s) is reported and leaves the session for your `orch resume` (decision
 2026-11-26-rebuilt-controller-hands-off).
-Those codes are `RUN_ENDING_CODES` in `src/core/workflow.ts`; a code not named there continues
-the queue (decision 2026-11-23-queue-ends-only-on-run-wide-outcomes). It exits 0 unless a ticket
+The codes that always end the run are `RUN_ENDING_CODES` in `src/core/workflow.ts`, the
+conditional ones `REPO_ENDING_CODES` and `TICKET_ENDING_CODES` beside it, and `endsRun` there is
+the one rule; a code in none of the lists continues the queue (decision
+2026-11-30-narrowed-run-ending-outcomes). It exits 0 unless a ticket
 ended blocked, refused, or waiting for a person, or the run stopped on a rebuild or a bad
 `factory.json` (`interrupted` in the JSON).
 
@@ -156,7 +162,9 @@ ticket that ended `needs-human`, `blocked`, or `refused`, with its reason and `n
 job still waiting in needs-human leads with what is needed and one line per choice with its
 `?choose=<n>` dashboard link, as the stop line, `orch status`, and the status mail do; `waiting`
 in the JSON);
-**Passed over**, each skipped ticket and other unfinished result, with why; and the cost of each
+**Passed over**, each skipped ticket and other unfinished result, with why (and, when a run over
+every repository suspended one, **Suspended repositories** with the code and reason; `suspended`
+in the JSON); and the cost of each
 merged ticket's result job only (after a re-land, the re-land job): the summed `runner.session`
 seconds and recorded token counts, or "not recorded". Nothing estimates it, and nothing decides
 from it.
@@ -371,11 +379,22 @@ Each ticket the controller attempts ends with one outcome (`TICKET_OUTCOMES` in
 | `refused`     | nothing was started (not open, not authorized for `orch do`, dispatch refused) | pass that ticket over and continue |
 | `stopped`     | `orch stop` interrupted it                                                     | end the run, resumable             |
 
-The one exception is a result whose code would hit every ticket (`RUN_ENDING_CODES` in
-`src/core/workflow.ts`: `claude-failed`, `usage-limit`, `api-unreachable`, `github-unreadable`,
-`merge-no-answer`, `github-refused`, `orch-rebuilt`, `bad-config`, `checkout-timeout`): it ends
-the run with the reason; after `usage-limit`, `api-unreachable`, `orch-rebuilt`, `bad-config`, or
-`checkout-timeout` the run stays resumable.
+The one exception is a result that would hit every ticket, decided by `endsRun` in
+`src/core/workflow.ts` (decision 2026-11-30-narrowed-run-ending-outcomes): it ends the run with
+the reason.
+
+| code                                                           | ends the run                                                                                   | otherwise                                                                  |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `usage-limit`, `api-unreachable`, `orch-rebuilt`, `bad-config` | always (`RUN_ENDING_CODES`); the run stays resumable                                           | –                                                                          |
+| `github-unreadable`, `checkout-timeout` (`REPO_ENDING_CODES`)  | in a run over one repository (`orch start` in it); after `checkout-timeout` it stays resumable | a run over every repository suspends that repository's tickets and goes on |
+| `github-refused` (`TICKET_ENDING_CODES`)                       | when the failure is transient (`transientGitHubError`) and the backoff is spent                | the ticket is passed over and tried once more                              |
+| `merge-no-answer` (`TICKET_ENDING_CODES`)                      | never                                                                                          | the ticket is passed over and tried once more                              |
+| `claude-failed` (`TICKET_ENDING_CODES`)                        | when the result that ended just before it was `claude-failed` on another ticket                | the ticket is passed over for the session                                  |
+
+A suspended repository stays suspended for the session, across `orch resume` too: its other
+tickets are neither started, resumed, nor taken again, and the summary lists it under "Suspended
+repositories" with the code and reason. Only a new `orch start` tries it again.
+
 A GitHub failure that `transientGitHubError` calls transient (5xx, GraphQL "Something went
 wrong", timeouts, network errors; never a refusal or a rate limit) is first retried after 1, 2, 4,
 8, and 16 minutes (`GITHUB_BACKOFF_SECONDS`, decision 2026-11-25-bounded-github-retry); `orch stop`
@@ -401,6 +420,7 @@ before any stranded or ready ticket, the way `orch do` would, so a completed job
 | `ci-pending`                            | another ticket ended after it, or 30 minutes passed (`CI_PENDING_RETAKE_SECONDS`) |
 | `pr-draft`, `head-changed`, `pr-closed` | the job row's `prState` or `ciHead` differs from when it ended                    |
 | `no-progress`, `error`                  | another ticket ended after it; two attempts at most                               |
+| `github-refused`, `merge-no-answer`     | the same as `pr-draft`, or another ticket ended after it; two attempts at most    |
 | `waiting-on-ticket`                     | its job no longer waits on another ticket                                         |
 | `base-failing`                          | another ticket ended `done` after it                                              |
 | any other code                          | none: it stays passed over for the session                                        |
@@ -579,11 +599,13 @@ A Cancel returns the job's ticket to open, so the controller gives it a new job 
 
 Every automatic recovery is bounded. A spent budget is not a success: it stops the ticket with
 its reason. The queue passes a `blocked` ticket over and goes on, except for the run-wide codes
-`claude-failed`, `usage-limit`, `api-unreachable`, `checkout-timeout`, `github-unreadable`, and
-`merge-no-answer` (and `github-refused` at merge), which end the run there, after the bounded
-backoff on a transient GitHub failure (decision 2026-11-25-bounded-github-retry), the bounded limit
-wait (decision 2026-11-26-controller-waits-for-limits), or the bounded checkout wait (decision
-2026-11-27-controller-waits-for-slow-git).
+`usage-limit` and `api-unreachable`, which end the run there after the bounded limit wait
+(decision 2026-11-26-controller-waits-for-limits), and for `github-refused` on a transient failure
+(after the bounded backoff, decision 2026-11-25-bounded-github-retry), `claude-failed` twice in a
+row on different tickets, and, in a run over one repository only, `github-unreadable` and
+`checkout-timeout` (after the bounded checkout wait, decision
+2026-11-27-controller-waits-for-slow-git); see [Blocked outcomes](#blocked-outcomes) and decision
+2026-11-30-narrowed-run-ending-outcomes.
 
 ```mermaid
 flowchart TD
@@ -616,10 +638,10 @@ flowchart TD
 | CI fails                                | one re-run per head, then `maxCiRepairs`, default 2 (0–10), then `needs-human`                                                                                                                                                                                      | job row (`ciRepairs`) and `ci.rerun` events | yes, durable                              |
 | PR conflicts at merge                   | one re-land job; a second conflict blocks with `second-conflict`                                                                                                                                                                                                    | job rows (`supersededBy`)                   | yes, durable                              |
 | Claude exits without progress           | `MAX_IDLE_LAUNCHES` = 2 consecutive exits that change none of stage, round, CI repairs, artifact count (`no-progress`)                                                                                                                                              | the running controller                      | no: reset by `orch do`, `resume`, `start` |
-| Claude cannot be started                | none: stops at once (`claude-failed`)                                                                                                                                                                                                                               | –                                           | –                                         |
+| Claude cannot be started                | none: the ticket stops at once (`claude-failed`) and is passed over; a second ticket in a row ends the run                                                                                                                                                          | –                                           | –                                         |
 | Claude usage or rate limit              | `LIMIT_WAITS`: until an epoch reset plus 60 s (at most 12 h away, else stops at once), a probe every 30 min without one, 1, 2, 4, 8, then 15 min for a rate limit; at most 12 h of waiting in a row, then ends the run unfinished for `orch resume` (`usage-limit`) | the session file                            | yes, until `orch resume` or `orch stop`   |
 | Claude API unreachable                  | `LIMIT_WAITS`: 1, 2, 4, 8, then every 15 min, never counted as idle; at most 12 h in a row, then ends the run unfinished for `orch resume` (`api-unreachable`)                                                                                                      | the session file                            | yes, until `orch resume` or `orch stop`   |
-| checkout slow to answer Git at dispatch | `CHECKOUT_WAITS`: each dispatch gives Git 30 s; then 15, 30, 60, then every 120 s; at most 30 min of waiting in a row, then ends the run unfinished for `orch resume` (`checkout-timeout`)                                                                          | the session file                            | yes, until `orch resume` or `orch stop`   |
+| checkout slow to answer Git at dispatch | `CHECKOUT_WAITS`: each dispatch gives Git 30 s; then 15, 30, 60, then every 120 s; at most 30 min of waiting in a row, then (`checkout-timeout`) ends a one-repository run unfinished for `orch resume`; a run over every repository suspends the repository        | the session file                            | yes, until `orch resume` or `orch stop`   |
 | CI pending                              | `CI_MAX_POLLS` = 60 controller reads (`ci-pending`)                                                                                                                                                                                                                 | the running controller                      | no: reset                                 |
 | GitHub unreadable during CI             | `TRANSIENT_ATTEMPTS` = 5 consecutive failed reads, or 6 transient ones `GITHUB_BACKOFF_SECONDS` apart (`github-unreadable`)                                                                                                                                         | the running controller                      | no: reset                                 |
 | merge `waiting` or `error`              | `waiting`: 5 attempts, `RETRY_SECONDS` = 30 s apart; `error`: 6 attempts, `GITHUB_BACKOFF_SECONDS` apart (`merge-no-answer`)                                                                                                                                        | the running controller                      | no: reset                                 |
@@ -654,7 +676,7 @@ failures understandable:
   waiting for a person is passed over, never hidden: it is printed with its next step, recorded
   as `runner.stopped` on its job, listed in the summary, and makes the exit status 1; tickets
   that depend on it stay unready. Only an outcome that would hit every ticket ends the run
-  (`RUN_ENDING_CODES`, decision 2026-11-23-queue-ends-only-on-run-wide-outcomes).
+  (`endsRun`, decision 2026-11-30-narrowed-run-ending-outcomes).
 - **No wall-clock termination of Claude children.** A builder or a test run can be quiet for a
   long time; silence is not evidence of failure. Only the process ending ends the wait.
 - **No automatic adoption of surviving child processes.** A PID read from a file cannot prove it

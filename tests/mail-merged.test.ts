@@ -98,6 +98,7 @@ describe('merged mail', () => {
       skipped: [],
       waiting: [],
       spent: [],
+      suspended: [],
       merged: [
         {
           ticketId,

@@ -87,6 +87,11 @@ export function formatSummary(s: RunSummary): string {
   if (other.length + s.skipped.length > 0) lines.push('', 'Passed over');
   for (const t of other) lines.push(`${ticketKey(t.ticketId)} ${t.outcome}: ${t.reason}`);
   for (const k of s.skipped) lines.push(`${ticketKey(k.ticketId)} passed over: ${k.reason}`);
+  if (s.suspended.length > 0) {
+    lines.push('', `Suspended repositories (${String(s.suspended.length)})`);
+  }
+  // Their other tickets were left alone for the session; a new orch start tries them again.
+  for (const r of s.suspended) lines.push(`${r.repo} ${r.code}: ${r.reason}`);
   if (s.spent.length > 0) lines.push('', `Attempt bound reached (${String(s.spent.length)})`);
   for (const t of s.spent) {
     lines.push(`${ticketKey(t.ticketId)} attempted ${String(t.attempts)} times this session`);

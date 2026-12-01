@@ -35,6 +35,7 @@ import { OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
 import { orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import {
   endsRun,
+  REPO_ENDING_CODES,
   now,
   personMergeStep,
   RESUMABLE_STATUSES,
@@ -237,11 +238,20 @@ export interface RunSummary {
   waiting: WaitingJob[];
   /** Passed-over tickets whose attempts in this session reached their bound (`attemptBudget`). */
   spent: { ticketId: number; attempts: number }[];
+  /** Repositories whose tickets a whole-queue session left alone after one ended repository-wide. */
+  suspended: Suspended[];
   /**
    * Set only when the run halted on `orch-rebuilt`: the session is handed to the new build's
    * `orch resume` (`handOff`). `repo` names the slot to resume (`--repo`); null is the unscoped one.
    */
   handoff?: { repo: string | null };
+}
+
+/** A repository a whole-queue session suspended, with the code and reason of the result that did. */
+export interface Suspended {
+  repo: string;
+  code: string;
+  reason: string;
 }
 
 /** A job waiting in needs-human as the terminal shows it (`needsHuman`), derived when rendered. */
@@ -1031,11 +1041,15 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
           const cw = run.checkoutWaits;
           const seconds = cw.backoffSeconds[Math.min(waits, cw.backoffSeconds.length - 1)] ?? 0;
           if (waited + seconds > cw.boundSeconds) {
+            // A whole-queue run goes on with other repositories (`suspendedRepos`).
+            const whole = wholeQueue(session);
             return out(
               'blocked',
-              `${err.message} orch resume continues the session`,
+              whole
+                ? `${err.message} Its repository is left alone for the rest of this session`
+                : `${err.message} orch resume continues the session`,
               null,
-              'orch resume',
+              whole ? 'orch start, in a new session' : 'orch resume',
               CHECKOUT_TIMEOUT,
             );
           }
@@ -1154,13 +1168,49 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
   }
 }
 
+/** Whether the session runs the queue of every repository (`orch start` without one). */
+function wholeQueue(session: RunnerSession): boolean {
+  return session.mode === 'queue' && session.repo === null;
+}
+
+/**
+ * Whether this result ends the session's run: `endsRun`'s answer, with its facts read from the
+ * session record. "Just before" is the order of `session.results` (by end time, one entry per
+ * ticket), and it counts only for the result that ended last: a later result means the run went on.
+ */
+function ends(session: RunnerSession, r: TicketResult): boolean {
+  const i = session.results.indexOf(r);
+  const before = i > 0 && i === session.results.length - 1 ? session.results[i - 1] : undefined;
+  return endsRun(r.code, {
+    wholeQueue: wholeQueue(session),
+    transient: transientGitHubError(r.reason),
+    afterClaudeFailure: before?.code === 'claude-failed' && before.ticketId !== r.ticketId,
+  });
+}
+
 /**
  * Whether the queue passes this ticket over (until `retake` takes it again) and goes on: every
- * outcome but done and stopped, unless its code would hit every ticket (`endsRun`, decision
- * 2026-11-23-queue-ends-only-on-run-wide-outcomes).
+ * outcome but done and stopped, unless its result ends the run (`ends`, decision
+ * 2026-11-30-narrowed-run-ending-outcomes).
  */
-const passesOver = (r: TicketResult): boolean =>
-  r.outcome !== 'done' && r.outcome !== 'stopped' && !endsRun(r.code);
+const passesOver = (session: RunnerSession, r: TicketResult): boolean =>
+  r.outcome !== 'done' && r.outcome !== 'stopped' && !ends(session, r);
+
+/**
+ * The repositories a whole-queue session leaves alone: one of their tickets ended with a code
+ * that concerns the repository (`REPO_ENDING_CODES`). Derived from the session's results, so it
+ * holds across `orch resume`; only a new session tries the repository again.
+ */
+function suspendedRepos(session: RunnerSession): Suspended[] {
+  if (!wholeQueue(session)) return [];
+  const out = new Map<string, Suspended>();
+  for (const r of session.results) {
+    if (r.code !== undefined && REPO_ENDING_CODES.includes(r.code) && !out.has(r.repo)) {
+      out.set(r.repo, { repo: r.repo, code: r.code, reason: r.reason });
+    }
+  }
+  return [...out.values()];
+}
 
 /**
  * Whether the queue continues this in-progress ticket's job (decision
@@ -1198,9 +1248,10 @@ function nextRetake(
     const job = getJob(store.db, jobId); // job rows are never deleted
     return { ...job, waits: waitingOn(store.db, job).length > 0 };
   };
+  const suspended = new Set(suspendedRepos(session).map((s) => s.repo));
   const entries: { ticketId: number; facts: PassedOver }[] = [
     ...session.results.flatMap((r, i) => {
-      if (!passesOver(r)) return [];
+      if (!passesOver(session, r) || suspended.has(r.repo)) return [];
       const later = session.results.slice(i + 1);
       const { endedAt } = r;
       const ended = endedAt !== undefined;
@@ -1218,9 +1269,10 @@ function nextRetake(
       };
       return [{ ticketId: r.ticketId, facts }];
     }),
-    ...session.skipped.map((s) => ({
-      ticketId: s.ticketId,
-      facts: {
+    ...session.skipped.flatMap((s) => {
+      const { repo } = showTicket(store, s.ticketId).ticket;
+      if (suspended.has(repo)) return [];
+      const facts: PassedOver = {
         outcome: SKIPPED,
         attempts: attemptsOf(session, s.ticketId),
         endedAfter: false,
@@ -1228,10 +1280,11 @@ function nextRetake(
         ageSeconds: null,
         ended: null,
         job: null,
-        mergeAuthorized: mergeAuthorized(store, showTicket(store, s.ticketId).ticket.repo),
+        mergeAuthorized: mergeAuthorized(store, repo),
         now: at,
-      },
-    })),
+      };
+      return [{ ticketId: s.ticketId, facts }];
+    }),
   ];
   for (const { ticketId, facts } of entries) {
     const answer = retake(facts, ciWaitSeconds);
@@ -1269,7 +1322,7 @@ async function runQueue(
       session.skipped = session.skipped.filter((s) => s.ticketId !== again.ticketId);
       const r = await attempt(again.ticketId, 'resume');
       if (r.outcome === 'stopped') return null;
-      if (r.outcome !== 'done' && !passesOver(r))
+      if (r.outcome !== 'done' && !passesOver(session, r))
         return `ticket ${key} is ${r.outcome}: ${r.reason}`;
       continue;
     }
@@ -1277,17 +1330,19 @@ async function runQueue(
     // retake rule takes them again; results hold one entry per ticket.
     const passed = new Set([
       ...session.skipped.map((s) => s.ticketId),
-      ...session.results.filter(passesOver).map((r) => r.ticketId),
+      ...session.results.filter((r) => passesOver(session, r)).map((r) => r.ticketId),
     ]);
+    // A suspended repository's tickets are neither resumed nor started (`suspendedRepos`).
+    const suspended = new Set(suspendedRepos(session).map((s) => s.repo));
+    const open = (t: { id: number; repo: string }): boolean =>
+      !passed.has(t.id) && !suspended.has(t.repo);
     const scope = session.repo === null ? {} : { repo: session.repo };
     // `orderTickets` ranks open tickets only, so the in-progress ones are ranked as if open.
     const inProgress = listTickets(store, { view: 'all', status: 'in-progress', ...scope }).tickets;
     const resume = orderTickets(inProgress.map((t) => ({ ...t, status: 'open' as const }))).find(
-      (t) => !passed.has(t.id) && stranded(store, t.activeJob),
+      (t) => open(t) && stranded(store, t.activeJob),
     );
-    const next =
-      resume ??
-      listTickets(store, { view: 'ready', ...scope }).tickets.find((t) => !passed.has(t.id));
+    const next = resume ?? listTickets(store, { view: 'ready', ...scope }).tickets.find(open);
     if (next === undefined) {
       const human = session.results.filter(isHuman).length;
       const over = passed.size - human;
@@ -1316,7 +1371,7 @@ async function runQueue(
     const r = await attempt(next.id, resume === undefined ? 'ready' : 'resume');
     if (r.outcome === 'stopped') return null;
     if (r.outcome === 'done') continue;
-    if (!passesOver(r)) return `ticket ${next.key} is ${r.outcome}: ${r.reason}`;
+    if (!passesOver(session, r)) return `ticket ${next.key} is ${r.outcome}: ${r.reason}`;
     run.log(`ticket ${next.key} passed over: ${r.code ?? r.outcome}`);
   }
 }
@@ -1363,10 +1418,11 @@ function summarize(
     waiting: waitingOf(store, session.results),
     spent: session.results.flatMap((r) => {
       const attempts = attemptsOf(session, r.ticketId);
-      return passesOver(r) && attempts >= attemptBudget(codeOf(r))
+      return passesOver(session, r) && attempts >= attemptBudget(codeOf(r))
         ? [{ ticketId: r.ticketId, attempts }]
         : [];
     }),
+    suspended: suspendedRepos(session),
   };
 }
 
@@ -1545,8 +1601,9 @@ async function drive(
       ciHead: job?.ciHead ?? null,
     };
     session.results = [...session.results.filter((r) => r.ticketId !== ticketId), result];
-    // A stopped or resumably ended ticket stays the one in flight, for `orch resume`.
-    if (result.outcome !== 'stopped' && !resumable(result.code)) {
+    // A stopped ticket, or one that ended the run resumably, stays the one in flight, for
+    // `orch resume`; a whole-queue `checkout-timeout` suspends its repository instead.
+    if (result.outcome !== 'stopped' && !(resumable(result.code) && ends(session, result))) {
       session.ticketId = null;
       session.pick = null;
       session.jobId = null;
@@ -1563,7 +1620,7 @@ async function drive(
       // `orch resume` keeps how the ticket in flight was taken.
       const r = await attempt(first, session.mode === 'ticket' ? null : session.pick, !resuming);
       if (r.outcome === 'stopped') stopped = true;
-      else if (session.mode === 'ticket' || (r.outcome !== 'done' && !passesOver(r))) {
+      else if (session.mode === 'ticket' || (r.outcome !== 'done' && !passesOver(session, r))) {
         reason = `ticket ${ticketKey(first)} is ${r.outcome}: ${r.reason}`;
       }
     }

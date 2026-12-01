@@ -5,6 +5,7 @@
  * budget only, so the polled list keeps its real 2 s check. Uses tests/run-fixture.ts.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,8 +14,11 @@ import { endsRun } from '../src/core/workflow.ts';
 import { configPath } from '../src/ops/factory.ts';
 import { CHECKOUT_WAITS, type RunOptions, resumeSession, startSession } from '../src/ops/run.ts';
 import { requestStop, runnerSlots, stopRequests } from '../src/ops/runner-state.ts';
-import { DISPATCH_REPO_CHECK_BUDGET_MS } from '../src/ops/tickets.ts';
+import { setMergeAuthorization } from '../src/ops/merge.ts';
+import { addTicket, DISPATCH_REPO_CHECK_BUDGET_MS } from '../src/ops/tickets.ts';
 import {
+  beta,
+  clone,
   done,
   jobsOf,
   type Launcher,
@@ -29,13 +33,20 @@ import {
 } from './run-fixture.ts';
 
 /** What the dispatch lookup answers: `timeouts` times a timeout, then Git's real answer. */
-const git = vi.hoisted(() => ({ timeouts: 0, missing: false, dispatchLookups: 0 }));
+const git = vi.hoisted(() => ({
+  timeouts: 0,
+  missing: false,
+  dispatchLookups: 0,
+  /** When set, only a checkout whose path contains it is slow. */
+  only: null as string | null,
+}));
 vi.mock('../src/git/repo.ts', async (original) => {
   const real = await original<typeof import('../src/git/repo.ts')>();
   return {
     ...real,
     commonGitDirWithin: (cwd: string, timeoutMs: number) => {
-      if (timeoutMs !== 30_000) return real.commonGitDirWithin(cwd, timeoutMs);
+      if (timeoutMs !== 30_000 || (git.only !== null && !cwd.includes(git.only)))
+        return real.commonGitDirWithin(cwd, timeoutMs);
       git.dispatchLookups += 1;
       if (git.missing) return undefined;
       if (git.timeouts <= 0) return real.commonGitDirWithin(cwd, timeoutMs);
@@ -45,7 +56,7 @@ vi.mock('../src/git/repo.ts', async (original) => {
   };
 });
 beforeEach(() => {
-  Object.assign(git, { timeouts: 0, missing: false, dispatchLookups: 0 });
+  Object.assign(git, { timeouts: 0, missing: false, dispatchLookups: 0, only: null });
 });
 
 const WAIT = 'the repository checkout to answer Git';
@@ -61,7 +72,12 @@ const opts = (l: Launcher, o: RunOptions = {}): RunOptions => ({
 describe('a checkout that does not answer Git at dispatch', () => {
   it('the budget the mock stands in for, the run-wide code, and the waits', () => {
     expect(DISPATCH_REPO_CHECK_BUDGET_MS).toBe(30_000);
-    expect(endsRun('checkout-timeout')).toBe(true);
+    // Run-ending for a single repository only (ticket 0264).
+    expect(
+      [false, true].map((wholeQueue) =>
+        endsRun('checkout-timeout', { wholeQueue, transient: false, afterClaudeFailure: false }),
+      ),
+    ).toEqual([true, false]);
     expect(CHECKOUT_WAITS).toEqual({ boundSeconds: 1800, backoffSeconds: [15, 30, 60, 120] });
   });
 
@@ -87,14 +103,14 @@ describe('a checkout that does not answer Git at dispatch', () => {
     expect(status(first)).toBe('done');
   });
 
-  it('past 30 minutes ends the run resumably with the ticket in flight; resume takes it (AC5)', async () => {
+  it('past 30 minutes ends a one-repository run resumably with the ticket in flight; resume takes it (AC5)', async () => {
     const first = ticket('Hung disk', { priority: 'P1' });
     const second = ticket('Not taken', { priority: 'P2' });
     git.timeouts = Infinity;
     const { seen, sleep } = sleeper();
     const l = launcher(done);
 
-    const s = await startSession(store, { mode: 'queue' }, opts(l, { sleep }));
+    const s = await startSession(store, { mode: 'queue', repo: clone }, opts(l, { sleep }));
 
     // 15 + 30 + 60 + 14 x 120 = 1785 s; one more wait would pass the bound.
     expect(seen.sleeps).toHaveLength(17);
@@ -106,6 +122,7 @@ describe('a checkout that does not answer Git at dispatch', () => {
     expect(s.reason).toMatch(/did not answer Git within 30 s.*orch resume continues the session/);
     expect(s.reason).not.toContain('passed over');
     expect(s.skipped).toEqual([]);
+    expect(s.suspended).toEqual([]);
     expect(summaryExitCode(s)).toBe(1);
     expect(lastSession()).toMatchObject({
       finished: null,
@@ -125,6 +142,38 @@ describe('a checkout that does not answer Git at dispatch', () => {
       [first, 'done'],
       [second, 'done'],
     ]);
+  });
+
+  it('past 30 minutes a whole-queue run suspends that repository and goes on (ticket 0264)', async () => {
+    setMergeAuthorization(store, beta.clone, true);
+    const hung = addTicket(store, { title: 'Hung disk', repo: beta.clone, priority: 'P1' }).id;
+    const same = addTicket(store, { title: 'Same disk', repo: beta.clone, priority: 'P2' }).id;
+    const other = ticket('Elsewhere', { priority: 'P3' });
+    git.timeouts = Infinity;
+    git.only = basename(beta.clone);
+    const { seen, sleep } = sleeper();
+    const l = launcher(done);
+
+    const s = await startSession(store, { mode: 'queue' }, opts(l, { sleep }));
+
+    expect(seen.sleeps).toHaveLength(17);
+    expect(s.tickets.map((t) => [t.ticketId, t.outcome, t.code])).toEqual([
+      [hung, 'blocked', 'checkout-timeout'],
+      [other, 'done', 'done'],
+    ]);
+    expect(s.tickets[0]?.reason).not.toContain('orch resume');
+    expect(s.suspended).toEqual([
+      { repo: 'github.com/acme/beta', code: 'checkout-timeout', reason: s.tickets[0]?.reason },
+    ]);
+    expect(s.reason).toBe('no ready ticket is left that can be started (1 passed over)');
+    expect(s).toMatchObject({ stopped: false, interrupted: false });
+    // Nothing is in flight, and the session ended on its own: nothing to resume.
+    const ended = lastSession();
+    expect(ended).toMatchObject({ ticketId: null, jobId: null, wait: null });
+    expect(ended?.finished?.reason).toBe(s.reason);
+    expect([...jobsOf(hung), ...jobsOf(same)]).toHaveLength(0);
+    expect(status(same)).toBe('open');
+    expect(status(other)).toBe('done');
   });
 
   it.each(['now', 'next'] as const)(

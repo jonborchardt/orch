@@ -156,6 +156,7 @@ describe('the end-of-session report', () => {
       merged: [],
       waiting: [],
       spent: [],
+      suspended: [],
     };
     const text = formatSummary(s);
     expect(text).toContain('Needs you (0)');
@@ -180,11 +181,36 @@ describe('the end-of-session report', () => {
       merged: [],
       waiting: [],
       spent,
+      suspended: [],
     });
     expect(formatSummary(s([{ ticketId: 7, attempts: 2 }]))).toContain(
       `Attempt bound reached (1)\n${ticketKey(7)} attempted 2 times this session`,
     );
     expect(formatSummary(s([]))).not.toContain('Attempt bound');
+  });
+
+  it('names a suspended repository with its code and reason (ticket 0264)', () => {
+    const s = (suspended: RunSummary['suspended']): RunSummary => ({
+      reason: 'no ready ticket is left that can be started (1 passed over)',
+      stopped: false,
+      interrupted: false,
+      attempted: 1,
+      completed: 0,
+      blocked: 1,
+      relands: 0,
+      elapsedSeconds: 1,
+      tickets: [],
+      skipped: [],
+      merged: [],
+      waiting: [],
+      spent: [],
+      suspended,
+    });
+    const reason = 'GitHub could not be read 5 times in a row: HTTP 404';
+    expect(
+      formatSummary(s([{ repo: 'github.com/acme/beta', code: 'github-unreadable', reason }])),
+    ).toContain(`Suspended repositories (1)\ngithub.com/acme/beta github-unreadable: ${reason}`);
+    expect(formatSummary(s([]))).not.toContain('Suspended');
   });
 });
 

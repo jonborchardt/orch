@@ -18,8 +18,11 @@ export const SKIPPED = 'skipped';
 
 /** Attempts of one ticket per session, whatever the reason. */
 export const MAX_ATTEMPTS = 3;
-/** Attempts of a ticket that made no progress or failed with an error. */
-const RETRY_ONCE = ['no-progress', 'error'];
+/**
+ * Codes that get two attempts: no progress, an error, and a merge GitHub refused or did not
+ * answer (decision 2026-11-30-narrowed-run-ending-outcomes).
+ */
+const RETRY_ONCE = ['no-progress', 'error', 'github-refused', 'merge-no-answer'];
 
 /** A `ci-pending` ticket is taken again this long after it ended, if nothing ended after it. */
 export const CI_PENDING_RETAKE_SECONDS = 30 * 60;
@@ -72,6 +75,10 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
   const code = codeOf(f);
   if (f.attempts >= attemptBudget(code)) return still('attempt budget spent');
   const job = f.job;
+  const prChanged =
+    f.ended !== null &&
+    job !== null &&
+    (job.prState !== f.ended.prState || job.ciHead !== f.ended.ciHead);
   const free = job !== null && (job.ownerSession === null || leaseExpired(job, f.now));
   switch (code) {
     case 'needs-human':
@@ -93,11 +100,13 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
     case 'pr-draft':
     case 'head-changed':
     case 'pr-closed':
-      return f.ended !== null &&
-        job !== null &&
-        (job.prState !== f.ended.prState || job.ciHead !== f.ended.ciHead)
-        ? take('its PR changed on record')
-        : still('its PR is unchanged on record');
+      return prChanged ? take('its PR changed on record') : still('its PR is unchanged on record');
+    case 'github-refused':
+    case 'merge-no-answer':
+      if (prChanged) return take('its PR changed on record');
+      return f.endedAfter
+        ? take('one more merge attempt after another ticket ended')
+        : still('its PR is unchanged on record, and no other ticket ended since');
     case 'no-progress':
     case 'error':
       return f.endedAfter

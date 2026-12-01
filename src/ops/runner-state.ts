@@ -48,7 +48,8 @@ export const TICKET_OUTCOMES = [
  * on without one (cancelled, unverified merge, a budget spent). `refused`: nothing was started.
  * `claimed`: another process created the ticket's job first. `stopped`: `orch stop` interrupted it.
  * In a queue run every outcome but `done` and `stopped` passes the ticket over for the session,
- * unless its `code` is one of `RUN_ENDING_CODES` (core/workflow.ts), which ends the run.
+ * unless `endsRun` (core/workflow.ts) says its `code` ends the run: always for `RUN_ENDING_CODES`,
+ * and for `REPO_ENDING_CODES` and `TICKET_ENDING_CODES` only under the condition named there.
  */
 export type TicketOutcome = (typeof TICKET_OUTCOMES)[number];
 

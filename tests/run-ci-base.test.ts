@@ -93,7 +93,9 @@ describe('controller: the base fails the same check', () => {
     const stopped = listEvents(store.db, jobOf(a), 1000).filter((e) => e.type === 'runner.stopped');
     expect(stopped.map((e) => e.payload['code'])).toEqual(['base-failing']);
     expect(stopped[0]?.payload).toMatchObject({ outcome: 'blocked', stage: 'ci' });
-    expect(endsRun('base-failing')).toBe(false);
+    expect(
+      endsRun('base-failing', { wholeQueue: true, transient: false, afterClaudeFailure: false }),
+    ).toBe(false);
     // Taken again after B was done, and finished by the controller's own read.
     expect(s.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
       [b, 'done'],
