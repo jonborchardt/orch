@@ -21,13 +21,16 @@ import {
   namesJob,
   orderTickets,
   parseTicketId,
+  type Origin,
   PRIORITIES,
+  TICKET_ORIGINS,
   TICKET_STATUSES,
   TICKET_TYPES,
   ticketKey,
   uncheckedItems,
   waitsOn,
 } from '../core/tickets.ts';
+import { ROLES } from '../core/roles.ts';
 import { TERMINAL_STATUSES } from '../core/workflow.ts';
 import { findArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
@@ -58,7 +61,7 @@ import {
   ticketJobs,
   ticketLifecycle,
 } from '../storage/tickets.ts';
-import { commonGitDirWithin } from '../git/repo.ts';
+import { commonGitDirWithin, headOf } from '../git/repo.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
 import { inRepositoryAt, jobRepository } from './repo.ts';
 
@@ -346,6 +349,7 @@ export function listTickets(store: Store, raw: Raw = {}): TicketList {
   const status = check('status', TICKET_STATUSES);
   const priority = check('priority', PRIORITIES);
   const type = check('type', TICKET_TYPES);
+  const origin = check('origin', TICKET_ORIGINS);
   const area = text(raw, 'area');
   const repo = text(raw, 'repo');
   const limit = count(raw, 'limit', 1);
@@ -362,6 +366,8 @@ export function listTickets(store: Store, raw: Raw = {}): TicketList {
       (priority === undefined || t.priority === priority) &&
       (type === undefined || t.type === type) &&
       (area === undefined || t.area === area) &&
+      // A ticket older than the column has no origin and matches no value.
+      (origin === undefined || t.origin === origin) &&
       (inRepo === undefined || inRepo(t)),
   );
   return {
@@ -539,7 +545,41 @@ export function addTicketArea(store: Store, raw: Raw): Area[] {
   });
 }
 
-/** File a ticket for the repository at `raw.repo`, else the one containing `cwd`. */
+/**
+ * `fromJob` makes the ticket an agent's: the job must exist (not found otherwise), and its
+ * ticket and its worktree's HEAD are recorded with it (no commit when the worktree is gone).
+ * Without one a person filed it. Evidence, never authorization.
+ */
+function originOf(store: Store, raw: Raw): Origin {
+  const fromJob = text(raw, 'fromJob')?.trim();
+  const role = text(raw, 'role');
+  if (role !== undefined && !ROLES.some((r) => r.name === role)) {
+    throw new ValidationError(`role must be one of ${ROLES.map((r) => r.name).join(', ')}`);
+  }
+  if (!fromJob) {
+    if (role !== undefined) throw new ValidationError('role needs the job it works on: fromJob');
+    return {
+      origin: 'person',
+      originJob: null,
+      originTicket: null,
+      originCommit: null,
+      originRole: null,
+    };
+  }
+  const job = getJob(store.db, fromJob);
+  return {
+    origin: 'agent',
+    originJob: job.id,
+    originTicket: job.ticketId,
+    originCommit: job.worktreePath === null ? null : (headOf(job.worktreePath) ?? null),
+    originRole: role ?? null,
+  };
+}
+
+/**
+ * File a ticket for the repository at `raw.repo`, else the one containing `cwd`. `raw.fromJob`
+ * (and `raw.role`) record an agent's origin; a caller that cannot vouch for them leaves them out.
+ */
 export function addTicket(store: Store, raw: Raw, cwd?: string): TicketView {
   const title = text(raw, 'title');
   if (!title?.trim()) throw new ValidationError('A ticket needs a title.');
@@ -554,6 +594,7 @@ export function addTicket(store: Store, raw: Raw, cwd?: string): TicketView {
     dependsOn: idList(raw, 'dependsOn'),
     related: idList(raw, 'related'),
     actor: text(raw, 'actor'),
+    origin: originOf(store, raw),
   });
   return viewOf(store, created.id);
 }

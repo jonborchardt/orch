@@ -223,6 +223,9 @@ export async function main(argv: string[]): Promise<number> {
         'tick-all': bool,
         basis: str,
         category: str,
+        'from-job': str,
+        role: str,
+        origin: str,
         // metrics
         since: str,
         until: str,

@@ -28,6 +28,7 @@ import type {
   Classified,
   LinkKind,
   Priority,
+  TicketOrigin,
   TicketStatus,
   TicketType,
 } from '../core/tickets.ts';
@@ -58,9 +59,16 @@ export const tickets = sqliteTable(
     classified: text().$type<Classified>().notNull(),
     /** The whole Markdown description: What, Why, checklists, Screenshot, imported Notes. */
     body: text().notNull(),
-    /** Register this ticket was imported from (canonical directory) and its id there. */
-    importSource: text(),
-    importId: integer(),
+    /**
+     * Who filed it (core/tickets.ts TICKET_ORIGINS); null for a ticket older than the column.
+     * Written once at creation, never edited. The other four are set only for `agent`: the job
+     * it was filed from, that job's ticket, the job worktree's HEAD then, and the role when known.
+     */
+    origin: text().$type<TicketOrigin>(),
+    originJob: text(),
+    originTicket: integer(),
+    originCommit: text(),
+    originRole: text(),
     revision: integer().notNull().default(1),
     createdAt: text().notNull(),
     updatedAt: text().notNull(),
@@ -68,7 +76,7 @@ export const tickets = sqliteTable(
   (t) => [
     index('tickets_status_idx').on(t.status),
     index('tickets_repo_idx').on(t.repo),
-    uniqueIndex('tickets_import_idx').on(t.importSource, t.importId),
+    index('tickets_origin_job_idx').on(t.originJob),
   ],
 );
 

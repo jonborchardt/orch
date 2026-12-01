@@ -3,6 +3,7 @@ import type { Flake } from '../core/flake.ts';
 import type { ReadinessGrade } from '../core/readiness.ts';
 import type { DrawnModels } from '../core/roles.ts';
 import type { SessionLinks, SessionRef } from '../core/session.ts';
+import type { TicketOrigin, TicketStatus } from '../core/tickets.ts';
 import type { Choice, Completion, JobMode, PrPhase, SpecChallengeState } from '../core/workflow.ts';
 import type { DashboardAction } from '../ops/actions.ts';
 import type { Plan } from '../ops/factory.ts';
@@ -14,7 +15,8 @@ import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
 export type SafeJob = Omit<Job, 'ownerToken'>;
 export type { Flake };
 // The ticket and controller views the dashboard reads; web/ imports them from here only.
-export type { Area, BlockReason, Priority, TicketStatus, TicketType } from '../core/tickets.ts';
+export type { Area, BlockReason, Priority, TicketType } from '../core/tickets.ts';
+export type { TicketOrigin, TicketStatus };
 export type { ControllerStatus, RunnerStatus } from '../ops/run.ts';
 export type {
   TicketDetail,
@@ -286,6 +288,8 @@ export interface JobDetailView {
    * what is left; the ticket page finishes it. Null otherwise.
    */
   finish: TicketFinish | null;
+  /** The tickets this job filed (`orch ticket add --from-job`, or `ORCH_JOB`), by id. */
+  filedTickets?: { id: number; key: string; title: string; status: TicketStatus }[];
   /**
    * What reports merge conflicts with the base (approve, pr, ci, or a completed job with an open
    * PR not yet superseded): files from the local base ref probe and/or GitHub's last recorded

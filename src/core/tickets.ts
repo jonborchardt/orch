@@ -10,6 +10,32 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 /** `question` is a decision to make, never executable work. */
 export const TICKET_TYPES = ['bug', 'feature', 'chore', 'question'] as const;
 export type TicketType = (typeof TICKET_TYPES)[number];
+/** Who filed a ticket: a person, an agent working on a job, or orch itself (a split's follow-up). */
+export const TICKET_ORIGINS = ['person', 'agent', 'orch'] as const;
+export type TicketOrigin = (typeof TICKET_ORIGINS)[number];
+
+/** Where a ticket came from, as stored on its row; read-only once written. */
+export interface Origin {
+  origin: TicketOrigin | null;
+  originJob: string | null;
+  originTicket: number | null;
+  originCommit: string | null;
+  originRole: string | null;
+}
+
+/** One line for `orch ticket show`: kind, then job, ticket, short commit, and role when recorded. */
+export function originLine(o: Origin): string {
+  return [
+    o.origin ?? 'unknown',
+    o.originJob && `job ${o.originJob}`,
+    o.originTicket !== null && `ticket ${ticketKey(o.originTicket)}`,
+    o.originCommit && `commit ${o.originCommit.slice(0, 7)}`,
+    o.originRole && `role ${o.originRole}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 /** P0 drop everything, P1 fix now, P2 next, P3 someday, P4 parked, P5 below parked. */
 export const PRIORITIES = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'] as const;
 export type Priority = (typeof PRIORITIES)[number];

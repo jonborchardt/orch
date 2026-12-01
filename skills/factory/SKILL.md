@@ -168,6 +168,10 @@ integrating base first so their merge is in the branch. It refuses a ticket that
 or a duplicate, the job's own ticket, a cycle, and a job with no ticket (escalate then). Stop
 after it succeeds.
 
+A ticket filed during a job records where it came from: `orch ticket add ... --from-job <id>`,
+plus `--role <name>` when the role that found it is known (`builder`, `security`, ...). Under the
+controller `ORCH_JOB` already names the job, so the flag is implied there.
+
 When an escalation's question has a few concrete answers, offer them: add one
 `--choice "<kind>[:<stage>]=<label>"` per answer (1 to 5) to the escalate command. `<kind>` is
 `resume:<stage>`, `rework`, `review`, `accept-delivery`, `accept-policy`, or `cancel`, and the

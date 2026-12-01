@@ -70,6 +70,9 @@ area, a dependency cycle, a closed ticket); exit 3 is no such id.
    EOF
    ```
 
+   Filing during a factory job: add `--from-job <job id>` (implied when `ORCH_JOB` is set, as under the
+   controller) and `--role <name>` when the role that found it is known, so the ticket records where it came from.
+
    Then `orch ticket note <id> "<which of area, priority, effort were given and which guessed>"`.
    Reply one line per ticket: `NNNN  title  area  P?  effort d (~N h)` plus the guess you are least sure of.
 

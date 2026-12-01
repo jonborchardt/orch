@@ -6,7 +6,9 @@ import {
   CAUSE_CATEGORIES,
   CAUSE_STATUSES,
   EFFORTS,
+  originLine,
   PRIORITIES,
+  TICKET_ORIGINS,
   TICKET_STATUSES,
   TICKET_TYPES,
 } from '../core/tickets.ts';
@@ -60,6 +62,9 @@ export interface TicketOptions {
   'tick-all'?: boolean;
   basis?: string;
   category?: string;
+  'from-job'?: string;
+  role?: string;
+  origin?: string;
 }
 
 export const TICKET_HELP = `Usage: orch ticket <command> [options]
@@ -70,7 +75,10 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
   add <title> [--repo <path>] [--type ${TICKET_TYPES.join('|')}] [--area <a>]
       [--priority ${PRIORITIES.join('|')}] [--effort ${EFFORTS.join('|')}] [--classified auto|user]
       [--depends-on <ids>] [--related <ids>] [--body <md> | --body-file <file|->]
-                              File a ticket for the repository containing the cwd (or --repo)
+      [--from-job <job> [--role <name>]]
+                              File a ticket for the repository containing the cwd (or --repo).
+                              --from-job (default $ORCH_JOB) records an agent's origin: the job,
+                              its ticket, its worktree's HEAD, and the role; else a person's
   list [filters]              Every ticket, by id
   order [filters]             Proposed order of the open tickets: dependencies first, then
                               ranked tickets by rank (a dependency takes its dependents' rank),
@@ -79,9 +87,9 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
   blocked [filters]           The open tickets that are not ready, each with its reasons
   next [filters]              The first ready ticket (JSON: {"ticket": null} when there is none)
       filters: [--repo <path|identity|name>] [--status <s>] [--priority <p>] [--area <a>]
-               [--type <t>] [--limit <n>] [--offset <n>]
+               [--type <t>] [--origin ${TICKET_ORIGINS.join('|')}] [--limit <n>] [--offset <n>]
                status is one of ${TICKET_STATUSES.join(', ')}
-  show <id>                   The ticket, its body, dependents, jobs, and assets
+  show <id>                   The ticket, its origin, body, dependents, jobs, and assets
   history <id> [--limit <n>]  Its append-only history, oldest first
   jobs <id>                   Every job that worked on it
   edit <id> [--title <t>] [--type <t>] [--area <a>] [--priority <p>] [--effort <d>]
@@ -175,6 +183,8 @@ export function runTicket(
           dependsOn: o['depends-on'],
           related: o.related,
           actor,
+          fromJob: o['from-job'] ?? env['ORCH_JOB'],
+          role: o.role,
         },
         process.cwd(),
       );
@@ -190,7 +200,11 @@ export function runTicket(
     case 'show': {
       // `here`: the cwd is inside the ticket's repository, so a job for it can start from here.
       const shown = showTicket(store, id());
-      return { ...shown, here: ticketIsAt(shown.ticket, process.cwd()) };
+      return {
+        originLine: originLine(shown.ticket),
+        ...shown,
+        here: ticketIsAt(shown.ticket, process.cwd()),
+      };
     }
     case 'history':
       return ticketHistory(store, id(), { limit: o.limit });

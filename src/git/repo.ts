@@ -123,6 +123,11 @@ export function primaryCheckout(cwd: string): string {
   return resolve(path);
 }
 
+/** The commit checked out at `path`; undefined when it is missing, not a checkout, or unborn. */
+export function headOf(path: string): string | undefined {
+  return existsSync(path) ? tryGit(path, 'rev-parse', 'HEAD') : undefined;
+}
+
 /** Paths with uncommitted changes (staged, unstaged, untracked). Empty when clean. */
 export function dirtyFiles(cwd: string): string[] {
   // Raw stdout, not `git()`: that trims, so a first line like " M path" would lose its leading

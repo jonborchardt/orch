@@ -505,7 +505,12 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
     source: 'controller',
   });
   const cwd = resumed.job.worktreePath ?? job.repoPath;
-  const env: NodeJS.ProcessEnv = { ...process.env, ORCH_SESSION: RUNNER_SESSION };
+  // ORCH_JOB: a ticket the child files records this job as its origin (`orch ticket add`).
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ORCH_SESSION: RUNNER_SESSION,
+    ORCH_JOB: job.id,
+  };
   delete env['ORCH_TOKEN'];
   const args = runnerArgsFor(loadConfig(store), job.repo);
   // The conversation's id is fixed up front and tied to the job before the child starts, so the
