@@ -21,6 +21,7 @@ import {
 import { requestStop, runnerSlots, stopRequests } from '../src/ops/runner-state.ts';
 import {
   type Act,
+  clone,
   done,
   eventsOf,
   exiting,
@@ -49,6 +50,12 @@ const failsThenDone = (n: number, exit: ChildExit): Launcher =>
   exiting(launcher(...Array<Act>(n).fill(idle), done), ...Array<ChildExit>(n).fill(exit));
 
 const epoch = (ms: number) => Math.floor((Date.now() + ms) / 1000);
+
+/** Run-wide in either session kind (ticket 0264): every repository, and one. */
+const SCOPES: [string, () => string | null][] = [
+  ['every repository', () => null],
+  ['one repository', () => clone],
+];
 
 const opts = (l: Launcher, o: RunOptions = {}): RunOptions => ({
   launch: l.launch,
@@ -85,43 +92,46 @@ describe('a usage limit waits, then continues the same job', () => {
     expect(lastSession()?.wait).toBeNull();
   });
 
-  it('without one: probes, then stops resumably past the bound; resume continues (AC2, AC8)', async () => {
-    const first = ticket('No reset', { priority: 'P1' });
-    const second = ticket('Not taken', { priority: 'P2' });
-    const l = failsThenDone(99, failing('5-hour limit reached ∙ resets 3pm'));
-    const { seen, sleep } = sleeper();
+  it.each(SCOPES)(
+    'without one, over %s: probes, then stops resumably past the bound; resume continues (AC2, AC8)',
+    async (_, repo) => {
+      const first = ticket('No reset', { priority: 'P1' });
+      const second = ticket('Not taken', { priority: 'P2' });
+      const l = failsThenDone(99, failing('5-hour limit reached ∙ resets 3pm'));
+      const { seen, sleep } = sleeper();
 
-    const s = await startSession(
-      store,
-      { mode: 'queue' },
-      opts(l, { sleep, limitWaits: { probeSeconds: 60, boundSeconds: 180 } }),
-    );
+      const s = await startSession(
+        store,
+        { mode: 'queue', repo: repo() },
+        opts(l, { sleep, limitWaits: { probeSeconds: 60, boundSeconds: 180 } }),
+      );
 
-    // Three probes of a minute fit the bound; the fourth would not.
-    expect(l.calls).toHaveLength(4);
-    expect(seen.waitMs).toBe(3 * MIN);
-    expect(seen.waits.every((w) => w.reason === 'the next usage limit probe')).toBe(true);
-    expect(s.tickets).toMatchObject([
-      { ticketId: first, outcome: 'blocked', code: 'usage-limit', next: 'orch resume' },
-    ]);
-    expect(s.reason).toBe(
-      'Claude usage limit reached (resets 3pm); orch resume continues the session',
-    );
-    expect(summaryExitCode(s)).toBe(1);
-    const jobId = jobsOf(first)[0]?.id ?? '';
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId, wait: null });
-    expect(eventsOf(jobId, 'runner.stopped').at(-1)?.payload['code']).toBe('usage-limit');
-    expect(jobsOf(second)).toHaveLength(0);
+      // Three probes of a minute fit the bound; the fourth would not.
+      expect(l.calls).toHaveLength(4);
+      expect(seen.waitMs).toBe(3 * MIN);
+      expect(seen.waits.every((w) => w.reason === 'the next usage limit probe')).toBe(true);
+      expect(s.tickets).toMatchObject([
+        { ticketId: first, outcome: 'blocked', code: 'usage-limit', next: 'orch resume' },
+      ]);
+      expect(s.reason).toBe(
+        'Claude usage limit reached (resets 3pm); orch resume continues the session',
+      );
+      expect(summaryExitCode(s)).toBe(1);
+      const jobId = jobsOf(first)[0]?.id ?? '';
+      expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId, wait: null });
+      expect(eventsOf(jobId, 'runner.stopped').at(-1)?.payload['code']).toBe('usage-limit');
+      expect(jobsOf(second)).toHaveLength(0);
 
-    const r = launcher(done);
-    const resumed = await resumeSession(store, {}, opts(r));
-    expect(r.calls[0]?.jobId).toBe(jobId);
-    expect(jobsOf(first).map((j) => j.id)).toEqual([jobId]);
-    expect(resumed.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
-      [first, 'done'],
-      [second, 'done'],
-    ]);
-  });
+      const r = launcher(done);
+      const resumed = await resumeSession(store, {}, opts(r));
+      expect(r.calls[0]?.jobId).toBe(jobId);
+      expect(jobsOf(first).map((j) => j.id)).toEqual([jobId]);
+      expect(resumed.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
+        [first, 'done'],
+        [second, 'done'],
+      ]);
+    },
+  );
 
   it('a reset more than 12 hours ahead stops at once and names it (AC3)', async () => {
     const id = ticket('Weekly');
@@ -201,36 +211,39 @@ describe('an unreachable API waits instead of passing tickets over (AC7)', () =>
     ]);
   });
 
-  it('past the bound stops resumably with api-unreachable; orch resume takes it first (AC7, AC8)', async () => {
-    const first = ticket('Still offline', { priority: 'P1' });
-    const second = ticket('Waits its turn', { priority: 'P2' });
-    const l = failsThenDone(99, OUTAGE);
-    const { sleep } = sleeper();
+  it.each(SCOPES)(
+    'past the bound, over %s: stops resumably with api-unreachable; orch resume takes it first (AC7, AC8)',
+    async (_, repo) => {
+      const first = ticket('Still offline', { priority: 'P1' });
+      const second = ticket('Waits its turn', { priority: 'P2' });
+      const l = failsThenDone(99, OUTAGE);
+      const { sleep } = sleeper();
 
-    const s = await startSession(
-      store,
-      { mode: 'queue' },
-      opts(l, { sleep, limitWaits: { boundSeconds: 180 } }),
-    );
+      const s = await startSession(
+        store,
+        { mode: 'queue', repo: repo() },
+        opts(l, { sleep, limitWaits: { boundSeconds: 180 } }),
+      );
 
-    expect(l.calls).toHaveLength(3);
-    expect(s.tickets).toMatchObject([
-      { ticketId: first, outcome: 'blocked', code: 'api-unreachable', next: 'orch resume' },
-    ]);
-    expect(s.reason).toContain("Can't reach the API server");
-    expect(summaryExitCode(s)).toBe(1);
-    const jobId = jobsOf(first)[0]?.id ?? '';
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId, wait: null });
-    expect(jobsOf(second)).toHaveLength(0);
+      expect(l.calls).toHaveLength(3);
+      expect(s.tickets).toMatchObject([
+        { ticketId: first, outcome: 'blocked', code: 'api-unreachable', next: 'orch resume' },
+      ]);
+      expect(s.reason).toContain("Can't reach the API server");
+      expect(summaryExitCode(s)).toBe(1);
+      const jobId = jobsOf(first)[0]?.id ?? '';
+      expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId, wait: null });
+      expect(jobsOf(second)).toHaveLength(0);
 
-    const r = launcher(done);
-    const resumed = await resumeSession(store, {}, opts(r));
-    expect(r.calls[0]?.jobId).toBe(jobId);
-    expect(resumed.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
-      [first, 'done'],
-      [second, 'done'],
-    ]);
-  });
+      const r = launcher(done);
+      const resumed = await resumeSession(store, {}, opts(r));
+      expect(r.calls[0]?.jobId).toBe(jobId);
+      expect(resumed.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
+        [first, 'done'],
+        [second, 'done'],
+      ]);
+    },
+  );
 });
 
 describe('a wait ends on a stop or a changed environment', () => {

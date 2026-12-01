@@ -1,11 +1,10 @@
 /**
- * The queue ends only on an outcome that would hit every ticket (`RUN_ENDING_CODES`, decision
- * 2026-11-23-queue-ends-only-on-run-wide-outcomes); any other ticket that cannot be finished is
+ * The queue ends only on an outcome that would hit every ticket (`endsRun`, decision
+ * 2026-11-30-narrowed-run-ending-outcomes); any other ticket that cannot be finished is
  * reported, passed over for the session, and the next ready ticket runs. Uses tests/run-fixture.ts.
  */
 import { describe, expect, it } from 'vitest';
 
-import { ticketKey } from '../src/core/tickets.ts';
 import { resumeSession } from '../src/ops/run.ts';
 import { type RunnerSession, writeSession } from '../src/ops/runner-state.ts';
 import { finishLines } from '../src/ops/tickets.ts';
@@ -70,27 +69,8 @@ describe('the queue passes over a ticket-specific outcome', () => {
     expect(s.reason).toBe('no ready ticket is left');
   });
 
-  it('a run-ending code (claude-failed) ends the run before the next ticket', async () => {
-    const first = ticket('No claude', { priority: 'P1' });
-    const second = ticket('Never started', { priority: 'P2' });
-    const launch = () => ({
-      pid: 0,
-      startedAt: new Date().toISOString(),
-      done: Promise.resolve({ code: null, signal: null, error: 'spawn claude ENOENT' }),
-      kill: () => undefined,
-    });
-
-    const s = await queue({ launch, calls: [] });
-
-    expect(s.tickets).toHaveLength(1);
-    expect(s.tickets[0]).toMatchObject({
-      ticketId: first,
-      outcome: 'blocked',
-      code: 'claude-failed',
-    });
-    expect(s.reason).toBe(`ticket ${ticketKey(first)} is blocked: claude: spawn claude ENOENT`);
-    expect(jobsOf(second)).toHaveLength(0);
-  });
+  // claude-failed is in tests/run-claude-failed.test.ts; a refused or unanswered merge in
+  // tests/run-merge-refused.test.ts.
 
   it('orch resume does not try a passed-over ticket again, even from a record without a code', async () => {
     const first = ticket('Blocked earlier', { priority: 'P1' });
