@@ -183,6 +183,7 @@ export function reposOverview(store: Store, at = Date.now()): ReposOverview {
         .filter(
           (r) =>
             r.repo === identity &&
+            r.archivedAt === null &&
             r.pr.phase !== 'no-pr' &&
             r.pr.state !== 'merged' &&
             r.pr.state !== 'closed',
