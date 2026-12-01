@@ -206,7 +206,31 @@ keeps its own population, every job bucketed by event time with unfinished jobs 
 counts failed verification runs from rows, not events. `/api/runs` takes `total`, `completed`,
 `cancelled`, `active`, and `completionRate` from `metrics(store, { repo })`.
 
+## Corrective tickets
+
+`correctives` counts corrective tickets per 100 merged jobs from recorded causes
+(`ticket_causes`, written by `orch ticket cause` and by blame inference when a bug fix merges;
+[tickets.md](tickets.md#causes)). Decision
+[2026-11-30-escapes-from-cause-statuses](decisions/2026-11-30-escapes-from-cause-statuses.md).
+
+| metric                        | definition                                                                                        | source                    | denominator                              | kind  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------- | ----- |
+| Merged jobs                   | Cohort jobs whose PR merged, with a merge time (first successful `pr.merged`, else `completedAt`) | job rows, `pr.merged`     | none (a count)                           | exact |
+| Confirmed per 100             | Distinct corrective tickets with a `confirmed` cause on a merged cohort job; 100 x n / m          | `ticket_causes`           | merged cohort jobs                       | exact |
+| Confirmed or inferred per 100 | Distinct corrective tickets with a `confirmed` or `inferred` cause on a merged cohort job         | `ticket_causes`           | merged cohort jobs                       | exact |
+| Suspected                     | Distinct corrective tickets with a `suspected` cause on a merged cohort job; in no rate           | `ticket_causes`           | none (a count)                           | exact |
+| By category                   | Both rates per cause `category` (`uncategorized` when none), over causes counted in a rate        | `ticket_causes`           | every merged cohort job                  | exact |
+| By ticket type                | Both rates per type of the corrected job's ticket (`none` for a job without one)                  | `ticket_causes`, tickets  | merged cohort jobs of that type          | exact |
+| By merge week                 | Both rates per UTC week of the corrected job's merge time, labelled by its Monday (`YYYY-MM-DD`)  | `ticket_causes`, job rows | merged cohort jobs that merged that week | exact |
+
+A ticket with causes on several jobs counts once in a figure. `inferred` means "blame candidate":
+the last commit to touch lines a bug fix changed, not proof that the job introduced the defect.
+`suspected` is shown and not counted; `rejected` is ignored everywhere. Each figure prints as
+`n of m (rate)`, and the rate is `n/a` (`null`) when `m` is 0. The filters apply through the
+corrected job. Grouping by orch build is `--build`. The rates read 0 until causes are recorded.
+
 ## Not measured here
 
+Reviewer escapes are in the dashboard's Agents section ([dashboard.md](dashboard.md)).
 Tokens are in the dashboard's Usage section ([dashboard.md](dashboard.md)); cost is not recorded.
 Per-job durations are in `orch job usage`. Agent transcripts are not read.

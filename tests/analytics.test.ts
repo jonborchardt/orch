@@ -561,12 +561,14 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
       repoPath: '/r',
     });
 
-    // Naming a job in text marks no escape (ticket 0273 AC10).
-    const marks = (v: AgentsView) =>
-      v.byModel.reviewers.reduce((s, r) => s + r.escapes.bug + r.escapes.revert, 0);
-    expect(marks(await json<AgentsView>('/api/agents'))).toBe(0);
+    // Naming a job or its PR in text, or a "revert" title, marks no escape: only CI repairs count.
+    const onlyCi = (v: AgentsView) =>
+      v.byModel.reviewers.every(
+        ({ escapes: e }) => e.confirmed + e.inferred + e.suspected === 0 && e.total === e.ciRepair,
+      );
+    expect(onlyCi(await json<AgentsView>('/api/agents'))).toBe(true);
     addTicketCause(store, bug.id, { job: { id: b.id }, status: 'inferred' });
-    addTicketCause(store, revert.id, { job: { id: c.id } });
+    addTicketCause(store, revert.id, { job: { id: c.id }, status: 'confirmed' });
 
     const view = await json<AgentsView>('/api/agents');
     const zero = {
@@ -575,14 +577,16 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
       fixed: 0,
       unresolved: 0,
       falseAlarms: { total: 0, declined: 0, overruled: 0, vanished: 0 },
-      escapes: { total: 0, ciRepair: 0, bug: 0, revert: 0 },
+      escapes: { total: 0, of: 0, ciRepair: 0, confirmed: 0, inferred: 0, suspected: 0 },
       medianMs: null,
     };
-    const esc = (ciRepair: number, bug: number, revert: number) => ({
-      total: Math.max(ciRepair, bug, revert),
+    const esc = (of: number, ciRepair: number, confirmed: number, inferred: number) => ({
+      total: Math.max(ciRepair, confirmed, inferred),
+      of,
       ciRepair,
-      bug,
-      revert,
+      confirmed,
+      inferred,
+      suspected: 0,
     });
     const fa = (declined: number, overruled: number, vanished: number) => ({
       total: declined + overruled + vanished,
@@ -606,34 +610,34 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
       objectionRate: x / n,
     });
     expect(view.byModel.reviewers).toEqual([
-      { ...row('security', null, null, 1, 0), ...zero, escapes: esc(0, 1, 0) },
+      { ...row('security', null, null, 1, 0), ...zero, escapes: esc(1, 0, 0, 1) },
       {
         ...row('security', 'opus', true, 2, 1),
         ...zero,
         onlyObjector: 1,
         realCatches: 1,
-        escapes: esc(1, 0, 0),
+        escapes: esc(1, 1, 0, 0),
         medianMs: 10 * MIN,
       },
-      { ...row('security', 'sonnet', false, 1, 0), ...zero, escapes: esc(0, 0, 1) },
+      { ...row('security', 'sonnet', false, 1, 0), ...zero, escapes: esc(1, 0, 1, 0) },
       {
         ...row('correctness', null, null, 1, 0),
         ...zero,
         falseAlarms: fa(1, 0, 0),
-        escapes: esc(0, 1, 0),
+        escapes: esc(1, 0, 0, 1),
       },
       {
         ...row('correctness', 'sonnet', false, 3, 1),
         ...zero,
         onlyObjector: 1,
         falseAlarms: fa(0, 1, 1),
-        escapes: esc(1, 0, 0),
+        escapes: esc(1, 1, 0, 0),
       },
       { ...row('code-quality', null, null, 1, 1), ...zero, onlyObjector: 1, unresolved: 1 },
       {
         ...row('code-quality', 'sonnet', false, 3, 0),
         ...zero,
-        escapes: { total: 2, ciRepair: 1, bug: 0, revert: 1 },
+        escapes: { total: 2, of: 2, ciRepair: 1, confirmed: 1, inferred: 0, suspected: 0 },
       },
     ]);
     expect(view.byModel.challengers).toEqual([
@@ -690,10 +694,60 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
     // Legacy rows never appear in a note.
     expect(view.notes.some((n) => n.text.includes('null'))).toBe(false);
 
+    for (const r of view.byModel.reviewers)
+      expect(r.escapes.total).toBeLessThanOrEqual(r.escapes.of);
+
+    // A suspected cause is shown and not counted.
+    setTicketCauseStatus(store, revert.id, c.id, 'suspected');
+    const escapesOf = (v: AgentsView, role: string) =>
+      v.byModel.reviewers.find((r) => r.role === role && r.model === 'sonnet')?.escapes;
+    const suspected = await json<AgentsView>('/api/agents');
+    expect(escapesOf(suspected, 'security')).toEqual({ ...esc(1, 0, 0, 0), suspected: 1 });
+    expect(escapesOf(suspected, 'code-quality')).toEqual({ ...esc(2, 1, 0, 0), suspected: 1 });
+
     // A rejected cause marks nothing.
     setTicketCauseStatus(store, bug.id, b.id, 'rejected');
     setTicketCauseStatus(store, revert.id, c.id, 'rejected');
-    expect(marks(await json<AgentsView>('/api/agents'))).toBe(0);
+    expect(onlyCi(await json<AgentsView>('/api/agents'))).toBe(true);
+  });
+
+  it("puts a pair's escapes and denominator on the row of the reviewer's latest PASS", async () => {
+    const d = drive.start(store, repo.clone);
+    drive.toReview(store, d);
+    round(d, ['correctness'], ['correctness']);
+    // A CI repair after round 1, which security passed on another model than round 2.
+    appendEvent(
+      store.db,
+      d.id,
+      'job.reworked',
+      { from: 'ci', reason: 'x' },
+      null,
+      new Date().toISOString(),
+    );
+    store.db
+      .update(reviews)
+      .set({ model: 'haiku' })
+      .where(and(eq(reviews.jobId, d.id), eq(reviews.reviewer, 'security')))
+      .run();
+    rebuild(d, '- 1.1: fixed');
+    drive.simplify(store, d);
+    drive.passRound(store, d);
+    merged(d.id);
+    const t = createTicket(store, { title: 'Broken', type: 'bug', repo: 'r', repoPath: '/r' });
+    addTicketCause(store, t.id, { job: { id: d.id }, status: 'confirmed' });
+    const security = (await json<AgentsView>('/api/agents')).byModel.reviewers.filter(
+      (r) => r.role === 'security',
+    );
+    const pick = ({ escapes: e }: (typeof security)[number]) => [
+      e.of,
+      e.total,
+      e.ciRepair,
+      e.confirmed,
+    ];
+    expect(security.map((r) => [r.model, r.reviews, ...pick(r)])).toEqual([
+      ['haiku', 1, 0, 0, 0, 0],
+      ['opus', 1, 1, 1, 1, 1],
+    ]);
   });
 });
 
