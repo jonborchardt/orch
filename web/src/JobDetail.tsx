@@ -1104,49 +1104,82 @@ function SessionLine({ session }: { session: JobDetailView['session'] }) {
 
 type Run = JobDetailView['verificationRuns'][number];
 
-/** One run's checks; a log is a link only when the server listed it in `links.logs`. */
-function ChecksTable({ run, logs }: { run: Run; logs: JobDetailView['links']['logs'] }) {
+/**
+ * One run's checks, then its recorded failing tests, each with its class over the repository's
+ * recent runs (a label from the server). A log is a link only when the server listed it in
+ * `links.logs`.
+ */
+function ChecksTable({
+  run,
+  failures,
+  logs,
+}: {
+  run: Omit<Run, 'failures'>;
+  failures: Run['failures'];
+  logs: JobDetailView['links']['logs'];
+}) {
   return (
-    <Table aria-label={`Verification checks of run ${String(run.id)}`} sx={{ mt: 1 }}>
-      <TableHead>
-        <TableRow>
-          <TableCell>Check</TableCell>
-          <TableCell>Command</TableCell>
-          <TableCell>Status</TableCell>
-          <TableCell align="right">Exit</TableCell>
-          <TableCell align="right">Duration</TableCell>
-          <TableCell>Log</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {run.checks.map((c) => (
-          <TableRow key={c.id}>
-            <TableCell>
-              {c.checkId}
-              {c.required ? '' : ' (optional)'}
-            </TableCell>
-            <TableCell>
-              <code>{[c.command, ...c.args].join(' ')}</code>
-              {c.cwd === '.' ? '' : ` in ${c.cwd}`}
-            </TableCell>
-            <TableCell>
-              <Chip
-                label={c.status}
-                color={
-                  c.status === 'passed' ? 'success' : c.status === 'pending' ? 'default' : 'error'
-                }
-              />
-            </TableCell>
-            <TableCell align="right">{c.exitCode ?? c.signal ?? ''}</TableCell>
-            <TableCell align="right">{preciseDuration(c.durationMs)}</TableCell>
-            <TableCell>
-              {c.outputPath ? <LogRef path={c.outputPath} href={logs[c.outputPath]} /> : ''}
-              {c.truncated ? ' (truncated)' : ''}
-            </TableCell>
+    <>
+      <Table aria-label={`Verification checks of run ${String(run.id)}`} sx={{ mt: 1 }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>Check</TableCell>
+            <TableCell>Command</TableCell>
+            <TableCell>Status</TableCell>
+            <TableCell align="right">Exit</TableCell>
+            <TableCell align="right">Duration</TableCell>
+            <TableCell>Log</TableCell>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHead>
+        <TableBody>
+          {run.checks.map((c) => (
+            <TableRow key={c.id}>
+              <TableCell>
+                {c.checkId}
+                {c.required ? '' : ' (optional)'}
+              </TableCell>
+              <TableCell>
+                <code>{[c.command, ...c.args].join(' ')}</code>
+                {c.cwd === '.' ? '' : ` in ${c.cwd}`}
+              </TableCell>
+              <TableCell>
+                <Chip
+                  label={c.status}
+                  color={
+                    c.status === 'passed' ? 'success' : c.status === 'pending' ? 'default' : 'error'
+                  }
+                />
+              </TableCell>
+              <TableCell align="right">{c.exitCode ?? c.signal ?? ''}</TableCell>
+              <TableCell align="right">{preciseDuration(c.durationMs)}</TableCell>
+              <TableCell>
+                {c.outputPath ? <LogRef path={c.outputPath} href={logs[c.outputPath]} /> : ''}
+                {c.truncated ? ' (truncated)' : ''}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {failures.length > 0 && (
+        <Box data-testid={`run-${String(run.id)}-failures`} sx={{ mt: 1 }}>
+          <Typography variant="body2" id={`run-${String(run.id)}-failures-label`}>
+            Failing tests
+          </Typography>
+          <Box
+            component="ul"
+            aria-labelledby={`run-${String(run.id)}-failures-label`}
+            sx={{ m: 0, pl: 2.5, overflowWrap: 'anywhere' }}
+          >
+            {failures.map((f) => (
+              <li key={`${f.check} ${f.file} ${f.name}`}>
+                <code>{f.name ? `${f.file} > ${f.name}` : f.file}</code> ({f.check}){' '}
+                <Chip label={f.class} />
+              </li>
+            ))}
+          </Box>
+        </Box>
+      )}
+    </>
   );
 }
 
@@ -1203,7 +1236,7 @@ function EarlierRuns({
           </AccordionSummary>
           <AccordionDetails>
             <Typography variant="body2">Tested commit: {commit(r.head, 10)}</Typography>
-            <ChecksTable run={r} logs={logs} />
+            <ChecksTable run={r} failures={r.failures} logs={logs} />
           </AccordionDetails>
         </Accordion>
       ))}
@@ -1232,7 +1265,11 @@ function Verification({ detail }: { detail: JobDetailView }) {
         {commit(latest.head, 10)}
         {v ? `, ${v.valid ? 'valid for HEAD' : `stale: ${v.reason ?? ''}`}` : ''}
       </Typography>
-      <ChecksTable run={latest} logs={detail.links.logs} />
+      <ChecksTable
+        run={latest}
+        failures={detail.verificationRuns.find((r) => r.id === latest.id)?.failures ?? []}
+        logs={detail.links.logs}
+      />
     </>
   );
   return (

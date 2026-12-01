@@ -417,7 +417,30 @@ export const regressionRuns = sqliteTable(
   (t) => [index('regression_runs_job_idx').on(t.jobId, t.id)],
 );
 
+/**
+ * One failing test of one check of a failed `orch verify` run, parsed from its saved log
+ * (decision 2026-12-01-verification-failure-history). A label for a human: nothing decides from it.
+ */
+export const verificationFailures = sqliteTable(
+  'verification_failures',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    runId: integer()
+      .notNull()
+      .references(() => verificationRuns.id, { onDelete: 'cascade' }),
+    checkId: text().notNull(),
+    /** Worktree-relative POSIX path when it could be normalised, else as the runner printed it. */
+    file: text().notNull(),
+    /** Empty for a whole-file failure. */
+    name: text().notNull(),
+    /** Whether the job changed the test file or its subject; null when that is not known. */
+    changed: integer({ mode: 'boolean' }),
+  },
+  (t) => [uniqueIndex('verification_failures_run_test_idx').on(t.runId, t.checkId, t.file, t.name)],
+);
+
 export type VerificationRun = typeof verificationRuns.$inferSelect;
+export type VerificationFailure = typeof verificationFailures.$inferSelect;
 export type VerificationCheck = typeof verificationChecks.$inferSelect;
 export type Integration = typeof integrations.$inferSelect;
 export type RegressionRun = typeof regressionRuns.$inferSelect;

@@ -5328,6 +5328,7 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     startedAt: '2026-11-13T08:00:00.000Z',
     completedAt: '2026-11-13T08:09:06.218Z',
     checks,
+    failures: [] as JobDetailView['verificationRuns'][number]['failures'],
   });
   const latestRun = run(12, 'passed', c3, [
     { ...check(1, 'check', 'verification/12/check.log'), durationMs: 546218 },
@@ -5363,6 +5364,8 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     const command = must(within(latest).getByText('npm').closest('td'));
     expect(command.textContent).toBe('npm');
     expect(panel.textContent.match(/valid for HEAD/g)).toHaveLength(1);
+    // No recorded failing tests: nothing is added under the checks.
+    expect(panel).not.toHaveTextContent('Failing tests');
 
     // The earlier run: id, status, when, how long, and its tested head; no checks yet.
     const summary = earlierSummary();
@@ -5401,6 +5404,41 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     const log = within(opened).getByRole('link', { name: earlierLog });
     expect(log).toHaveAttribute('href', `/api/jobs/job-00000003/artifacts/${earlierLog}`);
     external(log);
+  });
+
+  it('Verification tab: a run lists its failing tests with their class (ticket 0280)', async () => {
+    const failed = {
+      ...latestRun,
+      status: 'failed',
+      failures: [
+        {
+          check: 'check',
+          file: 'tests/a.test.ts',
+          name: 'suite > flickers',
+          class: 'intermittent',
+        },
+        { check: 'check', file: 'tests/b.test.ts', name: '', class: 'regression-candidate' },
+      ],
+    };
+    const d = history({ ...verification, run: failed, valid: false, reason: 'a check failed' });
+    await view({
+      ...d,
+      verificationRuns: [failed, earlierRun] as unknown as JobDetailView['verificationRuns'],
+    });
+    await tab(/^Verification/);
+    const items = within(screen.getByTestId('run-12-failures')).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual([
+      'tests/a.test.ts > suite > flickers (check) intermittent',
+      'tests/b.test.ts (check) regression-candidate',
+    ]);
+    // The list is named by its label, and a long test path wraps instead of overflowing.
+    const list = screen.getByRole('list', { name: 'Failing tests' });
+    expect(getComputedStyle(list).overflowWrap).toBe('anywhere');
+    // A label, not a verdict: the class chip is never a status colour.
+    expect(must(items[0]).querySelector('.MuiChip-colorDefault')).not.toBeNull();
+    // The earlier run recorded none.
+    fireEvent.keyDown(earlierSummary(), { key: 'Enter' });
+    expect(screen.queryByTestId('run-11-failures')).toBeNull();
   });
 
   it('Verification tab: a passed earlier run makes no validity claim when the latest is not valid', async () => {

@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { ValidationError } from '../core/errors.ts';
+import { NotFoundError, ValidationError } from '../core/errors.ts';
 import { spawnCommand, type ToolResult } from '../core/exec.ts';
 import {
   type FailedTest,
@@ -25,6 +25,13 @@ import {
   shareFlakes,
   unchangedFile,
 } from '../core/flake.ts';
+import {
+  changedOf,
+  classify,
+  type FailureClass,
+  type FailureFact,
+  HISTORY_DAYS,
+} from '../core/flake-history.ts';
 import { canonicalPath, jobArtifactDir, verifyLockPath, verifyQueueDir } from '../core/paths.ts';
 import {
   buildReport,
@@ -64,7 +71,10 @@ import { type Auth, authorize, getJob, listJobs, renewLease } from '../storage/j
 import type { Job, RegressionRun, VerificationCheck, VerificationRun } from '../storage/schema.ts';
 import { getTicket } from '../storage/tickets.ts';
 import {
+  allFailures,
+  allRuns,
   type CheckResult,
+  type FailureInput,
   finishRun,
   latestRegression,
   latestRun,
@@ -73,11 +83,13 @@ import {
   listRuns,
   markFlaky,
   recordCheck,
+  recordFailures,
   recordRegression,
   type RunDetail,
   startRun,
 } from '../storage/verification.ts';
 import { startLoad } from './load.ts';
+import { repoFilter } from './tickets.ts';
 import { requireClean, type Tree, worktreeOf } from './tree.ts';
 import {
   acquireVerifyLock,
@@ -551,6 +563,10 @@ function runPolicy(
     if (spec.required && result.status !== 'passed') failed = true;
   }
   const finished = finishRun(store, id, auth, run.run.id, failed ? 'failed' : 'passed', load.end());
+  if (finished.status === 'failed') {
+    const changed = wt.changes.map((c) => c.path);
+    recordFailures(store.db, failuresOf(store, id, finished.id, checks, changed).rows);
+  }
   const unchanged = flagFlakes(store, id, auth, wt, finished, checks);
   const regression =
     finished.status === 'passed'
@@ -752,4 +768,200 @@ export function showVerification(store: Store, id: string): VerificationStatus |
 export function latestValidRun(store: Store, job: Job, wt: Tree): RunDetail | undefined {
   const s = verificationStatus(store, job, wt);
   return s.valid && s.run ? { run: s.run, checks: s.run.checks } : undefined;
+}
+
+/**
+ * The failing tests of a run's checks that did not pass, parsed from their saved logs (decision
+ * 2026-12-01-verification-failure-history). `changed` is the job's changed paths, null when they
+ * are not known. `logs` counts the logs that could be read.
+ */
+function failuresOf(
+  store: Store,
+  jobId: string,
+  runId: number,
+  checks: readonly VerificationCheck[],
+  changed: readonly string[] | null,
+): { rows: FailureInput[]; logs: number } {
+  const dir = jobArtifactDir(jobId, store.paths);
+  const rows: FailureInput[] = [];
+  let logs = 0;
+  for (const c of checks) {
+    if (c.status === 'passed' || !c.outputPath) continue;
+    let log: string;
+    try {
+      log = readFileSync(path.join(dir, ...c.outputPath.split('/')), 'utf8');
+    } catch {
+      continue; // no saved log: nothing to parse
+    }
+    logs += 1;
+    for (const t of parseFailures(log)) {
+      rows.push({
+        runId,
+        checkId: c.checkId,
+        name: t.name ?? '',
+        ...changedOf(c.cwd, t.file, changed),
+      });
+    }
+  }
+  return { rows, logs };
+}
+
+interface FailureBackfill {
+  /** Failed runs in the store. */
+  runs: number;
+  /** Failure rows added by this pass. */
+  added: number;
+  /** Failed runs with no saved log left to read. */
+  skipped: number;
+}
+
+/**
+ * `orch verify backfill`: record the failing tests of every failed run from its saved logs. Rows
+ * already recorded are left alone, so a second pass adds none. Whether the job changed a test is
+ * asked of Git in the job's repository, and stays unknown when Git cannot answer or the policy
+ * was an authorized one (its `policyHead` is not the merge base).
+ */
+export function backfillFailures(store: Store): FailureBackfill {
+  const jobs = new Map(listJobs(store.db).map((j) => [j.id, j]));
+  const out: FailureBackfill = { runs: 0, added: 0, skipped: 0 };
+  for (const run of allRuns(store.db)) {
+    if (run.status !== 'failed') continue;
+    out.runs += 1;
+    const repo = jobs.get(run.jobId)?.repoPath;
+    const changes =
+      run.policySource === 'baseline' && run.policyHead && repo
+        ? changesBetween(repo, run.policyHead, run.head)
+        : null;
+    const found = failuresOf(
+      store,
+      run.jobId,
+      run.id,
+      listChecks(store.db, run.id),
+      changes ? changes.map((c) => c.path) : null,
+    );
+    if (found.logs === 0) out.skipped += 1;
+    out.added += recordFailures(store.db, found.rows);
+  }
+  return out;
+}
+
+/** One test's recorded failures in a repository over the window, with its class. */
+export interface TestHistory {
+  repo: string;
+  check: string;
+  file: string;
+  /** Empty for a whole-file failure. */
+  name: string;
+  failures: number;
+  /** Distinct jobs it failed in. */
+  jobs: number;
+  lastFailedAt: string;
+  class: FailureClass;
+}
+
+/** A failing test of one run, with its class over the window. */
+export type RunFailure = Pick<TestHistory, 'check' | 'file' | 'name' | 'class'>;
+
+const testKey = (r: { repo: string; check: string; file: string; name: string }): string =>
+  JSON.stringify([r.repo, r.check, r.file, r.name]);
+
+// ponytail: reads every failure and run row on each call; filter in SQL when the tables grow.
+/** Every recorded failure, and each test's history over the last `days`. */
+function histories(store: Store, days: number, nowMs: number) {
+  const rows = allFailures(store.db);
+  const treeKey = (r: { tree: string; configFingerprint: string }): string =>
+    `${r.tree} ${r.configFingerprint}`;
+  const passed = new Set(
+    allRuns(store.db)
+      .filter((r) => r.status === 'passed')
+      .map(treeKey),
+  );
+  const from = nowMs - days * 86_400_000;
+  const groups = new Map<string, { test: TestHistory; jobs: Set<string>; facts: FailureFact[] }>();
+  for (const r of rows) {
+    if (Date.parse(r.at) < from) continue;
+    const key = testKey(r);
+    let g = groups.get(key);
+    if (!g) {
+      g = {
+        test: {
+          repo: r.repo,
+          check: r.check,
+          file: r.file,
+          name: r.name,
+          failures: 0,
+          jobs: 0,
+          lastFailedAt: r.at,
+          class: 'unknown',
+        },
+        jobs: new Set(),
+        facts: [],
+      };
+      groups.set(key, g);
+    }
+    g.test.failures += 1;
+    g.jobs.add(r.jobId);
+    if (r.at > g.test.lastFailedAt) g.test.lastFailedAt = r.at;
+    g.facts.push({
+      changed: r.changed,
+      base: r.policySource === 'baseline' && r.head === r.policyHead,
+      passedOnTree: passed.has(treeKey(r)),
+    });
+  }
+  for (const g of groups.values()) {
+    g.test.jobs = g.jobs.size;
+    g.test.class = classify(g.facts);
+  }
+  return { rows, tests: new Map([...groups].map(([k, g]) => [k, g.test])) };
+}
+
+interface HistoryFilter {
+  /** A checkout path, a repository identity, or its last segment (`repoFilter`). */
+  repo?: string | undefined;
+  /** A substring of `file > name`. */
+  test?: string | undefined;
+  days?: number | undefined;
+}
+
+/** `orch verify history`: the tests that failed in the window, most failures first. Read-only. */
+export function failureHistory(
+  store: Store,
+  filter: HistoryFilter = {},
+  nowMs = Date.now(),
+): TestHistory[] {
+  const jobs: { repo: string; repoPath: string }[] = listJobs(store.db);
+  const inRepo = filter.repo === undefined ? undefined : repoFilter(jobs, filter.repo);
+  // A repository no job was created in is a mistyped filter, not a clean history.
+  if (inRepo && !jobs.some(inRepo)) {
+    throw new NotFoundError(`No job's repository matches --repo ${String(filter.repo)}`);
+  }
+  const { rows, tests } = histories(store, filter.days ?? HISTORY_DAYS, nowMs);
+  // A path names a checkout; its repository is the one of the jobs created from it.
+  const repos = inRepo && new Set(rows.filter(inRepo).map((r) => r.repo));
+  return [...tests.values()]
+    .filter(
+      (t) =>
+        (!repos || repos.has(t.repo)) &&
+        (filter.test === undefined ||
+          (t.name ? `${t.file} > ${t.name}` : t.file).includes(filter.test)),
+    )
+    .sort((a, b) => b.failures - a.failures || b.lastFailedAt.localeCompare(a.lastFailedAt));
+}
+
+/** The failing tests of each of a job's runs, by run id, classed over the default window. */
+export function runFailures(store: Store, jobId: string): Map<number, RunFailure[]> {
+  const { rows, tests } = histories(store, HISTORY_DAYS, Date.now());
+  const out = new Map<number, RunFailure[]>();
+  for (const r of rows) {
+    if (r.jobId !== jobId) continue;
+    const failure: RunFailure = {
+      check: r.check,
+      file: r.file,
+      name: r.name,
+      // A run older than the window has no history in it.
+      class: tests.get(testKey(r))?.class ?? 'unknown',
+    };
+    out.set(r.runId, [...(out.get(r.runId) ?? []), failure]);
+  }
+  return out;
 }

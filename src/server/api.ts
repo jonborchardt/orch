@@ -55,7 +55,7 @@ import { median, span, terminalAt } from '../ops/stats.ts';
 import { jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
 import { ENDS, visits } from '../ops/usage.ts';
-import { currentFlakes } from '../ops/verify.ts';
+import { currentFlakes, runFailures } from '../ops/verify.ts';
 import { baseConflicts } from '../ops/worktree.ts';
 import { artifactsByJob, listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
@@ -1019,9 +1019,11 @@ export function detail(store: Store, id: string): JobDetailView {
     planError = (err as Error).message;
   }
   const state = liveness(job);
+  const failures = runFailures(store, id);
   const verificationRuns = listRuns(store.db, id).map((run) => ({
     ...run,
     checks: listChecks(store.db, run.id),
+    failures: failures.get(run.id) ?? [],
   }));
   const evidence = {
     events: latestEventsByJob(store.db, [id], BLOCKER_EVENTS).get(id) ?? new Map<string, Event>(),
