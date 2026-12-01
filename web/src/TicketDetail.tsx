@@ -808,6 +808,55 @@ export function TicketDetail({
         )}
       </Section>
 
+      {detail.corrects.length > 0 && (
+        <Section title="Causes">
+          {detail.corrects.some((c) => c.status === 'inferred') && (
+            <Typography variant="body2" color="text.secondary">
+              An inferred cause is a blame candidate, not proof: the job last touched lines this fix
+              changed. Confirm or reject it.
+            </Typography>
+          )}
+          <Table aria-label="Jobs this ticket corrects">
+            <TableHead>
+              <TableRow>
+                <TableCell>Job</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell>Basis</TableCell>
+                <TableCell />
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {detail.corrects.map((c) => (
+                <TableRow key={c.jobId}>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    <Link href={`#/jobs/${c.jobId}`}>{c.jobId}</Link>
+                  </TableCell>
+                  <TableCell>{c.status}</TableCell>
+                  <TableCell>{c.basis}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    {(['confirmed', 'rejected'] as const)
+                      .filter((status) => status !== c.status)
+                      .map((status) => (
+                        <Button
+                          key={status}
+                          size="small"
+                          disabled={busy}
+                          aria-label={`${status === 'confirmed' ? 'Confirm' : 'Reject'} cause on ${c.jobId}`}
+                          onClick={() => {
+                            void act({ action: 'cause-set', job: c.jobId, status });
+                          }}
+                        >
+                          {status === 'confirmed' ? 'Confirm' : 'Reject'}
+                        </Button>
+                      ))}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
+      )}
+
       {detail.receipt && (
         <Section title="Merge receipt">
           <Markdown text={detail.receipt.markdown} />

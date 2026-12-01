@@ -457,6 +457,42 @@ describe('recovering a merge GitHub already made', () => {
 });
 
 describe('the ticket', () => {
+  it('a failed cause inference changes nothing about the merge, and only bug tickets run one (ticket 0274)', () => {
+    const causeEvents = (job: Job) =>
+      events(job)
+        .filter((e) => e.type.startsWith('cause.'))
+        .map((e) => [e.type, e.payload]);
+    const run = (t?: number, head = SHA) => {
+      const job = completed(t === undefined ? {} : { ticket: t });
+      if (head !== SHA) githubMerged(job, head);
+      const { reason, ...r } = { ...merge(job), jobId: '', prUrl: '' };
+      return { job, r, reason: reason.replace(/\d{4}/g, 'N').replaceAll(job.prUrl ?? '', 'PR') };
+    };
+    const plain = run(ticket());
+    // The shim's merge commit has a base this clone does not hold: Git cannot diff from it.
+    const t = addTicket(store, { title: 'Bug', type: 'bug', repo: clone }).id;
+    const bug = run(t);
+    expect(bug.r).toEqual({ ...plain.r, ticketId: t, ticket: { ...plain.r.ticket, id: t } });
+    expect(bug.r).toMatchObject({ outcome: 'merged', verified: true, ticket: { status: 'done' } });
+    expect(bug.reason).toBe(plain.reason);
+    expect(status(t)).toBe('done');
+    expect(events(bug.job, 'pr.merged').map((e) => e.payload)).toMatchObject([
+      { ok: true, verified: true, baseSha: SHIM_BASE_SHA },
+    ]);
+    expect(causeEvents(bug.job)).toEqual([
+      [
+        'cause.inference-failed',
+        { ticketId: t, error: expect.stringContaining(SHIM_BASE_SHA) as string },
+      ],
+    ]);
+
+    expect(causeEvents(plain.job)).toEqual([]);
+    expect(causeEvents(run().job)).toEqual([]);
+    const unverified = run(addTicket(store, { title: 'Bug', type: 'bug', repo: clone }).id, OTHER);
+    expect(unverified.r).toMatchObject({ verified: false });
+    expect(causeEvents(unverified.job)).toEqual([]);
+  });
+
   it('is closed with the merge evidence when no checklist item is unchecked', () => {
     const t = ticket('## What\n\n- [x] export button\n* [X] tests\n');
     const job = completed({ ticket: t });

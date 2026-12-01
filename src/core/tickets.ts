@@ -686,3 +686,28 @@ export function blockReasons(ticket: Pick<Schedulable, 'type'>, facts: BlockFact
   if (facts.repoProblem !== null) out.push({ kind: 'repository', detail: facts.repoProblem });
   return out;
 }
+
+/** A test file: under a `test`, `tests`, `__tests__`, or `e2e` directory, or named `*.test.*` / `*.spec.*`. */
+export function isTestPath(path: string): boolean {
+  const parts = path.split(/[\\/]/);
+  const name = parts.pop() ?? '';
+  return (
+    parts.some((p) => ['test', 'tests', '__tests__', 'e2e'].includes(p)) ||
+    name.includes('.test.') ||
+    name.includes('.spec.')
+  );
+}
+
+/** How many causes one fix's blame may record. */
+export const MAX_INFERRED_CAUSES = 3;
+
+/** Blame candidates from lines per job: most lines first, ties by job id, at most `limit`. */
+export function rankCauses(
+  lines: ReadonlyMap<string, number>,
+  limit = MAX_INFERRED_CAUSES,
+): { job: string; lines: number }[] {
+  return [...lines]
+    .map(([job, n]) => ({ job, lines: n }))
+    .sort((a, b) => b.lines - a.lines || (a.job < b.job ? -1 : a.job > b.job ? 1 : 0))
+    .slice(0, limit);
+}
