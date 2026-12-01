@@ -364,6 +364,7 @@ export function TicketDetail({
   const [busy, setBusy] = useState(false);
   const linkRowId = useId();
   const holdHelpId = useId();
+  const causeHelpId = useId();
 
   const back = (
     <Link href="#/tickets" underline="hover">
@@ -811,23 +812,29 @@ export function TicketDetail({
       {detail.corrects.length > 0 && (
         <Section title="Causes">
           {detail.corrects.some((c) => c.status === 'inferred') && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography id={causeHelpId} variant="body2" color="text.secondary">
               An inferred cause is a blame candidate, not proof: the job last touched lines this fix
               changed. Confirm or reject it.
             </Typography>
           )}
-          <Table aria-label="Jobs this ticket corrects">
+          <Table
+            aria-label="Jobs this ticket corrects"
+            aria-describedby={
+              detail.corrects.some((c) => c.status === 'inferred') ? causeHelpId : undefined
+            }
+          >
             <TableHead>
               <TableRow>
                 <TableCell>Job</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell>Basis</TableCell>
-                <TableCell />
+                <TableCell>Action</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {detail.corrects.map((c) => (
-                <TableRow key={c.jobId}>
+                // Focusable from code only: where focus lands when the clicked button goes.
+                <TableRow key={c.jobId} tabIndex={-1}>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     <Link href={`#/jobs/${c.jobId}`}>{c.jobId}</Link>
                   </TableCell>
@@ -836,19 +843,29 @@ export function TicketDetail({
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     {(['confirmed', 'rejected'] as const)
                       .filter((status) => status !== c.status)
-                      .map((status) => (
-                        <Button
-                          key={status}
-                          size="small"
-                          disabled={busy}
-                          aria-label={`${status === 'confirmed' ? 'Confirm' : 'Reject'} cause on ${c.jobId}`}
-                          onClick={() => {
-                            void act({ action: 'cause-set', job: c.jobId, status });
-                          }}
-                        >
-                          {status === 'confirmed' ? 'Confirm' : 'Reject'}
-                        </Button>
-                      ))}
+                      .map((status) => {
+                        const label = status === 'confirmed' ? 'Confirm' : 'Reject';
+                        return (
+                          <Button
+                            key={status}
+                            size="small"
+                            disabled={busy}
+                            aria-label={`${label} cause on ${c.jobId}`}
+                            onClick={(e) => {
+                              const button = e.currentTarget;
+                              const row = button.closest('tr');
+                              void act({ action: 'cause-set', job: c.jobId, status }).then((ok) => {
+                                // The button is about to go: focus stays in its row instead of
+                                // falling to the page. A refusal, or focus the user moved, is left.
+                                const at = document.activeElement;
+                                if (ok && (at === button || at === document.body)) row?.focus();
+                              });
+                            }}
+                          >
+                            {label}
+                          </Button>
+                        );
+                      })}
                   </TableCell>
                 </TableRow>
               ))}

@@ -258,9 +258,8 @@ by default), an optional category (`stranded-state`, `controller-outcome`, `inco
 
 **Inferred from blame.** When `mergeJob` first records a verified merge for a job whose ticket
 has type `bug`, `inferCauses` (`src/ops/causes.ts`) proposes causes in code. For each line the
-fix deleted or modified in a non-test file (`isTestPath` in `core/tickets.ts`: no `test`,
-`tests`, `__tests__`, or `e2e` directory, no `.test.` or `.spec.` in the file name; binary
-files are skipped), `git blame` at the merge's `baseSha` names a commit. A commit that reached
+fix deleted or modified in a non-test file (any path `classifyPath` in `core/sensitive.ts` does not
+label `tests`, the rule that marks a job's test changes sensitive; binary files are skipped), `git blame` at the merge's `baseSha` names a commit. A commit that reached
 the base only through a merge commit recorded in a successful `pr.merged` event belongs to that
 event's job; a direct commit on the base, or a squash or rebase merge, belongs to none. Jobs are
 ranked by line count (ties by job id) and at most three are recorded on the bug ticket with status

@@ -1001,10 +1001,18 @@ describe('ticket detail', () => {
       '#/jobs/job-0000000a',
     );
 
-    fireEvent.click(causes.getByRole('button', { name: 'Confirm cause on job-0000000a' }));
+    expect(causes.getByRole('table')).toHaveAccessibleDescription(/blame candidate, not proof/);
+    expect(causes.getByRole('columnheader', { name: 'Action' })).toBeInTheDocument();
+
+    const confirm = causes.getByRole('button', { name: 'Confirm cause on job-0000000a' });
+    confirm.focus();
+    fireEvent.click(confirm);
     await waitFor(() => {
       expect(row()).toHaveTextContent('confirmed');
     });
+    // The clicked button is gone: keyboard focus stays in its row, not on the page.
+    expect(confirm).not.toBeInTheDocument();
+    expect(row()).toHaveFocus();
     expect(lastPost()).toEqual({
       url: '/api/tickets/1/actions',
       body: { action: 'cause-set', job: 'job-0000000a', status: 'confirmed', revision: 1 },
@@ -1012,10 +1020,14 @@ describe('ticket detail', () => {
     // Confirmed: no candidate wording and no second Confirm, but it can still be rejected.
     expect(causes.queryByText(/blame candidate/)).toBeNull();
     expect(causes.queryByRole('button', { name: /^Confirm/ })).toBeNull();
-    fireEvent.click(causes.getByRole('button', { name: 'Reject cause on job-0000000a' }));
+    const reject = causes.getByRole('button', { name: 'Reject cause on job-0000000a' });
+    reject.focus();
+    fireEvent.click(reject);
     await waitFor(() => {
-      expect(row()).toHaveTextContent('rejected');
+      expect(row()).toHaveFocus();
     });
+    expect(row()).toHaveTextContent('rejected');
+    expect(reject).not.toBeInTheDocument();
     expect(lastPost()?.body).toMatchObject({
       action: 'cause-set',
       job: 'job-0000000a',

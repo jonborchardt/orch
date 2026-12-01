@@ -687,17 +687,6 @@ export function blockReasons(ticket: Pick<Schedulable, 'type'>, facts: BlockFact
   return out;
 }
 
-/** A test file: under a `test`, `tests`, `__tests__`, or `e2e` directory, or named `*.test.*` / `*.spec.*`. */
-export function isTestPath(path: string): boolean {
-  const parts = path.split(/[\\/]/);
-  const name = parts.pop() ?? '';
-  return (
-    parts.some((p) => ['test', 'tests', '__tests__', 'e2e'].includes(p)) ||
-    name.includes('.test.') ||
-    name.includes('.spec.')
-  );
-}
-
 /** How many causes one fix's blame may record. */
 const MAX_INFERRED_CAUSES = 3;
 

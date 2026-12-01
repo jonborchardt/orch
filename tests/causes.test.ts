@@ -8,7 +8,8 @@ import { rmSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { isTestPath, rankCauses } from '../src/core/tickets.ts';
+import { classifyPath } from '../src/core/sensitive.ts';
+import { rankCauses } from '../src/core/tickets.ts';
 import { inferCauses } from '../src/ops/causes.ts';
 import { addTicket, ticketAction } from '../src/ops/tickets.ts';
 import { listEvents } from '../src/storage/events.ts';
@@ -90,7 +91,8 @@ afterAll(() => {
 });
 
 describe('pure rules', () => {
-  it('tells test paths from the rest', () => {
+  it('tells test paths from the rest with the sensitive-path rule', () => {
+    const isTestPath = (p: string) => classifyPath(p)?.kind === 'tests';
     for (const p of [
       'tests/a.ts',
       'src/test/a.ts',
@@ -99,6 +101,8 @@ describe('pure rules', () => {
       'src/a.test.ts',
       'a.spec.tsx',
       'web\\tests\\a.ts',
+      'spec/a.rb',
+      'pkg/a_test.go',
     ]) {
       expect([p, isTestPath(p)]).toEqual([p, true]);
     }
@@ -176,6 +180,21 @@ describe('inferCauses', () => {
     const added = fix(bug(), { 'src/a.ts': lines('a', 5) + 'a6\n', 'src/new.ts': 'x\n' });
     expect(added.causes).toEqual([]);
     expect(added.payload).toMatchObject({ candidates: [], reason: 'the fix only adds lines' });
+
+    mergedJob({ 'src/logo.bin': 'a\0b\n' });
+    const binary = fix(bug(), { 'src/logo.bin': 'c\0d\n' });
+    expect(binary.causes).toEqual([]);
+    expect(binary.payload).toMatchObject({
+      candidates: [],
+      reason: 'the fix only adds lines or changes binary files',
+    });
+
+    // A base or head that is not a full commit id never reaches Git.
+    const odd = job(bug());
+    inferCauses(store, getJob(store.db, odd.id), { baseSha: '--all', head: 'main' }, odd.token);
+    const failed = listEvents(store.db, odd.id, 100).filter((e) => e.type.startsWith('cause.'));
+    expect(failed.map((e) => e.type)).toEqual(['cause.inference-failed']);
+    expect(failed[0]?.payload['error']).toMatch(/not a commit id/);
 
     const tests = fix(bug(), { 'tests/a.test.ts': 't1\n' });
     expect(tests.causes).toEqual([]);

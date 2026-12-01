@@ -9,7 +9,8 @@
  * merge's outcome, so every failure ends as a `cause.inference-failed` event on the fix's job.
  */
 import { ValidationError } from '../core/errors.ts';
-import { isTestPath, rankCauses } from '../core/tickets.ts';
+import { classifyPath } from '../core/sensitive.ts';
+import { rankCauses } from '../core/tickets.ts';
 import { git } from '../git/run.ts';
 import type { Db, Store } from '../storage/client.ts';
 import { mergeEvidence, recordEvent } from '../storage/jobs.ts';
@@ -34,13 +35,21 @@ function blameLines(
 ): { lines: Map<string, number>; reason: string | null } {
   const lines = new Map<string, number>();
   // added <TAB> deleted <TAB> path, NUL-terminated; a binary file reads `-`.
-  const changed = git(cwd, 'diff', '--no-renames', '--numstat', '-z', base, head, '--')
+  const stat = git(cwd, 'diff', '--no-renames', '--numstat', '-z', base, head, '--')
     .split('\0')
-    .map((row) => row.split('\t'))
-    .filter((f) => Number(f[1]) > 0)
-    .map((f) => f.slice(2).join('\t'));
-  if (changed.length === 0) return { lines, reason: 'the fix only adds lines' };
-  const files = changed.filter((p) => !isTestPath(p));
+    .map((row) => row.split('\t'));
+  const changed = stat.filter((f) => Number(f[1]) > 0).map((f) => f.slice(2).join('\t'));
+  if (changed.length === 0) {
+    const binary = stat.some((f) => f[1] === '-');
+    return {
+      lines,
+      reason: binary
+        ? 'the fix only adds lines or changes binary files'
+        : 'the fix only adds lines',
+    };
+  }
+  // The rule that labels a job's test changes sensitive decides what a test file is here too.
+  const files = changed.filter((p) => classifyPath(p)?.kind !== 'tests');
   if (files.length === 0) return { lines, reason: 'the fix only changes lines in test files' };
 
   const perCommit = new Map<string, number>();
@@ -109,6 +118,12 @@ export function inferCauses(
       const { baseSha, head } = merge;
       if (baseSha === null || head === null) {
         throw new ValidationError('the merge evidence names no base or no head');
+      }
+      // They become Git arguments: a full object id, never an option or a revision expression.
+      if (![baseSha, head].every((sha) => /^[0-9a-f]{40,64}$/.test(sha))) {
+        throw new ValidationError(
+          'the merge evidence names a base or head that is not a commit id',
+        );
       }
       const { lines, reason } = blameLines(store.db, job.repoPath, baseSha, head);
       const candidates = rankCauses(lines).map((c): CauseCandidate => {
