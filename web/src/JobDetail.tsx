@@ -1120,7 +1120,46 @@ function ChecksTable({
 }) {
   return (
     <>
-      <ChecksRows run={run} logs={logs} />
+      <Table aria-label={`Verification checks of run ${String(run.id)}`} sx={{ mt: 1 }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>Check</TableCell>
+            <TableCell>Command</TableCell>
+            <TableCell>Status</TableCell>
+            <TableCell align="right">Exit</TableCell>
+            <TableCell align="right">Duration</TableCell>
+            <TableCell>Log</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {run.checks.map((c) => (
+            <TableRow key={c.id}>
+              <TableCell>
+                {c.checkId}
+                {c.required ? '' : ' (optional)'}
+              </TableCell>
+              <TableCell>
+                <code>{[c.command, ...c.args].join(' ')}</code>
+                {c.cwd === '.' ? '' : ` in ${c.cwd}`}
+              </TableCell>
+              <TableCell>
+                <Chip
+                  label={c.status}
+                  color={
+                    c.status === 'passed' ? 'success' : c.status === 'pending' ? 'default' : 'error'
+                  }
+                />
+              </TableCell>
+              <TableCell align="right">{c.exitCode ?? c.signal ?? ''}</TableCell>
+              <TableCell align="right">{preciseDuration(c.durationMs)}</TableCell>
+              <TableCell>
+                {c.outputPath ? <LogRef path={c.outputPath} href={logs[c.outputPath]} /> : ''}
+                {c.truncated ? ' (truncated)' : ''}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
       {failures.length > 0 && (
         <Box data-testid={`run-${String(run.id)}-failures`} sx={{ mt: 1 }}>
           <Typography variant="body2">Failing tests</Typography>
@@ -1135,57 +1174,6 @@ function ChecksTable({
         </Box>
       )}
     </>
-  );
-}
-
-function ChecksRows({
-  run,
-  logs,
-}: {
-  run: Omit<Run, 'failures'>;
-  logs: JobDetailView['links']['logs'];
-}) {
-  return (
-    <Table aria-label={`Verification checks of run ${String(run.id)}`} sx={{ mt: 1 }}>
-      <TableHead>
-        <TableRow>
-          <TableCell>Check</TableCell>
-          <TableCell>Command</TableCell>
-          <TableCell>Status</TableCell>
-          <TableCell align="right">Exit</TableCell>
-          <TableCell align="right">Duration</TableCell>
-          <TableCell>Log</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {run.checks.map((c) => (
-          <TableRow key={c.id}>
-            <TableCell>
-              {c.checkId}
-              {c.required ? '' : ' (optional)'}
-            </TableCell>
-            <TableCell>
-              <code>{[c.command, ...c.args].join(' ')}</code>
-              {c.cwd === '.' ? '' : ` in ${c.cwd}`}
-            </TableCell>
-            <TableCell>
-              <Chip
-                label={c.status}
-                color={
-                  c.status === 'passed' ? 'success' : c.status === 'pending' ? 'default' : 'error'
-                }
-              />
-            </TableCell>
-            <TableCell align="right">{c.exitCode ?? c.signal ?? ''}</TableCell>
-            <TableCell align="right">{preciseDuration(c.durationMs)}</TableCell>
-            <TableCell>
-              {c.outputPath ? <LogRef path={c.outputPath} href={logs[c.outputPath]} /> : ''}
-              {c.truncated ? ' (truncated)' : ''}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
   );
 }
 

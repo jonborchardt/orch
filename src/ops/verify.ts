@@ -860,12 +860,7 @@ export interface TestHistory {
 }
 
 /** A failing test of one run, with its class over the window. */
-export interface RunFailure {
-  check: string;
-  file: string;
-  name: string;
-  class: FailureClass;
-}
+export type RunFailure = Pick<TestHistory, 'check' | 'file' | 'name' | 'class'>;
 
 const testKey = (r: { repo: string; check: string; file: string; name: string }): string =>
   JSON.stringify([r.repo, r.check, r.file, r.name]);

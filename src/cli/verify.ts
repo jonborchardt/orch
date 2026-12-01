@@ -10,6 +10,7 @@ import {
 } from '../ops/verify.ts';
 import type { Store } from '../storage/client.ts';
 import { authFrom, int, need } from './args.ts';
+import { renderTable } from './output.ts';
 
 export interface VerifyOptions {
   token?: string;
@@ -55,7 +56,7 @@ export interface VerifyOutcome {
 
 export function formatHistory(rows: readonly TestHistory[], days: number): string {
   if (rows.length === 0) return `No failing tests recorded in the last ${String(days)} day(s).`;
-  const table = [
+  return renderTable([
     ['FAILS', 'JOBS', 'CLASS', 'LAST', 'REPO', 'CHECK', 'TEST'],
     ...rows.map((r) => [
       String(r.failures),
@@ -66,15 +67,7 @@ export function formatHistory(rows: readonly TestHistory[], days: number): strin
       r.check,
       r.name ? `${r.file} > ${r.name}` : r.file,
     ]),
-  ];
-  const widths = table[0]?.map((_, i) => Math.max(...table.map((row) => row[i]?.length ?? 0)));
-  return table
-    .map((row) =>
-      row
-        .map((cell, i) => (i === row.length - 1 ? cell : cell.padEnd(widths?.[i] ?? 0)))
-        .join('  '),
-    )
-    .join('\n');
+  ]);
 }
 
 export function runVerify(

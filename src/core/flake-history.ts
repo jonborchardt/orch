@@ -5,13 +5,7 @@
  */
 import { normalisePath } from './flake.ts';
 
-export const FAILURE_CLASSES = [
-  'baseline',
-  'intermittent',
-  'regression-candidate',
-  'unknown',
-] as const;
-export type FailureClass = (typeof FAILURE_CLASSES)[number];
+export type FailureClass = 'baseline' | 'intermittent' | 'regression-candidate' | 'unknown';
 
 /** The default window of `orch verify history` and the job's Verification tab. */
 export const HISTORY_DAYS = 30;
