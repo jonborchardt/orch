@@ -131,6 +131,14 @@ describe('Repos overview and runs filter', () => {
       configFile(),
       JSON.stringify({ maxRounds: 4, mergeRepos: ['github.com/acme/ghost'] }),
     );
+    // An archived job's stored PR state is never refreshed, so it is not an open PR.
+    set(job('Archived with a stale PR'), {
+      stage: 'completed',
+      status: 'completed',
+      prUrl: 'https://github.com/acme/alpha/pull/1',
+      prState: 'ready',
+      archivedAt: new Date().toISOString(),
+    });
     addTicket(store, { title: 'Ready in beta', repo: beta });
     const o = await get<ReposOverview>('/api/repos/overview');
     expect(o.rows.map((r) => r.identity)).toEqual([ALPHA, BETA, 'github.com/acme/ghost']);
@@ -152,7 +160,7 @@ describe('Repos overview and runs filter', () => {
   it('restricts the runs aggregate to one repository', async () => {
     job('In beta', BETA, beta);
     expect((await get<RunsView>(`/api/runs?repo=${encodeURIComponent(BETA)}`)).total).toBe(1);
-    expect((await get<RunsView>('/api/runs')).total).toBe(3);
+    expect((await get<RunsView>('/api/runs')).total).toBe(4);
   });
 
   it('keeps every other row when one checkout does not answer Git', async () => {
