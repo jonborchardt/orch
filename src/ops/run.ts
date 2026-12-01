@@ -69,7 +69,7 @@ import { needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
 import { loadConfig, resumeFactoryJob, specResumeSteps } from './factory.ts';
 import { transitionGuarded } from './gates.ts';
-import { reconcileCi } from './github.ts';
+import { isObservation, reconcileCi } from './github.ts';
 import {
   buildStamp,
   type InstallBuild,
@@ -1367,12 +1367,12 @@ function observeCi(run: Run): number | null {
  */
 function queueWait(store: Store, session: RunnerSession): string | null {
   const waits = passedOver(store, session).flatMap(({ ticketId, jobId, facts }) => {
-    // The newest observation that says what CI did: a PR status read records none.
-    const outcomes = (jobId === null ? [] : listEvents(store.db, jobId, 1000)).flatMap((e) => {
-      const o = e.type === 'ci.observed' ? e.payload['outcome'] : undefined;
-      return typeof o === 'string' ? [o] : [];
-    });
-    const what = waitsFor({ ...facts, ciOutcome: outcomes.at(-1) ?? null });
+    // The newest observation of the head that says what CI did: a PR status read records none.
+    const head = facts.job?.ciHead ?? null;
+    const last = (jobId === null ? [] : listEvents(store.db, jobId, 1000))
+      .filter((e) => isObservation(e, head))
+      .at(-1)?.payload['outcome'];
+    const what = waitsFor({ ...facts, ciOutcome: typeof last === 'string' ? last : null });
     return what === null ? [] : [`${what} for ticket ${ticketKey(ticketId)}`];
   });
   const [first] = waits;
