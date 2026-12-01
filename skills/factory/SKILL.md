@@ -170,7 +170,10 @@ after it succeeds.
 
 A ticket filed during a job records where it came from: `orch ticket add ... --from-job <id>`,
 plus `--role <name>` when the role that found it is known (`builder`, `security`, ...). Under the
-controller `ORCH_JOB` already names the job, so the flag is implied there.
+controller `ORCH_JOB` already names the job, so the flag is implied there. An
+agent's duplicate is refused (exit 1) naming the existing ticket: `orch ticket note <key>` it,
+`orch job wait <job> --on <key>` when this job needs it fixed first, or `--not-duplicate-of <key>`
+after reading it.
 
 When an escalation's question has a few concrete answers, offer them: add one
 `--choice "<kind>[:<stage>]=<label>"` per answer (1 to 5) to the escalate command. `<kind>` is
