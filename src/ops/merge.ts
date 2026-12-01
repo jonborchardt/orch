@@ -56,6 +56,7 @@ import type { Job } from '../storage/schema.ts';
 import type { TicketMergeOutcome } from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
+import { inferCauses } from './causes.ts';
 import { dispatchJob } from './dispatch.ts';
 import { configPath, loadConfig } from './factory.ts';
 import { gradedReadiness } from './init.ts';
@@ -597,6 +598,7 @@ function act(
   const record = (now: GhPr, m: ConfirmedMerge, outcome: 'merged' | 'already_merged') => {
     const { merge, ticket, recorded } = recordMerge(store, job.id, auth, m);
     if (recorded) writeReceipt(store, getJob(store.db, job.id), ghCwd(job)); // best effort
+    if (recorded && merge.verified) inferCauses(store, job, merge, token); // best effort
     const after = merge.verified ? cleanUp(store, job, token) : '';
     return merged(job, now, merge, outcome, ticket, after);
   };

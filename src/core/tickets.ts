@@ -686,3 +686,14 @@ export function blockReasons(ticket: Pick<Schedulable, 'type'>, facts: BlockFact
   if (facts.repoProblem !== null) out.push({ kind: 'repository', detail: facts.repoProblem });
   return out;
 }
+
+/** How many causes one fix's blame may record. */
+const MAX_INFERRED_CAUSES = 3;
+
+/** Blame candidates from lines per job: most lines first, ties by job id, at most three. */
+export function rankCauses(lines: ReadonlyMap<string, number>): { job: string; lines: number }[] {
+  return [...lines]
+    .map(([job, n]) => ({ job, lines: n }))
+    .sort((a, b) => b.lines - a.lines || (a.job < b.job ? -1 : a.job > b.job ? 1 : 0))
+    .slice(0, MAX_INFERRED_CAUSES);
+}

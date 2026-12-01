@@ -403,6 +403,9 @@ Every accepted change appends events (`job.created`, `job.claimed`, `job.release
 `verification.completed`, `verification.flaky`, `verification.regression`, `policy.authorized`, `job.reworked`, `branch.pushed`, `pr.recorded`,
 `ci.observed`, `pr.ready`) in the same transaction. A `ci.observed` event from `orch gh ci` carries the head,
 outcome, required-check list, every check's status and conclusion, and saved log paths.
+After a verified merge of a bug ticket's job, `mergeJob` appends `cause.inferred` (the blame
+candidates and whether each was recorded as an `inferred` cause) or `cause.inference-failed`
+(the error); both are evidence only (`docs/tickets.md`, Causes).
 `orch job events <id>` lists them.
 
 **Usage.** `orch job usage <id>` reports what the records measure about where a job's time went:
