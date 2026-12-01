@@ -81,25 +81,31 @@ export function agentFiling(req: {
   depth: number;
 }): { type: TicketType; priority: Priority; reason: string | null } {
   const reasons: string[] = [];
-  const hold =
-    req.type === 'question'
-      ? null
-      : req.filed >= AGENT_FILING_LIMIT
-        ? `the job already filed ${String(req.filed)} tickets (at most ${String(AGENT_FILING_LIMIT)} per job)`
-        : req.depth >= AGENT_DEPTH_LIMIT
-          ? `its chain of agent-filed tickets is ${String(req.depth)} deep (at most ${String(AGENT_DEPTH_LIMIT - 1)})`
-          : req.type === 'feature'
-            ? 'an agent files a feature for a person to accept'
-            : null;
+  const holds: [boolean, string][] = [
+    [
+      req.filed >= AGENT_FILING_LIMIT,
+      `the job already filed ${String(req.filed)} tickets (at most ${String(AGENT_FILING_LIMIT)} per job)`,
+    ],
+    [
+      req.depth >= AGENT_DEPTH_LIMIT,
+      `its chain of agent-filed tickets is ${String(req.depth)} deep (at most ${String(AGENT_DEPTH_LIMIT - 1)})`,
+    ],
+    [req.type === 'feature', 'an agent files a feature for a person to accept'],
+  ];
+  const hold = req.type === 'question' ? null : (holds.find(([on]) => on)?.[1] ?? null);
   if (hold !== null) {
     reasons.push(
       `held as a question: ${hold}. It waits for a person to change its type; file a ticket ` +
         'your job must wait on as bug or chore.',
     );
   }
-  const ceiling = [AGENT_PRIORITY_CEILING, req.originPriority ?? AGENT_PRIORITY_CEILING].reduce(
-    (a, b) => (PRIORITIES.indexOf(a) > PRIORITIES.indexOf(b) ? a : b),
-  );
+  const ceiling =
+    PRIORITIES[
+      Math.max(
+        PRIORITIES.indexOf(AGENT_PRIORITY_CEILING),
+        req.originPriority === null ? 0 : PRIORITIES.indexOf(req.originPriority),
+      )
+    ] ?? AGENT_PRIORITY_CEILING;
   const capped = PRIORITIES.indexOf(req.priority) < PRIORITIES.indexOf(ceiling);
   if (capped) {
     reasons.push(
