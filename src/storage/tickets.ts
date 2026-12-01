@@ -959,7 +959,7 @@ export function addTicketCause(store: Store, id: number, input: CauseInput): Lin
       ticketId: id,
       jobId: job.id,
       status,
-      basis: input.basis?.trim() ? input.basis.trim() : 'manual',
+      basis: input.basis?.trim() || 'manual',
       category: (input.category ?? null) as CauseCategory | null,
       recordedBy: input.actor ?? null,
       createdAt: ts,
