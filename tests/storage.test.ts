@@ -85,6 +85,7 @@ describe('openStore', () => {
         'tickets',
         'token_usage',
         'verification_checks',
+        'verification_failures',
         'verification_runs',
       ]);
       const applied = db.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get();

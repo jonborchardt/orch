@@ -73,8 +73,12 @@ export function formatFactoryList(rows: FactoryRow[], now: Date): string {
       r.title,
     ].map((c, i) => truncate(c, FACTORY_COLUMNS[i]?.[1] ?? Infinity)),
   );
-  const table = [FACTORY_COLUMNS.map(([h]) => h), ...cells];
-  const widths = FACTORY_COLUMNS.map((_, i) =>
+  return renderTable([FACTORY_COLUMNS.map(([h]) => h), ...cells]);
+}
+
+/** Rows as left-aligned columns two spaces apart; the first row is the header. */
+export function renderTable(table: string[][]): string {
+  const widths = (table[0] ?? []).map((_, i) =>
     Math.max(...table.map((row) => row[i]?.length ?? 0)),
   );
   return table

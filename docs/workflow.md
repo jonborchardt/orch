@@ -1159,6 +1159,8 @@ HEAD.
 ```sh
 orch verify <id> --token <t>     # run the policy; exit 1 on a failed required check or no policy
 orch verify show <id>            # latest run and whether it is still valid for HEAD (read-only)
+orch verify history [--repo <r>] [--test <text>] [--days <N>]   # failing tests across jobs, classed
+orch verify backfill             # record the failing tests of earlier failed runs from their logs
 ```
 
 **Policy.** A `factory.json` at the repository root (committed, like any file) declares the checks:
@@ -1356,6 +1358,21 @@ When other unfinished jobs show a flag naming the same first test, `flake.shared
 the one `Flaky:` line reads "likely machine-wide flaky test (also failing in ...)"; a new flag's
 event reason names those jobs, so mail says so too (decision
 2026-11-19-integrate-base-before-reworking-unchanged-failures).
+
+**Failure history.** A failed run also records every failing test its check logs name, flagged or
+not, in `verification_failures` (run, check, file, name, and whether the job changed the test file
+or a file with the same stem, its subject). `orch verify history` reads them across jobs over the
+last `--days` (default 30) and gives each test a failure count, a job count, and a class from the
+pure `classify` in `src/core/flake-history.ts`, first match wins: `baseline` (it failed in a run
+whose head was its merge base, a job with no commits), `intermittent` (it failed where the job did
+not change it and some run passed on the same tree and policy), `regression-candidate` (every
+failing job changed it or its subject), `unknown`. `--repo` takes a path, an identity, or a name,
+and exits 3 when no job was created in that repository; `--test` a substring of `file > name`;
+an empty result names the filter that matched nothing. `orch verify backfill` records the failing tests of
+earlier failed runs from the logs still on disk, skips runs whose logs are gone, and adds nothing
+twice. Like the flag, a class is a label: no gate, run status, validity, or retry reads it
+(decision
+[2026-12-01-verification-failure-history](decisions/2026-12-01-verification-failure-history.md)).
 
 **One at a time.** Checks run for one `orch verify` at a time per runtime home (a lock file,
 `verify.lock` in the data directory, holding the holder's PID and job id). Another `orch verify`
