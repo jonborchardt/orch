@@ -69,12 +69,9 @@ only since ticket 0270, after its four were closed.
 - **Honest labelling.** These tickets are test-reliability or environment work. `chore` says that;
   a bug ticket with a weaker kind of proof would read as more than it is.
 
-Rejected alternative, kept for a later record: options 2 and 3 are additional, differently named
-evidence, not waivers, provided `statistical` is a status of its own, never `passed`, and is
-executed, Git-bound evidence (HEAD, tree, merge base, policy fingerprint, N, and the failure counts
-at the base and at HEAD), accepted only for a job a person routed. Revisit with the user's recorded
-sign-off when a real ticket records a failure that reproduces at a measurable rate in repeated
-idle runs, or when reclassifications become a measured burden.
+Options 2 and 3 were rejected for these reasons, not as waivers: they would be additional,
+differently named evidence. Revisit when a real ticket records a failure that reproduces at a
+measurable rate in repeated idle runs.
 
 ## What this evidence proves / does not prove
 
@@ -88,11 +85,4 @@ it.
 
 `verification.flaky` (`src/core/flake.ts`) is a hint for a person on a failed policy run that looks
 like a flake. It never changes a run's status, its validity, or a gate, and it says nothing about a
-fix. This decision adds no evidence kind, so nothing new shares its name; a flaky label on a run is
-not a reason for an agent to reclassify, and not a substitute for the person's decision.
-
-## Ceiling
-
-A reclassified ticket stops counting as a bug wherever the type is read. If the ticket also had a
-deterministic part (as 0093 did), split it: the deterministic part stays a bug ticket and meets
-the gate.
+fix. This decision adds no evidence kind, so nothing new shares its name.
