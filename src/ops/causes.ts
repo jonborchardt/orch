@@ -16,7 +16,7 @@ import { mergeEvidence, recordEvent } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { addTicketCause, getTicket, mergedJobs } from '../storage/tickets.ts';
 
-export interface CauseCandidate {
+interface CauseCandidate {
   job: string;
   lines: number;
   /** False when the pair already has a cause or the job did not merge before the ticket. */
