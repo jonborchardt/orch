@@ -220,6 +220,8 @@ export async function main(argv: string[]): Promise<number> {
         boxes: str,
         hold: bool,
         'tick-all': bool,
+        basis: str,
+        category: str,
         // metrics
         since: str,
         until: str,

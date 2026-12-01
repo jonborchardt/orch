@@ -22,7 +22,15 @@ import type {
   RunStatus,
   VerificationPolicy,
 } from '../core/verification.ts';
-import type { Classified, LinkKind, Priority, TicketStatus, TicketType } from '../core/tickets.ts';
+import type {
+  CauseCategory,
+  CauseStatus,
+  Classified,
+  LinkKind,
+  Priority,
+  TicketStatus,
+  TicketType,
+} from '../core/tickets.ts';
 import type { CiStatus, JobMode, PrState, Stage, Status, Verdict } from '../core/workflow.ts';
 
 /**
@@ -206,6 +214,34 @@ export const events = sqliteTable(
   },
   (t) => [index('events_job_idx').on(t.jobId, t.id)],
 );
+
+/**
+ * Ticket `ticketId` corrects work delivered by job `jobId` (and through it, the job's ticket).
+ * Evidence only: nothing orders, gates, or merges by it.
+ */
+export const ticketCauses = sqliteTable(
+  'ticket_causes',
+  {
+    ticketId: integer()
+      .notNull()
+      .references(() => tickets.id),
+    jobId: text()
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    status: text().$type<CauseStatus>().notNull(),
+    /** Why: free text or the name of the rule that proposed it. */
+    basis: text().notNull(),
+    category: text().$type<CauseCategory>(),
+    recordedBy: text(),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ticketId, t.jobId] }),
+    index('ticket_causes_job_idx').on(t.jobId),
+  ],
+);
+export type TicketCauseRow = typeof ticketCauses.$inferSelect;
 
 export const artifacts = sqliteTable(
   'artifacts',

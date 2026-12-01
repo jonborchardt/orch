@@ -16,7 +16,9 @@ import {
   LIFECYCLE_ACTIONS,
   type LifecycleAction,
   markdownSection,
+  mergedBefore,
   type MoveTo,
+  namesJob,
   orderTickets,
   parseTicketId,
   PRIORITIES,
@@ -34,6 +36,7 @@ import type { Job, Ticket, TicketEvent } from '../storage/schema.ts';
 import {
   activeJobsByTicket,
   addArea,
+  addTicketCause,
   addTicketNote,
   allTickets,
   createTicket,
@@ -43,11 +46,15 @@ import {
   getTicket,
   type LinkedTicket,
   listAreas,
+  listCauses,
   listTicketEvents,
+  mergedJobs,
   moveTicket,
   recordTicketEvent,
+  setTicketCauseStatus,
   setTicketLink,
   splitTicket,
+  type TicketCause,
   ticketJobs,
   ticketLifecycle,
 } from '../storage/tickets.ts';
@@ -403,6 +410,10 @@ export interface TicketDetail {
   receipt: { jobId: string; markdown: string } | null;
   /** What is left when the ticket's PR merged with boxes unticked; null otherwise. */
   finish: TicketFinish | null;
+  /** The jobs this ticket corrects (`orch ticket cause add`). */
+  corrects: TicketCause[];
+  /** Causes other tickets recorded against this ticket's jobs. */
+  correctedBy: TicketCause[];
 }
 
 /** A merged ticket that needs a person: its PR is in, boxes are not ticked, and no job is working on it. */
@@ -472,7 +483,45 @@ export function showTicket(store: Store, id: unknown): TicketDetail {
     assets: existsSync(assetDir) ? readdirSync(assetDir).sort() : [],
     assetDir,
     receipt: done ? { jobId: done.id, markdown: receiptMarkdown(buildReceipt(store, done)) } : null,
+    corrects: listCauses(store.db, { corrects: n }),
+    correctedBy: listCauses(store.db, { correctedBy: n }),
   };
+}
+
+export interface CauseList {
+  corrects: TicketCause[];
+  correctedBy: TicketCause[];
+  /**
+   * Jobs the ticket's title or body names (`namesJob`) that merged before it was created and have
+   * no cause row for it yet. Proposals only: nothing records them.
+   */
+  proposed: { job: string; ticket: number | null; prUrl: string | null; mergedAt: string }[];
+}
+
+export function causeList(store: Store, id: unknown): CauseList {
+  const n = parseTicketId(id);
+  const ticket = getTicket(store.db, n);
+  const corrects = listCauses(store.db, { corrects: n });
+  const recorded = new Set(corrects.map((c) => c.jobId));
+  const proposed = mergedJobs(store.db)
+    .filter(
+      ({ job, mergedAt }) =>
+        !recorded.has(job.id) && namesJob(ticket, job) && mergedBefore(mergedAt, ticket.createdAt),
+    )
+    .map(({ job, mergedAt }) => ({
+      job: job.id,
+      ticket: job.ticketId,
+      prUrl: job.prUrl,
+      mergedAt,
+    }));
+  return { corrects, correctedBy: listCauses(store.db, { correctedBy: n }), proposed };
+}
+
+/** `job-…` names a job; a ticket id names that ticket's newest job merged before the corrective ticket. */
+function causeJob(raw: Raw): { id: string } | { ticket: number } {
+  const v = text(raw, 'job')?.trim();
+  if (!v) throw new ValidationError('A cause needs job: a job id or a ticket id.');
+  return /^#?\d+$/.test(v) ? { ticket: parseTicketId(v, 'job or ticket') } : { id: v };
 }
 
 export function ticketHistory(store: Store, id: unknown, raw: Raw = {}): TicketEvent[] {
@@ -519,6 +568,8 @@ export const TICKET_ACTIONS = [
   'dep-remove',
   'related-add',
   'related-remove',
+  'cause-add',
+  'cause-set',
 ] as const;
 export type TicketAction = (typeof TICKET_ACTIONS)[number];
 
@@ -530,7 +581,9 @@ export type TicketAction = (typeof TICKET_ACTIONS)[number];
  * the link actions, and an optional `note` on a lifecycle action (`tickAll: true` on `done` ticks
  * every unticked box as it closes). `split` moves `boxes` (numbers, every unticked box when
  * absent) to a follow-up ticket and closes this one; `hold`, `area`, `priority`, and `repo` (a
- * path) shape the follow-up, whose id comes back as `followUp`.
+ * path) shape the follow-up, whose id comes back as `followUp`. `cause-add` records that this
+ * ticket corrects `job` (a job id, or a ticket id for its newest job merged before this ticket),
+ * with optional `status`, `basis`, and `category`; `cause-set` changes that cause's `status`.
  */
 export function ticketAction(
   store: Store,
@@ -569,6 +622,23 @@ export function ticketAction(
     case 'related-remove':
       setTicketLink(store, n, target(), 'related', action === 'related-add', w);
       break;
+    case 'cause-add':
+      addTicketCause(store, n, {
+        ...w,
+        job: causeJob(raw),
+        status: text(raw, 'status'),
+        basis: text(raw, 'basis'),
+        category: text(raw, 'category'),
+      });
+      break;
+    case 'cause-set': {
+      const job = text(raw, 'job');
+      const status = text(raw, 'status');
+      if (!job || status === undefined)
+        throw new ValidationError('cause-set needs job and status.');
+      setTicketCauseStatus(store, n, job, status, w);
+      break;
+    }
     case 'split': {
       const repo = text(raw, 'repo');
       const { followUp } = splitTicket(store, n, {

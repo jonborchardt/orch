@@ -2,6 +2,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -14,25 +15,32 @@ import {
   blockReasons,
   DEFAULT_AREAS,
   dependencyPath,
+  mergedAt,
+  mergedBefore,
   type MoveTo,
+  namesJob,
   orderTickets,
   parseTicketId,
   planMove,
   type Schedulable,
   ticketKey,
   ticketTransition,
+  validateCause,
 } from '../src/core/tickets.ts';
 import {
   addTicket,
   addTicketArea,
   addTicketAsset,
+  causeList,
   listTickets,
   showTicket,
   ticketAction,
   ticketAreas,
   ticketHistory,
 } from '../src/ops/tickets.ts';
-import { tickets } from '../src/storage/schema.ts';
+import { appendEvent } from '../src/storage/events.ts';
+import { createJob } from '../src/storage/jobs.ts';
+import { jobs, tickets } from '../src/storage/schema.ts';
 import { createTicket, getTicket } from '../src/storage/tickets.ts';
 import { commitFile, gitIn, makeRepo, tempDir, type TempStore, tempStore } from './helpers.ts';
 
@@ -629,5 +637,157 @@ describe('repository association', () => {
     add('B', {}, makeRepo('git@github.com:other/web.git'));
     expect(() => ids('all', { repo: 'web' })).toThrow(/matches several repositories/);
     expect(ids('all', { repo: 'github.com/other/web' })).toEqual([2]);
+  });
+});
+
+describe('causes (ticket 0273)', () => {
+  const HOUR = 3_600_000;
+  /** A finished job of `ticketId`; merged `mergedAgo` ms before now (negative: in the future). */
+  const job = (ticketId?: number, mergedAgo: number | null = HOUR, prUrl?: string) => {
+    const j = createJob(store, {
+      title: 'J',
+      description: 'd',
+      repo: 'github.com/acme/alpha',
+      repoPath: alpha,
+      baseBranch: 'main',
+      ticketId,
+    });
+    store.db
+      .update(jobs)
+      .set({ stage: 'completed', status: 'completed', prUrl: prUrl ?? null })
+      .where(eq(jobs.id, j.id))
+      .run();
+    if (mergedAgo !== null) {
+      store.db.update(jobs).set({ prState: 'merged' }).where(eq(jobs.id, j.id)).run();
+      const ts = new Date(Date.now() - mergedAgo).toISOString();
+      appendEvent(store.db, j.id, 'pr.merged', { ok: false, error: 'x' }, null, ts);
+      appendEvent(store.db, j.id, 'pr.merged', { ok: true, mergeCommit: 'm' }, null, ts);
+    }
+    return j.id;
+  };
+  const revision = (id: number) => getTicket(store.db, id).revision;
+  const history = (id: number) => ticketHistory(store, id).map((e) => e.type);
+
+  it('pure: merge time and merged-before', () => {
+    const merged = { prState: 'merged', completedAt: '2026-01-02' };
+    expect(mergedAt(merged, '2026-01-01')).toBe('2026-01-01');
+    expect(mergedAt(merged, null)).toBe('2026-01-02');
+    expect(mergedAt({ prState: 'open', completedAt: '2026-01-02' }, '2026-01-01')).toBeNull();
+    expect(mergedBefore('2026-01-01', '2026-01-02')).toBe(true);
+    expect(mergedBefore('2026-01-02', '2026-01-02')).toBe(false);
+    expect(mergedBefore(null, '2026-01-02')).toBe(false);
+    expect(namesJob({ title: 't', body: 'see pull/7' }, { id: 'job-1', prUrl: 'pull/7' })).toBe(
+      true,
+    );
+    expect(() => {
+      validateCause({ status: 'maybe' });
+    }).toThrow(ValidationError);
+    expect(() => {
+      validateCause({ category: 'typo' });
+    }).toThrow(ValidationError);
+  });
+
+  it('adds, refuses, sets, lists, and shows causes (AC2-AC8)', () => {
+    const t = add('Delivered');
+    const j1 = job(t.id);
+    const unmerged = job(undefined, null);
+    const later = job(undefined, -HOUR);
+    const empty = add('No merged job');
+    const proposedJob = job(undefined, HOUR, 'https://github.com/acme/alpha/pull/9');
+    const bug = add('Export breaks', {
+      type: 'bug',
+      body: `After ${j1} and https://github.com/acme/alpha/pull/9 and ${unmerged}.`,
+    });
+    const act = (raw: Record<string, unknown>) => ticketAction(store, bug.id, raw);
+    const r0 = revision(bug.id);
+
+    // Refusals write nothing (AC2, AC3).
+    const refused: [Record<string, unknown>, typeof ValidationError][] = [
+      [{ action: 'cause-add', job: unmerged }, ValidationError],
+      [{ action: 'cause-add', job: later }, ValidationError],
+      [{ action: 'cause-add', job: String(empty.id) }, ValidationError],
+      [{ action: 'cause-add', job: 'job-nope' }, NotFoundError],
+      [{ action: 'cause-add', job: '999' }, NotFoundError],
+      [{ action: 'cause-add', job: j1, status: 'maybe' }, ValidationError],
+      [{ action: 'cause-add', job: j1, category: 'typo' }, ValidationError],
+    ];
+    for (const [raw, err] of refused) expect(() => act(raw)).toThrow(err);
+    expect(revision(bug.id)).toBe(r0);
+    expect(history(bug.id)).not.toContain('ticket.cause-added');
+    expect(showTicket(store, bug.id).corrects).toEqual([]);
+
+    // A ticket id resolves to its newest job merged before the bug (AC4); default status suspected.
+    act({ action: 'cause-add', job: `#${String(t.id)}`, basis: 'named in body', actor: 's1' });
+    expect(() => act({ action: 'cause-add', job: j1 })).toThrow(/already has a cause/);
+    const r1 = revision(bug.id);
+    expect(r1).toBe(r0 + 1);
+    const cause = {
+      ticketId: bug.id,
+      jobId: j1,
+      correctedTicket: t.id,
+      status: 'suspected',
+      basis: 'named in body',
+      category: null,
+      recordedBy: 's1',
+    };
+    expect(showTicket(store, bug.id).corrects).toMatchObject([cause]);
+    expect(showTicket(store, t.id).correctedBy).toMatchObject([cause]);
+
+    // Set refusals (AC5).
+    for (const raw of [
+      { action: 'cause-set', job: j1 },
+      { action: 'cause-set', job: j1, status: 'maybe' },
+      { action: 'cause-set', job: j1, status: 'suspected' },
+      { action: 'cause-set', job: unmerged, status: 'confirmed' },
+    ])
+      expect(() => act(raw)).toThrow(ValidationError);
+    expect(revision(bug.id)).toBe(r1);
+    act({ action: 'cause-set', job: j1, status: 'rejected', actor: 's2' });
+    expect(showTicket(store, bug.id).corrects).toMatchObject([{ ...cause, status: 'rejected' }]);
+
+    // History (AC6).
+    const events = ticketHistory(store, bug.id).filter((e) => e.type.startsWith('ticket.cause'));
+    expect(events).toMatchObject([
+      {
+        type: 'ticket.cause-added',
+        actor: 's1',
+        payload: {
+          job: j1,
+          ticket: t.id,
+          status: 'suspected',
+          basis: 'named in body',
+          category: null,
+        },
+      },
+      {
+        type: 'ticket.cause-status-changed',
+        actor: 's2',
+        payload: { job: j1, from: 'suspected', to: 'rejected' },
+      },
+    ]);
+
+    // Proposals: named, merged before, no row in any status (AC8).
+    const list = causeList(store, bug.id);
+    expect(list.corrects).toHaveLength(1);
+    expect(list.proposed).toEqual([
+      expect.objectContaining({ job: proposedJob, prUrl: 'https://github.com/acme/alpha/pull/9' }),
+    ]);
+    act({ action: 'cause-add', job: proposedJob, category: 'incomplete-fix', status: 'confirmed' });
+    expect(causeList(store, bug.id).proposed).toEqual([]);
+    expect(causeList(store, bug.id).corrects[1]).toMatchObject({
+      jobId: proposedJob,
+      status: 'confirmed',
+      category: 'incomplete-fix',
+      basis: 'manual',
+    });
+  });
+
+  it('falls back to the completion time when a merge has no evidence event', () => {
+    const j = job(undefined, null);
+    const past = new Date(Date.now() - HOUR).toISOString();
+    store.db.update(jobs).set({ prState: 'merged', completedAt: past }).where(eq(jobs.id, j)).run();
+    const bug = add('Bug');
+    ticketAction(store, bug.id, { action: 'cause-add', job: j });
+    expect(showTicket(store, bug.id).corrects).toMatchObject([{ jobId: j }]);
   });
 });

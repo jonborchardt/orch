@@ -221,7 +221,8 @@ left out of a comparison. **Reviewers by model** counts reviews, objections (CHA
 where the reviewer was the only objector, and its attributed blocking findings: real catches
 (fixed, and it passed the next round), fixed but changes again, unresolved (fixed, no next-round
 verdict), false alarms (declined, overruled by an APPROVE, vanished), and escapes (it passed, then a
-CI repair, a bug ticket naming the job or its PR, or a revert ticket did), with the median review
+CI repair, or a bug or revert ticket with a recorded cause on the job that is not `rejected`, did;
+`orch ticket cause`), with the median review
 time. Captions say open findings and unattributed rounds are left out, that a revert counts only
 through a ticket, and that tokens per model are not measured for reviewers (per-role Tokens are). **Spec challenger by model** and
 **Same or different model as the author** give reviews and objections. **Builders by model**

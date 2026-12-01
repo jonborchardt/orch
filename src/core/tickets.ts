@@ -19,6 +19,58 @@ export const CLASSIFIED = ['auto', 'user'] as const;
 export type Classified = (typeof CLASSIFIED)[number];
 export const LINK_KINDS = ['depends_on', 'related'] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
+/** How sure a record is that a corrective ticket corrects a job's work; `rejected` is kept, never deleted. */
+export const CAUSE_STATUSES = ['suspected', 'inferred', 'confirmed', 'rejected'] as const;
+export type CauseStatus = (typeof CAUSE_STATUSES)[number];
+export const CAUSE_CATEGORIES = [
+  'stranded-state',
+  'controller-outcome',
+  'incomplete-fix',
+  'test-reliability',
+  'presentation',
+  'security',
+  'other',
+] as const;
+export type CauseCategory = (typeof CAUSE_CATEGORIES)[number];
+
+/** Reject a cause status or category outside the fixed lists. */
+export function validateCause(c: { status?: string | undefined; category?: string | undefined }) {
+  if (c.status !== undefined && !(CAUSE_STATUSES as readonly string[]).includes(c.status)) {
+    throw new ValidationError(
+      `status must be one of ${CAUSE_STATUSES.join(', ')} (got ${c.status})`,
+    );
+  }
+  if (c.category !== undefined && !(CAUSE_CATEGORIES as readonly string[]).includes(c.category)) {
+    throw new ValidationError(
+      `category must be one of ${CAUSE_CATEGORIES.join(', ')} (got ${c.category})`,
+    );
+  }
+}
+
+/**
+ * When a job's PR merged: its first successful `pr.merged` evidence, else its completion; null
+ * when its PR is not merged.
+ */
+export function mergedAt(
+  job: { prState: string | null; completedAt: string | null },
+  mergeEventAt: string | null,
+): string | null {
+  return job.prState === 'merged' ? (mergeEventAt ?? job.completedAt) : null;
+}
+
+/** A job can be a cause of a ticket only when it merged before the ticket was created. */
+export function mergedBefore(at: string | null, ticketCreatedAt: string): boolean {
+  return at !== null && at < ticketCreatedAt;
+}
+
+/** A ticket names a job by its id or its PR URL, in its title or body. Proposes causes only. */
+export function namesJob(
+  t: { title: string; body: string },
+  job: { id: string; prUrl: string | null },
+): boolean {
+  const text = `${t.title}\n${t.body}`;
+  return text.includes(job.id) || (job.prUrl !== null && text.includes(job.prUrl));
+}
 
 export interface Area {
   name: string;

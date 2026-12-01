@@ -79,6 +79,7 @@ describe('openStore', () => {
         'regression_runs',
         'reviews',
         'ticket_areas',
+        'ticket_causes',
         'ticket_events',
         'ticket_links',
         'tickets',
