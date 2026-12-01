@@ -30,6 +30,7 @@ import {
   type PassedOver,
   retake,
   SKIPPED,
+  waitsFor,
 } from '../core/retake.ts';
 import { OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
 import { orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
@@ -154,6 +155,14 @@ export const CHECKOUT_WAITS = {
   backoffSeconds: [15, 30, 60, 120] as readonly number[],
 };
 export type CheckoutWaits = typeof CHECKOUT_WAITS;
+/**
+ * How a queue session waits, before it ends for an empty queue, for passed-over tickets that
+ * become workable without a person (`waitsFor`): at most `boundSeconds` in a row, reading CI once
+ * per tick, `tickSeconds` apart unless a read named a shorter wait (decision
+ * 2026-12-01-controller-waits-for-self-clearing-work).
+ */
+export const QUEUE_WAITS = { boundSeconds: 60 * 60, tickSeconds: 60 };
+export type QueueWaits = typeof QUEUE_WAITS;
 const POLL_MS = 2000;
 const BEAT_MS = 30_000;
 /** The stop code of a child that hit a Claude usage or rate limit; the run stays resumable. */
@@ -209,6 +218,8 @@ export interface RunOptions {
   limitWaits?: Partial<LimitWaits> | undefined;
   /** The slow-checkout waits at dispatch; tests shorten them. Defaults to `CHECKOUT_WAITS`. */
   checkoutWaits?: Partial<CheckoutWaits> | undefined;
+  /** The empty-queue wait; tests shorten it. Defaults to `QUEUE_WAITS`. */
+  queueWaits?: Partial<QueueWaits> | undefined;
   /** The installed build's identity (`buildStamp`); tests replace it. */
   build?: (() => string | null) | undefined;
   /** How often the session heartbeat runs; tests shorten it. Defaults to `BEAT_MS`. */
@@ -300,6 +311,7 @@ interface Run {
   githubBackoff: readonly number[];
   limitWaits: LimitWaits;
   checkoutWaits: CheckoutWaits;
+  queueWaits: QueueWaits;
   /**
    * Own-allowance limits with no known reset, remembered for this controller process only
    * (decision 2026-11-26-per-model-limit-falls-back); ones with a reset time are read from events.
@@ -1232,16 +1244,18 @@ export function stranded(store: Store, jobId: string | null): boolean {
   );
 }
 
+interface PassedEntry {
+  ticketId: number;
+  jobId: string | null;
+  facts: PassedOver;
+}
+
 /**
- * The first passed-over ticket the retake rule (`retake` in core/retake.ts) takes now, in the
- * order they ended (skips last), with its answer; null when none. Facts come from the job row,
- * its ticket links, the session record, and the merge configuration only: never GitHub or Git.
+ * The session's passed-over tickets with the facts `retake` and `waitsFor` decide from, in the
+ * order they ended (skips last); a suspended repository's are left out. Facts come from the job
+ * row, its ticket links, the session record, and the merge configuration only: never GitHub or Git.
  */
-function nextRetake(
-  store: Store,
-  session: RunnerSession,
-  ciWaitSeconds: number | undefined,
-): { ticketId: number; reason: string } | null {
+function passedOver(store: Store, session: RunnerSession): PassedEntry[] {
   const at = now();
   const jobFacts = (jobId: string | null): PassedOver['job'] => {
     if (jobId === null) return null;
@@ -1249,7 +1263,7 @@ function nextRetake(
     return { ...job, waits: waitingOn(store.db, job).length > 0 };
   };
   const suspended = new Set(suspendedRepos(session).map((s) => s.repo));
-  const entries: { ticketId: number; facts: PassedOver }[] = [
+  return [
     ...session.results.flatMap((r, i) => {
       if (!passesOver(session, r) || suspended.has(r.repo)) return [];
       const later = session.results.slice(i + 1);
@@ -1267,7 +1281,7 @@ function nextRetake(
         mergeAuthorized: mergeAuthorized(store, r.repo),
         now: at,
       };
-      return [{ ticketId: r.ticketId, facts }];
+      return [{ ticketId: r.ticketId, jobId: r.jobId, facts }];
     }),
     ...session.skipped.flatMap((s) => {
       const { repo } = showTicket(store, s.ticketId).ticket;
@@ -1283,14 +1297,87 @@ function nextRetake(
         mergeAuthorized: mergeAuthorized(store, repo),
         now: at,
       };
-      return [{ ticketId: s.ticketId, facts }];
+      return [{ ticketId: s.ticketId, jobId: null, facts }];
     }),
   ];
-  for (const { ticketId, facts } of entries) {
+}
+
+/** The first passed-over ticket the retake rule (`retake`) takes now, with its answer; null when none. */
+function nextRetake(
+  store: Store,
+  session: RunnerSession,
+  ciWaitSeconds: number | undefined,
+): { ticketId: number; reason: string } | null {
+  for (const { ticketId, facts } of passedOver(store, session)) {
     const answer = retake(facts, ciWaitSeconds);
     if (answer.retake) return { ticketId, reason: answer.reason };
   }
   return null;
+}
+
+const CI_CODES: readonly string[] = ['ci-pending', BASE_FAILING];
+
+/**
+ * One CI observation of each passed-over `ci-pending` or `base-failing` job that is in ci,
+ * unheld, and has attempts left: the empty-queue wait's read, since `retake` reads rows only.
+ * Each is read as the job's owner through `reconcileCi` and released after; a read may act
+ * (complete, rework, escalate), and spends no attempt. Returns the shortest wait a read named,
+ * or null. A read that fails is logged and changes nothing.
+ */
+function observeCi(run: Run): number | null {
+  const { store } = run;
+  let tick: number | null = null;
+  for (const { jobId, facts } of passedOver(store, run.session)) {
+    const code = codeOf(facts);
+    const job = facts.job;
+    if (jobId === null || job === null || !CI_CODES.includes(code)) continue;
+    if (facts.attempts >= attemptBudget(code)) continue;
+    if (job.stage !== 'ci' || job.status === 'cancelled') continue;
+    if (job.ownerSession !== null && !leaseExpired(job, facts.now)) continue;
+    run.assertOwned();
+    let token: string | undefined;
+    try {
+      ({ token } = resumeFactoryJob(store, jobId, {
+        session: RUNNER_SESSION,
+        source: 'controller',
+      }));
+      const auth = { token };
+      if (getJob(store.db, jobId).status !== 'running') {
+        transitionGuarded(store, jobId, 'start', auth);
+      }
+      const r = reconcileCi(store, jobId, auth);
+      run.log(`  ci (${jobId}): ${r.action}: ${r.reason}`);
+      if (r.waitSeconds !== null) tick = Math.min(tick ?? r.waitSeconds, r.waitSeconds);
+    } catch (err) {
+      // A lost lock is never swallowed; any refusal of the read leaves the job as it is.
+      if (err instanceof LostLockError || !(err instanceof OrchError)) throw err;
+      run.log(`  ci (${jobId}): could not be read (${err.message})`);
+    } finally {
+      if (token !== undefined && run.owned() && getJob(store.db, jobId).ownerToken === token) {
+        releaseJob(store, jobId, { token });
+      }
+    }
+  }
+  return tick;
+}
+
+/**
+ * What the empty queue waits for: the first passed-over ticket `waitsFor` names, with how many
+ * more; null when every one waits for a person or will not change by itself.
+ */
+function queueWait(store: Store, session: RunnerSession): string | null {
+  const waits = passedOver(store, session).flatMap(({ ticketId, jobId, facts }) => {
+    // The newest observation that says what CI did: a PR status read records none.
+    const outcomes = (jobId === null ? [] : listEvents(store.db, jobId, 1000)).flatMap((e) => {
+      const o = e.type === 'ci.observed' ? e.payload['outcome'] : undefined;
+      return typeof o === 'string' ? [o] : [];
+    });
+    const what = waitsFor({ ...facts, ciOutcome: outcomes.at(-1) ?? null });
+    return what === null ? [] : [`${what} for ticket ${ticketKey(ticketId)}`];
+  });
+  const [first] = waits;
+  if (first === undefined) return null;
+  return waits.length > 1 ? `${first} (and ${String(waits.length - 1)} more)` : first;
 }
 
 /**
@@ -1307,6 +1394,14 @@ async function runQueue(
 ): Promise<string | null> {
   const { store, session } = run;
   const isHuman = (r: TicketResult): boolean => r.outcome === 'needs-human';
+  // The empty-queue wait in a row: seconds waited, and when its budget ends. An attempt resets it.
+  let waited = 0;
+  let until: string | null = null;
+  const take = (ticketId: number, pick: RunnerSession['pick']): Promise<TicketResult> => {
+    waited = 0;
+    until = null;
+    return attempt(ticketId, pick);
+  };
   for (;;) {
     if (run.stopNow()) return null;
     if (stopRequests(store.paths, run.slot).next)
@@ -1320,7 +1415,7 @@ async function runQueue(
       const key = ticketKey(again.ticketId);
       run.log(`ticket ${key} taken again: ${again.reason}`);
       session.skipped = session.skipped.filter((s) => s.ticketId !== again.ticketId);
-      const r = await attempt(again.ticketId, 'resume');
+      const r = await take(again.ticketId, 'resume');
       if (r.outcome === 'stopped') return null;
       if (r.outcome !== 'done' && !passesOver(session, r))
         return `ticket ${key} is ${r.outcome}: ${r.reason}`;
@@ -1350,7 +1445,24 @@ async function runQueue(
         over > 0
           ? `no ready ticket is left that can be started (${String(over)} passed over)`
           : 'no ready ticket is left';
-      return human > 0 ? `${end} (${String(human)} waits for a person)` : end;
+      const reason = human > 0 ? `${end} (${String(human)} waits for a person)` : end;
+      // Before ending: what is passed over may become workable without a person (decision
+      // 2026-12-01-controller-waits-for-self-clearing-work). One CI read per evaluation.
+      const tick = observeCi(run);
+      if (nextRetake(store, session, ciWaitSeconds) !== null) continue;
+      const waiting = queueWait(store, session);
+      if (waiting === null) return reason;
+      const { boundSeconds, tickSeconds } = run.queueWaits;
+      if (waited >= boundSeconds) {
+        return `${reason}; waited ${String(Math.round(waited / 60))} min for ${waiting}`;
+      }
+      const seconds = Math.min(tick ?? tickSeconds, boundSeconds - waited);
+      until ??= new Date(Date.now() + (boundSeconds - waited) * 1000).toISOString();
+      if (waited === 0) run.log(`waiting for ${waiting} until ${until} at the latest`);
+      // A stop ends it; the top of the loop answers it, and checks the environment after a tick.
+      await waitOut(run, { reason: waiting, until }, seconds);
+      waited += seconds;
+      continue;
     }
     // Reported and passed over, never started: an opt-in is per repository.
     const refused = mergeNotEnabled(store, next);
@@ -1368,7 +1480,7 @@ async function runQueue(
         ? `ticket ${next.key}: new from ready`
         : `ticket ${next.key}: resuming in-progress job ${resume.activeJob ?? '?'}`,
     );
-    const r = await attempt(next.id, resume === undefined ? 'ready' : 'resume');
+    const r = await take(next.id, resume === undefined ? 'ready' : 'resume');
     if (r.outcome === 'stopped') return null;
     if (r.outcome === 'done') continue;
     if (!passesOver(session, r)) return `ticket ${next.key} is ${r.outcome}: ${r.reason}`;
@@ -1521,6 +1633,7 @@ async function drive(
     githubBackoff: opts.githubBackoff ?? GITHUB_BACKOFF_SECONDS,
     limitWaits: { ...LIMIT_WAITS, ...opts.limitWaits },
     checkoutWaits: { ...CHECKOUT_WAITS, ...opts.checkoutWaits },
+    queueWaits: { ...QUEUE_WAITS, ...opts.queueWaits },
     limits: [],
     buildCommit,
     owned: () => lock.owned(),
@@ -2110,6 +2223,8 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
   } else if (stop.now) next = 'Stopping now: the current job is kept as it is.';
   else if (wait !== null && current !== null)
     next = `Waiting for ${wait.reason} at ${wait.until}, then continue ticket ${current.ticket}.`;
+  else if (wait !== null)
+    next = `Waiting for ${wait.reason} until ${wait.until} at the latest, then take the next workable ticket or end.`;
   else if (current === null)
     next = `Resume a stranded in-progress ticket, else select the next ready one${stop.next ? ', unless stopped' : ''}.`;
   else {

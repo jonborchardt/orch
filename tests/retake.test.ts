@@ -12,6 +12,7 @@ import {
   type PassedOver,
   retake,
   SKIPPED,
+  waitsFor,
 } from '../src/core/retake.ts';
 import { WAITING_ON_TICKET } from '../src/core/tickets.ts';
 
@@ -66,12 +67,18 @@ describe('the retake rule', () => {
   });
 
   it('ci-pending: once another ticket ended after it, or the wait elapsed', () => {
-    const ci = { code: 'ci-pending', ageSeconds: 10 };
+    const ci = { code: 'ci-pending', ageSeconds: 10, job: job({ stage: 'ci' }) };
     expect(taken(facts(ci))).toBe(false);
     expect(taken(facts({ ...ci, endedAfter: true }))).toBe(true);
     expect(taken(facts({ ...ci, ageSeconds: CI_PENDING_RETAKE_SECONDS }))).toBe(true);
     expect(taken(facts(ci), 5)).toBe(true);
     expect(taken(facts({ ...ci, ageSeconds: null }), 0)).toBe(false);
+    // Its job left ci (a read acted on it): taken at once, unless a live lease holds it.
+    expect(retake(facts({ ...ci, job: job({ stage: 'completed' }) }))).toEqual({
+      retake: true,
+      reason: 'its job left ci',
+    });
+    expect(taken(facts({ ...ci, job: job({ stage: 'build', ...live }) }))).toBe(false);
   });
 
   it('pr-draft, head-changed, pr-closed: once prState or ciHead differs from the snapshot', () => {
@@ -140,8 +147,12 @@ describe('the retake rule', () => {
   });
 
   it('base-failing: once a done ended after it, not any ticket', () => {
-    expect(taken(facts({ code: BASE_FAILING, endedAfter: true }))).toBe(false);
-    expect(taken(facts({ code: BASE_FAILING, endedAfter: true, doneAfter: true }))).toBe(true);
+    const base = { code: BASE_FAILING, endedAfter: true, job: job({ stage: 'ci' }) };
+    expect(taken(facts(base))).toBe(false);
+    expect(taken(facts({ ...base, doneAfter: true }))).toBe(true);
+    // Its job left ci (a read acted on it): taken at once, unless a live lease holds it.
+    expect(taken(facts({ ...base, job: job({ stage: 'build' }) }))).toBe(true);
+    expect(taken(facts({ ...base, job: job({ stage: 'build', ...live }) }))).toBe(false);
   });
 
   it('an unlisted code, or a record without one, is never taken again', () => {
@@ -160,5 +171,76 @@ describe('the retake rule', () => {
       retake: false,
       reason: 'attempt budget spent',
     });
+  });
+});
+
+describe('the wait rule', () => {
+  const inCi = job({ stage: 'ci', status: 'running' });
+  const waits = (o: Partial<PassedOver>, ciOutcome: string | null = 'pending') =>
+    waitsFor({ ...facts(o), ciOutcome });
+
+  it('ci-pending: while its job is in ci', () => {
+    expect(waits({ code: 'ci-pending', job: inCi })).toBe('CI checks');
+    expect(waits({ code: 'ci-pending', job: inCi }, null)).toBe('CI checks');
+    expect(waits({ code: 'ci-pending', job: job({ stage: 'ci', ...live }) })).toBe('CI checks');
+    // The read found the base red with nothing running, the job left ci, or it was cancelled.
+    expect(waits({ code: 'ci-pending', job: inCi }, BASE_FAILING)).toBeNull();
+    expect(waits({ code: 'ci-pending', job: job({ stage: 'build' }) })).toBeNull();
+    expect(
+      waits({ code: 'ci-pending', job: job({ stage: 'ci', status: 'cancelled' }) }),
+    ).toBeNull();
+    expect(waits({ code: 'ci-pending', job: null })).toBeNull();
+  });
+
+  it('base-failing: only while the newest observation shows checks in progress', () => {
+    expect(waits({ code: BASE_FAILING, job: inCi })).toBe('the base branch checks');
+    // A red base with nothing running, or no observation at all.
+    expect(waits({ code: BASE_FAILING, job: inCi }, BASE_FAILING)).toBeNull();
+    expect(waits({ code: BASE_FAILING, job: inCi }, null)).toBeNull();
+    expect(waits({ code: BASE_FAILING, job: job({ stage: 'needs-human' }) })).toBeNull();
+  });
+
+  it('claimed and ownership: while a lease with a future expiry holds the job', () => {
+    for (const [outcome, code] of [
+      ['claimed', 'claimed'],
+      ['blocked', 'ownership'],
+    ] as const) {
+      expect(waits({ outcome, code, job: job(live) })).toBe("another session's lease");
+      expect(waits({ outcome, code, job: job(expired) })).toBeNull();
+      expect(waits({ outcome, code, job: job() })).toBeNull();
+      expect(waits({ outcome, code, job: null })).toBeNull();
+    }
+  });
+
+  it('never for a person, a refusal, or a code with no condition of its own', () => {
+    const held = job({ stage: 'ci', status: 'running', ...live });
+    expect(waits({ outcome: 'needs-human', code: 'needs-human', job: held })).toBeNull();
+    expect(waits({ outcome: SKIPPED, attempts: 0, job: null })).toBeNull();
+    expect(waits({ outcome: 'needs-human', code: 'not-authorized', job: held })).toBeNull();
+    for (const code of [
+      WAITING_ON_TICKET,
+      'github-refused',
+      'merge-no-answer',
+      'no-progress',
+      'error',
+      'pr-draft',
+      'head-changed',
+      'pr-closed',
+      'claude-failed',
+      'ticket-open',
+    ]) {
+      expect(waits({ code, job: held })).toBeNull();
+    }
+    // A record without a code is its outcome.
+    expect(waits({ job: held })).toBeNull();
+  });
+
+  it('never once the attempts of its code are spent', () => {
+    for (const code of ['ci-pending', BASE_FAILING, 'claimed', 'ownership']) {
+      const f = { code, job: job({ stage: 'ci', status: 'running', ...live }) };
+      expect(waits({ ...f, attempts: MAX_ATTEMPTS - 1 })).not.toBeNull();
+      expect(waits({ ...f, attempts: MAX_ATTEMPTS })).toBeNull();
+    }
+    expect(waits({ code: 'no-progress', attempts: 2 })).toBeNull();
   });
 });

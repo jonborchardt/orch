@@ -94,6 +94,7 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
         ? take('merging is now enabled for its repository')
         : still('merging is not enabled for its repository');
     case 'ci-pending':
+      if (free && job.stage !== 'ci') return take('its job left ci');
       return f.endedAfter || (f.ageSeconds !== null && f.ageSeconds >= ciWaitSeconds)
         ? take('CI is read once more')
         : still('CI was pending, and nothing ended since');
@@ -117,8 +118,35 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
         ? take('it no longer waits on another ticket')
         : still('it still waits on another ticket');
     case BASE_FAILING:
+      if (free && job.stage !== 'ci') return take('its job left ci');
       return f.doneAfter ? take('another ticket landed since') : still('no ticket landed since');
     default:
       return still(`no retake condition for ${code}`);
+  }
+}
+
+/**
+ * What a passed-over ticket that `retake` leaves alone waits for when that changes without a
+ * person, or null (decision 2026-12-01-controller-waits-for-self-clearing-work): CI still running
+ * for a job in ci, or a live lease on its job. `ciOutcome` is the outcome of the job's newest CI
+ * observation; a red base with nothing running (`base-failing`) is never waited for.
+ */
+export function waitsFor(f: PassedOver & { ciOutcome: string | null }): string | null {
+  const code = codeOf(f);
+  const job = f.job;
+  if (job === null || f.attempts >= attemptBudget(code)) return null;
+  const inCi = job.stage === 'ci' && job.status !== 'cancelled';
+  switch (code) {
+    case 'claimed':
+    case 'ownership':
+      return job.ownerSession !== null && !leaseExpired(job, f.now)
+        ? "another session's lease"
+        : null;
+    case 'ci-pending':
+      return inCi && f.ciOutcome !== BASE_FAILING ? 'CI checks' : null;
+    case BASE_FAILING:
+      return inCi && f.ciOutcome === 'pending' ? 'the base branch checks' : null;
+    default:
+      return null;
   }
 }
