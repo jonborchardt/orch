@@ -118,7 +118,8 @@ in `src/core/workflow.ts`): `workflow-changed` (next step: Merge on the dashboar
 or `refused` for a reason of its own, such as a merge that left a checklist box open
 (`ticket-open`; next step: one dashboard link per way to finish it, `#/tickets/<id>?finish=split`,
 `close`, or `rework`, each with its `orch ticket` command), an
-unverified merge, or a job that made no progress. The run ends when no ready ticket is left,
+unverified merge, or a job that made no progress. The run ends when no ready ticket is left
+(after [waiting](#waiting-before-the-queue-ends) for passed-over tickets that clear by themselves),
 when `orch stop next` was requested, or at the first ticket whose outcome would hit every ticket:
 Claude's usage or rate limit is still reached after the controller's wait (`usage-limit`), or the
 Claude API is still unreachable after it (`api-unreachable`). Five more codes end the run only
@@ -198,7 +199,9 @@ orch status --json
 
 Prints the controller state (`running`, `interrupted`, or `idle`), its mode and scope, the ticket
 and job in flight with stage, status, and repository, what it waits on (`agent`, `ci`, `merge`, or
-`human`), the Claude child's PID and whether it is still alive, any pending stop request, one
+`human`), the Claude child's PID and whether it is still alive, a `wait` line while the
+controller waits (a limit, a slow checkout, or the empty queue: what for, and until when), any
+pending stop request, one
 sentence saying what happens next, and how the last finished session ended (its reason and the
 done-of-attempted count). Everything except the controller's own record is read from the job
 row. The dashboard's Tickets section shows the same, read-only, from `GET /api/runner`.
@@ -402,6 +405,31 @@ ends the wait. A ticket of a repository without the merge
 opt-in is not an outcome: the queue records it as skipped and moves on. `orch do` reports its one
 ticket's outcome and exits either way.
 
+### Waiting before the queue ends
+
+When no ticket is ready, a queue session (`orch start`, `orch resume` of one; never `orch do`)
+asks `waitsFor` in `src/core/retake.ts` whether a passed-over ticket will become workable
+without a person (decision
+2026-12-01-controller-waits-for-self-clearing-work):
+
+| code                   | waited for while                                                                       |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `ci-pending`           | its job is in `ci` and the newest CI read is not `base-failing`                        |
+| `base-failing`         | its job is in `ci` and the newest CI read is `pending` (base or re-run checks running) |
+| `claimed`, `ownership` | a lease with a future expiry holds its job                                             |
+| any other code         | never; nor a ticket whose attempts are spent, or one of a suspended repository         |
+
+Before each answer the controller reads CI once, as the job's owner through `orch gh ci`'s own
+path (`reconcileCi`) and released after, for every passed-over `ci-pending` or `base-failing` job
+that is in `ci`, unheld, and has attempts left. The read spends no attempt and may complete,
+rework, or escalate the job; a job that left `ci` is then taken again and finished (a completed
+one is merged). While a ticket is waited for, the controller sleeps a tick (the read's
+`waitSeconds`, else 60 s) and starts its loop over, at most 60 minutes in a row
+(`QUEUE_WAITS`); attempting a ticket starts the count again. Past the bound the session ends
+finished with `...; waited 60 min for CI checks for ticket 0085`. `orch status` shows the wait
+(`wait        CI checks for ticket 0085, until <time>`), and `orch stop`, `orch stop next`,
+and Ctrl+C end it. A queue whose passed-over tickets all wait for a person ends at once.
+
 ### Taking a passed-over ticket again
 
 Before each pick the queue asks `retake` in `src/core/retake.ts` about every ticket it passed
@@ -417,12 +445,12 @@ before any stranded or ready ticket, the way `orch do` would, so a completed job
 | `claimed`, `ownership`                  | its job has no live lease (released, or expired)                                  |
 | skipped for the merge opt-in            | the repository is in `mergeRepos` (`orch factory config merge enable`)            |
 | `not-authorized`                        | the same                                                                          |
-| `ci-pending`                            | another ticket ended after it, or 30 minutes passed (`CI_PENDING_RETAKE_SECONDS`) |
+| `ci-pending`                            | its job has left `ci` unheld, another ticket ended after it, or 30 minutes passed |
 | `pr-draft`, `head-changed`, `pr-closed` | the job row's `prState` or `ciHead` differs from when it ended                    |
 | `no-progress`, `error`                  | another ticket ended after it; two attempts at most                               |
 | `github-refused`, `merge-no-answer`     | the same as `pr-draft`, or another ticket ended after it; two attempts at most    |
 | `waiting-on-ticket`                     | its job no longer waits on another ticket                                         |
-| `base-failing`                          | another ticket ended `done` after it                                              |
+| `base-failing`                          | its job left `ci` unheld, or another ticket ended `done` after it                 |
 | any other code                          | none: it stays passed over for the session                                        |
 
 `prState` and `ciHead` change only when something reads GitHub (`orch gh pr status`, the
@@ -643,6 +671,7 @@ flowchart TD
 | Claude API unreachable                  | `LIMIT_WAITS`: 1, 2, 4, 8, then every 15 min, never counted as idle; at most 12 h in a row, then ends the run unfinished for `orch resume` (`api-unreachable`)                                                                                                      | the session file                            | yes, until `orch resume` or `orch stop`   |
 | checkout slow to answer Git at dispatch | `CHECKOUT_WAITS`: each dispatch gives Git 30 s; then 15, 30, 60, then every 120 s; at most 30 min of waiting in a row, then (`checkout-timeout`) ends a one-repository run unfinished for `orch resume`; a run over every repository suspends the repository        | the session file                            | yes, until `orch resume` or `orch stop`   |
 | CI pending                              | `CI_MAX_POLLS` = 60 controller reads (`ci-pending`)                                                                                                                                                                                                                 | the running controller                      | no: reset                                 |
+| queue empty, work clears by itself      | `QUEUE_WAITS`: one CI read per tick (its `waitSeconds`, else 60 s); at most 60 min of waiting in a row, then the session ends finished                                                                                                                              | the running controller                      | no: reset                                 |
 | GitHub unreadable during CI             | `TRANSIENT_ATTEMPTS` = 5 consecutive failed reads, or 6 transient ones `GITHUB_BACKOFF_SECONDS` apart (`github-unreadable`)                                                                                                                                         | the running controller                      | no: reset                                 |
 | merge `waiting` or `error`              | `waiting`: 5 attempts, `RETRY_SECONDS` = 30 s apart; `error`: 6 attempts, `GITHUB_BACKOFF_SECONDS` apart (`merge-no-answer`)                                                                                                                                        | the running controller                      | no: reset                                 |
 | recovery worker episode fails           | 5 consecutive `recovery.failed` for one CI head, then `needs-human`                                                                                                                                                                                                 | job events                                  | yes, durable                              |

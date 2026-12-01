@@ -8,15 +8,14 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { ticketKey } from '../src/core/tickets.ts';
-import { dispatchJob } from '../src/ops/dispatch.ts';
 import { setMergeAuthorization } from '../src/ops/merge.ts';
 import { resumeSession, startSession } from '../src/ops/run.ts';
 import { formatSummary } from '../src/ops/run-report.ts';
-import { readSession, type RunnerSession, writeSession } from '../src/ops/runner-state.ts';
+import { readSession } from '../src/ops/runner-state.ts';
 import { jobs } from '../src/storage/schema.ts';
 import {
+  claimedEarlier,
   clone,
-  DEAD_PID,
   done,
   finish,
   idle,
@@ -30,51 +29,6 @@ import {
   store,
   ticket,
 } from './run-fixture.ts';
-
-const inAnHour = () => new Date(Date.now() + 3600_000).toISOString();
-
-/** An interrupted queue session whose first ticket ended `claimed` on a job another session holds. */
-function claimedEarlier(a: number): string {
-  const theirs = dispatchJob(store, { ticket: a, session: 'someone-else', cwd: clone }).job.id;
-  store.db
-    .update(jobs)
-    .set({ ownerSession: 'someone-else', ownerToken: 'theirs', leaseExpiresAt: inAnHour() })
-    .where(eq(jobs.id, theirs))
-    .run();
-  const ts = new Date().toISOString();
-  const session: RunnerSession = {
-    pid: DEAD_PID,
-    startedAt: ts,
-    beatAt: ts,
-    mode: 'queue',
-    repo: null,
-    ticket: null,
-    ticketId: null,
-    jobId: null,
-    child: null,
-    results: [
-      {
-        ticketId: a,
-        title: 'Raced',
-        repo: 'github.com/acme/alpha',
-        jobId: theirs,
-        outcome: 'claimed',
-        code: 'claimed',
-        reason: `job ${theirs} was created for it meanwhile`,
-        relands: 0,
-        next: null,
-        endedAt: ts,
-        prState: null,
-        ciHead: null,
-      },
-    ],
-    attempts: { [String(a)]: 1 },
-    skipped: [],
-    finished: null,
-  };
-  writeSession(store.paths, session);
-  return theirs;
-}
 
 describe('the queue reconsiders a passed-over ticket', () => {
   it('takes a claimed ticket again once the other session released its lease (AC2, AC4)', async () => {

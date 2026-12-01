@@ -56,7 +56,13 @@ interface Ctx {
 
 const auth = (c: Ctx, job: string) => ({ token: c.tokens.get(job) });
 /** A controller pass without real waits: stubbed sleep, 1 ms polls, a zero GitHub backoff. */
-const QUICK = { sleep: () => Promise.resolve(), pollMs: 1, githubBackoff: [0, 0, 0, 0, 0] };
+const QUICK = {
+  sleep: () => Promise.resolve(),
+  pollMs: 1,
+  githubBackoff: [0, 0, 0, 0, 0],
+  // No empty-queue wait at a 1 ms poll; a scenario that waits passes its own bound.
+  queueWaits: { boundSeconds: 0 },
+};
 const dir = (c: Ctx, job: string) => jobArtifactDir(job, c.store.paths);
 
 const OPS = {
@@ -190,9 +196,9 @@ const OPS = {
   /** One controller pass over one ticket (`orch do`), with a scripted Claude child and no waits. */
   controllerPass: (c: Ctx, ticket: number, launch: NonNullable<RunOptions['launch']>) =>
     startSession(c.store, { mode: 'ticket', ticket }, { launch, ...QUICK }),
-  /** One controller pass over the repository's queue (`orch start --repo`). */
-  queuePass: (c: Ctx, launch: NonNullable<RunOptions['launch']>) =>
-    startSession(c.store, { mode: 'queue', repo: c.repo }, { launch, ...QUICK }),
+  /** One controller pass over the repository's queue (`orch start --repo`); `opts` replace the quick ones. */
+  queuePass: (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) =>
+    startSession(c.store, { mode: 'queue', repo: c.repo }, { launch, ...QUICK, ...opts }),
 
   /** Time passing: the lease ran out a minute ago. The one row write, as in tests/run-fixture.ts. */
   expireLease: (c: Ctx, job: string) => {

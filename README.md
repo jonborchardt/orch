@@ -166,6 +166,9 @@ What the code guarantees (`drive` and `runQueue` in `src/ops/run.ts`):
   after a rebuild the controller continues it under the new build in the same terminal;
   `stopped` ends it as a resumable stop; `orch stop next` ends it before
   the next ticket, and so does an empty ready queue;
+- before an empty queue ends the session, it waits for passed-over tickets that clear without a
+  person (CI still running, or a job another session holds), reading CI once per tick, at most 60
+  minutes in a row; tickets that wait for a person never hold it (`docs/operations.md`);
 - `orch do <ticket>` runs that one ticket and exits, whatever its outcome;
 - it is not a daemon: nothing keeps running after the command exits.
 
