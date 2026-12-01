@@ -23,6 +23,7 @@ import {
   mergedAt,
   mergedBefore,
   type MoveTo,
+  type Origin,
   pickBoxes,
   planMove,
   type Priority,
@@ -186,6 +187,16 @@ export function ticketJobs(db: Db, id: number): Job[] {
   return db.select().from(jobs).where(eq(jobs.ticketId, id)).orderBy(asc(jobs.createdAt)).all();
 }
 
+/** The tickets filed from job `jobId` (`orch ticket add --from-job`), by id. */
+export function ticketsFiledBy(db: Db, jobId: string): Pick<Ticket, 'id' | 'title' | 'status'>[] {
+  return db
+    .select({ id: tickets.id, title: tickets.title, status: tickets.status })
+    .from(tickets)
+    .where(eq(tickets.originJob, jobId))
+    .orderBy(tickets.id)
+    .all();
+}
+
 /** The unfinished job of each ticket that has one. */
 export function activeJobsByTicket(db: Db): Map<number, string> {
   const rows = db
@@ -237,6 +248,8 @@ export interface CreateTicketInput extends TicketFields {
   dependsOn?: readonly number[] | undefined;
   related?: readonly number[] | undefined;
   actor?: string | undefined;
+  /** Where it came from; absent leaves the origin unknown (null), as on a row older than the column. */
+  origin?: Partial<Origin> | undefined;
 }
 
 export function createTicket(store: Store, input: CreateTicketInput): LinkedTicket {
@@ -266,6 +279,7 @@ function insertTicket(tx: Db, input: CreateTicketInput, ts: string): LinkedTicke
       effort: input.effort ?? 1,
       classified: (input.classified ?? 'auto') as Classified,
       body: input.body ?? '',
+      ...input.origin,
       createdAt: ts,
       updatedAt: ts,
     })
@@ -284,7 +298,7 @@ function insertTicket(tx: Db, input: CreateTicketInput, ts: string): LinkedTicke
     row.id,
     {
       type: 'ticket.created',
-      payload: { title: row.title, repo: row.repo, dependsOn, related },
+      payload: { title: row.title, repo: row.repo, dependsOn, related, ...input.origin },
     },
     input.actor ?? null,
     ts,
@@ -546,6 +560,8 @@ export function splitTicket(
           body: followUpBody(ticket, prUrl, items),
           related: [id],
           actor: input.actor,
+          // orch writes the follow-up's text, whoever asked for the split.
+          origin: { origin: 'orch' },
         },
         ts,
       );
