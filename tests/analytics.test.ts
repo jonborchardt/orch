@@ -18,7 +18,7 @@ import type { AgentsView, HealthView, RunsView } from '../src/server/types.ts';
 import { appendEvent } from '../src/storage/events.ts';
 import { claimJob, createJob, getJob, listJobs } from '../src/storage/jobs.ts';
 import { artifacts, events, jobs, reviews, verificationRuns } from '../src/storage/schema.ts';
-import { createTicket } from '../src/storage/tickets.ts';
+import { addTicketCause, createTicket, setTicketCauseStatus } from '../src/storage/tickets.ts';
 import { insertUsage } from '../src/storage/usage.ts';
 import * as drive from './drive.ts';
 import { commitFile, fixture, tempDir, type TempStore, tempStore } from './helpers.ts';
@@ -451,6 +451,12 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
   const config = (models: Record<string, unknown>) => {
     writeFileSync(join(store.paths.config, 'factory.json'), JSON.stringify({ models }));
   };
+  /** The job's PR merged an hour ago: its first successful `pr.merged` evidence. */
+  const merged = (id: string) => {
+    store.db.update(jobs).set({ prState: 'merged' }).where(eq(jobs.id, id)).run();
+    const ts = new Date(Date.now() - HOUR).toISOString();
+    appendEvent(store.db, id, 'pr.merged', { ok: true, mergeCommit: 'm' }, null, ts);
+  };
   /** One review round: `changes` ask for changes; `findings[k]` raised blocking finding k+1. */
   function round(c: drive.Ctx, changes: string[], findings: string[]): void {
     drive.go(store, c, 'start');
@@ -514,7 +520,7 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
     });
 
     // B (legacy: no draw): code-quality's fixed 1.1 has no next round yet; correctness's 1.2 is
-    // declined on an active job. A bug ticket names B.
+    // declined on an active job; its PR merged. A bug ticket names B and records a cause on it.
     const b = drive.start(store, repo.clone);
     store.db
       .delete(events)
@@ -523,7 +529,8 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
     drive.toReview(store, b);
     round(b, ['code-quality'], ['code-quality', 'correctness']);
     rebuild(b, '- 1.1: fixed\n- 1.2: declined — not a defect');
-    createTicket(store, {
+    merged(b.id);
+    const bug = createTicket(store, {
       title: 'Export breaks',
       type: 'bug',
       body: `After ${b.id}.`,
@@ -532,7 +539,7 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
     });
 
     // C (security on sonnet): correctness's 1.1 never answered, the job escalated and cancelled.
-    // A revert ticket names C's PR.
+    // Its PR merged; a revert ticket names it and records a cause on C.
     config({ security: 'sonnet' });
     const c = drive.start(store, repo.clone);
     config({});
@@ -545,13 +552,21 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
       .set({ prUrl: 'https://github.com/acme/alpha/pull/7' })
       .where(eq(jobs.id, c.id))
       .run();
-    createTicket(store, {
+    merged(c.id);
+    const revert = createTicket(store, {
       title: 'Revert CSV export',
       type: 'chore',
       body: 'Undo https://github.com/acme/alpha/pull/7',
       repo: 'r',
       repoPath: '/r',
     });
+
+    // Naming a job in text marks no escape (ticket 0273 AC10).
+    const marks = (v: AgentsView) =>
+      v.byModel.reviewers.reduce((s, r) => s + r.escapes.bug + r.escapes.revert, 0);
+    expect(marks(await json<AgentsView>('/api/agents'))).toBe(0);
+    addTicketCause(store, bug.id, { job: { id: b.id }, status: 'inferred' });
+    addTicketCause(store, revert.id, { job: { id: c.id } });
 
     const view = await json<AgentsView>('/api/agents');
     const zero = {
@@ -674,6 +689,11 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
     });
     // Legacy rows never appear in a note.
     expect(view.notes.some((n) => n.text.includes('null'))).toBe(false);
+
+    // A rejected cause marks nothing.
+    setTicketCauseStatus(store, bug.id, b.id, 'rejected');
+    setTicketCauseStatus(store, revert.id, c.id, 'rejected');
+    expect(marks(await json<AgentsView>('/api/agents'))).toBe(0);
   });
 });
 

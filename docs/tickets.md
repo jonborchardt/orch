@@ -155,7 +155,8 @@ rest of the open tickets, each with `blockedBy`: a list of `{kind, detail}` wher
 `ticket.created`, `.edited` (title, body, repository), `.reclassified` (type, area, effort,
 classified), `.priority-changed`, `.rank-changed`, `.dependency-added` / `-removed`, `.related-added` / `-removed`,
 `.started`, `.completed`, `.dropped`, `.reopened`, `.duplicate-marked`, `.job-linked`, `.note`,
-`.asset-added`. Field changes carry `from` and `to`; a body change records only its
+`.asset-added`, `.cause-added` (job, corrected ticket, status, basis, category), and
+`.cause-status-changed` (job, from, to). Field changes carry `from` and `to`; a body change records only its
 size. `orch ticket note <id> <text>` adds a dated note; lifecycle commands take `--note`.
 
 ## Tickets and jobs
@@ -235,6 +236,30 @@ number of jobs over time (a cancelled attempt, a re-land), and jobs without a ti
 
 `orch ticket jobs <id>` lists a ticket's jobs; `orch job show <job>` includes `job.ticketId`.
 
+## Causes
+
+A cause records that ticket B corrects work delivered by job J (and through it, J's ticket T,
+read from `jobs.ticketId` at view time): one `ticket_causes` row per (B, J) with a `status`
+(`suspected`, `inferred`, `confirmed`, `rejected`), a `basis` (free text or a rule name, `manual`
+by default), an optional category (`stranded-state`, `controller-outcome`, `incomplete-fix`,
+`test-reliability`, `presentation`, `security`, `other`), and who recorded it. Rules are in
+`core/tickets.ts`; each write goes through B's revision and history.
+
+- `orch ticket cause add <B> <job-or-ticket> [--status] [--category] [--basis]` needs a job whose
+  PR merged before B was created (its first successful `pr.merged` evidence, else its completion
+  time); a ticket id names that ticket's newest such job. Anything else is refused (exit 1), as is
+  a second record for the same pair; an unknown job or ticket exits 3. Status defaults to
+  `suspected`.
+- `orch ticket cause set <B> <job> --status <s>` changes the status. `rejected` is kept, never
+  deleted, so a rejected proposal is not proposed again; there is no remove.
+- `orch ticket cause list <id>` gives `corrects`, `correctedBy`, and `proposed`: merged-before jobs
+  B's title or body names (job id or PR URL) with no record yet. Nothing records a proposal.
+- `orch ticket show` carries `corrects` and `correctedBy`.
+
+A cause is evidence: nothing orders, gates, merges, or starts work from it. The Agents section's
+`bug` and `revert` escapes count only causes that are not `rejected` (decision
+[2026-11-30-recorded-ticket-causes](decisions/2026-11-30-recorded-ticket-causes.md)).
+
 ## CLI
 
 `orch ticket --help` is the reference. All commands take `--json`; lists print
@@ -262,14 +287,14 @@ orch ticket done 85 --tick-all                  # the boxes are done: tick them 
 `src/ops/tickets.ts`) under the dashboard's guards: loopback only, Host check, and for writes a
 same-origin `Origin`, `Content-Type: application/json`, and the CSRF token from `/api/session`.
 
-| request                          | does                                                                                                                                                                                                                                                                                                                                                                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/tickets`               | list; query `view=all\|order\|ready\|blocked`, `repo`, `status`, `priority`, `area`, `type`, `limit`, `offset`                                                                                                                                                                                                                                                                                   |
-| `POST /api/tickets`              | create: `{title, repo, type?, area?, priority?, effort?, classified?, body?, dependsOn?, related?}`; `repo` is a path inside the repository                                                                                                                                                                                                                                                      |
-| `GET /api/tickets/<id>`          | the ticket, dependents, jobs, asset names, and `finish` (what is left of a merged ticket, or null)                                                                                                                                                                                                                                                                                               |
-| `GET /api/tickets/<id>/history`  | its history                                                                                                                                                                                                                                                                                                                                                                                      |
-| `POST /api/tickets/<id>/actions` | `{action, revision?, ...}`: `edit` (fields, `rank`), `move` (one of `up`, `down`, `top`: `true`, or `before: <id>`), `note` (`text`), `start`, `done` (`tickAll?`), `drop`, `reopen` (`note?`), `split` (`boxes?`, `hold?`, `area?`, `priority?`, `repo?`, `note?`; answers the ticket plus `followUp`), `duplicate` (`of`), `dep-add`, `dep-remove`, `related-add`, `related-remove` (`target`) |
-| `GET /api/tickets/areas`         | list areas                                                                                                                                                                                                                                                                                                                                                                                       |
+| request                          | does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/tickets`               | list; query `view=all\|order\|ready\|blocked`, `repo`, `status`, `priority`, `area`, `type`, `limit`, `offset`                                                                                                                                                                                                                                                                                                                                                                         |
+| `POST /api/tickets`              | create: `{title, repo, type?, area?, priority?, effort?, classified?, body?, dependsOn?, related?}`; `repo` is a path inside the repository                                                                                                                                                                                                                                                                                                                                            |
+| `GET /api/tickets/<id>`          | the ticket, dependents, jobs, asset names, `finish` (what is left of a merged ticket, or null), `corrects`, and `correctedBy`                                                                                                                                                                                                                                                                                                                                                          |
+| `GET /api/tickets/<id>/history`  | its history                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `POST /api/tickets/<id>/actions` | `{action, revision?, ...}`: `edit` (fields, `rank`), `move` (one of `up`, `down`, `top`: `true`, or `before: <id>`), `note` (`text`), `start`, `done` (`tickAll?`), `drop`, `reopen` (`note?`), `split` (`boxes?`, `hold?`, `area?`, `priority?`, `repo?`, `note?`; answers the ticket plus `followUp`), `duplicate` (`of`), `dep-add`, `dep-remove`, `related-add`, `related-remove` (`target`), `cause-add` (`job`, `status?`, `basis?`, `category?`), `cause-set` (`job`, `status`) |
+| `GET /api/tickets/areas`         | list areas                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Errors use the dashboard's mapping: 404 no such ticket, 422 invalid input, 409 a refused status
 change or a stale `revision`. Creating a job for a ticket and attaching assets are CLI only.

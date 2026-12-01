@@ -12,12 +12,16 @@ import {
   AREA_NAME,
   type BlockFacts,
   blockReasons,
+  type CauseCategory,
+  type CauseStatus,
   type Classified,
   DEFAULT_AREAS,
   dependencyPath,
   followUpBody,
   type LifecycleAction,
   type LinkKind,
+  mergedAt,
+  mergedBefore,
   type MoveTo,
   pickBoxes,
   planMove,
@@ -29,16 +33,20 @@ import {
   ticketTransition,
   type TicketType,
   uncheckedItems,
+  validateCause,
   validateFields,
   waitsOn,
 } from '../core/tickets.ts';
 import { now, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Db, Store } from './client.ts';
 import {
+  events,
   type Job,
   jobs,
   type Ticket,
   ticketAreas,
+  ticketCauses,
+  type TicketCauseRow,
   type TicketEvent,
   ticketEvents,
   ticketLinks,
@@ -851,4 +859,159 @@ export function settleTicketForMerge(
     applyTicket(tx, ticket, {}, [{ type: 'ticket.job-merged', payload }], actor, ts);
   }
   return out({ reason, remaining: listed, changed: !said });
+}
+
+/** A cause row with the ticket its job worked on (`correctedTicket`, null for a job without one). */
+export interface TicketCause extends TicketCauseRow {
+  correctedTicket: number | null;
+}
+
+/** Causes recorded by ticket `corrects`, or against the jobs of ticket `correctedBy`; every one when absent. */
+export function listCauses(
+  db: Db,
+  side: { corrects: number } | { correctedBy: number } | null = null,
+): TicketCause[] {
+  const where =
+    side === null
+      ? undefined
+      : 'corrects' in side
+        ? eq(ticketCauses.ticketId, side.corrects)
+        : eq(jobs.ticketId, side.correctedBy);
+  return db
+    .select({ cause: ticketCauses, correctedTicket: jobs.ticketId })
+    .from(ticketCauses)
+    .innerJoin(jobs, eq(jobs.id, ticketCauses.jobId))
+    .where(where)
+    .orderBy(ticketCauses.createdAt, ticketCauses.ticketId, ticketCauses.jobId)
+    .all()
+    .map((r) => ({ ...r.cause, correctedTicket: r.correctedTicket }));
+}
+
+/** When job `job` merged (core `mergedAt`), from its first successful `pr.merged` event. */
+function jobMergedAt(db: Db, job: Job): string | null {
+  const first = db
+    .select({ at: events.createdAt, payload: events.payload })
+    .from(events)
+    .where(and(eq(events.jobId, job.id), eq(events.type, 'pr.merged')))
+    .orderBy(asc(events.id))
+    .all()
+    .find((e) => e.payload['ok'] === true);
+  return mergedAt(job, first?.at ?? null);
+}
+
+/** Every job with a merged PR, with its merge time. */
+export function mergedJobs(db: Db): { job: Job; mergedAt: string }[] {
+  return db
+    .select()
+    .from(jobs)
+    .where(eq(jobs.prState, 'merged'))
+    .orderBy(asc(jobs.createdAt))
+    .all()
+    .flatMap((job) => {
+      const at = jobMergedAt(db, job);
+      return at === null ? [] : [{ job, mergedAt: at }];
+    });
+}
+
+export interface CauseInput extends TicketWrite {
+  /** A job id, or a ticket id naming that ticket's newest job merged before this ticket. */
+  job: { id: string } | { ticket: number };
+  status?: string | undefined;
+  basis?: string | undefined;
+  category?: string | undefined;
+}
+
+/**
+ * Record that ticket `id` corrects the work of a job that merged before `id` was created. A job
+ * that did not, a ticket with no such job, or a pair already recorded is refused, writing nothing.
+ */
+export function addTicketCause(store: Store, id: number, input: CauseInput): LinkedTicket {
+  return mutateTicket(store, id, input, (ticket, tx) => {
+    validateCause(input);
+    const status = (input.status ?? 'suspected') as CauseStatus;
+    const before = (j: Job) => mergedBefore(jobMergedAt(tx, j), ticket.createdAt);
+    let job: Job;
+    if ('id' in input.job) {
+      const found = tx.select().from(jobs).where(eq(jobs.id, input.job.id)).get();
+      if (!found) throw new NotFoundError(`No job with id ${input.job.id}`);
+      if (!before(found)) {
+        throw new ValidationError(
+          `Job ${found.id} did not merge before ticket ${ticketKey(id)} was created. Nothing was changed.`,
+        );
+      }
+      job = found;
+    } else {
+      const t = input.job.ticket;
+      const found = ticketJobs(tx, t).filter(before).at(-1);
+      if (!found) {
+        throw new ValidationError(
+          `Ticket ${ticketKey(t)} has no job that merged before ticket ${ticketKey(id)} was created. Nothing was changed.`,
+        );
+      }
+      job = found;
+    }
+    const key = and(eq(ticketCauses.ticketId, id), eq(ticketCauses.jobId, job.id));
+    if (tx.select().from(ticketCauses).where(key).get()) {
+      throw new ValidationError(`Ticket ${ticketKey(id)} already has a cause on job ${job.id}.`);
+    }
+    const ts = now();
+    const row = {
+      ticketId: id,
+      jobId: job.id,
+      status,
+      basis: input.basis?.trim() ? input.basis.trim() : 'manual',
+      category: (input.category ?? null) as CauseCategory | null,
+      recordedBy: input.actor ?? null,
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    tx.insert(ticketCauses).values(row).run();
+    return {
+      patch: {},
+      events: [
+        {
+          type: 'ticket.cause-added',
+          payload: {
+            job: job.id,
+            ticket: job.ticketId,
+            status,
+            basis: row.basis,
+            category: row.category,
+          },
+        },
+      ],
+    };
+  });
+}
+
+/** Change the status of ticket `id`'s cause on job `jobId`; the same status, or no such cause, is refused. */
+export function setTicketCauseStatus(
+  store: Store,
+  id: number,
+  jobId: string,
+  status: string,
+  w: TicketWrite = {},
+): LinkedTicket {
+  return mutateTicket(store, id, w, (_ticket, tx) => {
+    validateCause({ status });
+    const key = and(eq(ticketCauses.ticketId, id), eq(ticketCauses.jobId, jobId));
+    const cause = tx.select().from(ticketCauses).where(key).get();
+    if (!cause) throw new ValidationError(`Ticket ${ticketKey(id)} has no cause on job ${jobId}.`);
+    if (cause.status === status) {
+      throw new ValidationError(`That cause is already ${status}. Nothing was changed.`);
+    }
+    tx.update(ticketCauses)
+      .set({ status: status as CauseStatus, updatedAt: now() })
+      .where(key)
+      .run();
+    return {
+      patch: {},
+      events: [
+        {
+          type: 'ticket.cause-status-changed',
+          payload: { job: jobId, from: cause.status, to: status },
+        },
+      ],
+    };
+  });
 }
