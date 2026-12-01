@@ -95,11 +95,9 @@ tickets of the same repository by three deterministic keys, any one of which is 
 - a **`file > test name`** (or Playwright's `›`) reference, the same file rule and the same test
   chain after case and spacing are folded.
 
-An **agent**'s ticket that matches is refused (exit 1); the message names the ticket, its title,
-and the key, and points to `orch ticket note <key>`. `--not-duplicate-of <ids>` files it anyway and
-links each id as related; it waives only the tickets it names. A **person**'s ticket is never
-refused: the result's `likelyDuplicates` (`id`, `key`, `title`, `matched`) lists the matches.
-Done, dropped, and duplicate tickets, other repositories, and `split` follow-ups are not compared.
+An **agent**'s matching ticket is refused (exit 1) naming the existing ticket;
+`--not-duplicate-of <ids>` files it anyway and links those ids as related. A **person**'s is filed
+and the result's `likelyDuplicates` lists the matches.
 `node scripts/duplicate-report.ts <snapshot.json>` reports what the keys would have matched over an
 exported list of tickets (an array of `orch ticket show <id> --json` `.ticket` objects).
 

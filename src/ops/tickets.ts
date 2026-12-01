@@ -579,7 +579,7 @@ function originOf(store: Store, raw: Raw): Origin {
 }
 
 /** An open or in-progress ticket of the same repository that shares a duplicate key. */
-export interface LikelyDuplicate {
+interface LikelyDuplicate {
   id: number;
   key: string;
   title: string;
@@ -613,22 +613,20 @@ export function addTicket(store: Store, raw: Raw, cwd?: string): AddedTicket {
   const live = allTickets(store.db).filter(
     (t) => t.repo === where.repo && (t.status === 'open' || t.status === 'in-progress'),
   );
-  const byId = new Map(live.map((t) => [t.id, t]));
   const likely = findDuplicates({ title, body: f.body ?? null }, live)
     .filter((m) => !waived.includes(m.id))
     .map((m) => ({
       id: m.id,
       key: ticketKey(m.id),
-      title: byId.get(m.id)?.title ?? '',
+      title: live.find((t) => t.id === m.id)?.title ?? '',
       matched: m.key,
     }));
   if (origin.origin === 'agent' && likely.length > 0) {
-    const first = likely[0] as LikelyDuplicate;
     throw new ValidationError(
       [
         'Not filed: an open or in-progress ticket of this repository already covers it.',
         ...likely.map((d) => `  ${d.key} "${d.title}" (matched ${d.matched})`),
-        `Add what you found to it with orch ticket note ${first.key} "<text>". If you read it and`,
+        `Add what you found to it with orch ticket note ${likely[0]?.key ?? ''} "<text>". If you read it and`,
         `this is different, file again with --not-duplicate-of ${likely.map((d) => d.key).join(',')}.`,
       ].join('\n'),
     );

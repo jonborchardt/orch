@@ -33,7 +33,7 @@ const linked = (a: Row, b: Row): boolean =>
 const pair = (a: Row, b: Row) => `${ticketKey(a.id)} -> ${ticketKey(b.id)}`;
 
 const byId = new Map(rows.map((r) => [r.id, r]));
-const matched: string[] = [];
+let matchedCount = 0;
 const falsePositives: string[] = [];
 const matchedPairs = new Set<string>();
 let linkedMatches = 0;
@@ -43,7 +43,7 @@ rows.forEach((t, i) => {
     const e = byId.get(m.id);
     if (!e) continue;
     const line = `${pair(t, e)} (${m.key}): "${t.title}" / "${e.title}"`;
-    matched.push(line);
+    matchedCount += 1;
     matchedPairs.add(pair(t, e));
     if (linked(t, e)) linkedMatches += 1;
     else falsePositives.push(line);
@@ -58,7 +58,7 @@ const missed = recorded.filter((p) => !matchedPairs.has(p));
 console.log(
   `Snapshot: ${String(rows.length)} tickets, ${String(recorded.length)} recorded duplicates`,
 );
-console.log(`Matched pairs: ${String(matched.length)}`);
+console.log(`Matched pairs: ${String(matchedCount)}`);
 console.log(`Matched pairs linked by duplicateOf: ${String(linkedMatches)}`);
 console.log(`Recorded duplicates caught: ${String(recorded.length - missed.length)}`);
 console.log(`False positives: ${String(falsePositives.length)}`);
