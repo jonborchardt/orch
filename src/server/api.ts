@@ -68,8 +68,8 @@ import {
   reviewsByJob,
   sessionOf,
 } from '../storage/jobs.ts';
-import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
-import { allTickets, waitingOn } from '../storage/tickets.ts';
+import type { Artifact, Event, Job, Review, Ticket } from '../storage/schema.ts';
+import { allTickets, listCauses, waitingOn } from '../storage/tickets.ts';
 import { latestRunsByJob, listChecks, listRuns, runDetail } from '../storage/verification.ts';
 import {
   BLOCKER_EVENTS,
@@ -494,12 +494,6 @@ function getOr<K, T>(map: Map<K, T>, key: K, make: () => T): T {
   return v;
 }
 
-/** A ticket names a job by its id or its PR URL, in its title or body. */
-function namesJob(t: { title: string; body: string }, job: Job): boolean {
-  const text = `${t.title}\n${t.body}`;
-  return text.includes(job.id) || (job.prUrl !== null && text.includes(job.prUrl));
-}
-
 /** The round's attributed findings; null when unreadable or legacy (not attributed). */
 function findingsOf(store: Store, job: Job, rel: string, round: number): Finding[] | null {
   try {
@@ -539,7 +533,14 @@ function modelMetrics(
     jobs.map((j) => j.id),
     MODEL_EVENTS,
   );
-  const tickets = allTickets(store.db);
+  const ticketById = new Map(allTickets(store.db).map((t) => [t.id, t]));
+  // Recorded causes, not text matches: a rejected cause marks nothing.
+  const correctorsOf = new Map<string, Ticket[]>();
+  for (const c of listCauses(store.db)) {
+    const t = ticketById.get(c.ticketId);
+    if (c.status === 'rejected' || !t) continue;
+    getOr(correctorsOf, c.jobId, () => []).push(t);
+  }
   const challengers = new Map<string, ChallengerModelRow>();
   const reviewers = new Map<string, ReviewerModelRow & { ms: (number | null)[] }>();
   const builders = new Map<string, BuilderAcc>();
@@ -623,7 +624,7 @@ function modelMetrics(
       }
     }
 
-    // Escapes: a PASS followed by a CI repair, a bug ticket, or a revert ticket naming the job.
+    // Escapes: a PASS followed by a CI repair, or a bug or revert ticket with a recorded cause on the job.
     const escaped = new Map<string, { review: Review; causes: Set<EscapeCause> }>();
     const mark = (round: number | undefined, cause: EscapeCause) => {
       if (round === undefined) return;
@@ -642,7 +643,7 @@ function modelMetrics(
         'ciRepair',
       );
     }
-    const naming = tickets.filter((t) => namesJob(t, job));
+    const naming = correctorsOf.get(job.id) ?? [];
     if (naming.some((t) => t.type === 'bug')) mark(rounds.at(-1), 'bug');
     if (naming.some((t) => /revert/i.test(t.title))) mark(rounds.at(-1), 'revert');
     for (const { review, causes } of escaped.values()) {

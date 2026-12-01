@@ -392,4 +392,64 @@ describe('ticket API', () => {
     ).toMatchObject({ status: 'open', body: '- [ ] a\n- [ ] b\n' });
     expect(await finishOf(four.id)).toBeNull();
   });
+
+  it('records and changes causes through actions, with the CLI refusals (ticket 0273 AC9)', async () => {
+    const t = await body<TicketView>(post('/api/tickets', { title: 'Shipped', repo: alpha }), 201);
+    const job = (merged: boolean) => {
+      const j = createJob(store, {
+        title: 'j',
+        description: 'd',
+        repo: t.repo,
+        repoPath: alpha,
+        baseBranch: 'main',
+      });
+      const past = new Date(Date.now() - 60_000).toISOString();
+      store.db
+        .update(jobs)
+        .set({
+          stage: 'completed',
+          status: 'completed',
+          prState: merged ? 'merged' : 'closed',
+          completedAt: past,
+          ticketId: t.id,
+        })
+        .where(eq(jobs.id, j.id))
+        .run();
+      return j.id;
+    };
+    const shipped = job(true);
+    const closed = job(false);
+    const bug = await body<TicketView>(
+      post('/api/tickets', { title: 'Broke', repo: alpha, type: 'bug' }),
+      201,
+    );
+    for (const [extra, status] of [
+      [{ action: 'cause-add', job: closed }, 422],
+      [{ action: 'cause-add', job: 'job-none' }, 404],
+      [{ action: 'cause-add', job: shipped, category: 'typo' }, 422],
+      [{ action: 'cause-set', job: shipped, status: 'confirmed' }, 422],
+    ] as const) {
+      expect((await post(`/api/tickets/${String(bug.id)}/actions`, extra)).status).toBe(status);
+    }
+    await body<TicketView>(
+      act(bug.id, 'cause-add', { job: String(t.id), basis: 'rule:names-job', category: 'other' }),
+    );
+    await body<ApiError>(act(bug.id, 'cause-add', { job: shipped }), 422);
+    await body<TicketView>(act(bug.id, 'cause-set', { job: shipped, status: 'confirmed' }));
+    await body<ApiError>(act(bug.id, 'cause-set', { job: shipped, status: 'confirmed' }), 422);
+    const cause = {
+      ticketId: bug.id,
+      jobId: shipped,
+      correctedTicket: t.id,
+      status: 'confirmed',
+      basis: 'rule:names-job',
+      category: 'other',
+      recordedBy: 'dashboard',
+    };
+    const detail = await body<TicketDetail>(get(`/api/tickets/${String(bug.id)}`));
+    expect(detail.corrects).toMatchObject([cause]);
+    expect(detail.correctedBy).toEqual([]);
+    const corrected = await body<TicketDetail>(get(`/api/tickets/${String(t.id)}`));
+    expect(corrected.correctedBy).toMatchObject([cause]);
+  });
 });

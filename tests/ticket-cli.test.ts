@@ -2,10 +2,16 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import type { TicketDetail, TicketList, TicketView } from '../src/ops/tickets.ts';
-import { json, makeRepoWithOrigin, orch, orchAsync, tempDir } from './helpers.ts';
+import type { CauseList, TicketDetail, TicketList, TicketView } from '../src/ops/tickets.ts';
+import { openStore } from '../src/storage/client.ts';
+import { appendEvent } from '../src/storage/events.ts';
+import { createJob } from '../src/storage/jobs.ts';
+import { jobs } from '../src/storage/schema.ts';
+import { createTicket } from '../src/storage/tickets.ts';
+import { homePaths, json, makeRepoWithOrigin, orch, orchAsync, tempDir } from './helpers.ts';
 
 let home: string;
 let alpha: string;
@@ -364,5 +370,104 @@ describe('orch ticket', () => {
     const help = orch(h, outside, ['ticket', '--help']).out;
     expect(help).toContain('split <id> [--boxes <n,...>] [--hold]');
     expect(help).toContain('done <id> [--tick-all]');
+  });
+
+  it('records, refuses, sets, and shows causes (ticket 0273 AC2-AC8)', () => {
+    const h = tempDir();
+    const t = (...args: string[]) => orch(h, alpha, ['ticket', ...args, '--json']);
+    // Seeded: ticket 1 with a job that merged an hour ago, and a job whose PR is still open.
+    const store = openStore(homePaths(h));
+    const shipped = createTicket(store, {
+      title: 'Shipped',
+      repo: 'github.com/acme/alpha',
+      repoPath: alpha,
+    });
+    const seed = (merged: boolean) => {
+      const j = createJob(store, {
+        title: 'j',
+        description: 'd',
+        repo: 'github.com/acme/alpha',
+        repoPath: alpha,
+        baseBranch: 'main',
+      });
+      const past = new Date(Date.now() - 3_600_000).toISOString();
+      store.db
+        .update(jobs)
+        .set({
+          stage: 'completed',
+          status: 'completed',
+          prState: merged ? 'merged' : 'closed',
+          ticketId: shipped.id,
+        })
+        .where(eq(jobs.id, j.id))
+        .run();
+      if (merged) appendEvent(store.db, j.id, 'pr.merged', { ok: true }, null, past);
+      return j.id;
+    };
+    const job = seed(true);
+    const open = seed(false);
+    store.close();
+
+    const bug = json<TicketView>(t('add', 'Broke', '--type', 'bug', '--body', `After ${job}`)).id;
+    const b = String(bug);
+    expect(json<CauseList>(t('cause', 'list', b)).proposed).toMatchObject([{ job, ticket: 1 }]);
+    expect(t('cause', 'add', b, open).code).toBe(1);
+    expect(t('cause', 'add', b, job, '--category', 'typo').code).toBe(1);
+    expect(t('cause', 'add', b, 'job-none').code).toBe(3);
+    expect(t('cause', 'add', b).code).toBe(2);
+    expect(json<TicketDetail>(t('show', b)).ticket.revision).toBe(1);
+    const added = t(
+      'cause',
+      'add',
+      b,
+      '1',
+      '--category',
+      'incomplete-fix',
+      '--basis',
+      'named in body',
+      '--session',
+      's1',
+    );
+    expect(added.code).toBe(0);
+    expect(t('cause', 'add', b, job).code).toBe(1);
+    expect(t('cause', 'set', b, job).code).toBe(2);
+    expect(t('cause', 'set', b, job, '--status', 'maybe').code).toBe(1);
+    expect(t('cause', 'set', b, job, '--status', 'suspected').code).toBe(1);
+    expect(t('cause', 'set', b, job, '--status', 'confirmed', '--session', 's2').code).toBe(0);
+
+    const cause = {
+      ticketId: bug,
+      jobId: job,
+      correctedTicket: 1,
+      status: 'confirmed',
+      basis: 'named in body',
+      category: 'incomplete-fix',
+      recordedBy: 's1',
+    };
+    expect(json<TicketDetail>(t('show', b)).corrects).toMatchObject([cause]);
+    expect(json<TicketDetail>(t('show', '1')).correctedBy).toMatchObject([cause]);
+    expect(json<CauseList>(t('cause', 'list', b))).toMatchObject({
+      corrects: [cause],
+      correctedBy: [],
+      proposed: [],
+    });
+    const history = json<{ type: string; actor: string; payload: unknown }[]>(t('history', b));
+    expect(history.filter((e) => e.type.startsWith('ticket.cause'))).toMatchObject([
+      {
+        type: 'ticket.cause-added',
+        actor: 's1',
+        payload: { job, ticket: 1, status: 'suspected', basis: 'named in body' },
+      },
+      {
+        type: 'ticket.cause-status-changed',
+        actor: 's2',
+        payload: { job, from: 'suspected', to: 'confirmed' },
+      },
+    ]);
+    const text = orch(h, alpha, ['ticket', 'show', '1']).out;
+    expect(text).toContain('correctedBy:');
+    expect(text).toMatch(/status\s+confirmed/);
+    expect(text).toMatch(/basis\s+named in body/);
+    expect(orch(h, alpha, ['ticket', '--help']).out).toContain('cause add <bug> <job-or-ticket>');
   });
 });

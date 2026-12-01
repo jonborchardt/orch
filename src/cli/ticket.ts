@@ -2,11 +2,19 @@
 import { readFileSync } from 'node:fs';
 
 import { UsageError } from '../core/errors.ts';
-import { EFFORTS, PRIORITIES, TICKET_STATUSES, TICKET_TYPES } from '../core/tickets.ts';
+import {
+  CAUSE_CATEGORIES,
+  CAUSE_STATUSES,
+  EFFORTS,
+  PRIORITIES,
+  TICKET_STATUSES,
+  TICKET_TYPES,
+} from '../core/tickets.ts';
 import {
   addTicket,
   addTicketArea,
   addTicketAsset,
+  causeList,
   jobsOfTicket,
   listTickets,
   showTicket,
@@ -50,6 +58,8 @@ export interface TicketOptions {
   boxes?: string;
   hold?: boolean;
   'tick-all'?: boolean;
+  basis?: string;
+  category?: string;
 }
 
 export const TICKET_HELP = `Usage: orch ticket <command> [options]
@@ -100,6 +110,16 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
   related add|remove <id> <other-id>       informational; never affects readiness
   area list | area add <name> --description <d>
   asset add <id> <file>       Copy a screenshot or attachment into the ticket's private directory
+  cause add <bug> <job-or-ticket> [--status <s>] [--category <c>] [--basis <text>]
+                              Record that <bug> corrects the work of a job that merged before
+                              <bug> was created (a ticket id names its newest such job);
+                              status defaults to suspected. Evidence only: nothing decides from it
+  cause set <bug> <job> --status <s>
+                              Change that record's status (rejected keeps it, never deletes it)
+  cause list <id>             What <id> corrects, what corrects it, and the merged jobs its text
+                              names that have no record yet (proposed)
+      status is one of ${CAUSE_STATUSES.join(', ')}
+      category is one of ${CAUSE_CATEGORIES.join(', ')}
 
 Every writing command takes --revision <n> to refuse a concurrent change (exit 4), and records
 --session ($ORCH_SESSION) as the actor. Add --json for machine output.
@@ -236,6 +256,25 @@ export function runTicket(
     case 'asset':
       if (rest[0] !== 'add') throw new UsageError('Usage: orch ticket asset add <id> <file>');
       return addTicketAsset(store, id(1), need(rest[2], '<file>'), { revision: o.revision, actor });
+    case 'cause': {
+      const usage = 'Usage: orch ticket cause add|set <bug> <job> | list <id>';
+      if (rest[0] === 'list') return causeList(store, id(1));
+      if (rest[0] === 'add') {
+        return act(id(1), 'cause-add', {
+          job: need(rest[2], '<job-or-ticket>'),
+          status: o.status,
+          basis: o.basis,
+          category: o.category,
+        });
+      }
+      if (rest[0] === 'set') {
+        return act(id(1), 'cause-set', {
+          job: need(rest[2], '<job>'),
+          status: need(o.status, '--status <s>'),
+        });
+      }
+      throw new UsageError(usage);
+    }
     case undefined:
       throw new UsageError(TICKET_HELP);
     default:
