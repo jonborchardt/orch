@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { requestStop, writeSession } from '../src/ops/runner-state.ts';
 import {
+  type AddedTicket,
   addTicket,
   type TicketDetail,
   type TicketList,
@@ -502,5 +503,14 @@ describe('ticket API', () => {
       { id: filed.id, key: filed.key, title: 'Filed', status: 'open' },
     ]);
     expect((await body<JobDetailView>(get(`/api/jobs/${quiet.id}`))).filedTickets).toEqual([]);
+  });
+
+  it('files a duplicate from the dashboard and names the likely duplicate', async () => {
+    const title = 'Dashboard flake at web/src/Board.tsx:88';
+    const first = await body<AddedTicket>(post('/api/tickets', { title, repo: beta }), 201);
+    const again = await body<AddedTicket>(post('/api/tickets', { title, repo: beta }), 201);
+    expect(again.likelyDuplicates).toEqual([
+      { id: first.id, key: first.key, title, matched: 'title' },
+    ]);
   });
 });

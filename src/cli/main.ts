@@ -208,6 +208,7 @@ export async function main(argv: string[]): Promise<number> {
         classified: str,
         'depends-on': str,
         related: str,
+        'not-duplicate-of': str,
         body: str,
         offset: str,
         of: str,

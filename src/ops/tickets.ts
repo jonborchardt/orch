@@ -31,6 +31,7 @@ import {
   waitsOn,
 } from '../core/tickets.ts';
 import { ROLES } from '../core/roles.ts';
+import { findDuplicates } from '../core/ticket-duplicates.ts';
 import { TERMINAL_STATUSES } from '../core/workflow.ts';
 import { findArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
@@ -577,27 +578,70 @@ function originOf(store: Store, raw: Raw): Origin {
   };
 }
 
+/** An open or in-progress ticket of the same repository that shares a duplicate key. */
+interface LikelyDuplicate {
+  id: number;
+  key: string;
+  title: string;
+  /** The shared key (`findDuplicates`). */
+  matched: string;
+}
+
+export interface AddedTicket extends TicketView {
+  /** For a person's filing: the tickets it likely duplicates. Always empty for an agent's. */
+  likelyDuplicates: LikelyDuplicate[];
+}
+
 /**
  * File a ticket for the repository at `raw.repo`, else the one containing `cwd`. `raw.fromJob`
  * (and `raw.role`) record an agent's origin; a caller that cannot vouch for them leaves them out.
+ * An agent's filing that shares a duplicate key with an open or in-progress ticket of the same
+ * repository is refused unless `raw.notDuplicateOf` names that ticket (which also links it as
+ * related); a person's is filed and the matches come back as `likelyDuplicates`.
  */
-export function addTicket(store: Store, raw: Raw, cwd?: string): TicketView {
+export function addTicket(store: Store, raw: Raw, cwd?: string): AddedTicket {
   const title = text(raw, 'title');
   if (!title?.trim()) throw new ValidationError('A ticket needs a title.');
   const path = text(raw, 'repo') ?? cwd;
   if (path === undefined) {
     throw new ValidationError('A ticket belongs to a repository: pass repo, a path inside it.');
   }
+  const f = fields(raw);
+  const where = ticketRepository(path);
+  const origin = originOf(store, raw);
+  const waived = idList(raw, 'notDuplicateOf') ?? [];
+  const live = allTickets(store.db).filter(
+    (t) => t.repo === where.repo && (t.status === 'open' || t.status === 'in-progress'),
+  );
+  const likely = findDuplicates({ title, body: f.body ?? null }, live)
+    .filter((m) => !waived.includes(m.id))
+    .map((m) => ({
+      id: m.id,
+      key: ticketKey(m.id),
+      title: live.find((t) => t.id === m.id)?.title ?? '',
+      matched: m.key,
+    }));
+  if (origin.origin === 'agent' && likely.length > 0) {
+    throw new ValidationError(
+      [
+        'Not filed: an open or in-progress ticket of this repository already covers it.',
+        ...likely.map((d) => `  ${d.key} "${d.title}" (matched ${d.matched})`),
+        `Add what you found to it with orch ticket note ${likely[0]?.key ?? ''} "<text>". If you read it and`,
+        `this is different, file again with --not-duplicate-of ${likely.map((d) => d.key).join(',')}.`,
+      ].join('\n'),
+    );
+  }
+  const related = [...new Set([...(idList(raw, 'related') ?? []), ...waived])];
   const created = createTicket(store, {
-    ...fields(raw),
+    ...f,
     title,
-    ...ticketRepository(path),
+    ...where,
     dependsOn: idList(raw, 'dependsOn'),
-    related: idList(raw, 'related'),
+    related: related.length > 0 ? related : undefined,
     actor: text(raw, 'actor'),
-    origin: originOf(store, raw),
+    origin,
   });
-  return viewOf(store, created.id);
+  return { ...viewOf(store, created.id), likelyDuplicates: likely };
 }
 
 export const TICKET_ACTIONS = [
