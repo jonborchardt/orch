@@ -109,6 +109,8 @@ describe('orch start: the queue', () => {
     expect(first?.cwd).not.toBe(clone);
     expect(first?.env['ORCH_SESSION']).toBe(RUNNER_SESSION);
     expect(first?.env['ORCH_TOKEN']).toBeUndefined();
+    // A ticket the child files records this job as its origin (ticket 0281).
+    expect(first?.env['ORCH_JOB']).toBe(first?.jobId);
     expect(first?.prompt.startsWith(`/factory ${first.jobId}`)).toBe(true);
     // Nothing is left running or holding the controller.
     expect(controllerPid(store.paths)).toBeNull();

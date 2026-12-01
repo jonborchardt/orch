@@ -69,7 +69,7 @@ import {
   sessionOf,
 } from '../storage/jobs.ts';
 import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
-import { allTickets, listCauses, waitingOn } from '../storage/tickets.ts';
+import { allTickets, listCauses, ticketsFiledBy, waitingOn } from '../storage/tickets.ts';
 import { latestRunsByJob, listChecks, listRuns, runDetail } from '../storage/verification.ts';
 import {
   BLOCKER_EVENTS,
@@ -1069,6 +1069,7 @@ export function detail(store: Store, id: string): JobDetailView {
     needed: human?.needed ?? null,
     afterAction: human === null ? null : afterAction(store, job),
     finish: jobFinish(store, job),
+    filedTickets: ticketsFiledBy(store.db, id).map((t) => ({ ...t, key: ticketKey(t.id) })),
     conflicts,
     links: {
       vscode: job.worktreePath ? vscodeLink(job.worktreePath) : null,

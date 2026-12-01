@@ -13,6 +13,7 @@ process.env['ORCH_HOME'] = tempDir('orch-test-home-');
 process.env['CLAUDE_CONFIG_DIR'] = tempDir('orch-test-claude-');
 delete process.env['ORCH_TOKEN'];
 delete process.env['ORCH_SESSION'];
+delete process.env['ORCH_JOB'];
 // Never send real mail: a test that wants mail configures the fake server itself.
 for (const key of Object.keys(process.env))
   if (key.startsWith('MAIL_')) Reflect.deleteProperty(process.env, key);

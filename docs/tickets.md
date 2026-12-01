@@ -61,6 +61,26 @@ Status changes: `start` (open to in-progress), `done`, `drop`, `duplicate --of <
 in-progress), `reopen` (from anything but open; clears `duplicateOf`). `done`, `drop`, and
 `duplicate` are refused while an unfinished job is working on the ticket.
 
+## Origin
+
+Every ticket records who filed it, once, at creation; no command edits it. `origin` is one of:
+
+- `agent`: filed during a job, by `orch ticket add --from-job <job>` or with `ORCH_JOB` set (the
+  flag wins). The factory controller sets `ORCH_JOB` for the Claude session it launches, so an
+  agent under it passes nothing. The ticket also records `originJob`, that job's ticket
+  (`originTicket`), the job worktree's HEAD then (`originCommit`, empty when the worktree is gone),
+  and `originRole` when `--role <name>` (a role from `src/core/roles.ts`) was given. An unknown job
+  exits 3 and files nothing.
+- `person`: `orch ticket add` without a job, and every ticket the dashboard files (it ignores any
+  origin fields a request sends).
+- `orch`: the follow-up `orch ticket split` writes.
+
+Tickets filed before the field existed have no origin (`null`, shown as `unknown`), and no filter
+matches them. `list` (and `order`, `ready`, `blocked`, `next`) take `--origin person|agent|orch`,
+and `/api/tickets?origin=` filters the same way. `show` prints the origin on one line; the job read
+model (`GET /api/jobs/<id>`) lists the tickets a job filed as `filedTickets`. Origin is evidence,
+not authorization: a person who sets `ORCH_JOB` by hand is recorded as an agent.
+
 ## Effort
 
 `effort` is the expected elapsed wall-clock time from starting the ticket to its merge, in days of
@@ -287,13 +307,15 @@ causes separately, show `suspected` without counting it, and ignore `rejected` (
 
 `orch ticket --help` is the reference. All commands take `--json`; lists print
 `{ "total": n, "tickets": [...] }` (rows without the body), `show` prints
-`{ ticket, dependents, jobs, assets, assetDir, here }` (`here`: the cwd is inside the ticket's
+`{ originLine, ticket, dependents, jobs, assets, assetDir, here }` (`originLine`: the origin in
+words; `here`: the cwd is inside the ticket's
 repository), and a mutation prints the ticket. Exit codes are
 the usual ones: 1 validation or a refused status change, 2 usage, 3 no such ticket, 4 stale
 revision.
 
 ```sh
 orch ticket add "Fix verification race" --priority P1 --area core --body-file ticket.md
+orch ticket add "Flaky verify test" --from-job job-1a2b3c4d --role builder  # an agent's ticket
 orch ticket list --repo . --status open        # also: order, ready, blocked, next
 orch ticket show 85 --json
 orch ticket edit 85 --effort 2 --body-file -    # Markdown body from stdin

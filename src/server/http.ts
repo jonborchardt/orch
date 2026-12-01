@@ -375,7 +375,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           throw new HttpError(400, 'Body must be a JSON object');
         }
         const raw = { actor: DASHBOARD_SESSION, ...(body as Record<string, unknown>) };
-        if (!id) send(res, 201, addTicket(store, raw));
+        // The dashboard is a person: a browser cannot claim an agent's origin.
+        if (!id) send(res, 201, addTicket(store, { ...raw, fromJob: undefined, role: undefined }));
         else if (sub === 'actions') send(res, 200, ticketAction(store, id, raw));
         else throw new HttpError(404, 'Not found');
         return;

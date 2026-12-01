@@ -311,6 +311,8 @@ function cliEnv(home: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   // Never inherit a real session's credentials into tests.
   delete base['ORCH_TOKEN'];
   delete base['ORCH_SESSION'];
+  // Nor the job of a controller child this suite runs under: it would become every ticket's origin.
+  delete base['ORCH_JOB'];
   // Nor its mail settings: only a test's own MAIL_* (pointing at the fake server) reach the CLI.
   for (const key of Object.keys(base))
     if (key.startsWith('MAIL_')) Reflect.deleteProperty(base, key);

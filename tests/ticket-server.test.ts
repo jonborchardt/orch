@@ -5,11 +5,17 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { requestStop, writeSession } from '../src/ops/runner-state.ts';
-import type { TicketDetail, TicketList, TicketView } from '../src/ops/tickets.ts';
+import {
+  addTicket,
+  type TicketDetail,
+  type TicketList,
+  type TicketView,
+} from '../src/ops/tickets.ts';
 import { type RunningServer, startServer } from '../src/server/http.ts';
 import type { ApiError, BoardRow, JobDetailView, RunnerStatus } from '../src/server/types.ts';
 import { createJob } from '../src/storage/jobs.ts';
 import { jobs } from '../src/storage/schema.ts';
+import { createTicket } from '../src/storage/tickets.ts';
 import { makeRepo, tempDir, type TempStore, tempStore } from './helpers.ts';
 
 let store: TempStore;
@@ -451,5 +457,50 @@ describe('ticket API', () => {
     expect(detail.correctedBy).toEqual([]);
     const corrected = await body<TicketDetail>(get(`/api/tickets/${String(t.id)}`));
     expect(corrected.correctedBy).toMatchObject([cause]);
+  });
+
+  it('records the dashboard as a person, filters by origin, and lists the tickets a job filed (ticket 0281)', async () => {
+    const input = {
+      title: 'j',
+      description: 'd',
+      repo: 'github.com/acme/alpha',
+      repoPath: alpha,
+      baseBranch: 'main',
+    };
+    const j = createJob(store, input);
+    const quiet = createJob(store, input);
+    // A browser cannot claim to be an agent: origin fields in the body are ignored.
+    const byHand = await body<TicketView>(
+      post('/api/tickets', {
+        title: 'By hand',
+        repo: alpha,
+        fromJob: j.id,
+        role: 'builder',
+        origin: 'agent',
+        originJob: j.id,
+      }),
+      201,
+    );
+    expect(byHand).toMatchObject({ origin: 'person', originJob: null, originRole: null });
+    const filed = addTicket(store, { title: 'Filed', repo: alpha, fromJob: j.id, role: 'builder' });
+    expect(filed).toMatchObject({ origin: 'agent', originJob: j.id, originRole: 'builder' });
+
+    const agents = await body<TicketList>(get('/api/tickets?origin=agent'));
+    expect(agents.tickets.map((t) => t.id)).toEqual([filed.id]);
+    // Refused like ?status=bogus: a ValidationError, which the API answers with 422.
+    await body<ApiError>(get('/api/tickets?origin=bogus'), 422);
+    const shown = await body<TicketDetail>(get(`/api/tickets/${String(filed.id)}`));
+    expect(shown.ticket.origin).toBe('agent');
+    // Tickets older than the column (null origin) load as unknown.
+    const old = createTicket(store, { title: 'Old', repo: byHand.repo, repoPath: alpha });
+    expect((await body<TicketDetail>(get(`/api/tickets/${String(old.id)}`))).ticket.origin).toBe(
+      null,
+    );
+
+    const detail = await body<JobDetailView>(get(`/api/jobs/${j.id}`));
+    expect(detail.filedTickets).toEqual([
+      { id: filed.id, key: filed.key, title: 'Filed', status: 'open' },
+    ]);
+    expect((await body<JobDetailView>(get(`/api/jobs/${quiet.id}`))).filedTickets).toEqual([]);
   });
 });
