@@ -144,6 +144,8 @@ let db: {
   jobs: Record<number, TicketJob[]>;
   /** Merge receipts the server computed, by ticket. */
   receipts: Record<number, { jobId: string; markdown: string }>;
+  /** The causes a ticket recorded (`corrects`), by ticket. */
+  causes: Record<number, { jobId: string; status: string; basis: string }[]>;
   /** What the server says is left of a merged ticket, by ticket; served only while in progress. */
   finish: Record<number, TicketFinish>;
   history: TicketEvent[];
@@ -205,7 +207,10 @@ function mockFetch() {
       const { action, target, of, ...fields } = body;
       delete fields['revision'];
       if (action === 'edit') Object.assign(t, fields);
-      else if (action === 'dep-add') t.dependsOn.push(Number(target));
+      else if (action === 'cause-set') {
+        const cause = db.causes[t.id]?.find((c) => c.jobId === fields['job']);
+        if (cause) cause.status = String(fields['status']);
+      } else if (action === 'dep-add') t.dependsOn.push(Number(target));
       else if (action === 'dep-remove') t.dependsOn = t.dependsOn.filter((d) => d !== target);
       else if (typeof action === 'string' && action in STATUS_AFTER) {
         t.status = STATUS_AFTER[action as keyof typeof STATUS_AFTER];
@@ -242,6 +247,8 @@ function mockFetch() {
         assets: [],
         assetDir: '/assets',
         receipt: db.receipts[t.id] ?? null,
+        corrects: db.causes[t.id] ?? [],
+        correctedBy: [],
         finish: t.status === 'in-progress' && !t.activeJob ? (db.finish[t.id] ?? null) : null,
       });
     }
@@ -376,6 +383,7 @@ beforeEach(() => {
       },
     ],
     receipts: {},
+    causes: {},
     finish: {},
     posts: [],
     refuse: null,
@@ -978,6 +986,59 @@ describe('ticket detail', () => {
       expect(screen.getByTestId('ticket-header')).toHaveTextContent('Fix the race');
     });
     expect(screen.queryByRole('region', { name: 'Merge receipt' })).toBeNull();
+  });
+
+  it('shows an inferred cause as a candidate, and confirms or rejects it (ticket 0274)', async () => {
+    db.causes[1] = [{ jobId: 'job-0000000a', status: 'inferred', basis: 'blame: 12 lines' }];
+    mount('#/tickets/1');
+    const causes = within(await screen.findByRole('region', { name: 'Causes' }));
+    expect(causes.getByText(/blame candidate, not proof/)).toBeInTheDocument();
+    const row = () => causes.getByRole('row', { name: /job-0000000a/ });
+    expect(row()).toHaveTextContent('inferred');
+    expect(row()).toHaveTextContent('blame: 12 lines');
+    expect(causes.getByRole('link', { name: 'job-0000000a' })).toHaveAttribute(
+      'href',
+      '#/jobs/job-0000000a',
+    );
+
+    expect(causes.getByRole('table')).toHaveAccessibleDescription(/blame candidate, not proof/);
+    expect(causes.getByRole('columnheader', { name: 'Action' })).toBeInTheDocument();
+
+    const confirm = causes.getByRole('button', { name: 'Confirm cause on job-0000000a' });
+    confirm.focus();
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(row()).toHaveTextContent('confirmed');
+    });
+    // The clicked button is gone: keyboard focus stays in its row, not on the page.
+    expect(confirm).not.toBeInTheDocument();
+    expect(row()).toHaveFocus();
+    expect(lastPost()).toEqual({
+      url: '/api/tickets/1/actions',
+      body: { action: 'cause-set', job: 'job-0000000a', status: 'confirmed', revision: 1 },
+    });
+    // Confirmed: no candidate wording and no second Confirm, but it can still be rejected.
+    expect(causes.queryByText(/blame candidate/)).toBeNull();
+    expect(causes.queryByRole('button', { name: /^Confirm/ })).toBeNull();
+    const reject = causes.getByRole('button', { name: 'Reject cause on job-0000000a' });
+    reject.focus();
+    fireEvent.click(reject);
+    await waitFor(() => {
+      expect(row()).toHaveFocus();
+    });
+    expect(row()).toHaveTextContent('rejected');
+    expect(reject).not.toBeInTheDocument();
+    expect(lastPost()?.body).toMatchObject({
+      action: 'cause-set',
+      job: 'job-0000000a',
+      status: 'rejected',
+    });
+
+    go('#/tickets/2');
+    await waitFor(() => {
+      expect(screen.getByTestId('ticket-header')).toHaveTextContent('Add export');
+    });
+    expect(screen.queryByRole('region', { name: 'Causes' })).toBeNull();
   });
 
   it('says so when the ticket does not exist', async () => {

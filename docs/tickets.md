@@ -256,6 +256,26 @@ by default), an optional category (`stranded-state`, `controller-outcome`, `inco
   B's title or body names (job id or PR URL) with no record yet. Nothing records a proposal.
 - `orch ticket show` carries `corrects` and `correctedBy`.
 
+**Inferred from blame.** When `mergeJob` first records a verified merge for a job whose ticket
+has type `bug`, `inferCauses` (`src/ops/causes.ts`) proposes causes in code. For each line the
+fix deleted or modified in a non-test file (any path `classifyPath` in `core/sensitive.ts` does not
+label `tests`, the rule that marks a job's test changes sensitive; binary files are skipped), `git blame` at the merge's `baseSha` names a commit. A commit that reached
+the base only through a merge commit recorded in a successful `pr.merged` event belongs to that
+event's job; a direct commit on the base, or a squash or rebase merge, belongs to none. Jobs are
+ranked by line count (ties by job id) and at most three are recorded on the bug ticket with status
+`inferred`, basis `blame: <n> lines`, recorded by `orch`. A pair that already has a cause
+(`rejected` included) and a job that did not merge before the ticket was created are skipped.
+Nothing else is ever written: `confirmed` and `rejected` come from a person, with
+`orch ticket cause set` or the dashboard's Confirm and Reject.
+
+Blame is a candidate, not causality: it says who last touched the lines, not who introduced the
+defect, and a fix that only adds lines names nobody. The fix's job carries the result as one of two
+events: `cause.inferred` (`candidates` with `job`, `lines`, `recorded`, and a `reason` for one
+not recorded; a top-level `reason` when there are none) or `cause.inference-failed` (`error`:
+a missing `baseSha`, objects this checkout does not hold, a Git failure). The inference runs once,
+reads only local objects in the job's checkout, never fetches or retries, and can never change the
+merge's outcome, its evidence, or the ticket's completion. There is no back-fill.
+
 A cause is evidence: nothing orders, gates, merges, or starts work from it. The Agents section's
 `bug` and `revert` escapes count only causes that are not `rejected` (decision
 [2026-11-30-recorded-ticket-causes](decisions/2026-11-30-recorded-ticket-causes.md)).

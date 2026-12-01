@@ -862,6 +862,13 @@ and show no loop. Every value comes from the ticket's state and its job's board 
 `round`/`maxRounds`, `ci.repairs`/`ci.maxRepairs`, `mode`): the server computes nothing for this
 section, and the page maps a step id to a node and derives no stage rule. Jobs lists every job that worked on the ticket with its stage, status, PR
 state, and supersession, each linked to its job detail; a job's header links back to its ticket.
+Causes (only when the ticket has any) lists the ticket's `corrects` rows from
+`GET /api/tickets/<id>`: the job, the status, and the basis, with Confirm and Reject (each posts
+`cause-set`; the one for the current status is not offered). While a cause is `inferred` the
+section says it is a blame candidate, not proof: orch recorded it when the bug ticket's fix merged,
+from `git blame` of the non-test lines the fix deleted or modified, at most three jobs
+(`docs/tickets.md`, Causes). The fix's job shows what was computed as a `cause.inferred` or
+`cause.inference-failed` event.
 Merge receipt (only once a job of the ticket completed) renders `receipt.markdown` from
 `GET /api/tickets/<id>`: the newest completed job's evidence summary (`src/ops/receipt.ts`),
 including the merge evidence once merged. History is the ticket's events, oldest first.
