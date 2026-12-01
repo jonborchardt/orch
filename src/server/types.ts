@@ -3,7 +3,7 @@ import type { Flake } from '../core/flake.ts';
 import type { ReadinessGrade } from '../core/readiness.ts';
 import type { DrawnModels } from '../core/roles.ts';
 import type { SessionLinks, SessionRef } from '../core/session.ts';
-import type { TicketOrigin, TicketStatus } from '../core/tickets.ts';
+import type { TicketStatus } from '../core/tickets.ts';
 import type { Choice, Completion, JobMode, PrPhase, SpecChallengeState } from '../core/workflow.ts';
 import type { DashboardAction } from '../ops/actions.ts';
 import type { Plan } from '../ops/factory.ts';
@@ -15,8 +15,7 @@ import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
 export type SafeJob = Omit<Job, 'ownerToken'>;
 export type { Flake };
 // The ticket and controller views the dashboard reads; web/ imports them from here only.
-export type { Area, BlockReason, Priority, TicketType } from '../core/tickets.ts';
-export type { TicketOrigin, TicketStatus };
+export type { Area, BlockReason, Priority, TicketStatus, TicketType } from '../core/tickets.ts';
 export type { ControllerStatus, RunnerStatus } from '../ops/run.ts';
 export type {
   TicketDetail,

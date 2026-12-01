@@ -61,7 +61,8 @@ import {
   ticketJobs,
   ticketLifecycle,
 } from '../storage/tickets.ts';
-import { commonGitDirWithin, headOf } from '../git/repo.ts';
+import { commonGitDirWithin } from '../git/repo.ts';
+import { tryGit } from '../git/run.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
 import { inRepositoryAt, jobRepository } from './repo.ts';
 
@@ -571,7 +572,7 @@ function originOf(store: Store, raw: Raw): Origin {
     origin: 'agent',
     originJob: job.id,
     originTicket: job.ticketId,
-    originCommit: job.worktreePath === null ? null : (headOf(job.worktreePath) ?? null),
+    originCommit: job.worktreePath ? (tryGit(job.worktreePath, 'rev-parse', 'HEAD') ?? null) : null,
     originRole: role ?? null,
   };
 }
