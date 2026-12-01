@@ -35,11 +35,13 @@ export const VERIFY_HELP = `Usage: orch verify <job-id> [--token <t>]
                   the failing tests its logs name (Vitest, Playwright).
   show <job-id>   The latest run and whether it is still valid for HEAD (read-only).
   history         The tests that failed in verification runs over the last --days (default
-                  ${String(HISTORY_DAYS)}), across jobs, most failures first, with a class: baseline (failed in a job
-                  with no commits), intermittent (failed where the job did not change it and the
-                  same tree also passed), regression-candidate (every failing job changed it or
-                  its subject), unknown. --test keeps tests whose "file > name" contains the
-                  text. Read-only; a class is a label and no gate reads it.
+                  ${String(HISTORY_DAYS)}), across jobs, most failures first, with a class: baseline
+                  (failed in a job with no commits), intermittent (failed where the job did not
+                  change it and the same tree also passed), regression-candidate (every failing
+                  job changed it or its subject), unknown. --test keeps tests whose
+                  "file > name" contains the text; --repo must name a repository a job was
+                  created in (exit 3 otherwise). Read-only; a class is a label and no gate
+                  reads it.
   backfill        Record the failing tests of every earlier failed run from its saved logs. Runs
                   whose logs are gone are skipped; rows already recorded are left alone.
 
@@ -54,8 +56,20 @@ export interface VerifyOutcome {
   text?: string;
 }
 
-export function formatHistory(rows: readonly TestHistory[], days: number): string {
-  if (rows.length === 0) return `No failing tests recorded in the last ${String(days)} day(s).`;
+/** `filter` is the --repo and --test given, so an empty result names what matched nothing. */
+export function formatHistory(
+  rows: readonly TestHistory[],
+  days: number,
+  filter: { repo?: string | undefined; test?: string | undefined } = {},
+): string {
+  if (rows.length === 0) {
+    const scope =
+      `in the last ${String(days)} day(s)` +
+      (filter.repo === undefined ? '' : ` for --repo ${filter.repo}`);
+    return filter.test === undefined
+      ? `No failing tests recorded ${scope}.`
+      : `No recorded failing test matches --test "${filter.test}" ${scope}.`;
+  }
   return renderTable([
     ['FAILS', 'JOBS', 'CLASS', 'LAST', 'REPO', 'CHECK', 'TEST'],
     ...rows.map((r) => [
@@ -87,7 +101,7 @@ export function runVerify(
   if (first === 'history') {
     const days = int(o.days, '--days', 1) ?? HISTORY_DAYS;
     const rows = failureHistory(store, { repo: o.repo, test: o.test, days });
-    return { result: rows, exitCode: 0, text: formatHistory(rows, days) };
+    return { result: rows, exitCode: 0, text: formatHistory(rows, days, o) };
   }
   if (first === 'backfill') {
     const r = backfillFailures(store);

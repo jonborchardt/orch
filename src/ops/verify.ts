@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { ValidationError } from '../core/errors.ts';
+import { NotFoundError, ValidationError } from '../core/errors.ts';
 import { spawnCommand, type ToolResult } from '../core/exec.ts';
 import {
   type FailedTest,
@@ -929,10 +929,12 @@ export function failureHistory(
   filter: HistoryFilter = {},
   nowMs = Date.now(),
 ): TestHistory[] {
-  const inRepo =
-    filter.repo === undefined
-      ? undefined
-      : repoFilter<{ repo: string; repoPath: string }>(listJobs(store.db), filter.repo);
+  const jobs: { repo: string; repoPath: string }[] = listJobs(store.db);
+  const inRepo = filter.repo === undefined ? undefined : repoFilter(jobs, filter.repo);
+  // A repository no job was created in is a mistyped filter, not a clean history.
+  if (inRepo && !jobs.some(inRepo)) {
+    throw new NotFoundError(`No job's repository matches --repo ${String(filter.repo)}`);
+  }
   const { rows, tests } = histories(store, filter.days ?? HISTORY_DAYS, nowMs);
   // A path names a checkout; its repository is the one of the jobs created from it.
   const repos = inRepo && new Set(rows.filter(inRepo).map((r) => r.repo));

@@ -78,11 +78,13 @@ export function formatFactoryList(rows: FactoryRow[], now: Date): string {
 
 /** Rows as left-aligned columns two spaces apart; the first row is the header. */
 export function renderTable(table: string[][]): string {
-  const widths = table[0]?.map((_, i) => Math.max(...table.map((row) => row[i]?.length ?? 0)));
+  const widths = (table[0] ?? []).map((_, i) =>
+    Math.max(...table.map((row) => row[i]?.length ?? 0)),
+  );
   return table
     .map((row) =>
       row
-        .map((c, i) => c.padEnd(widths?.[i] ?? 0))
+        .map((c, i) => c.padEnd(widths[i] ?? 0))
         .join('  ')
         .trimEnd(),
     )

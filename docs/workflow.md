@@ -1366,8 +1366,9 @@ last `--days` (default 30) and gives each test a failure count, a job count, and
 pure `classify` in `src/core/flake-history.ts`, first match wins: `baseline` (it failed in a run
 whose head was its merge base, a job with no commits), `intermittent` (it failed where the job did
 not change it and some run passed on the same tree and policy), `regression-candidate` (every
-failing job changed it or its subject), `unknown`. `--repo` takes a path, an identity, or a name;
-`--test` a substring of `file > name`. `orch verify backfill` records the failing tests of
+failing job changed it or its subject), `unknown`. `--repo` takes a path, an identity, or a name,
+and exits 3 when no job was created in that repository; `--test` a substring of `file > name`;
+an empty result names the filter that matched nothing. `orch verify backfill` records the failing tests of
 earlier failed runs from the logs still on disk, skips runs whose logs are gone, and adds nothing
 twice. Like the flag, a class is a label: no gate, run status, validity, or retry reads it
 (decision

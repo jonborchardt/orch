@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
+import { NotFoundError } from '../src/core/errors.ts';
 import {
   backfillFailures,
   failureHistory,
@@ -142,6 +143,18 @@ describe('verification failure history', () => {
     expect(text[1]).toMatch(/^3\s+2\s+intermittent\s+.*web\/src\/App\.test\.tsx > flickers$/);
     expect(text[2]).toMatch(/^1\s+1\s+regression-candidate\s+.*src\/feature\.test\.ts > does x$/);
     expect(json(cli('--json', '--test', 'no such test'))).toEqual([]);
+    // An empty result names the filter that matched nothing; it never reads as a clean history.
+    expect(cli('--test', 'no such test').out.trim()).toBe(
+      'No recorded failing test matches --test "no such test" in the last 30 day(s).',
+    );
+    expect(cli('--repo', 'alpha', '--test', 'nope', '--days', '7').out.trim()).toBe(
+      'No recorded failing test matches --test "nope" in the last 7 day(s) for --repo alpha.',
+    );
+    const unknown = cli('--repo', 'no-such-repo');
+    expect(unknown.code).toBe(3);
+    expect(unknown.err).toContain("No job's repository matches --repo no-such-repo");
+    expect(unknown.out).not.toContain('No failing tests recorded');
+    expect(() => failureHistory(store, { repo: 'no-such-repo' })).toThrow(NotFoundError);
     for (const days of ['0', 'soon']) {
       const bad = cli('--days', days);
       expect(bad.code).toBe(2);

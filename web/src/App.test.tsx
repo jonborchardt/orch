@@ -5431,6 +5431,9 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
       'tests/a.test.ts > suite > flickers (check) intermittent',
       'tests/b.test.ts (check) regression-candidate',
     ]);
+    // The list is named by its label, and a long test path wraps instead of overflowing.
+    const list = screen.getByRole('list', { name: 'Failing tests' });
+    expect(getComputedStyle(list).overflowWrap).toBe('anywhere');
     // A label, not a verdict: the class chip is never a status colour.
     expect(must(items[0]).querySelector('.MuiChip-colorDefault')).not.toBeNull();
     // The earlier run recorded none.

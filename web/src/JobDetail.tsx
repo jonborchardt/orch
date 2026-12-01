@@ -1162,15 +1162,21 @@ function ChecksTable({
       </Table>
       {failures.length > 0 && (
         <Box data-testid={`run-${String(run.id)}-failures`} sx={{ mt: 1 }}>
-          <Typography variant="body2">Failing tests</Typography>
-          <ul>
+          <Typography variant="body2" id={`run-${String(run.id)}-failures-label`}>
+            Failing tests
+          </Typography>
+          <Box
+            component="ul"
+            aria-labelledby={`run-${String(run.id)}-failures-label`}
+            sx={{ m: 0, pl: 2.5, overflowWrap: 'anywhere' }}
+          >
             {failures.map((f) => (
               <li key={`${f.check} ${f.file} ${f.name}`}>
                 <code>{f.name ? `${f.file} > ${f.name}` : f.file}</code> ({f.check}){' '}
                 <Chip label={f.class} />
               </li>
             ))}
-          </ul>
+          </Box>
         </Box>
       )}
     </>
