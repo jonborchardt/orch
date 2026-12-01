@@ -1373,9 +1373,6 @@ async function runQueue(
     if (r.outcome === 'done') continue;
     if (!passesOver(session, r)) return `ticket ${next.key} is ${r.outcome}: ${r.reason}`;
     run.log(`ticket ${next.key} passed over: ${r.code ?? r.outcome}`);
-    if (suspendedRepos(session).length > suspended.size) {
-      run.log(`repository ${r.repo} suspended for this session: ${r.code ?? r.outcome}`);
-    }
   }
 }
 
