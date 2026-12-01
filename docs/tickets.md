@@ -277,8 +277,11 @@ reads only local objects in the job's checkout, never fetches or retries, and ca
 merge's outcome, its evidence, or the ticket's completion. There is no back-fill.
 
 A cause is evidence: nothing orders, gates, merges, or starts work from it. The Agents section's
-`bug` and `revert` escapes count only causes that are not `rejected` (decision
-[2026-11-30-recorded-ticket-causes](decisions/2026-11-30-recorded-ticket-causes.md)).
+escapes and `orch metrics`' corrective tickets per 100 merged jobs count `confirmed` and `inferred`
+causes separately, show `suspected` without counting it, and ignore `rejected` (decisions
+[2026-11-30-recorded-ticket-causes](decisions/2026-11-30-recorded-ticket-causes.md),
+[2026-11-30-escapes-from-cause-statuses](decisions/2026-11-30-escapes-from-cause-statuses.md);
+[metrics.md](metrics.md#corrective-tickets)).
 
 ## CLI
 
