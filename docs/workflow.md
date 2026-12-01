@@ -1318,12 +1318,16 @@ not a bug reclassifies it (`orch ticket edit <key> --type chore`), which lifts t
 and stays in the ticket's history. Agents never reclassify.
 
 Intermittent and environmental defects (flaky, load- or timing-dependent) cannot show a
-deterministic red. Until evidence rules exist for them, such a job escalates: the needs-human
-reason names `orch ticket edit <key> --type chore`, a person (never an agent) decides and runs it,
-and the change is recorded in the ticket's history. A red obtained by chance, by rerunning until
-the test happens to fail, is never evidence. The refusal hint of `orch verify` for a bug job says
-so with the ticket's key. When the gate was enabled for orch itself (ticket 0270), orch had no open
-bug ticket of this kind.
+deterministic red. The decided rule for them (decision
+[2026-12-01-intermittent-defects-are-reclassified](decisions/2026-12-01-intermittent-defects-are-reclassified.md))
+is reclassification by a person: such a job escalates, the needs-human reason names
+`orch ticket edit <key> --type chore`, a person (never an agent) decides and runs it, and the
+change is recorded in the ticket's history as `ticket.reclassified`. The reclassified ticket
+carries no regression evidence: its job passed the verification policy, and no test was shown to
+fail before the fix. There is no statistical evidence kind and no marker that routes around the
+gate. A red obtained by chance, by rerunning until the test happens to fail, is never evidence.
+The refusal hint of `orch verify` for a bug job says so with the ticket's key. A ticket with a
+deterministic part as well is split, so that part stays a `bug` and meets the gate.
 
 **What a run records** (`verification_runs`, `verification_checks`): job, run id, commit and tree,
 dirty files (always none, since a dirty worktree is refused), the policy fingerprint and where it
