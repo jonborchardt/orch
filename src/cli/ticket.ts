@@ -40,6 +40,7 @@ export interface TicketOptions {
   classified?: string;
   'depends-on'?: string;
   related?: string;
+  'not-duplicate-of'?: string;
   body?: string;
   'body-file'?: string;
   status?: string;
@@ -75,10 +76,14 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
   add <title> [--repo <path>] [--type ${TICKET_TYPES.join('|')}] [--area <a>]
       [--priority ${PRIORITIES.join('|')}] [--effort ${EFFORTS.join('|')}] [--classified auto|user]
       [--depends-on <ids>] [--related <ids>] [--body <md> | --body-file <file|->]
-      [--from-job <job> [--role <name>]]
+      [--from-job <job> [--role <name>]] [--not-duplicate-of <ids>]
                               File a ticket for the repository containing the cwd (or --repo).
                               --from-job (default $ORCH_JOB) records an agent's origin: the job,
-                              its ticket, its worktree's HEAD, and the role; else a person's
+                              its ticket, its worktree's HEAD, and the role; else a person's.
+                              An agent's ticket sharing a title, path:line, or file > test key
+                              with an open or in-progress ticket of the repository is refused
+                              (exit 1) unless --not-duplicate-of names that ticket, which links
+                              it as related; a person's is filed with likelyDuplicates
   list [filters]              Every ticket, by id
   order [filters]             Proposed order of the open tickets: dependencies first, then
                               ranked tickets by rank (a dependency takes its dependents' rank),
@@ -182,6 +187,7 @@ export function runTicket(
           repo: o.repo,
           dependsOn: o['depends-on'],
           related: o.related,
+          notDuplicateOf: o['not-duplicate-of'],
           actor,
           fromJob: o['from-job'] ?? env['ORCH_JOB'],
           role: o.role,

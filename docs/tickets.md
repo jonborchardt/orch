@@ -81,6 +81,28 @@ and `/api/tickets?origin=` filters the same way. `show` prints the origin on one
 model (`GET /api/jobs/<id>`) lists the tickets a job filed as `filedTickets`. Origin is evidence,
 not authorization: a person who sets `ORCH_JOB` by hand is recorded as an agent.
 
+## Duplicates
+
+`orch ticket add` (and `POST /api/tickets`) compares a new ticket with the open and in-progress
+tickets of the same repository by three deterministic keys, any one of which is a match
+(`findDuplicates` in `src/core/ticket-duplicates.ts`, decision
+[2026-12-01-deterministic-ticket-duplicates](decisions/2026-12-01-deterministic-ticket-duplicates.md)):
+
+- the **title**, lower-cased with ticket numbers (`0205`, `#205`, `ticket 205`), run numbers
+  (`run 3`, `attempt 2`, `round 2`), job ids, and punctuation removed;
+- a **`path:line`** in title or body (`e2e/studio-audio.spec.ts:21`), the same line and one path a
+  `/`-boundary suffix of the other;
+- a **`file > test name`** (or Playwright's `›`) reference, the same file rule and the same test
+  chain after case and spacing are folded.
+
+An **agent**'s ticket that matches is refused (exit 1); the message names the ticket, its title,
+and the key, and points to `orch ticket note <key>`. `--not-duplicate-of <ids>` files it anyway and
+links each id as related; it waives only the tickets it names. A **person**'s ticket is never
+refused: the result's `likelyDuplicates` (`id`, `key`, `title`, `matched`) lists the matches.
+Done, dropped, and duplicate tickets, other repositories, and `split` follow-ups are not compared.
+`node scripts/duplicate-report.ts <snapshot.json>` reports what the keys would have matched over an
+exported list of tickets (an array of `orch ticket show <id> --json` `.ticket` objects).
+
 ## Effort
 
 `effort` is the expected elapsed wall-clock time from starting the ticket to its merge, in days of
@@ -365,7 +387,7 @@ intentional: this is one person's machine.
 in every repository; in this checkout it is also a project skill.
 
 `.claude/skills/log-todo` files and maintains tickets through `orch ticket --json`: it decides the
-split, the duplicate check, and the classification; `orch` allocates ids and enforces every rule.
+split and the classification, and acts on `orch ticket add`'s duplicate answer; `orch` allocates ids and enforces every rule.
 
 `orch do <ticket>` runs a ticket autonomously: it creates or continues the ticket's job, runs
 `/factory <job>` headless, reads CI, and merges. To run one by hand, continue its job with

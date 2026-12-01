@@ -34,17 +34,14 @@ area, a dependency cycle, a closed ticket); exit 3 is no such id.
 
 ## log
 
-1. `orch ticket list --repo . --json` and `orch ticket area list --json`: every ticket of this
-   repository (id, title, area, status; no bodies) and the areas. Never fetch every body.
+1. `orch ticket area list --json`: the areas. You do not compare against the ticket list yourself:
+   `orch ticket add` does (step 6).
 2. Split the text into distinct todos only when it plainly holds more than one. Items that must land together are one
    todo with a checklist in What. An either/or or conditional item is one box for the decision
    ("decide whether X is intended, then fix or document it"), never one box per branch: a branch
    not taken would keep the ticket open after its merge. **Question 1** (only if the split is ambiguous): "One todo or two: X and Y?"
-3. Dedupe against the list. Same subject as an **open** or in-progress ticket: **question 2**, "Merge into NNNN
-   (title)?" Yes: `orch ticket show NNNN --json`, append the text to its What as a checklist item, write the body back
-   with `orch ticket edit NNNN --body-file -`, add `orch ticket note NNNN "<what was merged>"`, file nothing; its
-   classification stays (say so in the reply if the new text argues for a higher priority). Same subject as a done or
-   dropped ticket: a new ticket with `--related <that id>`, no question.
+3. Duplicates are `orch ticket add`'s answer, not yours: it compares the new ticket with this repository's open
+   and in-progress tickets by normalised title, `path:line`, and `file > test name`. Act on its answer in step 6.
 4. Classify each todo: `type` (`bug|feature|chore|question`; a question is a decision to make, not code), `area` (areas
    are one global list shared by every repository, read from `orch ticket area list`; choose by the general meaning of
    the name, since a description may describe another repository; an existing area whenever one fits; if none does,
@@ -72,6 +69,15 @@ area, a dependency cycle, a closed ticket); exit 3 is no such id.
 
    Filing during a factory job: add `--from-job <job id>` (implied when `ORCH_JOB` is set, as under the
    controller) and `--role <name>` when the role that found it is known, so the ticket records where it came from.
+
+   **Filing during a job (an agent):** exit 1 naming an existing ticket means it already covers this problem.
+   Add what you found to it with `orch ticket note NNNN "<what you found>"` and file nothing. Only when you
+   have read it (`orch ticket show NNNN --json`) and it is a different problem, file again with
+   `--not-duplicate-of NNNN` (it links the two as related).
+
+   **Filed for a person:** it is always filed. When the `--json` result's `likelyDuplicates` is non-empty,
+   **question 2**, "Merge into NNNN (title)?" Yes: run `dup <new id> NNNN` (the verb above) on the new ticket;
+   its classification stays (say so in the reply if the new text argues for a higher priority).
 
    Then `orch ticket note <id> "<which of area, priority, effort were given and which guessed>"`.
    Reply one line per ticket: `NNNN  title  area  P?  effort d (~N h)` plus the guess you are least sure of.

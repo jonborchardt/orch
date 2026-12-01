@@ -87,6 +87,7 @@ describe('orch ticket', () => {
         'effort',
         'id',
         'key',
+        'likelyDuplicates',
         'origin',
         'originCommit',
         'originJob',
