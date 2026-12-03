@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { type AdmissionFacts, admits } from '../src/core/admission.ts';
+import {
+  type AdmissionFacts,
+  admits,
+  type AreaTicket,
+  outOfOrderLine,
+  preferIndependent,
+} from '../src/core/admission.ts';
 
 const OK: AdmissionFacts = {
   setting: 2,
@@ -60,5 +66,58 @@ describe('CI-overlap admission (ticket 0289)', () => {
     expect(reads).toBe(0);
     expect(admits(lazy({}))).toBe(true);
     expect(reads).toBe(2);
+  });
+});
+
+describe('admission preference: independent work first (ticket 0290)', () => {
+  const t = (id: number, area: string, related: number[] = []): AreaTicket => ({
+    id,
+    area,
+    related,
+  });
+  const flying = [t(405, 'cli')];
+
+  it('(a) nothing in flight: the first candidate, no note', () => {
+    expect(preferIndependent([t(410, 'cli'), t(412, 'docs')], [])).toEqual({
+      chosen: t(410, 'cli'),
+      note: null,
+    });
+  });
+
+  it('(b) takes the first of another area and names what it passed and why', () => {
+    const r = preferIndependent([t(410, 'cli'), t(411, 'cli'), t(412, 'docs')], flying);
+    expect(r?.chosen.id).toBe(412);
+    expect(r?.note).toEqual({
+      ticketId: 412,
+      ahead: [410, 411],
+      reason: 'area cli is in flight (0405)',
+    });
+    expect(r?.note && outOfOrderLine(r.note)).toBe(
+      '0412 went ahead of 0410, 0411: area cli is in flight (0405)',
+    );
+  });
+
+  it('(c) a related link in either direction counts as the same area', () => {
+    const mine = preferIndependent([t(410, 'docs', [405]), t(412, 'web')], flying);
+    expect(mine?.note).toEqual({
+      ticketId: 412,
+      ahead: [410],
+      reason: 'related to 0405, which is in flight',
+    });
+    const theirs = preferIndependent([t(410, 'docs'), t(412, 'web')], [t(405, 'cli', [410])]);
+    expect(theirs?.chosen.id).toBe(412);
+    expect(theirs?.note?.ahead).toEqual([410]);
+  });
+
+  it('(d) every candidate shares the area: the first, so nothing is refused or delayed', () => {
+    expect(preferIndependent([t(410, 'cli'), t(411, 'cli', [405])], flying)).toEqual({
+      chosen: t(410, 'cli'),
+      note: null,
+    });
+  });
+
+  it('(e) no candidates: nothing', () => {
+    expect(preferIndependent([], flying)).toBeNull();
+    expect(preferIndependent([], [])).toBeNull();
   });
 });

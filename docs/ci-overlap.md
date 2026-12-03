@@ -4,11 +4,13 @@ The design of the first concurrent mode within a repository (ticket 0286, decisi
 [2026-12-02-ci-overlap-first-concurrent-mode](decisions/2026-12-02-ci-overlap-first-concurrent-mode.md),
 which holds the baseline and how a gain is judged).
 
-**Status: built** (steps 1 to 5: 0288, 0350, 0352, 0287, 0351, and 0289, which adds the setting
-and admission; decision
-[2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md)). The mode is opt-in per
-repository and single-job operation stays the default; the first use on a repository is the
-watched run under "Go or no-go". Steps 6 and 7 (0290, 0291) are not built. Names of functions are
+**Status: built** (steps 1 to 6: 0288, 0350, 0352, 0287, 0351, 0289, which adds the setting
+and admission, decision
+[2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md), and 0290, which adds the
+preference and the overlap record, decision
+[2026-12-03-admit-independent-work-first](decisions/2026-12-03-admit-independent-work-first.md)).
+The mode is opt-in per repository and single-job operation stays the default; the first use on a
+repository is the watched run under "Go or no-go". Step 7 (0291) is not built. Names of functions are
 those in `src/ops/run.ts` and `src/ops/runner-state.ts` today; the admission rule is `admits` in
 `src/core/admission.ts`.
 
@@ -44,9 +46,23 @@ row and the session's facts (ticket 0289).
 6. No stop request is present (`orch stop next` or `orch stop`), and the environment check passes
    (no rebuilt `orch`, a valid user `<config>/factory.json`).
 
-The ticket admitted is whatever the queue's existing selection gives: a retake, a stranded
-in-progress ticket, or the first ready one. A ticket that depends on the one in flight is not
-ready, so it is never admitted. Nothing about order changes; ticket 0290 adds a preference later.
+The ticket admitted comes from the queue's selection: a retake, else a stranded in-progress
+ticket, else a ready one. A ticket that depends on the one in flight is not ready, so it is never
+admitted.
+
+Among the ready tickets, independent work goes first (ticket 0290, `preferIndependent` in
+`src/core/admission.ts`): in queue order, the first whose area differs from every in-flight
+ticket's area and that no `related` link joins to one, in either direction. If none is
+independent, the first ready ticket is taken anyway: the preference only reorders, and never
+refuses or delays a ticket. A retake and a stranded ticket are not reordered. With nothing in
+flight the choice is the first ready ticket, as at `maxJobsInFlight` 1. An out-of-order take is
+logged and listed in the session summary under "Taken out of order", with the tickets it went
+ahead of and why.
+
+When a job delivers after another job merged under it, its merge writes a `job.overlap` event:
+the files both changed, whether its base merge was clean, material, or a conflict, and whether a
+stage was repeated. `orch metrics` reports the overlap rate and that rework by concurrency
+setting ([metrics.md](metrics.md#overlap)).
 
 Condition 4 is a choice from the baseline. Under `verification.authority: "ci"` a job visits `ci`
 before review and again at delivery. Admitting during the first visit would make A wait for the

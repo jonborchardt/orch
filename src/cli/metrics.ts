@@ -9,6 +9,7 @@ import {
   LOAD_BUCKETS,
   type Metrics,
   metrics,
+  OVERLAP_GROUPS,
   type Per100,
 } from '../ops/metrics.ts';
 import type { Store } from '../storage/client.ts';
@@ -188,6 +189,16 @@ function formatCorrectives(m: Metrics): string[] {
   ];
 }
 
+function formatOverlap(m: Metrics): string[] {
+  return [
+    'Overlap (merged deliveries another job merged under, by maxJobsInFlight):',
+    ...OVERLAP_GROUPS.map((k) => {
+      const g = m.overlap[k];
+      return `  ${k}: ${n(g.recorded)} of ${n(g.merged)} merged; shared files ${per100(g.shared)}, unreadable ${n(g.unreadable)}; conflicts ${n(g.conflicts)}, material merges ${n(g.material)}, repeated stages ${n(g.repeated)}`;
+    }),
+  ];
+}
+
 export function formatMetrics(m: Metrics): string {
   const f = m.filters;
   const filters = Object.entries(f).flatMap(([k, v]) => (v == null ? [] : [`${k}=${String(v)}`]));
@@ -226,6 +237,8 @@ export function formatMetrics(m: Metrics): string {
     `Child wait: ${dist(m.childWait)}`,
     '',
     ...formatCosts(m),
+    '',
+    ...formatOverlap(m),
     '',
     ...formatCorrectives(m),
   ].join('\n');

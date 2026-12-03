@@ -249,6 +249,33 @@ the last commit to touch lines a bug fix changed, not proof that the job introdu
 `n of m (rate)`, and the rate is `n/a` (`null`) when `m` is 0. The filters apply through the
 corrected job. Grouping by orch build is `--build`. The rates read 0 until causes are recorded.
 
+## Overlap
+
+`overlap` reports what merging under other jobs cost, from the `job.overlap` event `recordMerge`
+writes on a delivered job when another job of the same repository merged after it was created
+(ticket 0290, decision
+[2026-12-03-admit-independent-work-first](decisions/2026-12-03-admit-independent-work-first.md)).
+Each value is given per concurrency setting: `2` for a job with any `runner.session` event that
+says `maxJobsInFlight: 2`, `1` for a job with such events and none at 2 (an event without the
+field counts as 1), `manual` for a job with none. The groups are formed inside the cohort, after
+every filter; `--max-in-flight 1` keeps a job that had sessions at both settings, and that job is
+still in group `2`.
+
+| metric          | definition                                                                             | source        | denominator       | kind  |
+| --------------- | -------------------------------------------------------------------------------------- | ------------- | ----------------- | ----- |
+| Merged          | Completed cohort jobs with a verified merge                                            | `pr.merged`   | none (a count)    | exact |
+| Recorded        | Of those, jobs with a `job.overlap` event: another job merged under them               | `job.overlap` | merged deliveries | exact |
+| Shared files    | Records whose `files` names at least one file (the overlap rate); `n of m (per 100)`   | `job.overlap` | records           | exact |
+| Unreadable      | Records whose `files` is `null` (a Git read failed); in the denominator, never shared  | `job.overlap` | none (a count)    | exact |
+| Conflicts       | Records whose `integration` is `conflict`                                              | `job.overlap` | none (a count)    | exact |
+| Material merges | Records whose `integration` is `material`                                              | `job.overlap` | none (a count)    | exact |
+| Repeated stages | Records with `repeated`: a rework for a base integration, or a reopen for a moved base | `job.overlap` | none (a count)    | exact |
+
+Deliveries from before the event existed have no record; they are in `merged` and not in
+`recorded`, so they never read as "no overlap". This job's files are
+`merge-base(head, base)..head`; another merge's are `mergeCommit^1..mergeCommit`, so a rebase
+merge a person made on GitHub contributes only its last commit.
+
 ## Intermittent-failure rate per repository
 
 Not a line of `orch metrics`. Its source is `orch verify history --repo <repo> [--days <N>]`

@@ -137,6 +137,23 @@ export interface CorrectiveRates {
   confirmedOrInferred: Per100;
 }
 
+export const OVERLAP_GROUPS = ['1', '2', 'manual'] as const;
+
+/** Overlap among one group's merged deliveries, from their `job.overlap` events (docs/metrics.md). */
+export interface OverlapGroup {
+  /** Completed cohort jobs with a verified merge. */
+  merged: number;
+  /** Of those, the ones another job merged under: they carry a record. */
+  recorded: number;
+  /** Records with at least one shared file, of the records: the overlap rate. */
+  shared: Per100;
+  /** Records whose file lists Git could not read; counted in `shared.of`, never as shared. */
+  unreadable: number;
+  conflicts: number;
+  material: number;
+  repeated: number;
+}
+
 export interface Metrics {
   filters: Required<{ [K in keyof MetricsFilter]: MetricsFilter[K] | null }>;
   /** The cohort: finished jobs matching the filters. */
@@ -213,6 +230,11 @@ export interface Metrics {
     of: number;
   };
   /**
+   * By concurrency setting: `2` when any `runner.session` of the job says `maxJobsInFlight: 2`,
+   * `1` for any other job with one, `manual` for a job with none.
+   */
+  overlap: Record<(typeof OVERLAP_GROUPS)[number], OverlapGroup>;
+  /**
    * Corrective tickets per 100 merged cohort jobs, from recorded causes (`ticket_causes`).
    * `suspected` counts tickets with a suspected cause and is in no rate; rejected causes are ignored.
    */
@@ -229,6 +251,7 @@ export interface Metrics {
 }
 
 const JOB_EVENTS = [
+  'job.overlap',
   'stage.started',
   ...ENDS,
   'job.completed',
@@ -540,6 +563,51 @@ const per100 = (n: number, of: number): Per100 => ({
   of,
   per100: of === 0 ? null : (100 * n) / of,
 });
+
+/** The overlap counts of the merged deliveries among `completed`, by concurrency setting. */
+function overlaps(
+  completed: readonly Job[],
+  eventsOf: (j: Job) => readonly Event[],
+): Metrics['overlap'] {
+  const tally = () => ({
+    merged: 0,
+    recorded: 0,
+    shared: 0,
+    unreadable: 0,
+    conflicts: 0,
+    material: 0,
+    repeated: 0,
+  });
+  const by = { '1': tally(), '2': tally(), manual: tally() };
+  for (const j of completed) {
+    const events = eventsOf(j);
+    if (!events.some((e) => verifiedMerge(e) && e.payload['verified'] === true)) continue;
+    const sessions = events.filter((e) => e.type === 'runner.session');
+    const g =
+      by[
+        sessions.some((e) => e.payload['maxJobsInFlight'] === 2)
+          ? '2'
+          : sessions.length > 0
+            ? '1'
+            : 'manual'
+      ];
+    g.merged += 1;
+    const p = events.find((e) => e.type === 'job.overlap')?.payload;
+    if (p === undefined) continue;
+    g.recorded += 1;
+    const files = p['files'];
+    if (!Array.isArray(files)) g.unreadable += 1;
+    else if (files.length > 0) g.shared += 1;
+    if (p['integration'] === 'conflict') g.conflicts += 1;
+    if (p['integration'] === 'material') g.material += 1;
+    if (p['repeated'] === true) g.repeated += 1;
+  }
+  const group = (g: ReturnType<typeof tally>): OverlapGroup => ({
+    ...g,
+    shared: per100(g.shared, g.recorded),
+  });
+  return { '1': group(by['1']), '2': group(by['2']), manual: group(by.manual) };
+}
 
 /** Distinct tickets among `causes` with a status `counts` admits. */
 function tickets(causes: readonly TicketCause[], counts: readonly string[]): number {
@@ -971,6 +1039,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     },
     verificationWait: dist(ofType('verification.started').map(waited)),
     failureByLoad: { buckets, n: loaded, of: runs.length },
+    overlap: overlaps(completed, eventsOf),
     correctives: correctives(store, ids),
   };
 }
