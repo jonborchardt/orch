@@ -207,7 +207,9 @@ and job in flight with stage, status, and repository, what it waits on (`agent`,
 controller waits (a limit, a slow checkout, or the empty queue: what for, and until when), any
 pending stop request, one
 sentence saying what happens next, and how the last finished session ended (its reason and the
-done-of-attempted count). Everything except the controller's own record is read from the job
+done-of-attempted count). A session whose record holds two tickets in flight (reachable only once
+ticket 0289 lands; `docs/ci-overlap.md`) prints the ticket, job, and waiting lines once per
+ticket, in the order they were taken, and `--json` lists them in `inFlight`. Everything except the controller's own record is read from the job
 row. The dashboard's Tickets section shows the same, read-only, from `GET /api/runner`.
 
 ### 8. `orch stop next`: finish this ticket, then exit

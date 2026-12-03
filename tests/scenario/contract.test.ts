@@ -14,7 +14,7 @@ import {
 } from '../../src/core/workflow.ts';
 import { TICKET_OUTCOMES } from '../../src/ops/runner-state.ts';
 import { OP_NAMES } from './ops.ts';
-import { type Covered, COVERAGE, coverageProblems, POOL } from './walk.ts';
+import { type Covered, COVERAGE, coverageProblems, POOL, TWO_IN_FLIGHT } from './walk.ts';
 
 const LISTS: [string, readonly string[], Record<string, Covered>][] = [
   ['ACTIONS', ACTIONS, COVERAGE.actions],
@@ -22,6 +22,7 @@ const LISTS: [string, readonly string[], Record<string, Covered>][] = [
   ['RUN_ENDING_CODES', RUN_ENDING_CODES, COVERAGE.runEndingCodes],
   ['REPO_ENDING_CODES', REPO_ENDING_CODES, COVERAGE.repoEndingCodes],
   ['TICKET_ENDING_CODES', TICKET_ENDING_CODES, COVERAGE.ticketEndingCodes],
+  ['TWO_IN_FLIGHT', TWO_IN_FLIGHT, COVERAGE.twoInFlight],
 ];
 
 describe('harness membership', () => {

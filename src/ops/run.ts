@@ -19,6 +19,7 @@ import {
   UsageError,
   ValidationError,
 } from '../core/errors.ts';
+import { nextChild, type SlotEntry } from '../core/child-slot.ts';
 import { apiUnreachable, claudeLimit, limitUntil } from '../core/claude-limit.ts';
 import { runForeground } from '../core/exec.ts';
 import { installRoot, jobArtifactDir } from '../core/paths.ts';
@@ -346,6 +347,8 @@ interface Run {
   entries: Entry[];
   /** The entry a wait holds the loop for (`holding`); null between steps. */
   busy: Entry | null;
+  /** The job whose child exited last, until the switching rule was asked once (`nextChild`). */
+  exited: string | null;
   /**
    * Seconds waited in a row on limits and outages, and how many waits: once per run, since they
    * describe the account. Started again whenever an entry starts on a job (`enter`).
@@ -378,10 +381,18 @@ interface Entry {
   /** Claude sessions in a row that did not move the job. */
   idle: number;
   /**
-   * The current `ci` visit: the lease it holds, its reads, and its GitHub failures in a row (the
-   * transient ones apart). Null outside a visit.
+   * When a step first found the job needing a Claude session, since its last one (`childWaitMs`
+   * on `runner.session`); null while it needs none. Evidence only.
    */
-  ci: { token: string; reads: number; failures: number; transient: number } | null;
+  needAt: number | null;
+  /** `orch resume` continues it and it has needed a session ever since: this process did not see the need arise. */
+  blind: boolean;
+  /**
+   * The current `ci` visit: the lease it holds, its reads, and its GitHub failures in a row (the
+   * transient ones apart). `token` is null in a visit that began with two tickets in flight:
+   * each read then claims and releases on its own (`stepCi`). Null outside a visit.
+   */
+  ci: { token: string | null; reads: number; failures: number; transient: number } | null;
   /** The merge under way: `mergeJob` calls, mergeability waits, and transient retries. */
   merge: { attempts: number; waits: number; retries: number } | null;
   /** The slow-checkout wait at dispatch: seconds waited in a row, and how many waits. */
@@ -551,6 +562,8 @@ interface ChildRun {
 async function runChild(run: Run, job: Job): Promise<ChildRun> {
   const { store, session } = run;
   run.assertOwned();
+  // One child slot: `runLoop` is the only caller, and it awaits each session to its exit.
+  if (session.child !== null) throw new Error('unreachable: a Claude child is already running');
   // Claim under the controller's name and make sure the worktree exists: the child's own
   // `orch factory resume` then renews this claim instead of meeting a foreign lease.
   const resumed = resumeFactoryJob(store, job.id, {
@@ -621,6 +634,7 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
   }
   if (lost !== null) throw lost;
   session.child = null;
+  run.exited = job.id;
   run.save();
   return { exit, stopped, pid: child.pid, sessionId };
 }
@@ -634,9 +648,10 @@ function readCi(
   run: Run,
   jobId: string,
   ci: NonNullable<Entry['ci']>,
+  token: string,
 ): 'stopped' | Blocked | number | null {
   const { store } = run;
-  const auth = { token: ci.token };
+  const auth = { token };
   if (ci.reads >= run.ciMaxPolls) {
     return {
       code: 'ci-pending',
@@ -680,23 +695,38 @@ function readCi(
 /**
  * End the entry's `ci` visit: the lease taken at its first read goes back for whoever continues
  * the job. Completing released it already, and after a lost lock it is left for the controller
- * that took over (same name). The one place a visit's claim is released.
+ * that took over (same name). The one place a visit-long claim is released; a visit that claims
+ * per read holds none here.
  */
 function endVisit(run: Run, e: Entry): void {
   const { ci } = e;
   const jobId = jobOf(run, e);
   if (ci === null || jobId === null) return;
   e.ci = null;
-  releaseIfHeld(run, jobId, ci.token);
+  if (ci.token !== null) releaseIfHeld(run, jobId, ci.token);
 }
 
-/** The `ci` half of `step`: one read, then the entry is due again or its visit ends. */
+/** The controller's claim on a job it reads CI for: under its own name, with the worktree there. */
+function claimForCi(run: Run, jobId: string): string {
+  run.assertOwned();
+  return resumeFactoryJob(run.store, jobId, { session: RUNNER_SESSION, source: 'controller' })
+    .token;
+}
+
+/**
+ * The `ci` half of `step`: one read, then the entry is due again or its visit ends. A visit
+ * without a lease of its own (two tickets in flight when it began) claims for this read and
+ * releases after it, as `observeCi` does, so the job is unheld between steps; a claim another
+ * session refuses ends the entry as `ownership` (`endFailed`), never a takeover.
+ */
 function stepCi(run: Run, e: Entry, jobId: string, ci: NonNullable<Entry['ci']>): void {
   let r: ReturnType<typeof readCi> = null;
+  let own: string | null = null;
   try {
-    r = readCi(run, jobId, ci);
+    r = readCi(run, jobId, ci, ci.token ?? (own = claimForCi(run, jobId)));
   } finally {
     // Also when the read threw.
+    if (own !== null) releaseIfHeld(run, jobId, own);
     if (typeof r !== 'number') endVisit(run, e);
   }
   if (typeof r === 'number') e.due = r;
@@ -737,15 +767,16 @@ async function waitOut(
  * or is due at once, and its next step reads the job row for where the session left it. A limit
  * or an outage is waited out here (`waitOut`) before the same job is launched again.
  */
-async function launchJob(run: Run, e: Entry, job: Job): Promise<void> {
+async function launchJob(run: Run, e: Entry, job: Job, at: number): Promise<void> {
   try {
-    await launchOnce(run, e, job);
+    await launchOnce(run, e, job, at);
   } catch (err) {
     endFailed(run, e, job.id, err);
   }
 }
 
-async function launchOnce(run: Run, e: Entry, job: Job): Promise<void> {
+/** `at`: when the loop gave the entry the slot (`runLoop`), for `childWaitMs`. */
+async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<void> {
   const { store } = run;
   const jobId = job.id;
   // Seconds waited in a row on limits and outages, and how many waits (`run.limit`); a launch
@@ -774,6 +805,15 @@ async function launchOnce(run: Run, e: Entry, job: Job): Promise<void> {
   const mark = maxEventId(store.db);
   const before = progressOf(store, job);
   const startedMs = Date.now();
+  // Evidence only (ticket 0352): the tickets in flight when the child started, and how long the
+  // job waited for the slot, from the step that first found it needing a session to the pass
+  // that gave it the slot (0 when that is the same pass). Nothing decides from it.
+  const slot = {
+    inFlight: run.session.inFlight.length,
+    ...(e.blind ? {} : { childWaitMs: Math.max(0, at - (e.needAt ?? at)) }),
+  };
+  e.blind = false;
+  e.needAt = null;
   const { exit, stopped, pid, sessionId } = await runChild(run, job);
   const after = getJob(store.db, jobId);
   const moved = progressOf(store, after) !== before;
@@ -795,6 +835,7 @@ async function launchOnce(run: Run, e: Entry, job: Job): Promise<void> {
       sessionId,
       stderrTail: exit.stderrTail ?? null,
       result: exit.result ?? null,
+      ...slot,
       ...pickOf(run.session.inFlight.find((e) => e.jobId === jobId)),
       ...idsOf(run),
     },
@@ -1265,8 +1306,9 @@ function enter(run: Run, e: Entry, jobId: string): void {
 /**
  * Where the entry's job is, read from its row: a result when the job is cancelled, waits for a
  * person, waits on another ticket, or a stop was requested; the start of a merge when it is
- * completed; the start of a `ci` visit (one lease, taken here and released by `endVisit`) when it
- * waits for a verdict. Returns the row when the job needs a Claude session instead.
+ * completed; the start of a `ci` visit (one lease, taken here and released by `endVisit`, unless
+ * two tickets are in flight) when it waits for a verdict. Returns the row when the job needs a
+ * Claude session instead.
  */
 function place(run: Run, e: Entry, jobId: string): Job | null {
   const { store, session } = run;
@@ -1313,14 +1355,21 @@ function place(run: Run, e: Entry, jobId: string): Job | null {
     return null;
   }
   if (job.stage !== 'ci' || job.prUrl === null) return job;
-  run.assertOwned();
-  const { token } = resumeFactoryJob(store, jobId, {
-    session: RUNNER_SESSION,
-    source: 'controller',
-  });
+  // With two tickets in flight each read claims on its own (`stepCi`), so a job with no child is
+  // unheld between steps; a session with one keeps the visit-long lease it always had.
+  const token = session.inFlight.length > 1 ? null : claimForCi(run, jobId);
   e.ci = { token, reads: 0, failures: 0, transient: 0 };
   return null;
 }
+
+/** What the switching rule (`nextChild`) is told about a job, read from its row and ticket links. */
+const slotEntry = (store: Store, job: Job): SlotEntry => ({
+  jobId: job.id,
+  terminal: TERMINAL_STATUSES.includes(job.status),
+  needsHuman: job.stage === 'needs-human',
+  waiting: waitingOn(store.db, job).length > 0,
+  ciWithPr: job.stage === 'ci' && job.prUrl !== null,
+});
 
 /** What one `step` did, for tests (`RunOptions.onStep`). */
 export interface StepTrace {
@@ -1338,7 +1387,7 @@ export interface StepTrace {
  * the child slot). Nothing waits in here. Called by the loop, and through `stepOthers` on every
  * poll of a running child and of `waitOut`.
  */
-function step(run: Run, e: Entry): Job | null {
+function step(run: Run, e: Entry, at = Date.now()): Job | null {
   const jobId = jobOf(run, e);
   if (e.result !== null || jobId === null) return null;
   let needs: Job | null = null;
@@ -1355,6 +1404,9 @@ function step(run: Run, e: Entry): Job | null {
   } catch (err) {
     endFailed(run, e, jobId, err);
   }
+  // Evidence only: when the need for a session arose. A step that found none saw the next arise.
+  e.needAt = needs === null ? null : (e.needAt ?? at);
+  if (needs === null) e.blind = false;
   // `place` returns a row only when it left the entry without a result.
   run.onStep?.({ ticketId: e.ticketId, op, due: needs !== null || hasResult(e) ? null : e.due });
   return needs;
@@ -1366,9 +1418,8 @@ const hasResult = (e: Entry): boolean => e.result !== null;
 /**
  * Every poll of a wait that holds the loop (a running child, `waitOut`) calls this before it
  * pauses `ms`: the entries the wait is not for go on, each stepped when due. With one entry in
- * flight there is none.
- * ponytail: an entry that gets its result or needs a session here waits for the loop to come
- * back to it; ticket 0352 adds the second entry and decides the switching.
+ * flight there is none. An entry that gets its result or needs a session here waits for the loop
+ * to come back to it: the child slot is given only there (`nextChild`), never during a wait.
  */
 function stepOthers(run: Run, ms: number): void {
   for (const e of run.entries) {
@@ -1618,8 +1669,9 @@ export function queueNext(store: Store, session: RunnerSession) {
 
 /**
  * Take a ticket: it is in flight from here (counted as an attempt unless `orch resume` continues
- * it), and `begin` dispatches its job or finds the one it has. One entry at a time: nothing is
- * taken while another is in flight (ticket 0352 lifts that).
+ * it), and `begin` dispatches its job or finds the one it has. The queue takes one at a time:
+ * only the entries of the record `orch resume` continues (`first`) join another in flight, and
+ * nothing admits a second ticket (ticket 0289).
  */
 async function take(
   run: Run,
@@ -1629,8 +1681,8 @@ async function take(
   counted = true,
 ): Promise<void> {
   const { store, session } = run;
-  if (run.entries.length > 0) {
-    throw new Error('unreachable: a ticket is taken only while none is in flight');
+  if (run.entries.length > 0 && how !== 'first') {
+    throw new Error('unreachable: the queue takes a ticket only while none is in flight');
   }
   // Taken: the ticket is in flight, its job not known yet (`begin` names it).
   const taken: InFlight = { ticketId, pick, jobId: null };
@@ -1653,6 +1705,8 @@ async function take(
     retry: '',
     relands: 0,
     idle: 0,
+    needAt: null,
+    blind: !counted,
     ci: null,
     merge: null,
     checkout: { waited: 0, waits: 0 },
@@ -1665,25 +1719,44 @@ async function take(
 
 /**
  * An entry whose result is known leaves the loop: the mail report, the result on the session
- * record, and its removal from the list, in that order.
+ * record, and its removal from the list, in that order. A result that ends the run for good
+ * (not resumably) takes every other entry with it, in the same write: each is recorded `blocked`
+ * with the same code (`out`: a `runner.stopped` event, its job released and otherwise left as it
+ * is, a stranded in-progress ticket for the next `orch start`), so no entry is left without one.
  */
 async function settle(run: Run, e: Entry, ran: TicketResult): Promise<TicketResult> {
   const { store, session } = run;
   run.assertOwned();
   await reportJobMail(store, e.mark);
   // The snapshot the retake rule compares with later (`nextRetake`).
-  const job = ran.jobId === null ? null : getJob(store.db, ran.jobId);
-  const result: TicketResult = {
-    ...ran,
-    endedAt: now(),
-    prState: job?.prState ?? null,
-    ciHead: job?.ciHead ?? null,
+  const stamped = (r: TicketResult): TicketResult => {
+    const job = r.jobId === null ? null : getJob(store.db, r.jobId);
+    return { ...r, endedAt: now(), prState: job?.prState ?? null, ciHead: job?.ciHead ?? null };
   };
+  const result = stamped(ran);
   session.results = [...session.results.filter((r) => r.ticketId !== e.ticketId), result];
-  // A stopped ticket, or one that ended the run resumably, stays the one in flight, for
-  // `orch resume`; a whole-queue `checkout-timeout` suspends its repository instead.
-  if (result.outcome !== 'stopped' && !(resumable(result.code) && ends(session, result))) {
-    session.inFlight = session.inFlight.filter((x) => x.ticketId !== e.ticketId);
+  const ending = result.outcome !== 'done' && result.outcome !== 'stopped' && ends(session, result);
+  // A stopped ticket, or one that ended the run resumably, stays in flight with every other
+  // entry, for `orch resume`; a whole-queue `checkout-timeout` suspends its repository instead.
+  if (result.outcome !== 'stopped' && !(ending && resumable(result.code))) {
+    const leaving = ending ? [...run.entries] : [e];
+    const others: TicketResult[] = [];
+    for (const o of leaving) {
+      if (o === e) continue;
+      endVisit(run, o);
+      if (o.result === null) {
+        const code = result.code ?? result.outcome;
+        const reason = `the session ended on ticket ${e.ticket.key}: ${result.reason}`;
+        out(run, o, 'blocked', reason, jobOf(run, o), 'orch start continues it', code);
+      }
+      await reportJobMail(store, o.mark);
+      if (o.result !== null) others.push(stamped(o.result));
+    }
+    const gone = new Set(leaving.map((x) => x.ticketId));
+    // The ending result stays last: `ends` reads the one just before it.
+    session.results = [...session.results.filter((r) => !gone.has(r.ticketId)), ...others, result];
+    session.inFlight = session.inFlight.filter((x) => !gone.has(x.ticketId));
+    run.entries = run.entries.filter((x) => !leaving.includes(x) || x === e);
   }
   run.save();
   run.entries = run.entries.filter((x) => x !== e);
@@ -1732,12 +1805,13 @@ async function runLoop(
           return run.halted.reason;
         }
       }
+      // Every entry `orch resume` continues is taken before any is stepped, in admission order.
+      const first = queued.shift();
+      if (first !== undefined) {
+        await take(run, first.ticketId, first.pick, 'first', counted);
+        continue;
+      }
       if (run.entries.length === 0) {
-        const first = queued.shift();
-        if (first !== undefined) {
-          await take(run, first.ticketId, first.pick, 'first', counted);
-          continue;
-        }
         if (run.stopNow()) return null;
         if (stopRequests(store.paths, run.slot).next)
           return 'stopped after the current ticket (orch stop next)';
@@ -1791,12 +1865,24 @@ async function runLoop(
         await take(run, next.id, resume === undefined ? 'ready' : 'resume', 'next');
         continue;
       }
+      // Step every entry that is due; then the one child slot goes to one of those that need a
+      // Claude session, by the switching rule. Awaited to its exit: no second child can start.
+      const needing: (SlotEntry & { e: Entry; job: Job })[] = [];
+      const at = Date.now();
       for (const e of run.entries) {
         if (e.result !== null || e.due > 0) continue;
-        const job = step(run, e);
-        if (job !== null) await holding(run, e, () => launchJob(run, e, job));
+        const job = step(run, e, at);
+        if (job !== null) needing.push({ ...slotEntry(store, job), e, job });
       }
+      // A result is settled before the slot is given: it may have ended the run. `run.exited`
+      // holds for the pass that does choose.
       if (run.entries.some((e) => e.result !== null)) continue;
+      const next = nextChild(needing, run.exited);
+      run.exited = null;
+      if (next !== null) {
+        await holding(run, next.e, () => launchJob(run, next.e, next.job, at));
+        continue;
+      }
       // Count down to the earliest due entry as `run.wait` always did: in `pollMs` slices, ended
       // early only by a stop-now request, which the entry's next step answers.
       const seconds = Math.max(0, Math.min(...run.entries.map((e) => e.due)));
@@ -1984,6 +2070,7 @@ async function drive(
     halted: null,
     entries: [],
     busy: null,
+    exited: null,
     limit: { waited: 0, waits: 0 },
     onStep: opts.onStep,
   };
@@ -2043,8 +2130,9 @@ async function drive(
       entry('end', { code: 'stopped', reason: stop });
       return summarize(store, session, stop, true);
     }
-    // Only a resumably ended ticket is still in flight here (`settle`): the run ended on it, and
-    // the session stays unfinished with it, so `orch resume` continues it.
+    // Only after a resumably ended ticket is anything still in flight here (`settle`): the run
+    // ended on it, and the session stays unfinished with every entry, so `orch resume` continues
+    // them.
     const limited = session.results.find(
       (r) => inFlightOf(session, r.ticketId) !== undefined && resumable(r.code),
     );
@@ -2284,6 +2372,9 @@ function orphanRefusal(
   );
 }
 
+/** Why a session `orch stop` discarded is finished; its tickets in flight stay on the record. */
+export const DISCARDED_REASON = 'discarded by orch stop after an interruption';
+
 export interface StopResult {
   requested: keyof StopRequests;
   /** The live controller's PID; null when the session was already interrupted. */
@@ -2324,15 +2415,29 @@ export function stopSession(
     throw new ValidationError('No factory session is running or interrupted; nothing to stop.');
   }
   const { key: slot, pid, session } = target;
+  // With two tickets in flight every message names each; with one they read as they always did.
+  const keys = (session?.finished === null ? session.inFlight : []).map((e) =>
+    ticketKey(e.ticketId),
+  );
+  const two = keys.length > 1;
+  const jobsKept = two
+    ? `The jobs of tickets ${keys.join(' and ')} are kept as they were`
+    : 'Its job is kept as it was';
   if (which === 'next') {
     requestStop(paths, 'next', slot);
     return {
       requested: 'next',
       pid,
       message:
-        pid === null
-          ? 'Recorded for the interrupted session: orch resume finishes its current ticket, then exits.'
-          : 'The controller finishes its current ticket (re-land included), then exits.',
+        (pid === null
+          ? 'Recorded for the interrupted session: orch resume finishes '
+          : 'The controller finishes ') +
+        (two
+          ? `tickets ${keys.join(' and ')} (re-lands included), one Claude session at a time`
+          : pid === null
+            ? 'its current ticket'
+            : 'its current ticket (re-land included)') +
+        ', then exits.',
     };
   }
   if (pid !== null) {
@@ -2343,9 +2448,9 @@ export function stopSession(
       requested: 'now',
       pid,
       message:
-        slotPid(paths, slot) === null
-          ? 'The controller stopped. Its job is kept as it was; orch resume continues the session.'
-          : 'Stop requested; the controller has not exited yet (see orch status).',
+        slotPid(paths, slot) !== null
+          ? 'Stop requested; the controller has not exited yet (see orch status).'
+          : `The controller stopped. ${jobsKept}; orch resume continues the session.`,
     };
   }
   if (session === null) throw new Error('unreachable: an open session exists');
@@ -2361,7 +2466,7 @@ export function stopSession(
       const problem = jobId === null ? null : leave(store, jobId);
       kept ??= problem;
     }
-    const reason = 'discarded by orch stop after an interruption';
+    const reason = DISCARDED_REASON;
     writeSession(paths, { ...session, child: null, finished: { at: now(), reason } }, slot);
     appendSessionLog(paths, slot, release, {
       kind: 'end',
@@ -2378,12 +2483,28 @@ export function stopSession(
     requested: 'now',
     pid: null,
     message:
-      'The interrupted session was discarded. Its job is kept as it was' +
-      (session.inFlight.length === 0
+      `The interrupted session was discarded. ${jobsKept}` +
+      (keys.length === 0
         ? '.'
-        : `; ${session.inFlight.map((e) => `orch do ${ticketKey(e.ticketId)}`).join(', ')} continues it.`) +
+        : `; ${keys.map((k) => `orch do ${k}`).join(', then ')} ${two ? 'continue them' : 'continues it'}.`) +
       (kept === null ? '' : ` The job's lease could not be released: ${kept}`),
   };
+}
+
+/** One ticket in flight as `orch status` shows it, read from its job row. */
+export interface InFlightStatus {
+  ticket: string;
+  /** How the queue took it (`InFlight.pick`); null for `orch do` and older records. */
+  pick: 'resume' | 'ready' | null;
+  job: string | null;
+  repo: string | null;
+  stage: Job['stage'] | null;
+  status: Job['status'] | null;
+  /** What the ticket is waiting on. */
+  waiting: 'agent' | 'ci' | 'merge' | 'human' | null;
+  /** The recorded Claude child, on the entry it was started for; null on any other. */
+  childPid: number | null;
+  childAlive: boolean;
 }
 
 /** One open controller slot: a live controller, or a session nobody is running. */
@@ -2400,19 +2521,13 @@ export interface ControllerStatus {
   repo: string | null;
   startedAt: string | null;
   stop: StopRequests;
-  current: {
-    ticket: string;
-    /** How the queue took it (`InFlight.pick`); null for `orch do` and older records. */
-    pick: 'resume' | 'ready' | null;
-    job: string | null;
-    repo: string | null;
-    stage: Job['stage'] | null;
-    status: Job['status'] | null;
-    /** What the ticket is waiting on. */
-    waiting: 'agent' | 'ci' | 'merge' | 'human' | null;
-    childPid: number | null;
-    childAlive: boolean;
-  } | null;
+  /**
+   * The ticket in flight that holds the Claude child, else the one next to get it (`nextChild`),
+   * else the first; null when none is in flight.
+   */
+  current: InFlightStatus | null;
+  /** Every ticket in flight, in admission order (today one; two only in a record that holds two). */
+  inFlight: InFlightStatus[];
   /**
    * What a live controller waits for before relaunching its job (`RunnerSession.wait`), and
    * until when; null when it is not waiting out a limit or an outage.
@@ -2470,17 +2585,20 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
   const { pid } = slot;
   const stop = stopRequests(store.paths, slot.key);
   const session = slot.session?.finished === null ? slot.session : null;
-  let current: ControllerStatus['current'] = null;
-  // ponytail: `current` shows the first entry; a status list of all is ticket 0352.
-  const entry = session?.inFlight[0];
-  if (session !== null && entry !== undefined) {
+  const entries = session?.inFlight ?? [];
+  const child = session?.child ?? null;
+  const slots: SlotEntry[] = [];
+  const inFlight = entries.map((entry): InFlightStatus => {
     let job: Job | null = null;
     try {
       if (entry.jobId !== null) job = getJob(store.db, entry.jobId);
     } catch {
       /* the record names a job this database does not have */
     }
-    current = {
+    if (job !== null) slots.push(slotEntry(store, job));
+    // One child: with one entry it is that entry's, as it always was shown.
+    const has = child !== null && (entries.length === 1 || child.jobId === entry.jobId);
+    return {
       ticket: ticketKey(entry.ticketId),
       pick: entry.pick,
       job: entry.jobId,
@@ -2497,10 +2615,17 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
               : job.stage === 'ci'
                 ? 'ci'
                 : 'agent',
-      childPid: session.child?.pid ?? null,
-      childAlive: childMayBeAlive(session),
+      childPid: has ? child.pid : null,
+      childAlive: has && session !== null && childMayBeAlive(session),
     };
-  }
+  });
+  // The entry with the child, else the one the switching rule gives the slot next, else the first.
+  const slotNext = nextChild(slots, null);
+  const current =
+    inFlight.find((e) => e.childPid !== null) ??
+    inFlight.find((e) => slotNext !== null && e.job === slotNext.jobId) ??
+    inFlight[0] ??
+    null;
   const wait = pid === null ? null : (session?.wait ?? null);
   const after =
     stop.next || session?.mode === 'ticket' ? 'then exit' : 'then take the next ready ticket';
@@ -2510,14 +2635,35 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
       ? `The controller is gone but its Claude process (PID ${String(current.childPid)}) may still be running; ` +
         'orch resume checks whether that PID is still the same process, and continues once it is not.'
       : 'The controller is gone. orch resume continues the session; orch stop discards it.';
-  } else if (stop.now) next = 'Stopping now: the current job is kept as it is.';
+  } else if (stop.now)
+    next =
+      inFlight.length > 1
+        ? 'Stopping now: both jobs are kept as they are.'
+        : 'Stopping now: the current job is kept as it is.';
+  else if (wait !== null && inFlight.length > 1)
+    next = `Waiting for ${wait.reason} at ${wait.until}, then continue tickets ${inFlight.map((e) => e.ticket).join(' and ')}.`;
   else if (wait !== null && current !== null)
     next = `Waiting for ${wait.reason} at ${wait.until}, then continue ticket ${current.ticket}.`;
   else if (wait !== null)
     next = `Waiting for ${wait.reason} until ${wait.until} at the latest, then take the next workable ticket or end.`;
   else if (current === null)
     next = `Resume a stranded in-progress ticket, else select the next ready one${stop.next ? ', unless stopped' : ''}.`;
-  else {
+  else if (inFlight.length > 1) {
+    // What each ticket waits for, the one with (or next to get) the child slot first.
+    const parts = [current, ...inFlight.filter((e) => e !== current)].map((e) =>
+      e.waiting === 'ci'
+        ? `read CI for ticket ${e.ticket} and merge it when it passes`
+        : e.waiting === 'merge'
+          ? `merge the verified PR of ticket ${e.ticket}`
+          : e.waiting === 'human'
+            ? `report that ticket ${e.ticket} waits for a person`
+            : e === current
+              ? `run ticket ${e.ticket} through the factory`
+              : `run ticket ${e.ticket} through the factory once the Claude session of ticket ${current.ticket} ends`,
+    );
+    const text = `${parts.join('; ')}; ${after}.`;
+    next = text.charAt(0).toUpperCase() + text.slice(1);
+  } else {
     const doing = {
       agent: 'Run the job through the factory',
       ci: 'Wait for the CI verdict on GitHub',
@@ -2536,6 +2682,7 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
     startedAt: session?.startedAt ?? null,
     stop,
     current,
+    inFlight,
     wait,
     next,
   };

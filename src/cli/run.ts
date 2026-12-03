@@ -96,8 +96,8 @@ function controllerLines(s: ControllerStatus): string[] {
         `started ${s.startedAt ?? '?'}`,
     );
   }
-  if (s.current !== null) {
-    const c = s.current;
+  // One ticket in flight is `current`, printed as it always was; two are listed in admission order.
+  for (const c of s.inFlight.length > 1 ? s.inFlight : s.current === null ? [] : [s.current]) {
     lines.push(`ticket      ${c.ticket}${c.pick === null ? '' : ` (pick ${c.pick})`}`);
     if (c.job !== null) {
       lines.push(`job         ${c.job} ${c.stage ?? '?'}/${c.status ?? '?'} (${c.repo ?? '?'})`);
@@ -108,7 +108,8 @@ function controllerLines(s: ControllerStatus): string[] {
     }
   }
   if (s.wait !== null) lines.push(`wait        ${s.wait.reason}, until ${s.wait.until}`);
-  const stops = [s.stop.next ? 'after the current ticket' : '', s.stop.now ? 'now' : ''];
+  const after = s.inFlight.length > 1 ? 'after these tickets' : 'after the current ticket';
+  const stops = [s.stop.next ? after : '', s.stop.now ? 'now' : ''];
   lines.push(`stop        ${stops.filter(Boolean).join(', ') || 'not requested'}`);
   lines.push(`next        ${s.next}`);
   return lines;
