@@ -1734,7 +1734,7 @@ async function drive(
           ? []
           : [{ ticketId: session.ticket, pick: null }]
         : resuming
-          ? session.inFlight.map(({ ticketId, pick }) => ({ ticketId, pick }))
+          ? session.inFlight
           : [];
     if (firsts.length > 0 && run.environment() === null) {
       for (const { ticketId, pick } of firsts) {
