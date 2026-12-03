@@ -233,7 +233,9 @@ describe('formatPlan', () => {
           runId: 12,
           head: 'abc1234def',
           check: 'check',
-          tests: [{ file: 'web/src/App.test.tsx', name: 'Loading > shows Refreshing' }],
+          tests: [
+            { file: 'web/src/App.test.tsx', name: 'Loading > shows Refreshing', ticket: null },
+          ],
           rule: 'unchanged-file',
           reason,
           at: '2026-11-18T00:00:00.000Z',
@@ -252,7 +254,10 @@ describe('formatPlan', () => {
           runId: 12,
           head: 'abc1234def',
           check: 'check',
-          tests: [{ file: 'web/src/App.test.tsx', name: 'Loading' }],
+          tests: [
+            { file: 'web/src/App.test.tsx', name: 'Loading', ticket: 412 },
+            { file: 'web/src/App.test.tsx', name: 'Saving', ticket: 412 },
+          ],
           rule: 'unchanged-file',
           reason,
           at: '2026-11-18T00:00:00.000Z',
@@ -261,7 +266,7 @@ describe('formatPlan', () => {
       }),
     );
     expect(out.split('\n').filter((l) => l.startsWith('Flaky:'))).toEqual([
-      `Flaky:   likely machine-wide flaky test (also failing in job-00000002, job-00000003): ${reason}`,
+      `Flaky:   likely machine-wide flaky test (also failing in job-00000002, job-00000003): ${reason}; tracked as ticket 0412`,
     ]);
   });
 

@@ -460,7 +460,7 @@ export function recordFailures(db: Db, rows: readonly FailureInput[]): number {
 }
 
 /** A recorded failure with what classifying it needs from its run and job. */
-interface FailureRow {
+export interface FailureRow {
   runId: number;
   jobId: string;
   repo: string;

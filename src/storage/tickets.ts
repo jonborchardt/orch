@@ -252,6 +252,8 @@ export interface CreateTicketInput extends TicketFields {
   origin?: Partial<Origin> | undefined;
   /** What the agent-filing rule changed and why (`agentFiling`), recorded on `ticket.created`. */
   filing?: string | null | undefined;
+  /** The verification run an `orch` filing for an unreliable test came from, on `ticket.created`. */
+  run?: number | undefined;
 }
 
 export function createTicket(store: Store, input: CreateTicketInput): LinkedTicket {
@@ -307,6 +309,7 @@ function insertTicket(tx: Db, input: CreateTicketInput, ts: string): LinkedTicke
         related,
         ...input.origin,
         ...(input.filing ? { filing: input.filing } : {}),
+        ...(input.run !== undefined ? { run: input.run } : {}),
       },
     },
     input.actor ?? null,

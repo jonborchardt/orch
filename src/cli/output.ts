@@ -1,6 +1,7 @@
 /** Human vs JSON rendering. Handlers return plain data; this decides how it is printed. */
 import { OrchError } from '../core/errors.ts';
 import { flakeLabel } from '../core/flake.ts';
+import { ticketKey } from '../core/tickets.ts';
 import type { FactoryRow } from '../ops/dispatch.ts';
 import type { Plan, Step } from '../ops/factory.ts';
 
@@ -126,7 +127,16 @@ export function formatPlan(plan: Plan): string {
     ['Reason', plan.reason],
   ];
   if (plan.blockedReason) next.push(['Blocked', plan.blockedReason]);
-  if (plan.flake) next.push(['Flaky', flakeLabel(plan.flake)]);
+  if (plan.flake) {
+    const tracked = plan.flake.tests.flatMap((t) =>
+      t.ticket === null ? [] : [ticketKey(t.ticket)],
+    );
+    const keys = [...new Set(tracked)];
+    next.push([
+      'Flaky',
+      flakeLabel(plan.flake) + (keys.length ? `; tracked as ticket ${keys.join(', ')}` : ''),
+    ]);
+  }
   const out = [
     ...lines([
       ['Job', plan.jobId],
