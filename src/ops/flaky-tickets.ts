@@ -11,6 +11,7 @@ import {
   flakyDecision,
   type FlakyMatch,
   flakyTicketTitle,
+  liveMatch,
 } from '../core/flaky-tickets.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { findDuplicates } from '../core/ticket-duplicates.ts';
@@ -25,7 +26,6 @@ import {
   allTickets,
   createTicket,
   editTicket,
-  type LinkedTicket,
   ticketEventsOfTypes,
 } from '../storage/tickets.ts';
 import { listRuns } from '../storage/verification.ts';
@@ -34,20 +34,20 @@ import { histories, testKey } from './verify.ts';
 const DAY_MS = 86_400_000;
 const ACTOR = 'orch';
 
-const live = (t: LinkedTicket) => t.status === 'open' || t.status === 'in-progress';
-
 /** The open or in-progress ticket of `repo` that tracks each test (lowest id), or null. */
 export function trackedTickets(
   store: Store,
   repo: string,
   tests: readonly FailedTest[],
 ): (number | null)[] {
-  const open = allTickets(store.db).filter((t) => t.repo === repo && live(t));
+  const own = allTickets(store.db).filter((t) => t.repo === repo);
   return tests.map((t) => {
-    const ids = findDuplicates({ title: flakyTicketTitle(t.file, t.name ?? ''), body: null }, open)
-      .map((m) => m.id)
-      .sort((a, b) => a - b);
-    return ids[0] ?? null;
+    const ids = new Set(
+      findDuplicates({ title: flakyTicketTitle(t.file, t.name ?? ''), body: null }, own).map(
+        (m) => m.id,
+      ),
+    );
+    return liveMatch(own.filter((x) => ids.has(x.id)))?.id ?? null;
   });
 }
 
@@ -103,15 +103,8 @@ export function fileFlakyTickets(
     const matches: FlakyMatch[] = repoTickets
       .filter((t) => matched.has(t.id))
       .map((t) => {
-        if (t.status !== 'done') {
-          return {
-            id: t.id,
-            status: t.status,
-            priority: t.priority,
-            closedAt: null,
-            postFix: false,
-          };
-        }
+        const base = { id: t.id, status: t.status, priority: t.priority };
+        if (t.status !== 'done') return { ...base, closedAt: null, postFix: false };
         const closedAt = closed.get(t.id) ?? t.updatedAt;
         const commit = merges.filter((x) => x.ticketId === t.id).at(-1)?.mergeCommit;
         const contained =
@@ -123,13 +116,7 @@ export function fileFlakyTickets(
             commit,
             run.head,
           ) !== undefined;
-        return {
-          id: t.id,
-          status: t.status,
-          priority: t.priority,
-          closedAt,
-          postFix: runAt > closedAt && contained,
-        };
+        return { ...base, closedAt, postFix: runAt > closedAt && contained };
       });
     const filedToday = repoTickets.filter(
       // A split's follow-up is also `orch`, but has no originating job.

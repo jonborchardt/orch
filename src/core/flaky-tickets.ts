@@ -52,6 +52,15 @@ export type FlakyDecision =
   | { kind: 'note'; ticket: number; raise: boolean }
   | { kind: 'not-filed'; reason: NotFiledReason; ticket: number | null };
 
+/** The open or in-progress ticket with the lowest id: the one that tracks the test. */
+export function liveMatch<T extends { id: number; status: TicketStatus }>(
+  matches: readonly T[],
+): T | undefined {
+  return matches
+    .filter((m) => m.status === 'open' || m.status === 'in-progress')
+    .sort((a, b) => a.id - b.id)[0];
+}
+
 /**
  * First rule that applies: not qualified; an open or in-progress match (lowest id) gets a note,
  * raised to P1 when the rule gives P1 and it is below; the most recently closed `done` match
@@ -61,9 +70,7 @@ export type FlakyDecision =
 export function flakyDecision(f: FlakyFacts): FlakyDecision {
   if (f.class !== 'intermittent' || f.jobs < FLAKY_TICKET_JOBS) return { kind: 'none' };
   const priority = flakyPriority(f.needsHuman, f.jobs);
-  const live = f.matches
-    .filter((m) => m.status === 'open' || m.status === 'in-progress')
-    .sort((a, b) => a.id - b.id)[0];
+  const live = liveMatch(f.matches);
   if (live) {
     const raise = priority === 'P1' && PRIORITIES.indexOf(live.priority) > PRIORITIES.indexOf('P1');
     return { kind: 'note', ticket: live.id, raise };
