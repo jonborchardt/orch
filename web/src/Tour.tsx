@@ -6,27 +6,26 @@
  * `docs/decisions/2026-11-24-positioning-and-non-goals.md` are the sources to keep it true to.
  */
 import { Box, Button, Stack, Typography } from '@mui/material';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import type { StepId } from '../../src/server/types.ts';
 import { STAGES } from './Help.tsx';
 
 /** A diagram: an image named by its `<title>` and described, in full, by its `<desc>`. */
 function Diagram({
-  id,
   name,
   desc,
   width,
   height,
   children,
 }: {
-  id: string;
   name: string;
   desc: string;
   width: number;
   height: number;
   children: ReactNode;
 }) {
+  const id = useId();
   return (
     <Box
       component="svg"
@@ -112,7 +111,6 @@ const PARTS = [
   { name: 'Git', does: 'a branch and worktree per job', x: 740, y: 120 },
   { name: 'GitHub', does: 'pull request, CI, merge', x: 740, y: 220 },
 ] as const;
-const PART = { w: 240, h: 60 };
 const LINKS: [from: [number, number], to: [number, number]][] = [
   [
     [260, 50],
@@ -147,7 +145,6 @@ const LINKS: [from: [number, number], to: [number, number]][] = [
 function Architecture() {
   return (
     <Diagram
-      id="tour-architecture"
       name="The seven parts of orch"
       desc={
         `${PARTS.map((p) => `${p.name} (${p.does})`).join('; ')}. ` +
@@ -161,7 +158,7 @@ function Architecture() {
         <Line key={`${String(from)}-${String(to)}`} from={from} to={to} />
       ))}
       {PARTS.map((p) => (
-        <Card key={p.name} x={p.x} y={p.y} {...PART} title={p.name} lines={[p.does]} />
+        <Card key={p.name} x={p.x} y={p.y} w={240} h={60} title={p.name} lines={[p.does]} />
       ))}
     </Diagram>
   );
@@ -195,7 +192,6 @@ function StageFlow() {
   const mid = STEP.y + STEP.h / 2;
   return (
     <Diagram
-      id="tour-stages"
       name="The stages from ticket to merged change"
       desc={
         `${FLOW.map((s) => (s.gate.length ? `${s.label} (gate: ${s.gate.join(' ')})` : s.label)).join(', then ')}. ` +
@@ -252,7 +248,6 @@ function Roles() {
   const rowY = (r: number) => ROLE.top + ROLE.head + 20 + r * ROLE.rowPitch;
   return (
     <Diagram
-      id="tour-roles"
       name="The roles and the stage each acts in"
       desc={`${ROLE_STAGES.map((c) => `${STAGES[c.stage]}: ${c.roles.join(', ')}`).join('; ')}.`}
       width={1000}
@@ -463,10 +458,11 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
   },
 ];
 
+const LAST = SECTIONS.length - 1;
+
 export function TourPage() {
   const [index, setIndex] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
-  const last = SECTIONS.length - 1;
   const section = SECTIONS[index];
 
   useEffect(() => {
@@ -476,13 +472,13 @@ export function TourPage() {
       // The arrows belong to a text field while it has focus, and to Help while it is open.
       if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
       if (document.querySelector('[role="dialog"]')) return;
-      setIndex((n) => Math.min(last, Math.max(0, n + step)));
+      setIndex((n) => Math.min(LAST, Math.max(0, n + step)));
     };
     window.addEventListener('keydown', on);
     return () => {
       window.removeEventListener('keydown', on);
     };
-  }, [last]);
+  }, []);
 
   // Focus stays on the button that was pressed; when there is none (an arrow key from the page,
   // or a button that just became disabled), it goes to the section's heading, never to the body.
@@ -513,7 +509,7 @@ export function TourPage() {
         <Button
           variant="contained"
           size="large"
-          disabled={index === last}
+          disabled={index === LAST}
           onClick={() => {
             setIndex(index + 1);
           }}

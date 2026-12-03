@@ -280,7 +280,6 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   const runsMatch = RUNS_ROUTE.test(hash);
   const agentsMatch = AGENTS_ROUTE.test(hash);
   const usageMatch = USAGE_ROUTE.test(hash);
-  const tourMatch = TOUR_ROUTE.test(hash);
   const reposMatch = REPOS_ROUTE.exec(hash);
   const jobMatch = parseJobRoute(hash);
   const section = ticketMatch
@@ -293,7 +292,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           ? 'Usage'
           : reposMatch
             ? 'Repos'
-            : tourMatch
+            : TOUR_ROUTE.test(hash)
               ? 'Tour'
               : jobMatch || isBoard(hash)
                 ? 'Jobs'
@@ -330,7 +329,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   // the installed build lags its checkout. A failed request shows no build warning: that is
   // advice, never an error. Not on the Tour, which is static and names no repository or ticket:
   // no poll there, and neither element is rendered.
-  const runner = usePolled(tourMatch ? null : fetchRunner, refreshMs);
+  const runner = usePolled(section === 'Tour' ? null : fetchRunner, refreshMs);
   const build = runner.data?.build ?? null;
 
   const visible = useMemo(
@@ -475,18 +474,20 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           {refreshing && <LinearProgress aria-label="Refreshing" sx={{ height: 4 }} />}
         </Box>
       </AppBar>
-      {!tourMatch && (
-        <FactoryStatus
-          runner={runner.data}
-          error={runner.error}
-          updatedAt={runner.updatedAt}
-          refreshMs={refreshMs}
-        />
-      )}
-      {!tourMatch && build?.stale && (
-        <Alert severity="warning" sx={{ m: 1 }}>
-          {build.message}
-        </Alert>
+      {section !== 'Tour' && (
+        <>
+          <FactoryStatus
+            runner={runner.data}
+            error={runner.error}
+            updatedAt={runner.updatedAt}
+            refreshMs={refreshMs}
+          />
+          {build?.stale && (
+            <Alert severity="warning" sx={{ m: 1 }}>
+              {build.message}
+            </Alert>
+          )}
+        </>
       )}
       {error && !other && (
         <Alert severity="error" sx={{ m: 1 }} role="alert">
@@ -513,7 +514,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
             identity={reposMatch[1] === undefined ? null : safeDecode(reposMatch[1])}
             runner={runner.data}
           />
-        ) : tourMatch ? (
+        ) : section === 'Tour' ? (
           <TourPage />
         ) : section === 'Home' ? (
           <HomePage refreshMs={refreshMs} />
