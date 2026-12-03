@@ -57,7 +57,8 @@ CI repairs** (what `N / M` and `repairs n/m` count and that a spent budget escal
 human), and **What the dashboard does not do**. Escape or a click outside closes it and returns
 focus to the button. It has no links.
 
-**Shared header.** Under the app bar, on every section, `App` renders one **Factory status** box
+**Shared header.** Under the app bar, on every section except the Tour (`#/tour`, below), `App`
+renders one **Factory status** box
 (`web/src/FactoryStatus.tsx`) from one `usePolled(fetchRunner, refreshMs)`: what `orch status`
 prints, from `GET /api/runner` (`runnerStatus`, read-only; the body is described under Tickets
 below). It sits below the sticky app bar and scrolls with the page. A line reads `Updated <ago>`
@@ -73,7 +74,8 @@ retry; the controller is started and resumed from the CLI only, and stop request
 the Repos tab (below) or `orch stop`. The job detail page
 has no plain Refresh button either; its own poll keeps it current.
 
-**Installed build.** Under the Factory status box, on every section, a warning shows `build.message` from
+**Installed build.** Under the Factory status box, on every section except the Tour, a warning
+shows `build.message` from
 `GET /api/runner` when the installed build is older than the install checkout or its upstream
 ("built from X, main is at Y: pull, `npm run build`, `orch install`"; `installBuild` in
 `src/ops/install-build.ts`, reading the stamp `npm run build` writes to `dist/build-info.json`).
@@ -92,12 +94,21 @@ step for (for example `workflow-changed`), with that step; every unfinished job 
 `accept-policy` (`policyDrift`); and every `in-progress` ticket no unfinished job works on, with
 `awaiting integration`, `merged, not closed`, or `in progress` from its newest job, plus the
 `?finish=` links when its PR merged with boxes left. Empty, it reads "Nothing needs you." The
-Factory status box and Installed build warning above it are the shared ones every section shows.
+Factory status box and Installed build warning above it are the shared ones every section except
+the Tour shows.
 When `orch ui` starts, the server records the modification time of `web/dist/index.html`; while
 the file is newer, `dashboardStale` is true and Home warns that this server is older than the web
 build and that `orch ui` should be restarted (no file, no warning). Home also links README,
 getting started, workflow, dashboard, and decisions on GitHub's `main`, each in a new tab with
-`rel="noreferrer noopener"`; nothing is fetched for them.
+`rel="noreferrer noopener"`; nothing is fetched for them. Above them, a **Tour** link opens
+`#/tour`.
+
+**Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: eight
+sections, one per screen, moved with Previous and Next or the left and right arrow keys, with
+three static diagrams (architecture, stage flow, roles). It is reached from the link on Home, not
+from a Sections tab, and always opens on its first section. It is static: it reads nothing from
+`/api` and names no repository, job, ticket, or person, so the Factory status box and the
+Installed build warning are not rendered on it and the runner poll rests. Help stays.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in
@@ -773,7 +784,8 @@ lifecycle, or dependency cycles is decided in the browser: the page shows the `r
 `blockedBy`, and `activeJob` the server computed, and every write is one ticket action that the
 server validates.
 
-- **Factory status** is the shared header's box (above), on this and every section: what
+- **Factory status** is the shared header's box (above), on this and every section except the
+  Tour: what
   `orch status` prints, from `GET /api/runner` (`runnerStatus`, read-only). The body is
   `{ controllers: ControllerStatus[], last, build, waiting, parked }`: `controllers` has one entry per
   open controller slot (one per repository, or the whole-queue one), live ones first, then by

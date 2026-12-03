@@ -23,6 +23,7 @@ import { ReposPage } from './Repos.tsx';
 import { RunsPage, usePolled } from './Runs.tsx';
 import { FINISH_OPTIONS, Pick } from './TicketDetail.tsx';
 import { NO_FILTERS, type TicketFilters, TicketsPage } from './Tickets.tsx';
+import { TourPage } from './Tour.tsx';
 import { UsagePage } from './Usage.tsx';
 import { failureText, fetchBoard, fetchRepos, fetchRunner } from './api.ts';
 import { tabOf } from './tabs.ts';
@@ -59,6 +60,8 @@ const TICKETS_ROUTE = /^#\/tickets(?:\/(\d{1,9}))?\/?(?:\?finish=([a-z]*))?$/;
 const RUNS_ROUTE = /^#\/runs\/?$/;
 const AGENTS_ROUTE = /^#\/agents\/?$/;
 const USAGE_ROUTE = /^#\/usage\/?$/;
+// The Tour is a route, not a section: Home links to it and no Sections tab is current on it.
+const TOUR_ROUTE = /^#\/tour\/?$/;
 const REPOS_ROUTE = /^#\/repos(?:\/([^/?]+))?\/?$/;
 const BOARD_ROUTE = /^#\/jobs\/?(?:\?.*)?$/;
 const LEGACY_BOARD = /^#\/?\?(.*)$/;
@@ -289,9 +292,11 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           ? 'Usage'
           : reposMatch
             ? 'Repos'
-            : jobMatch || isBoard(hash)
-              ? 'Jobs'
-              : 'Home';
+            : TOUR_ROUTE.test(hash)
+              ? 'Tour'
+              : jobMatch || isBoard(hash)
+                ? 'Jobs'
+                : 'Home';
   // Tickets, Runs, and Agents poll what they show and Usage loads on demand; the board, its
   // alert, and filters rest.
   const other = section !== 'Jobs';
@@ -322,8 +327,9 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
 
   // The shared header's one runner poll, on every section: the Factory status box and whether
   // the installed build lags its checkout. A failed request shows no build warning: that is
-  // advice, never an error.
-  const runner = usePolled(fetchRunner, refreshMs);
+  // advice, never an error. Not on the Tour, which is static and names no repository or ticket:
+  // no poll there, and neither element is rendered.
+  const runner = usePolled(section === 'Tour' ? null : fetchRunner, refreshMs);
   const build = runner.data?.build ?? null;
 
   const visible = useMemo(
@@ -468,16 +474,20 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           {refreshing && <LinearProgress aria-label="Refreshing" sx={{ height: 4 }} />}
         </Box>
       </AppBar>
-      <FactoryStatus
-        runner={runner.data}
-        error={runner.error}
-        updatedAt={runner.updatedAt}
-        refreshMs={refreshMs}
-      />
-      {build?.stale && (
-        <Alert severity="warning" sx={{ m: 1 }}>
-          {build.message}
-        </Alert>
+      {section !== 'Tour' && (
+        <>
+          <FactoryStatus
+            runner={runner.data}
+            error={runner.error}
+            updatedAt={runner.updatedAt}
+            refreshMs={refreshMs}
+          />
+          {build?.stale && (
+            <Alert severity="warning" sx={{ m: 1 }}>
+              {build.message}
+            </Alert>
+          )}
+        </>
       )}
       {error && !other && (
         <Alert severity="error" sx={{ m: 1 }} role="alert">
@@ -504,6 +514,8 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
             identity={reposMatch[1] === undefined ? null : safeDecode(reposMatch[1])}
             runner={runner.data}
           />
+        ) : section === 'Tour' ? (
+          <TourPage />
         ) : section === 'Home' ? (
           <HomePage refreshMs={refreshMs} />
         ) : jobMatch ? (
