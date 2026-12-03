@@ -9,6 +9,7 @@ import {
   LOAD_BUCKETS,
   type Metrics,
   metrics,
+  OVERLAP_GROUPS,
   parseWindow,
   type Per100,
 } from '../ops/metrics.ts';
@@ -36,7 +37,9 @@ definition, source, and denominator is in docs/metrics.md.
 
 Controller sessions come from each controller slot's session log. --type and --mode do not
 apply to them (a run has no ticket type or job mode), so under either the delivered rate puts a
-narrowed numerator over unfiltered active hours; the output says so.
+narrowed numerator over unfiltered active hours; the output says so. Child time is the part of
+a run's active time a Claude child was running, from runner.session events matched by session id;
+no-child time is the rest. Child wait is the time a job needing a child waited for the slot.
 
 A date is an ISO date (2026-11-28, UTC midnight) or datetime (2026-11-28T02:15:00Z). Rates,
 medians, and P90s (nearest rank) are over jobs finished in [since, until) and carry "n of m":
@@ -104,7 +107,7 @@ function formatSessions(m: Metrics): string[] {
   const s = m.sessions;
   const ignored =
     s.filtersIgnored.length === 0 ? '' : ` (--${s.filtersIgnored.join(' and --')} not applied)`;
-  if (s.runs === null || s.ends === null || s.rows === null) {
+  if (s.runs === null || s.ends === null || s.rows === null || s.child === null) {
     return [`Controller sessions: n/a, no controller slot resolves for ${s.unresolved.join(', ')}`];
   }
   return [
@@ -112,9 +115,10 @@ function formatSessions(m: Metrics): string[] {
     `  covered from: ${s.coverageFrom ?? 'no session log entry'}`,
     `  ends: ${n(s.ends.count)}; by code: ${counts(s.ends.byCode)}`,
     `  ends by reason: ${counts(s.ends.byReason)}`,
+    `  child time: ${dur(s.child.ms)}, no child ${dur(s.child.noChildMs)}, of active ${dur(s.child.activeMs)} (${n(s.child.runs.n)} of ${n(s.child.runs.of)} runs, ${n(s.child.events.n)} of ${n(s.child.events.of)} events)`,
     ...s.rows.map(
       (r) =>
-        `  run ${r.startedAt} to ${r.endedAt ?? 'open'}: session ${r.session ?? 'none'}, build ${r.build ?? 'none'}, ${r.mode}, ${r.scope ?? 'every repository'}, active ${dur(r.activeMs)}, ended ${r.code ?? 'n/a'}`,
+        `  run ${r.startedAt} to ${r.endedAt ?? 'open'}: session ${r.session ?? 'none'}, build ${r.build ?? 'none'}, ${r.mode}, ${r.scope ?? 'every repository'}, active ${dur(r.activeMs)}, child ${dur(r.childMs)}, no child ${dur(r.noChildMs)}, ended ${r.code ?? 'n/a'}`,
     ),
   ];
 }
@@ -172,6 +176,16 @@ function formatCorrectives(m: Metrics): string[] {
   ];
 }
 
+function formatOverlap(m: Metrics): string[] {
+  return [
+    'Overlap (merged deliveries another job merged under, by maxJobsInFlight):',
+    ...OVERLAP_GROUPS.map((k) => {
+      const g = m.overlap[k];
+      return `  ${k}: ${n(g.recorded)} of ${n(g.merged)} merged; shared files ${per100(g.shared)}, unreadable ${n(g.unreadable)}; conflicts ${n(g.conflicts)}, material merges ${n(g.material)}, repeated stages ${n(g.repeated)}`;
+    }),
+  ];
+}
+
 export function formatMetrics(m: Metrics): string {
   const f = m.filters;
   const filters = Object.entries(f).flatMap(([k, v]) => (v == null ? [] : [`${k}=${String(v)}`]));
@@ -207,8 +221,11 @@ export function formatMetrics(m: Metrics): string {
     `  by stage: ${counts(m.unfinished.byStage)}`,
     '',
     ...formatSessions(m),
+    `Child wait: ${dist(m.childWait)}`,
     '',
     ...formatCosts(m),
+    '',
+    ...formatOverlap(m),
     '',
     ...formatCorrectives(m),
   ].join('\n');

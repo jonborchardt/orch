@@ -3,6 +3,7 @@
  * unattended run, printed by the CLI and mailed as is (`reportRunMail`). Pure formatting of a
  * `RunSummary`: what merged, what needs you, what was passed over, and what it cost.
  */
+import { outOfOrderLine } from '../core/admission.ts';
 import { BASE_FAILING } from '../core/retake.ts';
 import { ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import { choiceLine } from './actions.ts';
@@ -87,6 +88,9 @@ export function formatSummary(s: RunSummary): string {
   if (other.length + s.skipped.length > 0) lines.push('', 'Passed over');
   for (const t of other) lines.push(`${ticketKey(t.ticketId)} ${t.outcome}: ${t.reason}`);
   for (const k of s.skipped) lines.push(`${ticketKey(k.ticketId)} passed over: ${k.reason}`);
+  const outOfOrder = s.outOfOrder ?? [];
+  if (outOfOrder.length > 0) lines.push('', `Taken out of order (${String(outOfOrder.length)})`);
+  for (const o of outOfOrder) lines.push(outOfOrderLine(o));
   if (s.suspended.length > 0) {
     lines.push('', `Suspended repositories (${String(s.suspended.length)})`);
   }

@@ -148,6 +148,8 @@ const row = (over: Partial<RunRow> & Pick<RunRow, 'startedAt'>): RunRow => ({
   build: 'aaa111',
   endedAt: null,
   activeMs: null,
+  childMs: null,
+  noChildMs: null,
   code: null,
   ...over,
 });
@@ -230,7 +232,15 @@ beforeAll(() => {
     ['start', 's2', 130, 'ccc333'],
   ]);
   ROWS.push(
-    row({ startedAt: at(80), endedAt: at(140), activeMs: 60 * MIN, code: 'interrupted' }),
+    // The s1 children (min 4 to 5) lie before both s1 runs: no child time.
+    row({
+      startedAt: at(80),
+      endedAt: at(140),
+      activeMs: 60 * MIN,
+      childMs: 0,
+      noChildMs: 60 * MIN,
+      code: 'interrupted',
+    }),
     row({
       slot: beta,
       session: null,
@@ -246,6 +256,8 @@ beforeAll(() => {
       startedAt: at(150),
       endedAt: at(210),
       activeMs: 60 * MIN,
+      childMs: 0,
+      noChildMs: 60 * MIN,
       code: 'finished',
     }),
   );
@@ -277,6 +289,13 @@ describe('controller sessions (AC4)', () => {
         },
       },
       rows: ROWS,
+      child: {
+        ms: 0,
+        noChildMs: 120 * MIN,
+        activeMs: 120 * MIN,
+        runs: { n: 2, of: 3 },
+        events: { n: 3, of: 3 },
+      },
     });
   });
 
@@ -422,6 +441,7 @@ describe('filters (AC2)', () => {
       activeMs: null,
       ends: null,
       rows: null,
+      child: null,
     });
     expect(m.delivered).toEqual({
       tickets: 0,
@@ -453,7 +473,9 @@ describe('orch metrics and the dashboard share one read model (AC1, AC5)', () =>
       'Controller sessions: 3 (4 runs, 1 open), active 2.5h',
       `  covered from: ${at(80)}`,
       '  ends: 4; by code: discarded 1, done 1, finished 1, interrupted 1',
-      `  run ${at(130)} to open: session s2, build ccc333, queue, ${BETA}, active n/a, ended n/a`,
+      `  run ${at(130)} to open: session s2, build ccc333, queue, ${BETA}, active n/a, child n/a, no child n/a, ended n/a`,
+      '  child time: 0.0s, no child 2.0h, of active 2.0h (2 of 3 runs, 3 of 3 events)',
+      'Child wait: median n/a, P90 n/a (0 of 3)',
       'Delivered tickets: 2 (1 covered), 0.40 per active hour over 2.50 active hours',
       '  base integration: 2, 4.0m (2 of 2 timed)',
       '  re-verification after a base move: 1, 10.0m (1 of 1 timed)',

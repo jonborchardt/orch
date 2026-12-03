@@ -25,6 +25,7 @@ import {
 import { uptime } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import type { OutOfOrder } from '../core/admission.ts';
 import { ValidationError } from '../core/errors.ts';
 import { processStartMs } from '../core/exec.ts';
 import { runnerPaths, type RuntimePaths } from '../core/paths.ts';
@@ -133,6 +134,11 @@ export interface RunnerSession {
   attempts?: Record<string, number> | undefined;
   /** Tickets passed over without an attempt, with why. */
   skipped: { ticketId: number; reason: string }[];
+  /**
+   * Ready tickets taken ahead of earlier ones because those shared an area with a ticket in
+   * flight (`preferIndependent` in core/admission.ts); absent in older records (none).
+   */
+  outOfOrder?: OutOfOrder[] | undefined;
   /** Set when the session ended on its own terms; an interrupted session has none. */
   finished: { at: string; reason: string } | null;
 }
