@@ -59,10 +59,7 @@ async function load(now: number): Promise<Data> {
     all,
     runs,
     agents,
-    weeks: windows.flatMap((w, i) => {
-      const metrics = weekly[i];
-      return metrics === undefined ? [] : [{ since: w.since, metrics }];
-    }),
+    weeks: windows.map((w, i) => ({ since: w.since, metrics: weekly[i] ?? {} })),
   };
 }
 
