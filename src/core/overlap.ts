@@ -13,7 +13,7 @@ export interface OtherMerge {
   at: string;
 }
 
-export const OVERLAP_INTEGRATIONS = ['none', 'clean', 'material', 'conflict'] as const;
+const OVERLAP_INTEGRATIONS = ['none', 'clean', 'material', 'conflict'] as const;
 export type OverlapIntegration = (typeof OVERLAP_INTEGRATIONS)[number];
 
 export interface OverlapRecord {

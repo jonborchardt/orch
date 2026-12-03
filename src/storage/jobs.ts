@@ -495,14 +495,13 @@ export function baseReopens(db: Db, id: string): Record<BaseMoveKind, number> {
   return counts;
 }
 
-/** The verified `pr.merged` evidence (`ok` and `verified`) of the jobs of `repo`, oldest first. */
+/** The verified `pr.merged` evidence (`ok` and `verified`) of the jobs of `repo`. */
 export function verifiedMerges(db: Db, repo: string): OtherMerge[] {
   const rows = db
     .select({ jobId: events.jobId, payload: events.payload, at: events.createdAt })
     .from(events)
     .innerJoin(jobs, eq(events.jobId, jobs.id))
     .where(and(eq(jobs.repo, repo), eq(events.type, 'pr.merged')))
-    .orderBy(events.id)
     .all();
   return rows.flatMap(({ jobId, payload: p, at }) => {
     const commit = p['mergeCommit'];

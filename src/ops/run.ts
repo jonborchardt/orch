@@ -1697,12 +1697,12 @@ export function queueNext(store: Store, session: RunnerSession) {
   const resume = orderTickets(inProgress.map((t) => ({ ...t, status: 'open' as const }))).find(
     (t) => open(t) && stranded(store, t.activeJob),
   );
-  if (resume !== undefined) return { passed, resume, next: resume, outOfOrder: null };
+  if (resume !== undefined) return { passed, resume, next: resume };
   // Beside a ticket in flight, independent work first (`preferIndependent`); it only reorders.
   const ready = listTickets(store, { view: 'ready', ...scope }).tickets.filter(open);
   const inFlight = session.inFlight.map((e) => showTicket(store, e.ticketId).ticket);
   const preferred = preferIndependent(ready, inFlight);
-  return { passed, resume, next: preferred?.chosen, outOfOrder: preferred?.note ?? null };
+  return { passed, resume, next: preferred?.chosen, outOfOrder: preferred?.note };
 }
 
 /**
@@ -1834,7 +1834,7 @@ async function takeNext(
   }
   const { passed, resume, next, outOfOrder } = queueNext(store, session);
   if (next === undefined) return passed;
-  if (outOfOrder !== null) {
+  if (outOfOrder) {
     run.log(`ticket ${outOfOrderLine(outOfOrder)}`);
     // Saved by `take`, with the ticket it is about.
     session.outOfOrder = [...(session.outOfOrder ?? []), outOfOrder];

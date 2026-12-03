@@ -92,11 +92,12 @@ export function preferIndependent<T extends AreaTicket>(
 ): { chosen: T; note: OutOfOrder | null } | null {
   const [first] = candidates;
   if (first === undefined) return null;
-  const at = candidates.findIndex((t) => sameArea(t, inFlight) === null);
+  const why = candidates.map((t) => sameArea(t, inFlight));
+  const at = why.indexOf(null);
   const chosen = candidates[at];
   if (at <= 0 || chosen === undefined) return { chosen: first, note: null };
   const passed = candidates.slice(0, at);
-  const reasons = [...new Set(passed.map((t) => sameArea(t, inFlight) ?? ''))];
+  const reasons = [...new Set(why.slice(0, at).filter((r) => r !== null))];
   return {
     chosen,
     note: { ticketId: chosen.id, ahead: passed.map((t) => t.id), reason: reasons.join('; ') },
