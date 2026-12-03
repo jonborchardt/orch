@@ -502,12 +502,13 @@ export function verifiedMergeCommits(db: Db, repo: string): Set<string> {
     .innerJoin(jobs, eq(events.jobId, jobs.id))
     .where(and(eq(jobs.repo, repo), eq(events.type, 'pr.merged')))
     .all();
-  const commits = rows
-    .map((r) => r.payload)
-    .filter((p) => p['ok'] === true && p['verified'] === true)
-    .map((p) => p['mergeCommit'])
-    .filter((c): c is string => typeof c === 'string');
-  return new Set(commits);
+  return new Set(
+    rows.flatMap(({ payload: p }) =>
+      p['ok'] === true && p['verified'] === true && typeof p['mergeCommit'] === 'string'
+        ? [p['mergeCommit']]
+        : [],
+    ),
+  );
 }
 
 /**

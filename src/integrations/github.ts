@@ -252,18 +252,21 @@ export function baseGain(prUrl: string, head: string, base: string, cwd: string)
   if (!repo) return null;
   const path = `repos/${repo}/compare/${head}...${encodeURIComponent(base)}`;
   try {
-    const c = ghJson<{
-      ahead_by?: unknown;
-      commits?: { sha?: unknown; parents?: { sha?: unknown }[] }[];
-    } | null>(['api', path], cwd);
+    type Raw = { sha?: unknown; parents?: ({ sha?: unknown } | null)[] | null } | null;
+    const c = ghJson<{ ahead_by?: unknown; commits?: Raw[] } | null>(['api', path], cwd);
     if (typeof c?.ahead_by !== 'number' || !Array.isArray(c.commits)) return null;
-    const commits = c.commits.map((x) => ({
-      sha: x.sha,
-      parents: (x.parents ?? []).map((p) => p.sha),
+    const valid = c.commits.every(
+      (x) =>
+        typeof x?.sha === 'string' &&
+        (x.parents == null ||
+          (Array.isArray(x.parents) && x.parents.every((p) => typeof p?.sha === 'string'))),
+    );
+    if (!valid) return null;
+    const commits = c.commits.map((x): BaseCommit => ({
+      sha: x?.sha as string,
+      parents: (x?.parents ?? []).map((p) => p?.sha as string),
     }));
-    const valid = (x: { sha: unknown; parents: unknown[] }): x is BaseCommit =>
-      typeof x.sha === 'string' && x.parents.every((p) => typeof p === 'string');
-    return commits.every(valid) ? { commits, aheadBy: c.ahead_by } : null;
+    return { commits, aheadBy: c.ahead_by };
   } catch (err) {
     if (err instanceof ToolError) return null;
     throw err;

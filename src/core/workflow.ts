@@ -1115,6 +1115,12 @@ export const MAX_BASE_REOPENS = 2;
  */
 export const MAX_EXPECTED_BASE_REOPENS = 6;
 
+/** Each kind's reopen bound and how the `base-moving` reason names it. */
+const BASE_MOVE_BUDGET: Record<BaseMoveKind, { bound: number; what: string }> = {
+  expected: { bound: MAX_EXPECTED_BASE_REOPENS, what: "orch's own merges (expected)" },
+  external: { bound: MAX_BASE_REOPENS, what: 'base moves orch did not make (external)' },
+};
+
 /** A commit the base gained, as GitHub's compare lists it: first parent first. */
 export interface BaseCommit {
   sha: string;
@@ -1342,11 +1348,7 @@ export function mergeDecision(
     const moved = `${job.baseBranch} moved after CI passed on ${short(evidence)}`;
     const kind = facts.baseMove;
     const count = facts.baseReopens[kind];
-    const bound = kind === 'expected' ? MAX_EXPECTED_BASE_REOPENS : MAX_BASE_REOPENS;
-    const what =
-      kind === 'expected'
-        ? "orch's own merges (expected)"
-        : 'base moves orch did not make (external)';
+    const { bound, what } = BASE_MOVE_BUDGET[kind];
     return count < bound
       ? { step: 'base-moved', reason: moved, kind }
       : blocked(

@@ -181,6 +181,16 @@ describe('merge when the base moved after CI passed', () => {
     expect(baseReopens(store.db, c.id)).toEqual({ expected: 1, external: 0 });
   });
 
+  it('a malformed compare answer (a null commit) is external, never a crash', () => {
+    const { c, h1 } = completed();
+    advanceBase('docs/notes.md');
+    behind(h1, 1);
+    const compare = `repos/acme/alpha/compare/${h1}...main`;
+    shim.write({ api: { ...shim.read().api, [compare]: { ahead_by: 1, commits: [null] } } });
+    expect(merge(c)).toMatchObject({ outcome: 'base-moved' });
+    expect(reopened(c)[0]?.payload).toMatchObject({ kind: 'external' });
+  });
+
   it('counts a job.reopened without kind (recorded before kinds) as external', () => {
     const { c } = completed();
     appendEvent(store.db, c.id, 'job.reopened', { reason: 'old' }, null, '');
