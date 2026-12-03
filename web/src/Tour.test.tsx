@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import rolesSource from '../../src/core/roles.ts?raw';
 import { App } from './App.tsx';
 import { STAGES } from './Help.tsx';
+import resultsSource from './Results.tsx?raw';
 import tourSource from './Tour.tsx?raw';
 import { theme } from './theme.ts';
 
@@ -27,6 +28,7 @@ const TITLES = [
   'The roles and their models',
   'The gates and the evidence',
   'Day to day',
+  'Results so far',
   'What it deliberately does not do',
   'What is next',
 ];
@@ -174,7 +176,7 @@ describe('Tour (ticket 0348)', () => {
   it('opens on section 1 inside the app shell, with no current Sections tab (AC1, AC2)', () => {
     const main = mount();
     expect(within(main).getByRole('heading', { level: 1, name: 'Tour' })).toBeInTheDocument();
-    expect(shown(main)).toEqual({ title: TITLES[0], position: `1 of 8: ${TITLES[0] ?? ''}` });
+    expect(shown(main)).toEqual({ title: TITLES[0], position: `1 of 9: ${TITLES[0] ?? ''}` });
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(within(nav).getAllByRole('link')).toHaveLength(7);
     expect(nav.querySelector('[aria-current]')).toBeNull();
@@ -195,7 +197,7 @@ describe('Tour (ticket 0348)', () => {
     expect(previous()).toBeDisabled();
     TITLES.forEach((title, i) => {
       if (i > 0) fireEvent.click(next());
-      expect(shown(main)).toEqual({ title, position: `${String(i + 1)} of 8: ${title}` });
+      expect(shown(main)).toEqual({ title, position: `${String(i + 1)} of 9: ${title}` });
     });
     expect(next()).toBeDisabled();
     // Next became disabled under the focus: focus moved to the heading, never the body (AC5).
@@ -214,32 +216,32 @@ describe('Tour (ticket 0348)', () => {
     // Opening the page moves no focus: the first Tab starts from the top of the document.
     expect(document.activeElement).toBe(document.body);
     key('ArrowLeft');
-    expect(shown(main).position).toMatch(/^1 of 8/);
+    expect(shown(main).position).toMatch(/^1 of 9/);
     TITLES.slice(1).forEach((title, i) => {
       key('ArrowRight');
-      expect(shown(main)).toEqual({ title, position: `${String(i + 2)} of 8: ${title}` });
+      expect(shown(main)).toEqual({ title, position: `${String(i + 2)} of 9: ${title}` });
       expect(document.activeElement).not.toBe(document.body);
       expect(document.activeElement).toBe(within(main).getByRole('heading', { level: 2 }));
     });
     key('ArrowRight');
-    expect(shown(main).position).toMatch(/^8 of 8/);
+    expect(shown(main).position).toMatch(/^9 of 9/);
     key('ArrowLeft');
-    expect(shown(main).position).toMatch(/^7 of 8/);
+    expect(shown(main).position).toMatch(/^8 of 9/);
     // The new section's title and position are announced politely.
     const status = within(main).getByRole('status');
-    expect(status).toHaveTextContent(`7 of 8: ${TITLES[6] ?? ''}`);
+    expect(status).toHaveTextContent(`8 of 9: ${TITLES[7] ?? ''}`);
     // A modifier leaves the key to the browser.
     for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
       key('ArrowLeft', { [mod]: true });
       key('ArrowRight', { [mod]: true });
     }
-    expect(shown(main).position).toMatch(/^7 of 8/);
+    expect(shown(main).position).toMatch(/^8 of 9/);
     // So does a text field with the focus.
     const field = document.createElement('input');
     document.body.append(field);
     key('ArrowLeft', {}, field);
     field.remove();
-    expect(shown(main).position).toMatch(/^7 of 8/);
+    expect(shown(main).position).toMatch(/^8 of 9/);
   });
 
   it('ignores the arrow keys while the Help dialog is open (AC5)', async () => {
@@ -247,13 +249,13 @@ describe('Tour (ticket 0348)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     const dialog = await screen.findByRole('dialog', { name: 'Help' });
     fireEvent.keyDown(dialog, { key: 'ArrowRight' });
-    expect(shown(main).position).toMatch(/^1 of 8/);
+    expect(shown(main).position).toMatch(/^1 of 9/);
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => {
       expect(document.querySelector('[role="dialog"]')).toBeNull(); // gone after its fade
     });
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-    expect(shown(main).position).toMatch(/^2 of 8/);
+    expect(shown(main).position).toMatch(/^2 of 9/);
   });
 
   it('has three named, described diagrams: architecture, stages, roles (AC6, AC7)', () => {
@@ -312,16 +314,16 @@ describe('Tour (ticket 0348)', () => {
       /more AI-judged reviewers/i,
       /gate-skipping flags/i,
     ]) {
-      expect(sections[6]?.text).toMatch(nonGoal);
+      expect(sections[7]?.text).toMatch(nonGoal);
     }
     // Only the position's own digits.
-    expect(sections[7]?.text.replace('8 of 8', '')).not.toMatch(/\d/);
+    expect(sections[8]?.text.replace('9 of 9', '')).not.toMatch(/\d/);
   });
 
   it('names nothing specific, links nowhere, and reads the same for any database (AC9, AC10)', async () => {
     const main = mount();
     const full = walk(main);
-    expect(full).toHaveLength(8);
+    expect(full).toHaveLength(9);
     for (const s of full) {
       for (const text of [s.text, ...s.hrefs]) {
         for (const pattern of [
@@ -344,7 +346,10 @@ describe('Tour (ticket 0348)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(document.body.textContent).not.toContain(REBUILD);
     for (const value of NAMED) expect(document.body.textContent).not.toContain(value);
-    expect(fetched).not.toHaveBeenCalled();
+    // Only the results section reads, and only its three aggregate read models.
+    for (const [input] of fetched.mock.calls) {
+      expect(String(input)).toMatch(/^\/api\/(metrics|runs|agents)(\?|$)/);
+    }
 
     cleanup();
     populated = false;
@@ -362,13 +367,248 @@ describe('Tour (ticket 0348)', () => {
   });
 
   it('reads no API and sets no colour, size, weight, or pixel spacing of its own (AC10, AC11)', () => {
+    // The results section alone reads, in its own module, and never on a poll.
     expect(tourSource).not.toMatch(/api\.ts|\bfetch\w*\(|usePolled/);
-    expect(tourSource).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/);
-    expect(tourSource).not.toMatch(
-      /['"](?:black|white|red|green|blue|gray|grey|orange|yellow|purple)['"]/,
+    expect(resultsSource).not.toMatch(/usePolled|setInterval/);
+    for (const source of [tourSource, resultsSource]) {
+      expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/);
+      expect(source).not.toMatch(
+        /['"](?:black|white|red|green|blue|gray|grey|orange|yellow|purple)['"]/,
+      );
+      expect(source).not.toMatch(/font(?:Size|Weight)|font-(?:size|weight)|\d(?:px|rem|em)\b/);
+      // The heading that takes the focus keeps the browser's focus ring.
+      expect(source).not.toMatch(/outline:/);
+    }
+  });
+});
+
+describe('Tour: Results so far (ticket 0349)', () => {
+  const NOW = Date.parse('2026-12-03T12:00:00.000Z'); // a Thursday: its week began on 30 November
+  const MINUTE = 60_000;
+  const CHARTS = [
+    'Merged with no person involved',
+    'Time from ticket start to merge',
+    'Where the time goes',
+    'Review: objections and confirmed catches',
+    'Verification: runs, failures, flaky runs',
+  ];
+  const dayOf = (iso: string) =>
+    new Date(iso).toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+  const WEEKLY = `UTC weeks starting ${dayOf('2026-10-12')} to ${dayOf('2026-11-30')}`;
+
+  const dist = (n: number, of: number) => ({ medianMs: null, p90Ms: null, n, of });
+  const week = (n: number, of: number, failed: number, runs: number, flaky: number) => ({
+    unattended: { n, of, rate: of === 0 ? null : n / of, interventions: {} },
+    verification: { runs, failed, flaky: { byRule: flaky ? { rerun: flaky } : {} } },
+    stages: [],
+  });
+  /** A seeded store as the three read models describe it, identifying values included. */
+  function seeded(path: string, query: URLSearchParams): unknown {
+    if (path === '/api/metrics') {
+      const since = query.get('since');
+      if (since === '2026-11-30T00:00:00.000Z') return week(3, 6, 2, 10, 1);
+      if (since === '2026-11-23T00:00:00.000Z') return week(1, 2, 1, 3, 0); // too few for a rate
+      if (since !== null) return week(0, 0, 0, 0, 0);
+      return {
+        ...week(4, 9, 3, 13, 1),
+        stages: [
+          { stage: 'spec', totalMs: 60 * MINUTE, perVisit: dist(3, 3) },
+          { stage: 'build', totalMs: 180 * MINUTE, perVisit: dist(4, 5) },
+        ],
+        sessions: { rows: [{ scope: REPO, session: SESSION }] },
+      };
+    }
+    if (path === '/api/runs') {
+      return {
+        tickets: [20, 45, 90, 90, 180, 300, 1800, null].map((minutes) => ({
+          ticketKey: TICKET_KEY,
+          title: TICKET_TITLE,
+          jobId: JOB,
+          elapsedMs: minutes === null ? null : minutes * MINUTE,
+        })),
+      };
+    }
+    const reviewer = { role: 'security', model: 'model-a', fellBack: false };
+    return {
+      byModel: {
+        reviewers: [
+          { ...reviewer, sameAsAuthor: false, reviews: 4, objections: 2, realCatches: 1 },
+          { ...reviewer, sameAsAuthor: true, reviews: 2, objections: 1, realCatches: 1 },
+          { role: 'correctness', model: null, reviews: 3, objections: 1, realCatches: 1 },
+        ],
+      },
+    };
+  }
+  /** An empty store: every count 0, every value null. */
+  function emptyStore(path: string): unknown {
+    if (path === '/api/metrics') {
+      return {
+        ...week(0, 0, 0, 0, 0),
+        stages: [{ stage: 'spec', totalMs: null, perVisit: dist(0, 0) }],
+      };
+    }
+    return path === '/api/runs' ? { tickets: [] } : { byModel: { reviewers: [] } };
+  }
+
+  function serve(answer: (path: string, query: URLSearchParams) => unknown, status = 200) {
+    // The dashboard's fetch wrappers always pass a path.
+    fetched = vi.fn((input: string) => {
+      const url = new URL(input, 'http://localhost');
+      return Promise.resolve(
+        new Response(JSON.stringify(answer(url.pathname, url.searchParams)), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', fetched);
+  }
+  function open() {
+    const main = mount();
+    expect(fetched).not.toHaveBeenCalled(); // nothing is read on page open
+    for (let i = 0; i < TITLES.indexOf('Results so far'); i++) fireEvent.click(next());
+    expect(shown(main).title).toBe('Results so far');
+    return main;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('draws five described charts with period, sample size, median and P90 on a seeded store (AC3, AC5, AC6)', async () => {
+    serve(seeded);
+    const main = open();
+    const charts = await within(main).findAllByRole('img');
+    expect(charts.map((c) => c.querySelector('title')?.textContent)).toEqual(CHARTS);
+    for (const c of charts) {
+      expect(c.tagName.toLowerCase()).toBe('svg');
+      expect(c).toHaveAccessibleName(/\S/);
+      expect(c).toHaveAccessibleDescription(/\S/);
+    }
+    expect(
+      within(main)
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(CHARTS);
+    const text = main.textContent;
+    for (const stated of [
+      `${WEEKLY}. 4 of 8 jobs.`,
+      'All merged tickets. 7 tickets.',
+      'Median 1h 30m, P90 30h 0m',
+      'All recorded jobs. 7 of 8 stage visits.',
+      'All recorded reviews. 9 reviews.',
+      'confirmed by a fix. All 2 reviewer role and model pairs',
+      `${WEEKLY}. 3 of 13 runs failed, 1 flagged flaky.`,
+    ]) {
+      expect(text).toContain(stated);
+    }
+    const [merged, time, stages, review, verification] = charts.map((c) => ({
+      desc: c.querySelector('desc')?.textContent ?? '',
+      labels: [...c.querySelectorAll('text')].map((t) => t.textContent),
+    }));
+    // A week under the minimum is a labelled gap: its counts, and no rate (AC4).
+    expect(merged?.desc).toContain(`${dayOf('2026-11-30')}: 50% (3 of 6 jobs)`);
+    expect(merged?.desc).toContain(`${dayOf('2026-11-23')}: too few to show a rate (1 of 2 jobs)`);
+    expect(merged?.labels.filter((l) => l.includes('%'))).toEqual(['50%']);
+    expect(merged?.labels.filter((l) => l === 'too few')).toHaveLength(7);
+    expect(verification?.desc).toContain(
+      `${dayOf('2026-11-30')}: 20% (2 of 10 runs failed, 1 flaky)`,
     );
-    expect(tourSource).not.toMatch(/font(?:Size|Weight)|font-(?:size|weight)|\d(?:px|rem|em)\b/);
-    // The heading that takes the focus keeps the browser's focus ring.
-    expect(tourSource).not.toMatch(/outline:/);
+    expect(verification?.labels.filter((l) => l.includes('%'))).toEqual(['20%']);
+    expect(time?.desc).toBe('<30m: 1; 30m-1h: 1; 1-2h: 2; 2-4h: 1; 4-8h: 1; 8-24h: 0; 1d+: 1');
+    expect(stages?.desc).toBe('Spec: 25%; Build: 75%');
+    // The same role and model, summed across the same-as-author split.
+    expect(review?.desc).toBe(
+      'security, model-a: 3 objections in 6 reviews, 2 confirmed catches; ' +
+        'correctness, model not recorded: 1 objection in 3 reviews, 1 confirmed catch',
+    );
+
+    // Nothing from the fixtures that names a job, ticket, PR, repository, branch, or session.
+    for (const pattern of [/job-[0-9a-f]{8}/, /github\.com\//, /#\d+/, /ticket \d+/i, /@\w/]) {
+      expect(text).not.toMatch(pattern);
+    }
+    for (const value of NAMED) expect(main.innerHTML).not.toContain(value);
+    expect(main.querySelectorAll('[href]')).toHaveLength(0);
+
+    // One read: the whole history, eight UTC weeks, runs, and agents; no poll, no second read.
+    const urls = fetched.mock.calls.map(([input]) => String(input));
+    expect(urls).toHaveLength(11);
+    expect(urls.filter((u) => u === '/api/metrics')).toHaveLength(1);
+    const windows = urls.filter((u) => u.startsWith('/api/metrics?'));
+    expect(windows).toHaveLength(8);
+    expect(windows[0]).toBe(
+      `/api/metrics?since=${encodeURIComponent('2026-10-12T00:00:00.000Z')}&until=${encodeURIComponent('2026-10-19T00:00:00.000Z')}`,
+    );
+    expect(windows[7]).toContain(`until=${encodeURIComponent('2026-12-07T00:00:00.000Z')}`);
+    await new Promise((r) => setTimeout(r, 200));
+    fireEvent.click(previous());
+    expect(within(main).queryAllByRole('img')).toHaveLength(0);
+    fireEvent.click(next());
+    expect(within(main).getAllByRole('img')).toHaveLength(5);
+    expect(fetched).toHaveBeenCalledTimes(11);
+  });
+
+  it.each([
+    ['an empty store', emptyStore],
+    ['a reply with nothing in it', () => []],
+  ])(
+    'says "Not enough data yet" for every chart on %s, without an error (AC4, AC5)',
+    async (_, answer) => {
+      serve(answer);
+      const main = open();
+      expect(await within(main).findAllByText('Not enough data yet (0 of 5 needed)')).toHaveLength(
+        5,
+      );
+      expect(
+        within(main)
+          .getAllByRole('heading', { level: 3 })
+          .map((h) => h.textContent),
+      ).toEqual(CHARTS);
+      expect(within(main).queryAllByRole('img')).toHaveLength(0);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(main.textContent).toContain(`${WEEKLY}. 0 of 0 jobs.`);
+      expect(main.textContent).toContain('All merged tickets. 0 tickets.');
+      expect(main.textContent).toContain('All recorded reviews. 0 reviews.');
+      expect(main.textContent).not.toContain('All 0');
+      expect(main.textContent).not.toMatch(/NaN|undefined|null/);
+    },
+  );
+
+  it('shows a chart under the minimum as text, never a figure (AC4)', async () => {
+    serve((path, query) => (path === '/api/runs' ? seeded(path, query) : emptyStore(path)));
+    const main = open();
+    expect(await within(main).findAllByRole('img')).toHaveLength(1);
+    expect(within(main).getAllByText('Not enough data yet (0 of 5 needed)')).toHaveLength(4);
+  });
+
+  it('prints no median or P90 under the minimum, and one stage visit as singular (AC4)', async () => {
+    serve((path) => {
+      if (path === '/api/runs')
+        return { tickets: [20, 45, 90].map((m) => ({ elapsedMs: m * MINUTE })) };
+      if (path !== '/api/metrics') return emptyStore(path);
+      return {
+        ...week(0, 0, 0, 0, 0),
+        stages: [{ stage: 'spec', totalMs: MINUTE, perVisit: dist(1, 1) }],
+      };
+    });
+    const main = open();
+    expect(await within(main).findAllByText('Not enough data yet (3 of 5 needed)')).toHaveLength(1);
+    expect(within(main).queryAllByRole('img')).toHaveLength(0);
+    expect(main.textContent).toContain('All merged tickets. 3 tickets.');
+    expect(main.textContent).not.toMatch(/Median|P90/);
+    expect(main.textContent).toContain('All recorded jobs. 1 of 1 stage visit.');
+  });
+
+  it('says so when the read fails', async () => {
+    serve(() => ({ error: { type: 'HttpError', message: 'no answer' } }), 500);
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent('no answer');
   });
 });

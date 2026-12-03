@@ -4,6 +4,7 @@
  * instrumented, or estimated. Every definition and denominator is in docs/metrics.md; a sample
  * whose input was not recorded is left out of the value and shown by `n of of`.
  */
+import { UsageError } from '../core/errors.ts';
 import { FLAKY_EVENT } from '../core/flake.ts';
 import type { TicketType } from '../core/tickets.ts';
 import { type JobMode, type Stage, STAGES, TERMINAL_STATUSES } from '../core/workflow.ts';
@@ -120,6 +121,8 @@ export interface StageMetrics {
   visits: number;
   /** Visits that are neither the stage's first in the job nor the delivery pass. */
   repeats: number;
+  /** The sum of the stage's closed, measured visit durations; null when there is none. */
+  totalMs: number | null;
   perVisit: Dist;
   perJob: Dist;
 }
@@ -678,9 +681,34 @@ function correctives(store: Store, ids: ReadonlySet<string>): Metrics['correctiv
   };
 }
 
+const ISO = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/**
+ * `[since, until)` as ISO instants, for `orch metrics` and `GET /api/metrics` alike. Each is an
+ * ISO date or datetime; `prefix` names them in the error (`--` for the CLI's flags).
+ */
+export function parseWindow(
+  since: string | undefined,
+  until: string | undefined,
+  prefix = '',
+): { since: string | undefined; until: string | undefined } {
+  const instant = (value: string | undefined, name: string) => {
+    if (value === undefined) return undefined;
+    if (!ISO.test(value) || Number.isNaN(Date.parse(value))) {
+      throw new UsageError(`${prefix}${name} must be an ISO date or datetime, such as 2026-11-28`);
+    }
+    return new Date(value).toISOString();
+  };
+  const window = { since: instant(since, 'since'), until: instant(until, 'until') };
+  if (window.since !== undefined && window.until !== undefined && window.since >= window.until) {
+    throw new UsageError(`${prefix}since must be before ${prefix}until`);
+  }
+  return window;
+}
+
 /**
  * The metrics for the jobs matching `filter`. `since` and `until` must already be ISO instants
- * (the CLI validates them).
+ * (`parseWindow` validates them).
  * ponytail: reads every matching job's events in one pass (about 20,000 rows today); narrow the
  * query to the cohort when that is slow.
  */
@@ -955,6 +983,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       stage,
       visits: counts.get(stage)?.visits ?? 0,
       repeats: counts.get(stage)?.repeats ?? 0,
+      totalMs: cost(0, perVisit.get(stage) ?? []).ms,
       perVisit: dist(perVisit.get(stage) ?? []),
       perJob: dist(perJob.get(stage) ?? []),
     })),

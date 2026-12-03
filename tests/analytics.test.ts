@@ -9,12 +9,13 @@ import { ROLES } from '../src/core/roles.ts';
 import { ticketKey } from '../src/core/tickets.ts';
 import { MAX_ROUNDS_REASON } from '../src/core/workflow.ts';
 import { cancelJob } from '../src/ops/actions.ts';
+import { metrics } from '../src/ops/metrics.ts';
 import { jobUsage } from '../src/ops/usage.ts';
 import { median, timing } from '../src/server/api.ts';
 import { health } from '../src/server/health.ts';
 import { type RunningServer, startServer } from '../src/server/http.ts';
 import { rangeOf } from '../src/server/token-usage.ts';
-import type { AgentsView, HealthView, RunsView } from '../src/server/types.ts';
+import type { AgentsView, HealthView, Metrics, RunsView } from '../src/server/types.ts';
 import { appendEvent } from '../src/storage/events.ts';
 import { claimJob, createJob, getJob, listJobs } from '../src/storage/jobs.ts';
 import { artifacts, events, jobs, reviews, verificationRuns } from '../src/storage/schema.ts';
@@ -233,6 +234,40 @@ describe('GET /api/runs', () => {
         tokenJobs: 2,
       },
     ]);
+  });
+});
+
+describe('GET /api/metrics', () => {
+  it('returns metrics() unchanged, whole history or a window, and refuses a bad one (ticket 0349 AC1)', async () => {
+    seedRuns();
+    const plain = (x: unknown) => JSON.parse(JSON.stringify(x)) as unknown;
+    const all = await json<Metrics>('/api/metrics');
+    expect(all).toEqual(plain(metrics(store)));
+    expect(all.jobs.finished).toBe(5);
+    const [since, until] = [at(2 * HOUR), at(9 * HOUR + 1)];
+    const windowed = await json<Metrics>(`/api/metrics?since=${since}&until=${until}`);
+    expect(windowed).toEqual(plain(metrics(store, { since, until })));
+    expect(windowed.jobs.finished).toBe(2);
+    expect(windowed.filters).toMatchObject({ since, until });
+    for (const query of [
+      'since=yesterday',
+      'until=2026-13-45',
+      `since=${until}&until=${since}`,
+      `since=${since}&until=${since}`,
+    ]) {
+      expect((await get(`/api/metrics?${query}`)).status).toBe(400);
+    }
+  });
+
+  it('answers an empty store with nulls, never NaN', async () => {
+    const res = await get('/api/metrics');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain('NaN');
+    const m = JSON.parse(text) as Metrics;
+    expect(m.unattended).toEqual({ n: 0, of: 0, rate: null, interventions: {} });
+    expect(m.verification).toMatchObject({ runs: 0, failed: 0 });
+    for (const s of m.stages) expect(s.totalMs).toBeNull();
   });
 });
 

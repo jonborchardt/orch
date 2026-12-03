@@ -10,6 +10,7 @@ import {
   type Metrics,
   metrics,
   OVERLAP_GROUPS,
+  parseWindow,
   type Per100,
 } from '../ops/metrics.ts';
 import type { Store } from '../storage/client.ts';
@@ -47,16 +48,6 @@ Corrective tickets per 100 merged jobs count recorded causes (orch ticket cause)
 --since does not apply to the unfinished count, which is a point in time.
 `;
 
-const ISO = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
-
-function instant(value: string | undefined, flag: string): string | undefined {
-  if (value === undefined) return undefined;
-  if (!ISO.test(value) || Number.isNaN(Date.parse(value))) {
-    throw new UsageError(`${flag} must be an ISO date or datetime, such as 2026-11-28`);
-  }
-  return new Date(value).toISOString();
-}
-
 function maxInFlight(value: string | undefined): 1 | 2 | undefined {
   const v = oneOf(value, ['1', '2'], '--max-in-flight');
   return v === undefined ? undefined : v === '1' ? 1 : 2;
@@ -77,11 +68,7 @@ export function runMetrics(
 ): Metrics {
   if (args.length > 0)
     throw new UsageError(`Unexpected argument ${args[0] ?? ''}\n\n${METRICS_HELP}`);
-  const since = instant(o.since, '--since');
-  const until = instant(o.until, '--until');
-  if (since !== undefined && until !== undefined && since >= until) {
-    throw new UsageError('--since must be before --until');
-  }
+  const { since, until } = parseWindow(o.since, o.until, '--');
   if (o.build === '') throw new UsageError('--build needs a commit prefix');
   return metrics(store, {
     repo: o.repo,

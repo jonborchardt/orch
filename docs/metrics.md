@@ -46,6 +46,7 @@ The read model is `metrics()` in `src/ops/metrics.ts`; `src/cli/metrics.ts` pars
 | Stage visits               | `stage.started` events per stage                                                                                                                                                                          | `stage.started`                                 | none (a count)                                     | exact                         |
 | Repeat visits              | Visits that are neither the stage's first in the job nor a delivery pass. See [Repeat visits](#repeat-visits)                                                                                             | `stage.started` and the event ending each visit | none (a count)                                     | exact                         |
 | Stage time per visit       | `stage.started` to the next `stage.completed`, `stage.failed`, `job.blocked`, `job.reworked`, `job.cancelled`, or `job.interrupted`                                                                       | those events                                    | visits of the stage; an open visit is not measured | derived from wall-clock gaps  |
+| Stage time in total        | The sum of the stage's closed visit durations (`stages[].totalMs` in `--json`, null when none; not in the text output). The Tour's "where the time goes" chart is each stage's share of these sums        | those events                                    | closed visits of the stage (`perVisit.n`)          | derived from wall-clock gaps  |
 | Stage time per job         | The sum of a job's closed visits of the stage                                                                                                                                                             | those events                                    | jobs that visited the stage                        | derived from wall-clock gaps  |
 | CI wait                    | The duration of closed `ci` visits (the `ci` row of stage time per visit)                                                                                                                                 | those events                                    | `ci` visits                                        | derived from wall-clock gaps  |
 | Base-integration time      | `startedAt` to `completedAt` of each base integration                                                                                                                                                     | `integrations` rows                             | integrations of the cohort's jobs                  | derived from wall-clock gaps  |
@@ -224,7 +225,9 @@ dashboard's `health()` calls: `finishedAt` (a finished job's finish time), `deli
 duration), and `failedRun` (a failed `verification_runs` row, timed at `completedAt`). `health()`
 keeps its own population, every job bucketed by event time with unfinished jobs included, and
 counts failed verification runs from rows, not events. `/api/runs` takes `total`, `completed`,
-`cancelled`, `active`, and `completionRate` from `metrics(store, { repo })`.
+`cancelled`, `active`, and `completionRate` from `metrics(store, { repo })`. `GET /api/metrics`
+(optional `since` and `until`, the same `[since, until)` cohort) returns `metrics()` unchanged,
+for the Tour's "Results so far" section.
 
 ## Corrective tickets
 

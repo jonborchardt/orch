@@ -276,12 +276,14 @@ describe('metrics over the whole history', () => {
       stage: 'spec',
       visits: 0,
       repeats: 0,
+      totalMs: null,
       perVisit: NONE,
       perJob: NONE,
     });
     expect(stage(m, 'build')).toMatchObject({
       visits: 3,
       repeats: 1,
+      totalMs: (20 + 10 + 30) * MIN, // the sum of the three per-visit samples
       perVisit: dist(20, 30, 3, 3),
       perJob: dist(30, 30, 2, 2),
     });
@@ -307,6 +309,7 @@ describe('metrics over the whole history', () => {
     expect(stage(m, 'ci')).toMatchObject({
       visits: 7,
       repeats: 1,
+      totalMs: (10 + 10 + 10 + 20 + 10 + 10) * MIN, // closed visits only
       perVisit: dist(10, 20, 6, 7),
       perJob: dist(20, 40, 3, 4),
     });

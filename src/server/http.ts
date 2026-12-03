@@ -25,6 +25,7 @@ import {
   stopController,
 } from '../ops/actions.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
+import { metrics, parseWindow } from '../ops/metrics.ts';
 import { runnerStatus } from '../ops/run.ts';
 import {
   addTicket,
@@ -277,6 +278,12 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       if (root === 'agents' && !id) {
         send(res, 200, agents(store));
+        return;
+      }
+      // What `orch metrics --json` prints for the same `[since, until)`; the Tour's results read it.
+      if (root === 'metrics' && !id) {
+        const param = (name: string) => url.searchParams.get(name) ?? undefined;
+        send(res, 200, metrics(store, parseWindow(param('since'), param('until'))));
         return;
       }
       // Token usage summed from transcripts: guarded like the Session tab, and never a write.
