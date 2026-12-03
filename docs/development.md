@@ -187,6 +187,13 @@ re-claim. Not modelled: a crash inside `createWorktree` between `git worktree ad
 `setWorktree`. A throw there runs its `catch`, which removes the new worktree; a dead process would
 leave it, and nothing short of killing a real process reproduces that.
 
+`tests/crash-two.test.ts` kills a controller whose session record holds two tickets in flight
+(ticket 0352, `docs/ci-overlap.md`): while the child runs, during a CI read of the job without
+one, and between `mergeJob` returning merged and the session write. The kill is an error thrown
+from a hook the controller calls at that point (its sleep or its log); the test that needs the
+claim a dead process would have kept takes it again before `orch resume`. Each resume merges
+nothing twice, creates no second job for a ticket, and loses no entry.
+
 ## Generated scenario walks
 
 `tests/scenario/walk.ts` walks seeded random sequences of the harness's operations (`ops.ts`),
@@ -214,6 +221,13 @@ A failing seed prints its seed, the broken invariant, and the reduced sequence. 
    `walk.ts`), and an invariant that misreads a sound state is the invariant's: fix those here.
 4. When the defect is fixed, its seed starts passing and the expected failure fails: remove the
    `KNOWN_DEFECTS` entry and move the seed to `FIXED_SEEDS`.
+
+The operations on a session with two tickets in flight (`twoEntries`, and `resumePass` and `stop`
+on it; ticket 0352) are offered only to a walk asked for them (`{ two: true }`, `TWO_OFFERS`), so
+the fixed seeds walk what they always did; `tests/scenario/two.test.ts` walks its own seeds with
+them and takes the same `ORCH_SCENARIO_SWEEP`. The session watch (`watchSessions` in
+`invariants.ts`) looks after every operation and every controller step: no ticket in flight taken
+again (I11), no entry gone without its result (I12), no second Claude child alive (I13).
 
 The per-ticket stop codes that are literals in `src/ops/run.ts` (`ci-pending`, `no-progress`, ...)
 are in no exported list, so the contract test (`tests/scenario/contract.test.ts`) does not see

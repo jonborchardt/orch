@@ -76,6 +76,7 @@ const RUNNER: RunnerStatus = {
         childPid: null,
         childAlive: false,
       },
+      inFlight: [],
       wait: null,
       next: 'Run the job through the factory, then take the next ready ticket.',
     },

@@ -25,7 +25,7 @@ import {
   status,
   store,
 } from '../run-fixture.ts';
-import { MULTI_OPS, OP_NAMES, type Scenario, scenario, usedOps } from './ops.ts';
+import { MULTI_OPS, OP_NAMES, type Scenario, scenario, TWO_OPS, usedOps } from './ops.ts';
 import { TREE_MATCHES } from '../helpers.ts';
 import { PR, stage } from './steps.ts';
 
@@ -254,7 +254,8 @@ describe('cross-feature sequences', () => {
 
   it('every operation of the vocabulary was used by a sequence above (AC4)', () => {
     // The operations ticket 0297 added are used, and checked, in multi.test.ts.
-    const here = OP_NAMES.filter((op) => !MULTI_OPS.includes(op));
+    // And the one ticket 0352 added, in two.test.ts.
+    const here = OP_NAMES.filter((op) => !MULTI_OPS.includes(op) && !TWO_OPS.includes(op));
     expect([...usedOps].sort()).toEqual(here.sort());
   });
 });

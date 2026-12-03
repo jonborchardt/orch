@@ -18,7 +18,16 @@ import {
 } from '../../src/core/workflow.ts';
 import { type ActionInput, dashboardAction, type DashboardAction } from '../../src/ops/actions.ts';
 import { resumeFactoryJob } from '../../src/ops/factory.ts';
+import { ValidationError } from '../../src/core/errors.ts';
+import { TERMINAL_STATUSES } from '../../src/core/workflow.ts';
+import { runnerScope } from '../../src/ops/repo.ts';
 import { resumeSession, type RunOptions, startSession, stopSession } from '../../src/ops/run.ts';
+import {
+  type RunnerSession,
+  runnerSlots,
+  slotOpen,
+  writeSession,
+} from '../../src/ops/runner-state.ts';
 import { addTicket, ticketAction } from '../../src/ops/tickets.ts';
 import { createWorktree } from '../../src/ops/worktree.ts';
 import type { Store } from '../../src/storage/client.ts';
@@ -39,10 +48,10 @@ import {
   waitJob,
 } from '../../src/storage/jobs.ts';
 import { jobs } from '../../src/storage/schema.ts';
-import { getTicket, ticketLifecycle } from '../../src/storage/tickets.ts';
+import { getTicket, ticketJobs, ticketLifecycle } from '../../src/storage/tickets.ts';
 import { finishIntegration, startIntegration } from '../../src/storage/verification.ts';
 import { fixture, writeArtifact } from '../helpers.ts';
-import { assertInvariants } from './invariants.ts';
+import { assertInvariants, type SessionWatch, watchSessions } from './invariants.ts';
 
 const SESSION = 'scenario-session';
 
@@ -52,6 +61,8 @@ interface Ctx {
   repo: string;
   /** The token of each job's newest claim, as its session would hold it. */
   tokens: Map<string, string>;
+  /** Looks at the session records after every controller step, and counts live children. */
+  watch: SessionWatch;
 }
 
 const auth = (c: Ctx, job: string) => ({ token: c.tokens.get(job) });
@@ -64,6 +75,16 @@ const QUICK = {
   queueWaits: { boundSeconds: 0 },
 };
 const dir = (c: Ctx, job: string) => jobArtifactDir(job, c.store.paths);
+/** A controller pass's options: the quick ones, `opts`, and the session watch on every step and launch. */
+const pass = (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) => ({
+  ...QUICK,
+  ...opts,
+  launch: c.watch.launch(launch),
+  onStep: (s: Parameters<NonNullable<RunOptions['onStep']>>[0]) => {
+    c.watch.look();
+    opts.onStep?.(s);
+  },
+});
 
 const OPS = {
   // Tickets, as `orch ticket` and the dashboard change them.
@@ -195,16 +216,53 @@ const OPS = {
 
   /** One controller pass over one ticket (`orch do`), with a scripted Claude child and no waits. */
   controllerPass: (c: Ctx, ticket: number, launch: NonNullable<RunOptions['launch']>) =>
-    startSession(c.store, { mode: 'ticket', ticket }, { launch, ...QUICK }),
+    startSession(c.store, { mode: 'ticket', ticket }, pass(c, launch)),
   /** One controller pass over the repository's queue (`orch start --repo`); `opts` replace the quick ones. */
   queuePass: (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) =>
-    startSession(c.store, { mode: 'queue', repo: c.repo }, { launch, ...QUICK, ...opts }),
+    startSession(c.store, { mode: 'queue', repo: c.repo }, pass(c, launch, opts)),
 
   /** `orch stop` (`now`) or `orch stop next` from a terminal; it never waits for the controller. */
   stop: (c: Ctx, which: 'now' | 'next') => stopSession(c.store, which, 0),
   /** `orch resume` of the interrupted session, with a scripted Claude child and no waits. */
   resumePass: (c: Ctx, launch: NonNullable<RunOptions['launch']>) =>
-    resumeSession(c.store, {}, { launch, ...QUICK }),
+    resumeSession(c.store, {}, pass(c, launch)),
+  /**
+   * The record a killed controller of the repository's queue leaves with tickets `a` and `b` in
+   * flight, each with its unfinished job if it has one (ticket 0352). A file write, not a
+   * production call: nothing admits a second ticket until ticket 0289. Refused while any session
+   * is open, as a start would be.
+   */
+  twoEntries: (c: Ctx, a: number, b: number) => {
+    if (a === b) throw new ValidationError('Two tickets in flight are two different tickets.');
+    if (runnerSlots(c.store.paths).some(slotOpen)) {
+      throw new ValidationError('A factory session is running or interrupted.');
+    }
+    const scope = runnerScope(c.repo);
+    const ts = new Date().toISOString();
+    const session: RunnerSession = {
+      id: `two-${ts}`,
+      pid: 2 ** 31 - 1,
+      startedAt: ts,
+      beatAt: ts,
+      mode: 'queue',
+      repo: c.repo,
+      scope: scope.name,
+      ticket: null,
+      inFlight: [a, b].map((ticketId) => ({
+        ticketId: getTicket(c.store.db, ticketId).id,
+        pick: 'ready' as const,
+        jobId:
+          ticketJobs(c.store.db, ticketId).find((j) => !TERMINAL_STATUSES.includes(j.status))?.id ??
+          null,
+      })),
+      child: null,
+      results: [],
+      attempts: { [String(a)]: 1, [String(b)]: 1 },
+      skipped: [],
+      finished: null,
+    };
+    writeSession(c.store.paths, session, scope.key);
+  },
 
   /** Time passing: the lease ran out a minute ago. The one row write, as in tests/run-fixture.ts. */
   expireLease: (c: Ctx, job: string) => {
@@ -224,6 +282,8 @@ export const MULTI_OPS: readonly OpName[] = [
   'factoryResume',
   'queuePass',
 ];
+/** The operations ticket 0352 added: two.test.ts uses each, sequences.test.ts none. */
+export const TWO_OPS: readonly OpName[] = ['twoEntries'];
 /** Every operation a scenario in this test file has called (Vitest loads this module per file). */
 export const usedOps = new Set<string>();
 
@@ -231,16 +291,20 @@ type Bound<F> = F extends (c: Ctx, ...args: infer A) => infer R ? (...args: A) =
 export type Scenario = { [K in OpName]: Bound<(typeof OPS)[K]> } & {
   /** The numbered operations so far, in order. */
   steps: string[];
+  /** The session watch behind I11 to I13 (`watchSessions`). */
+  watch: SessionWatch;
 };
 
 const show = (arg: unknown): string => (typeof arg === 'function' ? '<fn>' : JSON.stringify(arg));
 
 /** The vocabulary bound to `store`: every call is recorded, run, and followed by the invariants. */
 export function scenario(store: Store, repo: string): Scenario {
-  const c: Ctx = { store, repo, tokens: new Map() };
+  const watch = watchSessions(store);
+  const c: Ctx = { store, repo, tokens: new Map(), watch };
   const steps: string[] = [];
   const checked = <T>(result: T): T => {
-    assertInvariants(store, steps);
+    watch.look();
+    assertInvariants(store, steps, watch.found);
     return result;
   };
   const bound = Object.fromEntries(
@@ -254,5 +318,5 @@ export function scenario(store: Store, repo: string): Scenario {
       },
     ]),
   );
-  return { ...(bound as Omit<Scenario, 'steps'>), steps };
+  return { ...(bound as Omit<Scenario, 'steps' | 'watch'>), steps, watch };
 }
