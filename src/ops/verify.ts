@@ -21,6 +21,7 @@ import {
   integrateFirstAdvice,
   normalisePath,
   parseFailures,
+  parseTestSummary,
   passedOnRerun,
   shareFlakes,
   unchangedFile,
@@ -64,7 +65,7 @@ import {
 import { now, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { dirtyFiles } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
-import { changesBetween, restoreHead, revertToBase } from '../git/worktree.ts';
+import { changesBetween, containsRef, restoreHead, revertToBase } from '../git/worktree.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
 import {
@@ -80,6 +81,7 @@ import { getTicket } from '../storage/tickets.ts';
 import {
   allFailures,
   allRuns,
+  baseRunCandidates,
   type CheckResult,
   type FailureInput,
   finishRun,
@@ -399,7 +401,12 @@ function runCheck(spec: VerificationCheckSpec, wtPath: string, logFile: string):
   ].join('\n');
   mkdirSync(path.dirname(logFile), { recursive: true });
   writeFileSync(logFile, text);
+  // The log's stdout section as saved: the log itself always ends with the stderr section.
+  const counts = parseTestSummary(out.text);
   return {
+    testsPassed: counts?.passed ?? null,
+    testsFailed: counts?.failed ?? null,
+    testsSkipped: counts?.skipped ?? null,
     status,
     startedAt,
     completedAt: now(),
@@ -797,6 +804,52 @@ export function latestValidRun(store: Store, job: Job, wt: Tree): RunDetail | un
   const s = verificationStatus(store, job, wt);
   return s.valid && s.run ? { run: s.run, checks: s.run.checks } : undefined;
 }
+
+// ponytail: newest 20 candidates, one `git merge-base --is-ancestor` each; raise if base runs
+// are routinely further back than that.
+const BASE_RUN_CANDIDATES = 20;
+
+/**
+ * Test count items for the coverage list (decision 2026-12-03-test-counts-per-check): per check,
+ * fewer tests run (passed + failed) or more skipped in the job's passing `run` than in its base
+ * run, the newest passed run of the same repo and policy whose head is `mergeBase` or an ancestor
+ * of it (checked in `gitDir`). Nothing without a passing run, a merge base, a base run, or counts.
+ */
+export function testCountItems(
+  store: Store,
+  job: Job,
+  run: RunDetail | undefined,
+  mergeBase: string | null,
+  gitDir: string,
+): string[] {
+  if (run?.run.status !== 'passed' || !mergeBase) return [];
+  const base = baseRunCandidates(
+    store.db,
+    job.repo,
+    run.run.configFingerprint,
+    BASE_RUN_CANDIDATES,
+  ).find((b) => containsRef(gitDir, b.run.head, mergeBase));
+  if (!base) return [];
+  const items: string[] = [];
+  for (const c of run.checks) {
+    const b = base.checks.find((x) => x.checkId === c.checkId);
+    if (!b) continue;
+    const ran = sum(c.testsPassed, c.testsFailed);
+    const baseRan = sum(b.testsPassed, b.testsFailed);
+    if (ran !== null && baseRan !== null && ran < baseRan) {
+      items.push(`${c.checkId}: tests run dropped from ${String(baseRan)} to ${String(ran)}`);
+    }
+    if (c.testsSkipped !== null && b.testsSkipped !== null && c.testsSkipped > b.testsSkipped) {
+      items.push(
+        `${c.checkId}: skipped tests rose from ${String(b.testsSkipped)} to ${String(c.testsSkipped)}`,
+      );
+    }
+  }
+  return items;
+}
+
+const sum = (a: number | null, b: number | null): number | null =>
+  a === null || b === null ? null : a + b;
 
 /**
  * The failing tests of a run's checks that did not pass, parsed from their saved logs (decision

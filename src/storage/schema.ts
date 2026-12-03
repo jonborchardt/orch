@@ -361,6 +361,10 @@ export const verificationChecks = sqliteTable(
     truncated: integer({ mode: 'boolean' }).notNull().default(false),
     /** Launch or capture problem, when status is `error`. */
     error: text(),
+    /** Tests counted from a Vitest or Playwright summary ending the output; null otherwise. */
+    testsPassed: integer(),
+    testsFailed: integer(),
+    testsSkipped: integer(),
   },
   (t) => [uniqueIndex('verification_checks_run_check_idx').on(t.runId, t.checkId)],
 );
