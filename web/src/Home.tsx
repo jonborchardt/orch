@@ -1,6 +1,6 @@
 /**
  * Home (ticket 0258): what needs a person across every repository, as `GET /api/home` computed
- * it, a warning when this `orch ui` is older than the web build, and links to the docs. The
+ * it, a warning when this `orch ui` is older than the web build, and links to the Tour and the docs. The
  * Factory status box and the build warning above it are the shared header's.
  */
 import { Alert, Box, Chip, Link, List, ListItem, Stack, Typography } from '@mui/material';
@@ -92,6 +92,9 @@ export function HomePage({ refreshMs = 4000 }: { refreshMs?: number }) {
           ))}
         </List>
       )}
+      <Typography sx={{ mt: 3 }}>
+        <Link href="#/tour">Tour: a guided walkthrough of orch</Link>
+      </Typography>
       <Box component="nav" aria-label="Docs" sx={{ mt: 3 }}>
         <Typography variant="subtitle1" component="h2">
           Docs

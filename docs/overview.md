@@ -245,7 +245,8 @@ through the opt-in [recovery worker](workflow.md#recovery-worker).
 
 `orch ui` is a loopback-only view over the same database: Home (what needs you, across every
 repository), the Repos tab (one row per repository), the job board and job detail, the Tickets
-section with the queue and each ticket's detail, a read-only factory status box on every section,
+section with the queue and each ticket's detail, a read-only factory status box on every section
+except the Tour,
 and the human decisions the workflow allows. It never starts or resumes the controller (Start and
 Resume copy the command to run in a terminal) and never messages a session; Stop next and Stop
 only file the stop request `orch stop` files. Details: [dashboard.md](dashboard.md).
