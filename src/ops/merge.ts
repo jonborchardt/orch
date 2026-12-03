@@ -15,6 +15,8 @@ import { dirname } from 'node:path';
 
 import { MergeConflictError, ToolError, ValidationError, WorkflowError } from '../core/errors.ts';
 import {
+  baseMoveKind,
+  type BaseMoveKind,
   type Completion,
   completionOf,
   type MergeAssurance,
@@ -26,6 +28,7 @@ import {
 } from '../core/workflow.ts';
 import {
   baseContains,
+  baseGain,
   branchRuleFacts,
   type GhPr,
   type GhPrFile,
@@ -51,6 +54,7 @@ import {
   reopenJob,
   siblingOnTicket,
   transitionJob,
+  verifiedMergeCommits,
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import type { TicketMergeOutcome } from '../storage/tickets.ts';
@@ -281,16 +285,26 @@ function look(store: Store, job: Job, input: MergeInput): Seen {
   // --match-head-commit refuses a head that moves after that.
   const files = prFiles(job.prUrl, cwd);
   const pr = viewPr(job.prUrl, cwd);
+  // GitHub's compare, never the local clone (decision 2026-11-24-merge-requires-current-base).
+  const baseContained =
+    job.ciHead === null ? null : baseContains(job.prUrl, job.baseBranch, job.ciHead, cwd);
+  // Only a moved base costs the extra read (decision 2026-12-02-expected-base-moves-have-their-own-budget).
+  const baseMove: BaseMoveKind =
+    baseContained === false && job.ciHead !== null
+      ? baseMoveKind(
+          baseGain(job.prUrl, job.ciHead, job.baseBranch, cwd),
+          verifiedMergeCommits(store.db, job.repo),
+        )
+      : 'external';
   const step = mergeDecision(job, pr, {
     completion: completionFor(store, job),
     authorized: input.mode === 'dashboard' || mergeAuthorized(store, job.repo),
     isReland: predecessorsOf(store.db, job.id).length > 0,
     changesWorkflows: changesWorkflows(files, pr),
     byHuman: input.mode === 'dashboard',
-    // GitHub's compare, never the local clone (decision 2026-11-24-merge-requires-current-base).
-    baseContained:
-      job.ciHead === null ? null : baseContains(job.prUrl, job.baseBranch, job.ciHead, cwd),
+    baseContained,
     baseReopens: baseReopens(store.db, job.id),
+    baseMove,
   });
   return { pr, step };
 }
@@ -508,6 +522,7 @@ function baseMoved(
   job: Job,
   pr: GhPr,
   why: string,
+  kind: BaseMoveKind,
   input: MergeInput,
   token: string,
   fault: Fault,
@@ -555,7 +570,12 @@ function baseMoved(
   const mergeHead = integration.resultHead;
   fault?.('base-integrated');
   try {
-    reopenJob(store, job.id, { token }, { reason: why, mergeHead, baseSha: integration.baseSha });
+    reopenJob(
+      store,
+      job.id,
+      { token },
+      { reason: why, mergeHead, baseSha: integration.baseSha, kind },
+    );
   } catch (err) {
     if (!(err instanceof WorkflowError)) throw err;
     return refused(err.message);
@@ -610,7 +630,7 @@ function act(
 
   if (step.step === 'reland') return reland(store, job, pr, step.reason, input, token, fault);
   if (step.step === 'base-moved')
-    return baseMoved(store, job, pr, step.reason, input, token, fault);
+    return baseMoved(store, job, pr, step.reason, step.kind, input, token, fault);
 
   if (step.step !== 'merge') throw new Error(`unreachable: ${step.step} writes nothing`);
   const cwd = ghCwd(job);

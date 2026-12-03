@@ -1095,11 +1095,67 @@ export type MergeStep =
   | { step: 'wait'; reason: string }
   | { step: 'reland'; reason: string }
   /** `ciHead` does not contain the base's current tip: integrate the base and reopen the job. */
-  | { step: 'base-moved'; reason: string }
+  | { step: 'base-moved'; reason: string; kind: BaseMoveKind }
   | { step: 'blocked'; code: MergeBlock; reason: string };
 
-/** How many times one job is reopened for a moved base before a person takes over. */
+/**
+ * What moved the base after CI passed (docs/ci-overlap.md#base-movement): `expected` when every
+ * first-parent commit the base gained is a verified orch merge of the same repository, `external`
+ * for anything else, including what could not be read.
+ */
+export type BaseMoveKind = 'expected' | 'external';
+
+/** How many times one job is reopened for an external base move before a person takes over. */
 export const MAX_BASE_REOPENS = 2;
+
+/**
+ * How many times one job is reopened for base moves that were orch's own verified merges before a
+ * person takes over: larger than `MAX_BASE_REOPENS` and finite
+ * (decision 2026-12-02-expected-base-moves-have-their-own-budget).
+ */
+export const MAX_EXPECTED_BASE_REOPENS = 6;
+
+/** Each kind's reopen bound and how the `base-moving` reason names it. */
+const BASE_MOVE_BUDGET: Record<BaseMoveKind, { bound: number; what: string }> = {
+  expected: { bound: MAX_EXPECTED_BASE_REOPENS, what: "orch's own merges (expected)" },
+  external: { bound: MAX_BASE_REOPENS, what: 'base moves orch did not make (external)' },
+};
+
+/** A commit the base gained, as GitHub's compare lists it: first parent first. */
+export interface BaseCommit {
+  sha: string;
+  parents: string[];
+}
+
+/** GitHub's compare of `ciHead...base`: the commits listed and how many there are (`ahead_by`). */
+export interface BaseGain {
+  commits: BaseCommit[];
+  aheadBy: number;
+}
+
+/**
+ * The kind of a base move from what the base gained and the verified orch merge commits of the
+ * job's repository. Only the first-parent chain from the base's tip counts: a merged PR's own
+ * commits enter as second parents and were checked in that PR. Unread, truncated, or ambiguous
+ * (no single tip) is `external`.
+ */
+export function baseMoveKind(
+  gain: BaseGain | null,
+  verifiedMerges: ReadonlySet<string>,
+): BaseMoveKind {
+  if (gain === null || gain.commits.length === 0 || gain.commits.length < gain.aheadBy) {
+    return 'external';
+  }
+  const bySha = new Map(gain.commits.map((c) => [c.sha, c]));
+  const parents = new Set(gain.commits.flatMap((c) => c.parents));
+  const tips = gain.commits.filter((c) => !parents.has(c.sha));
+  if (tips.length !== 1) return 'external';
+  let steps = 0; // a malformed answer cannot loop: a chain is never longer than the list
+  for (let c = tips[0]; c !== undefined; c = bySha.get(c.parents[0] ?? '')) {
+    if (!verifiedMerges.has(c.sha) || ++steps > gain.commits.length) return 'external';
+  }
+  return 'expected';
+}
 
 /**
  * Under `ci` authority: whether the CI pass for `ciHead` carries to `head` for completing review
@@ -1150,8 +1206,10 @@ export interface MergeFacts {
    * tip, false when the base moved past it, null when GitHub gave no usable answer.
    */
   baseContained: boolean | null;
-  /** How many times this job was reopened for a moved base (its `job.reopened` events). */
-  baseReopens: number;
+  /** How many times this job was reopened for a moved base, by kind (its `job.reopened` events). */
+  baseReopens: Record<BaseMoveKind, number>;
+  /** The kind of the current move; read only when `baseContained` is false. */
+  baseMove: BaseMoveKind;
 }
 
 /**
@@ -1288,11 +1346,14 @@ export function mergeDecision(
   }
   if (!facts.baseContained) {
     const moved = `${job.baseBranch} moved after CI passed on ${short(evidence)}`;
-    return facts.baseReopens < MAX_BASE_REOPENS
-      ? { step: 'base-moved', reason: moved }
+    const kind = facts.baseMove;
+    const count = facts.baseReopens[kind];
+    const { bound, what } = BASE_MOVE_BUDGET[kind];
+    return count < bound
+      ? { step: 'base-moved', reason: moved, kind }
       : blocked(
           'base-moving',
-          `${moved}, and the job was already reopened ${String(facts.baseReopens)} times for a moved base`,
+          `${moved}, and the job was already reopened ${String(count)} times for ${what}`,
         );
   }
   return { step: 'merge', head: evidence };
@@ -1367,7 +1428,7 @@ export function mergedTreeVerdict(
 export function reopenForBase(
   job: Pick<Job, 'stage' | 'status' | 'prState' | 'supersededBy' | 'ciHead'>,
   completion: Completion,
-  ctx: { reason: string; mergeHead: string; baseSha: string },
+  ctx: { reason: string; mergeHead: string; baseSha: string; kind: BaseMoveKind },
 ): TransitionResult {
   const reject = (why: string): never => {
     throw new WorkflowError(`Cannot reopen job for a moved base: ${why}`);
@@ -1388,6 +1449,7 @@ export function reopenForBase(
           fromHead: job.ciHead,
           mergeHead: ctx.mergeHead,
           baseSha: ctx.baseSha,
+          kind: ctx.kind,
         },
       },
     ],

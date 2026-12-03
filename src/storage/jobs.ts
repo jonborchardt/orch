@@ -41,6 +41,7 @@ import {
   type Action,
   type ActionSource,
   approvalPath,
+  type BaseMoveKind,
   challengeSpecHash,
   completionOf,
   type Choice,
@@ -66,7 +67,15 @@ import {
 import { findArtifact, listArtifacts, upsertArtifact, validateArtifact } from './artifacts.ts';
 import type { Db, Store } from './client.ts';
 import { appendEvent, eventsOfTypes, latestEventsByJob, listEvents } from './events.ts';
-import { type Artifact, type Event, type Job, jobs, type Review, reviews } from './schema.ts';
+import {
+  type Artifact,
+  type Event,
+  events,
+  type Job,
+  jobs,
+  type Review,
+  reviews,
+} from './schema.ts';
 import { assertMayWait } from '../core/tickets.ts';
 import {
   activeJobOf,
@@ -476,9 +485,30 @@ export function siblingOnTicket(db: Db, job: Pick<Job, 'id' | 'ticketId'>): stri
   return other === job.id ? null : other;
 }
 
-/** How many times the job was reopened for a moved base. */
-export function baseReopens(db: Db, id: string): number {
-  return eventsOfTypes(db, id, ['job.reopened']).length;
+/** How many times the job was reopened for a moved base, by kind; no or an unknown `kind` is external. */
+export function baseReopens(db: Db, id: string): Record<BaseMoveKind, number> {
+  const counts = { expected: 0, external: 0 };
+  for (const e of eventsOfTypes(db, id, ['job.reopened'])) {
+    counts[e.payload['kind'] === 'expected' ? 'expected' : 'external'] += 1;
+  }
+  return counts;
+}
+
+/** The merge commits of verified `pr.merged` evidence (`ok` and `verified`) of the jobs of `repo`. */
+export function verifiedMergeCommits(db: Db, repo: string): Set<string> {
+  const rows = db
+    .select({ payload: events.payload })
+    .from(events)
+    .innerJoin(jobs, eq(events.jobId, jobs.id))
+    .where(and(eq(jobs.repo, repo), eq(events.type, 'pr.merged')))
+    .all();
+  return new Set(
+    rows.flatMap(({ payload: p }) =>
+      p['ok'] === true && p['verified'] === true && typeof p['mergeCommit'] === 'string'
+        ? [p['mergeCommit']]
+        : [],
+    ),
+  );
 }
 
 /**
@@ -490,7 +520,7 @@ export function reopenJob(
   store: Store,
   id: string,
   auth: Auth,
-  ctx: { reason: string; mergeHead: string; baseSha: string },
+  ctx: { reason: string; mergeHead: string; baseSha: string; kind: BaseMoveKind },
 ): Job {
   return mutate(store, id, auth, (job, tx) => {
     const other = siblingOnTicket(tx, job);

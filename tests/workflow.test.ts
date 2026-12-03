@@ -5,6 +5,8 @@ import { RECOVERY_EXHAUSTED_REASON } from '../src/core/recovery.ts';
 import {
   type Action,
   ACTIONS,
+  baseMoveKind,
+  type BaseMoveKind,
   parseChoices,
   cannotAcceptDelivery,
   challengeSlot,
@@ -17,6 +19,7 @@ import {
   type LivePr,
   MAX_BASE_REOPENS,
   MAX_CI_REPAIRS_REASON,
+  MAX_EXPECTED_BASE_REOPENS,
   MAX_ROUNDS_REASON,
   MERGE_BLOCKS,
   mergeDecision,
@@ -1113,7 +1116,8 @@ describe('mergeDecision: workflow changes need a human', () => {
     authorized: true,
     isReland: false,
     baseContained: true,
-    baseReopens: 0,
+    baseReopens: { expected: 0, external: 0 },
+    baseMove: 'external' as const,
   };
 
   it('blocks changesWorkflows without byHuman, after head-changed and before not-authorized', () => {
@@ -1197,7 +1201,8 @@ describe('mergeDecision: the verified head must contain the current base', () =>
     changesWorkflows: false,
     byHuman: false,
     baseContained: true as boolean | null,
-    baseReopens: 0,
+    baseReopens: { expected: 0, external: 0 },
+    baseMove: 'external' as BaseMoveKind,
   };
   const moved = { ...facts, baseContained: false };
 
@@ -1247,15 +1252,62 @@ describe('mergeDecision: the verified head must contain the current base', () =>
 
   it('blocks base-moving at the reopen bound, a step only a person takes', () => {
     expect(MAX_BASE_REOPENS).toBe(2);
-    expect(mergeDecision(done, ok, { ...moved, baseReopens: MAX_BASE_REOPENS - 1 })).toMatchObject({
-      step: 'base-moved',
-    });
-    expect(mergeDecision(done, ok, { ...moved, baseReopens: MAX_BASE_REOPENS })).toMatchObject({
-      step: 'blocked',
-      code: 'base-moving',
-    });
+    expect(MAX_EXPECTED_BASE_REOPENS).toBeGreaterThan(MAX_BASE_REOPENS);
+    expect(Number.isFinite(MAX_EXPECTED_BASE_REOPENS)).toBe(true);
     expect(personMergeStep('base-moving', 'job-1', '0001')).toContain('job-1');
     expect(personMergeStep('reopen-refused', 'job-1', '0001')).toBeNull();
+  });
+
+  const after = (expected: number, external: number, baseMove: BaseMoveKind) =>
+    mergeDecision(done, ok, { ...moved, baseReopens: { expected, external }, baseMove });
+
+  it('two external moves reopen; the third is base-moving, named external', () => {
+    expect(after(0, 0, 'external')).toEqual({
+      step: 'base-moved',
+      kind: 'external',
+      reason: 'main moved after CI passed on abc',
+    });
+    expect(after(0, 1, 'external')).toMatchObject({ step: 'base-moved', kind: 'external' });
+    const third = after(0, 2, 'external');
+    expect(third).toMatchObject({ step: 'blocked', code: 'base-moving' });
+    expect(third.step === 'blocked' && third.reason).toBe(
+      'main moved after CI passed on abc, and the job was already reopened 2 times for base moves orch did not make (external)',
+    );
+  });
+
+  it("expected moves reopen up to the larger bound, then base-moving, named orch's own merges", () => {
+    for (let n = 0; n < MAX_EXPECTED_BASE_REOPENS; n++) {
+      expect(after(n, 0, 'expected'), String(n)).toMatchObject({
+        step: 'base-moved',
+        kind: 'expected',
+      });
+    }
+    const last = after(MAX_EXPECTED_BASE_REOPENS, 0, 'expected');
+    expect(last).toMatchObject({ step: 'blocked', code: 'base-moving' });
+    expect(last.step === 'blocked' && last.reason).toBe(
+      `main moved after CI passed on abc, and the job was already reopened ${String(MAX_EXPECTED_BASE_REOPENS)} times for orch's own merges (expected)`,
+    );
+  });
+
+  it('each kind spends only its own budget', () => {
+    // Expected reopens leave the external budget alone, and the other way round.
+    expect(after(MAX_EXPECTED_BASE_REOPENS - 1, 0, 'external')).toMatchObject({
+      step: 'base-moved',
+      kind: 'external',
+    });
+    expect(after(MAX_EXPECTED_BASE_REOPENS - 1, MAX_BASE_REOPENS - 1, 'external')).toMatchObject({
+      step: 'base-moved',
+    });
+    expect(after(0, MAX_BASE_REOPENS, 'expected')).toMatchObject({
+      step: 'base-moved',
+      kind: 'expected',
+    });
+    expect(after(MAX_EXPECTED_BASE_REOPENS - 1, MAX_BASE_REOPENS, 'expected')).toMatchObject({
+      step: 'base-moved',
+    });
+    expect(after(MAX_EXPECTED_BASE_REOPENS - 1, MAX_BASE_REOPENS, 'external')).toMatchObject({
+      code: 'base-moving',
+    });
   });
 });
 
@@ -1267,7 +1319,7 @@ describe('reopenForBase: completed back to pr for a moved base', () => {
     supersededBy: null as string | null,
     ciHead: 'abc',
   };
-  const ctx = { reason: 'main moved', mergeHead: 'def', baseSha: '123' };
+  const ctx = { reason: 'main moved', mergeHead: 'def', baseSha: '123', kind: 'external' as const };
 
   it('moves a CI-completed job with an open PR to pr/pending with one job.reopened', () => {
     const r = reopenForBase(job, 'ci', ctx);
@@ -1275,9 +1327,18 @@ describe('reopenForBase: completed back to pr for a moved base', () => {
     expect(r.events).toEqual([
       {
         type: 'job.reopened',
-        payload: { reason: 'main moved', fromHead: 'abc', mergeHead: 'def', baseSha: '123' },
+        payload: {
+          reason: 'main moved',
+          fromHead: 'abc',
+          mergeHead: 'def',
+          baseSha: '123',
+          kind: 'external',
+        },
       },
     ]);
+    expect(reopenForBase(job, 'ci', { ...ctx, kind: 'expected' }).events[0]?.payload).toMatchObject(
+      { kind: 'expected' },
+    );
   });
 
   it('refuses a job not completed, closed out by a human, superseded, or without an open PR', () => {
@@ -1298,6 +1359,33 @@ describe('reopenForBase: completed back to pr for a moved base', () => {
   it('is not an action orch job transition can reach', () => {
     expect(ACTIONS as readonly string[]).not.toContain('reopen');
     expect(ACTIONS.some((a) => a.includes('reopen'))).toBe(false);
+  });
+});
+
+describe('baseMoveKind: whether every first-parent commit the base gained is a verified orch merge', () => {
+  // The base gained two orch merges M1 and M2 (first parents), each bringing a PR commit (P1, P2)
+  // as its second parent; `old` is the base ciHead already contains.
+  const commits = [
+    { sha: 'P1', parents: ['old'] },
+    { sha: 'M1', parents: ['old', 'P1'] },
+    { sha: 'P2', parents: ['old'] },
+    { sha: 'M2', parents: ['M1', 'P2'] },
+  ];
+  const gain = { commits, aheadBy: 4 };
+
+  it('is expected when every first-parent commit is verified, whatever the second parents are', () => {
+    expect(baseMoveKind(gain, new Set(['M1', 'M2']))).toBe('expected');
+  });
+
+  it('is external for an unmatched first-parent commit, an unread list, or a truncated one', () => {
+    expect(baseMoveKind(gain, new Set(['M2']))).toBe('external');
+    expect(baseMoveKind(gain, new Set())).toBe('external');
+    expect(baseMoveKind(null, new Set(['M1', 'M2']))).toBe('external');
+    expect(baseMoveKind({ commits, aheadBy: 300 }, new Set(['M1', 'M2']))).toBe('external');
+    expect(baseMoveKind({ commits: [], aheadBy: 0 }, new Set())).toBe('external');
+    // A person pushed H on top of an orch merge.
+    const pushed = { commits: [...commits, { sha: 'H', parents: ['M2'] }], aheadBy: 5 };
+    expect(baseMoveKind(pushed, new Set(['M1', 'M2']))).toBe('external');
   });
 });
 
