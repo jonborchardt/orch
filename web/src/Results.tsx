@@ -22,7 +22,8 @@ const WEEK_MS = 7 * 24 * HOUR_MS;
 /** Every chart is this many units wide; its type scales with it, as the Tour's diagrams do. */
 const WIDTH = 400;
 
-// Partial: whatever answers, a missing part reads as no data, never as a thrown error.
+// Partial: a reply missing a part reads as no data. A failed request is not partial: any one
+// failing puts the error in place of the whole section.
 interface Data {
   weeks: { since: string; metrics: Partial<Metrics> }[];
   all: Partial<Metrics>;
@@ -65,6 +66,8 @@ async function load(now: number): Promise<Data> {
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 const count = (n: number) => n.toLocaleString();
+/** A count with its noun: `1 review`, `3 reviews`. */
+const plural = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? '' : 's'}`;
 const percent = (share: number) => `${String(Math.round(share * 100))}%`;
 /** A week's Monday without its year, in UTC. */
 const day = (iso: string) =>
@@ -107,14 +110,11 @@ function Chart({
           component="svg"
           role="img"
           viewBox={`0 0 ${String(WIDTH)} ${String(height)}`}
-          // Held to the left when the height limit makes it narrower than its column.
-          preserveAspectRatio="xMinYMid meet"
           aria-labelledby={`${id}-name`}
           aria-describedby={`${id}-desc`}
           sx={{
             display: 'block',
             width: '100%',
-            maxHeight: '28vh',
             my: 1,
             color: 'text.primary',
             fill: 'currentColor',
@@ -284,7 +284,9 @@ function histogram(ms: readonly number[]) {
 
 // --- Horizontal bars (charts 3 and 4) ---
 
-const ROW = { label: 14, bar: 13, gap: 8 };
+// No height limit on a chart, so every chart keeps its column's scale and type size; the rows are
+// tight instead, so the tall charts (seven stages, five pairs) still fit the screen.
+const ROW = { label: 13, bar: 12, gap: 3 };
 
 /** Rows of a label over one bar per value, each bar followed by its own text. */
 function rowsChart(rows: { label: string; bars: { value: number; text: string }[] }[]) {
@@ -420,7 +422,10 @@ function Charts({ data }: { data: Data }) {
         n={reviews}
         note={
           `Per reviewer role and model: reviews that asked for changes, and blocking findings ` +
-          `confirmed by a fix. The ${String(top.length)} of ${String(pairs.size)} pairs with most reviews`
+          `confirmed by a fix. ` +
+          (top.length === pairs.size
+            ? `All ${String(pairs.size)} reviewer role and model pairs`
+            : `The ${String(top.length)} of ${String(pairs.size)} role and model pairs with most reviews`)
         }
         {...rowsChart(
           top.map(([label, p]) => ({
@@ -428,9 +433,12 @@ function Charts({ data }: { data: Data }) {
             bars: [
               {
                 value: p.objections,
-                text: `${count(p.objections)} objections in ${count(p.reviews)} reviews`,
+                text: `${plural(p.objections, 'objection')} in ${plural(p.reviews, 'review')}`,
               },
-              { value: p.catches, text: `${count(p.catches)} confirmed catches` },
+              {
+                value: p.catches,
+                text: `${count(p.catches)} confirmed ${p.catches === 1 ? 'catch' : 'catches'}`,
+              },
             ],
           })),
         )}
@@ -463,7 +471,7 @@ export function Results({ shown }: { shown: boolean }) {
   }, [shown]);
 
   if (!shown) return null;
-  if (data === null) return <Typography>Loading the results.</Typography>;
+  if (data === null) return <Typography role="status">Loading the results.</Typography>;
   if ('error' in data) return <Alert severity="error">{data.error}</Alert>;
   return (
     <>

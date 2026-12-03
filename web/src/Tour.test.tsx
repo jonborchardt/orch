@@ -438,7 +438,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
         reviewers: [
           { ...reviewer, sameAsAuthor: false, reviews: 4, objections: 2, realCatches: 1 },
           { ...reviewer, sameAsAuthor: true, reviews: 2, objections: 1, realCatches: 1 },
-          { role: 'correctness', model: null, reviews: 3, objections: 0, realCatches: 0 },
+          { role: 'correctness', model: null, reviews: 3, objections: 1, realCatches: 1 },
         ],
       },
     };
@@ -504,6 +504,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
       'Median 1h 30m, P90 30h 0m',
       'All recorded jobs. 7 of 8 stage visits.',
       'All recorded reviews. 9 reviews.',
+      'confirmed by a fix. All 2 reviewer role and model pairs',
       `${WEEKLY}. 3 of 13 runs failed, 1 flagged flaky.`,
     ]) {
       expect(text).toContain(stated);
@@ -526,7 +527,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
     // The same role and model, summed across the same-as-author split.
     expect(review?.desc).toBe(
       'security, model-a: 3 objections in 6 reviews, 2 confirmed catches; ' +
-        'correctness, model not recorded: 0 objections in 3 reviews, 0 confirmed catches',
+        'correctness, model not recorded: 1 objection in 3 reviews, 1 confirmed catch',
     );
 
     // Nothing from the fixtures that names a job, ticket, PR, repository, branch, or session.
