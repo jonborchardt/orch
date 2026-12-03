@@ -54,8 +54,7 @@ const session = (over: Partial<RunnerSession> = {}): RunnerSession => {
     mode: 'queue',
     repo: null,
     ticket: null,
-    ticketId: null,
-    jobId: null,
+    inFlight: [],
     child: null,
     results: [],
     skipped: [],
@@ -193,7 +192,10 @@ describe('admission (AC1, AC2)', () => {
     take(scoped, beta)(); // another repository is not held up
 
     const unscoped = home();
-    writeSession(unscoped, session({ pid: DEAD, ticketId: 7 }));
+    writeSession(
+      unscoped,
+      session({ pid: DEAD, inFlight: [{ ticketId: 7, pick: null, jobId: null }] }),
+    );
     expect(() => take(unscoped, alpha)).toThrow(
       /session for every repository .* was interrupted at ticket 0007/,
     );
@@ -248,7 +250,10 @@ describe('the other readers (AC10)', () => {
     const paths = home();
     const [ka, kb] = [runnerScope(alpha).key, runnerScope(beta).key];
     const at = new Date().toISOString();
-    const onJob = session({ jobId: 'job-0000000a', child: { pid: process.pid, startedAt: at } });
+    const onJob = session({
+      inFlight: [{ ticketId: 1, pick: null, jobId: 'job-0000000a' }],
+      child: { pid: process.pid, startedAt: at, jobId: 'job-0000000a' },
+    });
     const job = { id: 'job-0000000a' };
 
     writeSession(paths, onJob, ka);

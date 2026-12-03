@@ -32,6 +32,7 @@ import {
 } from '../../src/core/workflow.ts';
 import { currentChoices } from '../../src/ops/actions.ts';
 import { stranded } from '../../src/ops/run.ts';
+import { runnerSlots, slotName } from '../../src/ops/runner-state.ts';
 import { listTickets } from '../../src/ops/tickets.ts';
 import { findArtifact } from '../../src/storage/artifacts.ts';
 import type { Store } from '../../src/storage/client.ts';
@@ -59,6 +60,7 @@ export const INVARIANTS = {
   I7: 'I7-merged-ticket-checklist-passes-approval',
   I8: 'I8-answered-escalation-is-released',
   I9: 'I9-needs-human-only-when-a-person-must-decide',
+  I10: 'I10-session-holds-at-most-one-ticket-in-flight',
 } as const;
 
 export interface Violation {
@@ -188,6 +190,21 @@ export function checkInvariants(store: Store): Violation[] {
   const jobs = listJobs(store.db);
   const unfinished = jobs.filter((j) => !TERMINAL_STATUSES.includes(j.status));
   const ts = now();
+
+  // I10 (ticket 0288): a controller session holds at most one ticket in flight, and a finished
+  // session none.
+  for (const slot of runnerSlots(store.paths)) {
+    const s = slot.session;
+    if (s === null) continue;
+    const held = s.inFlight.map((e) => ticketKey(e.ticketId)).join(', ');
+    if (s.inFlight.length > 1 || (s.finished !== null && s.inFlight.length > 0)) {
+      bad(
+        INVARIANTS.I10,
+        `session ${slotName(slot)}`,
+        `${s.finished === null ? 'is unfinished' : 'finished'} with ${held} in flight`,
+      );
+    }
+  }
 
   for (const t of tickets) {
     const subject = `ticket ${t.key}`;

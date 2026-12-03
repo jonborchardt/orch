@@ -488,8 +488,7 @@ describe('stop and resume', () => {
     expect(readSession(store.paths)).toBeNull();
     expect(readSession(store.paths, slot)).toMatchObject({
       finished: null,
-      ticketId: first,
-      jobId: job?.id,
+      inFlight: [{ ticketId: first, jobId: job?.id }],
       repo: clone,
       scope: 'github.com/acme/alpha',
       child: null,
@@ -570,8 +569,7 @@ describe('stop and resume', () => {
     mode: 'queue',
     repo: null,
     ticket: null,
-    ticketId: null,
-    jobId: null,
+    inFlight: [],
     child: null,
     results: [],
     skipped: [],
@@ -587,7 +585,10 @@ describe('stop and resume', () => {
     const startedAt = new Date(Date.now() - process.uptime() * 1000).toISOString();
     writeSession(
       store.paths,
-      interrupted({ ticketId: id, jobId: job.id, child: { pid: process.pid, startedAt } }),
+      interrupted({
+        inFlight: [{ ticketId: id, pick: null, jobId: job.id }],
+        child: { pid: process.pid, startedAt, jobId: job.id },
+      }),
     );
     const l = launcher(done);
 
@@ -615,9 +616,8 @@ describe('stop and resume', () => {
     const job = dispatchJob(store, { ticket: id, session: RUNNER_SESSION, cwd: clone }).job;
     const startedAt = new Date().toISOString();
     const orphan = interrupted({
-      ticketId: id,
-      jobId: job.id,
-      child: { pid: process.pid, startedAt },
+      inFlight: [{ ticketId: id, pick: null, jobId: job.id }],
+      child: { pid: process.pid, startedAt, jobId: job.id },
     });
     // The live process at that PID started an hour after the child was launched.
     const reused = () => Date.parse(startedAt) + 3_600_000;
@@ -638,7 +638,10 @@ describe('stop and resume', () => {
     const startedAt = new Date().toISOString();
     writeSession(
       store.paths,
-      interrupted({ ticketId: id, jobId: job.id, child: { pid: process.pid, startedAt } }),
+      interrupted({
+        inFlight: [{ ticketId: id, pick: null, jobId: job.id }],
+        child: { pid: process.pid, startedAt, jobId: job.id },
+      }),
     );
     const unknown = () => null;
     const l = launcher(done);
@@ -666,7 +669,10 @@ describe('stop and resume', () => {
     const first = ticket('In flight', { priority: 'P1' });
     const second = ticket('Next', { priority: 'P2' });
     const job = dispatchJob(store, { ticket: first, session: RUNNER_SESSION, cwd: clone }).job;
-    writeSession(store.paths, interrupted({ ticketId: first, jobId: job.id }));
+    writeSession(
+      store.paths,
+      interrupted({ inFlight: [{ ticketId: first, pick: null, jobId: job.id }] }),
+    );
     const l = launcher(escalate, done);
 
     const r = await resumeSession(store, {}, { launch: l.launch, ...quick });
@@ -683,7 +689,10 @@ describe('stop and resume', () => {
     const id = ticket('Discarded');
     const job = dispatchJob(store, { ticket: id, session: RUNNER_SESSION, cwd: clone }).job;
     claimJob(store, job.id, { session: RUNNER_SESSION });
-    writeSession(store.paths, interrupted({ ticketId: id, jobId: job.id }));
+    writeSession(
+      store.paths,
+      interrupted({ inFlight: [{ ticketId: id, pick: null, jobId: job.id }] }),
+    );
     requestStop(store.paths, 'next');
 
     const stopped = stopSession(store, 'now');

@@ -84,8 +84,7 @@ describe('the queue passes over a ticket-specific outcome', () => {
       mode: 'queue',
       repo: null,
       ticket: null,
-      ticketId: null,
-      jobId: null,
+      inFlight: [],
       child: null,
       results: [
         {

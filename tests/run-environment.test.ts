@@ -77,7 +77,10 @@ describe('a rebuilt orch stops the session resumably', () => {
       expect(summaryExitCode(s)).toBe(1);
       const [job] = jobsOf(first);
       const jobId = job?.id ?? '';
-      expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId });
+      expect(lastSession()).toMatchObject({
+        finished: null,
+        inFlight: [{ ticketId: first, jobId: jobId }],
+      });
       const after = getJob(store.db, jobId);
       expect([after.stage, after.status, after.round, after.ownerSession]).toEqual([
         job?.stage,
@@ -112,7 +115,7 @@ describe('a rebuilt orch stops the session resumably', () => {
     expect(s.handoff).toEqual({ repo: null });
     expect(s.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([[first, 'done']]);
     expect(jobsOf(second)).toHaveLength(0);
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: null });
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [] });
     expect(s).toMatchObject({ stopped: false, interrupted: true, blocked: 0 });
     expect(summaryExitCode(s)).toBe(1);
   });
@@ -152,7 +155,7 @@ describe('a bad factory.json stops the session resumably', () => {
       expect(s.tickets).toMatchObject([
         { ticketId: first, outcome: 'blocked', code: 'bad-config', next: 'orch resume' },
       ]);
-      expect(lastSession()).toMatchObject({ finished: null, ticketId: first });
+      expect(lastSession()).toMatchObject({ finished: null, inFlight: [{ ticketId: first }] });
       expect(jobsOf(second)).toHaveLength(0);
 
       undo();
@@ -183,7 +186,7 @@ describe('a bad factory.json stops the session resumably', () => {
     expect(s.handoff).toBeUndefined();
     expect(s.tickets).toHaveLength(0);
     expect(l.calls).toHaveLength(0);
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: null });
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [] });
     expect(s).toMatchObject({ stopped: false, interrupted: true });
     expect(summaryExitCode(s)).toBe(1);
 

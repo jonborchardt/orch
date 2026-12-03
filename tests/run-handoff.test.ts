@@ -105,7 +105,7 @@ describe('a rebuilt controller hands its session to the new build', () => {
     expect(c.calls[0]?.exe).toBe(process.execPath);
     expect(c.calls[0]?.args).toEqual([join(installRoot(), 'dist', 'cli', 'main.js'), 'resume']);
     expect(atLaunch).toMatchObject({
-      session: { finished: null, ticketId: id, jobId: job?.id },
+      session: { finished: null, inFlight: [{ ticketId: id, jobId: job?.id }] },
       owner: null,
       live: 0,
     });
@@ -139,7 +139,7 @@ describe('a rebuilt controller hands its session to the new build', () => {
     expect(c.calls).toHaveLength(1);
     expect(code).toBe(1);
     expect(lines.find((l) => l.includes('Handoff refused'))).toContain('orch resume');
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: id });
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [{ ticketId: id }] });
   });
 
   it('a child whose own run halts on a rebuild is its own decision: the parent hands off once', async () => {
@@ -151,7 +151,7 @@ describe('a rebuilt controller hands its session to the new build', () => {
 
     expect(c.calls).toHaveLength(1);
     expect(code).toBe(1);
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: id });
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [{ ticketId: id }] });
   });
 });
 
@@ -203,8 +203,7 @@ describe('after the handoff the child owns the slot', () => {
         mode: 'queue',
         repo: beta.clone,
         ticket: null,
-        ticketId: null,
-        jobId: null,
+        inFlight: [],
         child: null,
         results: [],
         skipped: [],

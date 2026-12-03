@@ -644,9 +644,12 @@ in `<data>/runners/<key>/`.
 `sessions.jsonl` in the same slot is an append-only record of every run's start, resume, and end
 (with its code and counts), closing a killed run as `interrupted` at the next start, resume, or
 discard; it is evidence only (decision 2026-11-29-controller-session-log).
-`runner.json` holds what the session was asked to do and which ticket, job, and child PID are in
-flight; everything else `orch status` prints is read from the job row. After a crash,
-`orch resume` re-runs `runTicket` for the ticket in flight, which continues the same job or
+`runner.json` holds what the session was asked to do, the tickets in flight (`inFlight`, in
+admission order, each `{ ticketId, pick, jobId }`; at most one today), and the child PID with the
+job it was started for (`child.jobId`); a record an older `orch` wrote with scalar `ticketId`,
+`pick`, and `jobId` reads as one entry. Everything else `orch status` prints is read from the job
+row. After a crash, `orch resume` re-runs `runTicket` for each ticket in flight, uncounted, which
+continues the same job or
 finishes the same merge, and then goes on as the session was configured. It refuses while the
 recorded child PID is alive and is still the child: `childIdentity` (`src/ops/runner-state.ts`)
 reads the OS start time of the process at that PID (`processStartMs` in `src/core/exec.ts`:
