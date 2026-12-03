@@ -8,7 +8,7 @@ import { STATE } from './format.ts';
  * The workflow steps as `STEPS` in `src/server/status.ts` labels them (web/ cannot import it);
  * keyed by `StepId` so a new step fails the typecheck here.
  */
-const STAGES: Record<StepId, string> = {
+export const STAGES: Record<StepId, string> = {
   spec: 'Spec',
   build: 'Build',
   simplify: 'Simplify',
