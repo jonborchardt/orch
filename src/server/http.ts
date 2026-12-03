@@ -25,6 +25,7 @@ import {
   stopController,
 } from '../ops/actions.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
+import { metrics } from '../ops/metrics.ts';
 import { runnerStatus } from '../ops/run.ts';
 import {
   addTicket,
@@ -277,6 +278,23 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       if (root === 'agents' && !id) {
         send(res, 200, agents(store));
+        return;
+      }
+      // What `orch metrics --json` prints for the same `[since, until)`; the Tour's results read it.
+      if (root === 'metrics' && !id) {
+        const instant = (name: string) => {
+          const value = url.searchParams.get(name);
+          if (value === null) return undefined;
+          if (value.length > 40 || Number.isNaN(Date.parse(value))) {
+            throw new HttpError(400, `${name} must be an ISO date or datetime`);
+          }
+          return new Date(value).toISOString();
+        };
+        const [since, until] = [instant('since'), instant('until')];
+        if (since !== undefined && until !== undefined && since >= until) {
+          throw new HttpError(400, 'since must be before until');
+        }
+        send(res, 200, metrics(store, { since, until }));
         return;
       }
       // Token usage summed from transcripts: guarded like the Session tab, and never a write.

@@ -101,6 +101,8 @@ export interface StageMetrics {
   visits: number;
   /** Visits that are neither the stage's first in the job nor the delivery pass. */
   repeats: number;
+  /** The sum of the stage's closed, measured visit durations; null when there is none. */
+  totalMs: number | null;
   perVisit: Dist;
   perJob: Dist;
 }
@@ -799,6 +801,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       stage,
       visits: counts.get(stage)?.visits ?? 0,
       repeats: counts.get(stage)?.repeats ?? 0,
+      totalMs: cost(0, perVisit.get(stage) ?? []).ms,
       perVisit: dist(perVisit.get(stage) ?? []),
       perJob: dist(perJob.get(stage) ?? []),
     })),
