@@ -67,8 +67,7 @@ async function load(now: number): Promise<Data> {
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 const count = (n: number) => n.toLocaleString();
 /** A count with its noun: `1 review`, `3 reviews`. */
-const plural = (n: number, noun: string, nouns = `${noun}s`) =>
-  `${count(n)} ${n === 1 ? noun : nouns}`;
+const plural = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? '' : 's'}`;
 const percent = (share: number) => `${String(Math.round(share * 100))}%`;
 /** A week's Monday without its year, in UTC. */
 const day = (iso: string) =>
@@ -442,7 +441,7 @@ function Charts({ data }: { data: Data }) {
               },
               {
                 value: p.catches,
-                text: plural(p.catches, 'confirmed catch', 'confirmed catches'),
+                text: `${count(p.catches)} confirmed ${p.catches === 1 ? 'catch' : 'catches'}`,
               },
             ],
           })),
