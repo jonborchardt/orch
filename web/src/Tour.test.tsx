@@ -500,7 +500,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
     const text = main.textContent;
     for (const stated of [
       `${WEEKLY}. 4 of 8 jobs.`,
-      'All recorded jobs. 7 tickets.',
+      'All merged tickets. 7 tickets.',
       'Median 1h 30m, P90 30h 0m',
       'All recorded jobs. 7 of 8 stage visits.',
       'All recorded reviews. 9 reviews.',
@@ -574,7 +574,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
       expect(within(main).queryAllByRole('img')).toHaveLength(0);
       expect(screen.queryByRole('alert')).toBeNull();
       expect(main.textContent).toContain(`${WEEKLY}. 0 of 0 jobs.`);
-      expect(main.textContent).toContain('All recorded jobs. 0 tickets.');
+      expect(main.textContent).toContain('All merged tickets. 0 tickets.');
       expect(main.textContent).toContain('All recorded reviews. 0 reviews.');
       expect(main.textContent).not.toContain('All 0');
       expect(main.textContent).not.toMatch(/NaN|undefined|null/);
@@ -586,6 +586,24 @@ describe('Tour: Results so far (ticket 0349)', () => {
     const main = open();
     expect(await within(main).findAllByRole('img')).toHaveLength(1);
     expect(within(main).getAllByText('Not enough data yet (0 of 5 needed)')).toHaveLength(4);
+  });
+
+  it('prints no median or P90 under the minimum, and one stage visit as singular (AC4)', async () => {
+    serve((path) => {
+      if (path === '/api/runs')
+        return { tickets: [20, 45, 90].map((m) => ({ elapsedMs: m * MINUTE })) };
+      if (path !== '/api/metrics') return emptyStore(path);
+      return {
+        ...week(0, 0, 0, 0, 0),
+        stages: [{ stage: 'spec', totalMs: MINUTE, perVisit: dist(1, 1) }],
+      };
+    });
+    const main = open();
+    expect(await within(main).findAllByText('Not enough data yet (3 of 5 needed)')).toHaveLength(1);
+    expect(within(main).queryAllByRole('img')).toHaveLength(0);
+    expect(main.textContent).toContain('All merged tickets. 3 tickets.');
+    expect(main.textContent).not.toMatch(/Median|P90/);
+    expect(main.textContent).toContain('All recorded jobs. 1 of 1 stage visit.');
   });
 
   it('says so when the read fails', async () => {

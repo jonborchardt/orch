@@ -390,19 +390,21 @@ function Charts({ data }: { data: Data }) {
       />
       <Chart
         title="Time from ticket start to merge"
-        period="All recorded jobs"
+        period="All merged tickets"
         sample={plural(times.length, 'ticket')}
         n={times.length}
         note={
           `Merged tickets by the summed time of their jobs, each from creation to finish` +
-          (mid === null ? '' : `. Median ${elapsed(mid.median)}, P90 ${elapsed(mid.p90)}`)
+          (mid === null || times.length < MIN_SAMPLE
+            ? ''
+            : `. Median ${elapsed(mid.median)}, P90 ${elapsed(mid.p90)}`)
         }
         {...histogram(times)}
       />
       <Chart
         title="Where the time goes"
         period="All recorded jobs"
-        sample={`${count(visits.n)} of ${count(visits.of)} stage visits`}
+        sample={`${count(visits.n)} of ${plural(visits.of, 'stage visit')}`}
         n={visits.n}
         note="Each stage's share of the time finished jobs spent in closed stage visits"
         {...rowsChart(
