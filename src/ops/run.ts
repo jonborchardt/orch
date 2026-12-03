@@ -356,7 +356,6 @@ interface Run {
 
 /** `code` says which budget or refusal stopped the job; it goes on `runner.stopped`. */
 interface Blocked {
-  kind: 'blocked';
   code: string;
   reason: string;
 }
@@ -373,8 +372,6 @@ interface Entry {
   /** The mail watermark of this attempt (`reportJobMail`). */
   mark: number;
   ticket: ReturnType<typeof showTicket>['ticket'];
-  /** The job being driven: none until `begin` dispatched or found it; a re-land replaces it. */
-  jobId: string | null;
   /** The next step named after an error; it names the ticket's first job. */
   retry: string;
   relands: number;
@@ -436,6 +433,13 @@ const idsOf = (run: Run) => ({
   controllerSession: run.session.id ?? null,
   buildCommit: run.buildCommit,
 });
+
+/** Release a lease the controller took with `token`, when it still holds the lock and the lease. */
+function releaseIfHeld(run: Run, jobId: string, token: string): void {
+  if (run.owned() && getJob(run.store.db, jobId).ownerToken === token) {
+    releaseJob(run.store, jobId, { token });
+  }
+}
 
 function leaveJob(run: Run, jobId: string, note?: (job: Job) => Note | null): void {
   run.assertOwned();
@@ -630,18 +634,17 @@ function readCi(
   run: Run,
   jobId: string,
   ci: NonNullable<Entry['ci']>,
-): { kind: 'stopped' } | Blocked | number | null {
+): 'stopped' | Blocked | number | null {
   const { store } = run;
   const auth = { token: ci.token };
   if (ci.reads >= run.ciMaxPolls) {
     return {
-      kind: 'blocked',
       code: 'ci-pending',
       reason: `CI was still pending after ${String(run.ciMaxPolls)} observations by the controller`,
     };
   }
   ci.reads += 1;
-  if (run.stopNow()) return { kind: 'stopped' };
+  if (run.stopNow()) return 'stopped';
   const job = getJob(store.db, jobId);
   if (job.stage !== 'ci') return null;
   if (job.status !== 'running') transitionGuarded(store, jobId, 'start', auth);
@@ -654,7 +657,7 @@ function readCi(
     // The base fails the same checks: no wait here; the job is released and taken again
     // after another ticket lands (`runLoop`), or by orch start or orch do later.
     if (r.outcome === 'base-failing') {
-      return { kind: 'blocked', code: BASE_FAILING, reason: r.reason };
+      return { code: BASE_FAILING, reason: r.reason };
     }
     return r.waitSeconds ?? RETRY_SECONDS;
   } catch (err) {
@@ -666,7 +669,6 @@ function readCi(
     run.log(`  ci: could not read GitHub (${err.message})`);
     if (passing ? ci.transient > run.githubBackoff.length : ci.failures >= TRANSIENT_ATTEMPTS) {
       return {
-        kind: 'blocked',
         code: 'github-unreadable',
         reason: `GitHub could not be read ${String(ci.failures + ci.transient)} times in a row: ${err.message}`,
       };
@@ -681,12 +683,11 @@ function readCi(
  * that took over (same name). The one place a visit's claim is released.
  */
 function endVisit(run: Run, e: Entry): void {
-  const { ci, jobId } = e;
+  const { ci } = e;
+  const jobId = jobOf(run, e);
   if (ci === null || jobId === null) return;
   e.ci = null;
-  if (run.owned() && getJob(run.store.db, jobId).ownerToken === ci.token) {
-    releaseJob(run.store, jobId, { token: ci.token });
-  }
+  releaseIfHeld(run, jobId, ci.token);
 }
 
 /** The `ci` half of `step`: one read, then the entry is due again or its visit ends. */
@@ -700,7 +701,7 @@ function stepCi(run: Run, e: Entry, jobId: string, ci: NonNullable<Entry['ci']>)
   }
   if (typeof r === 'number') e.due = r;
   else if (r === null) e.due = 0;
-  else if (r.kind === 'stopped') endStopped(run, e, jobId);
+  else if (r === 'stopped') endStopped(run, e, jobId);
   else endBlocked(run, e, jobId, r.code, r.reason);
 }
 
@@ -1243,12 +1244,15 @@ async function begin(run: Run, e: Entry): Promise<void> {
   enter(run, e, job.id);
 }
 
+/** The job the entry drives, from its `InFlight` record: null until `begin` dispatched or found it. */
+const jobOf = (run: Run, e: Entry): string | null =>
+  inFlightOf(run.session, e.ticketId)?.jobId ?? null;
+
 /**
  * The entry runs this job from here (its first, the same one reopened for a moved base, or a
  * re-land): named on the session record, due at once, with the launch budgets started again.
  */
 function enter(run: Run, e: Entry, jobId: string): void {
-  e.jobId = jobId;
   e.merge = null;
   e.idle = 0;
   e.due = 0;
@@ -1335,7 +1339,7 @@ export interface StepTrace {
  * poll of a running child and of `waitOut`.
  */
 function step(run: Run, e: Entry): Job | null {
-  const { jobId } = e;
+  const jobId = jobOf(run, e);
   if (e.result !== null || jobId === null) return null;
   let needs: Job | null = null;
   let op: StepTrace['op'] = null;
@@ -1561,9 +1565,7 @@ function observeCi(run: Run): number | null {
       if (err instanceof LostLockError || !(err instanceof OrchError)) throw err;
       run.log(`  ci (${jobId}): could not be read (${err.message})`);
     } finally {
-      if (token !== undefined && run.owned() && getJob(store.db, jobId).ownerToken === token) {
-        releaseJob(store, jobId, { token });
-      }
+      if (token !== undefined) releaseIfHeld(run, jobId, token);
     }
   }
   return tick;
@@ -1648,7 +1650,6 @@ async function take(
     how,
     mark,
     ticket: showTicket(store, ticketId).ticket,
-    jobId: null,
     retry: '',
     relands: 0,
     idle: 0,
@@ -1706,7 +1707,6 @@ async function runLoop(
   ciWaitSeconds: number | undefined,
 ): Promise<string | null> {
   const { store, session } = run;
-  const isHuman = (r: TicketResult): boolean => r.outcome === 'needs-human';
   const queued = [...firsts];
   // The empty-queue wait in a row: seconds waited, and when its budget ends. A take resets it.
   let waited = 0;
@@ -1756,7 +1756,7 @@ async function runLoop(
         }
         const { passed, resume, next } = queueNext(store, session);
         if (next === undefined) {
-          const human = session.results.filter(isHuman).length;
+          const human = session.results.filter((r) => r.outcome === 'needs-human').length;
           const over = passed.size - human;
           const end =
             over > 0
@@ -1978,9 +1978,7 @@ async function drive(
       const rebuilt = builtAt !== null && build() !== builtAt;
       const reason = rebuilt ? REBUILT_REASON : configProblem(store);
       run.halted =
-        reason === null
-          ? null
-          : { kind: 'blocked', code: rebuilt ? 'orch-rebuilt' : 'bad-config', reason };
+        reason === null ? null : { code: rebuilt ? 'orch-rebuilt' : 'bad-config', reason };
       return run.halted;
     },
     halted: null,
