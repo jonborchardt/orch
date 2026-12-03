@@ -1,7 +1,7 @@
 /** The switching rule of the controller's one child slot (ticket 0352, docs/ci-overlap.md). */
 import { describe, expect, it } from 'vitest';
 
-import { needsChild, nextChild, type SlotEntry } from '../src/core/child-slot.ts';
+import { nextChild, type SlotEntry } from '../src/core/child-slot.ts';
 
 const entry = (jobId: string, over: Partial<SlotEntry> = {}): SlotEntry => ({
   jobId,
@@ -48,12 +48,11 @@ describe('nextChild', () => {
     ];
     for (const fact of facts) {
       const not = entry('job-a', fact);
-      expect(needsChild(not)).toBe(false);
       expect(nextChild([not], null)).toBeNull();
       expect(nextChild([not, B], null)).toBe(B);
       // Even right after the other job's child exited.
       expect(nextChild([not, B], 'job-b')).toBe(B);
     }
-    expect(needsChild(A)).toBe(true);
+    expect(nextChild([A], null)).toBe(A);
   });
 });

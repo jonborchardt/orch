@@ -18,7 +18,7 @@ export interface SlotEntry {
 }
 
 /** Whether the job needs a Claude session: none of the four states that need none. */
-export const needsChild = (e: SlotEntry): boolean =>
+const needsChild = (e: SlotEntry): boolean =>
   !e.terminal && !e.needsHuman && !e.waiting && !e.ciWithPr;
 
 /**

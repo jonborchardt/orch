@@ -2419,19 +2419,24 @@ export function stopSession(
     ticketKey(e.ticketId),
   );
   const two = keys.length > 1;
+  const jobsKept = two
+    ? `The jobs of tickets ${keys.join(' and ')} are kept as they were`
+    : 'Its job is kept as it was';
   if (which === 'next') {
     requestStop(paths, 'next', slot);
     return {
       requested: 'next',
       pid,
-      message: two
-        ? (pid === null
-            ? 'Recorded for the interrupted session: orch resume finishes'
-            : 'The controller finishes') +
-          ` tickets ${keys.join(' and ')} (re-lands included), one Claude session at a time, then exits.`
-        : pid === null
-          ? 'Recorded for the interrupted session: orch resume finishes its current ticket, then exits.'
-          : 'The controller finishes its current ticket (re-land included), then exits.',
+      message:
+        (pid === null
+          ? 'Recorded for the interrupted session: orch resume finishes '
+          : 'The controller finishes ') +
+        (two
+          ? `tickets ${keys.join(' and ')} (re-lands included), one Claude session at a time`
+          : pid === null
+            ? 'its current ticket'
+            : 'its current ticket (re-land included)') +
+        ', then exits.',
     };
   }
   if (pid !== null) {
@@ -2444,9 +2449,7 @@ export function stopSession(
       message:
         slotPid(paths, slot) !== null
           ? 'Stop requested; the controller has not exited yet (see orch status).'
-          : two
-            ? `The controller stopped. The jobs of tickets ${keys.join(' and ')} are kept as they were; orch resume continues the session.`
-            : 'The controller stopped. Its job is kept as it was; orch resume continues the session.',
+          : `The controller stopped. ${jobsKept}; orch resume continues the session.`,
     };
   }
   if (session === null) throw new Error('unreachable: an open session exists');
@@ -2479,11 +2482,10 @@ export function stopSession(
     requested: 'now',
     pid: null,
     message:
-      (two
-        ? `The interrupted session was discarded. The jobs of tickets ${keys.join(' and ')} are kept as they were` +
-          `; ${keys.map((k) => `orch do ${k}`).join(', ')} continue them.`
-        : 'The interrupted session was discarded. Its job is kept as it was' +
-          (keys.length === 0 ? '.' : `; orch do ${keys.join('')} continues it.`)) +
+      `The interrupted session was discarded. ${jobsKept}` +
+      (keys.length === 0
+        ? '.'
+        : `; ${keys.map((k) => `orch do ${k}`).join(', ')} ${two ? 'continue them' : 'continues it'}.`) +
       (kept === null ? '' : ` The job's lease could not be released: ${kept}`),
   };
 }
@@ -2584,17 +2586,15 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
   const session = slot.session?.finished === null ? slot.session : null;
   const entries = session?.inFlight ?? [];
   const child = session?.child ?? null;
-  const rows = entries.map((entry) => {
+  const slots: SlotEntry[] = [];
+  const inFlight = entries.map((entry): InFlightStatus => {
     let job: Job | null = null;
     try {
       if (entry.jobId !== null) job = getJob(store.db, entry.jobId);
     } catch {
       /* the record names a job this database does not have */
     }
-    return job;
-  });
-  const inFlight = entries.map((entry, i): InFlightStatus => {
-    const job = rows[i] ?? null;
+    if (job !== null) slots.push(slotEntry(store, job));
     // One child: with one entry it is that entry's, as it always was shown.
     const has = child !== null && (entries.length === 1 || child.jobId === entry.jobId);
     return {
@@ -2619,10 +2619,7 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
     };
   });
   // The entry with the child, else the one the switching rule gives the slot next, else the first.
-  const slotNext = nextChild(
-    rows.flatMap((job) => (job === null ? [] : [slotEntry(store, job)])),
-    null,
-  );
+  const slotNext = nextChild(slots, null);
   const current =
     inFlight.find((e) => e.childPid !== null) ??
     inFlight.find((e) => slotNext !== null && e.job === slotNext.jobId) ??
