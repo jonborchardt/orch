@@ -138,13 +138,7 @@ describe('two tickets in flight: walks', () => {
   it.skipIf(SWEEP === 0).each(Array.from({ length: SWEEP }, (_, i) => i + 1))(
     'sweep seed %i, offered the two-in-flight operations, breaks no invariant',
     async (seed) => {
-      const walked = await checkSeed(seed, fresh, { two: true });
-      console.log(
-        `two-seed ${String(seed)}: ${walked.steps
-          .map((x) => (x.op === 'stop' ? `stop-${String(x.args[0])}` : x.op))
-          .filter((op) => /twoEntries|resumePass|stop-/.test(op))
-          .join(' ')}`,
-      );
+      await checkSeed(seed, fresh, { two: true });
     },
   );
 });

@@ -36,6 +36,10 @@ describe('a session record with two tickets in flight', () => {
     expect(r.message).toContain(ticketKey(a.ticketId));
     expect(r.message).toContain(ticketKey(b.ticketId));
     expect(r.message).toMatch(/discarded/);
+    // One controller per repository: the two continue one after the other.
+    expect(r.message).toContain(
+      `orch do ${ticketKey(a.ticketId)}, then orch do ${ticketKey(b.ticketId)} continue them`,
+    );
     for (const id of [a.jobId, b.jobId]) {
       expect(job(id)).toMatchObject({ ownerSession: null, ownerToken: null, stage: 'spec' });
     }

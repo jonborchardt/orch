@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { handOff, type HandoffLaunch, resumeSession } from '../src/ops/run.ts';
 import { requestStop } from '../src/ops/runner-state.ts';
 import { showTicket } from '../src/ops/tickets.ts';
-import { store } from './ci-fixture.ts';
+import { shim, store } from './ci-fixture.ts';
 import {
   children,
   dispatched,
@@ -155,5 +155,38 @@ describe('controller: a run-ending result with two tickets in flight', () => {
     });
     // Its ticket stays in progress: stranded for the next `orch start`.
     expect(showTicket(store, a.ticketId).ticket.status).toBe('in-progress');
+  });
+
+  it('a result that ends the run is settled before the child slot is given: no child starts', async () => {
+    const a = inCi();
+    const b = dispatched();
+    interrupted([a, b]);
+    // A's first read fails with its backoff spent, in the pass that finds B needing a session.
+    shim.write({ fail: 'pr view', failMessage: 'HTTP 502: Bad Gateway' });
+    const none = children();
+    let s;
+    try {
+      s = await resume(none, { githubBackoff: [] });
+    } finally {
+      shim.write({ fail: undefined, failMessage: undefined });
+    }
+
+    expect(none.calls).toEqual([]);
+    expect(s.stopped).toBe(false);
+    expect(session().finished).not.toBeNull();
+    expect(session().inFlight).toEqual([]);
+    const results = new Map(session().results.map((r) => [r.ticketId, r]));
+    expect(results.get(a.ticketId)).toMatchObject({
+      outcome: 'blocked',
+      code: 'github-unreadable',
+    });
+    expect(results.get(b.ticketId)).toMatchObject({
+      outcome: 'blocked',
+      code: 'github-unreadable',
+    });
+    expect(eventsOf(b.jobId, 'runner.stopped').map((e) => e.payload)).toMatchObject([
+      { outcome: 'blocked', code: 'github-unreadable' },
+    ]);
+    expect(job(b.jobId)).toMatchObject({ ownerSession: null, ownerToken: null });
   });
 });

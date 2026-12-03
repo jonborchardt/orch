@@ -108,7 +108,7 @@ function controllerLines(s: ControllerStatus): string[] {
     }
   }
   if (s.wait !== null) lines.push(`wait        ${s.wait.reason}, until ${s.wait.until}`);
-  const after = s.inFlight.length > 1 ? 'after the tickets in flight' : 'after the current ticket';
+  const after = s.inFlight.length > 1 ? 'after these tickets' : 'after the current ticket';
   const stops = [s.stop.next ? after : '', s.stop.now ? 'now' : ''];
   lines.push(`stop        ${stops.filter(Boolean).join(', ') || 'not requested'}`);
   lines.push(`next        ${s.next}`);

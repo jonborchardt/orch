@@ -723,8 +723,7 @@ function stepCi(run: Run, e: Entry, jobId: string, ci: NonNullable<Entry['ci']>)
   let r: ReturnType<typeof readCi> = null;
   let own: string | null = null;
   try {
-    if (ci.token === null) own = claimForCi(run, jobId);
-    r = readCi(run, jobId, ci, ci.token ?? own ?? '');
+    r = readCi(run, jobId, ci, ci.token ?? (own = claimForCi(run, jobId)));
   } finally {
     // Also when the read threw.
     if (own !== null) releaseIfHeld(run, jobId, own);
@@ -1875,13 +1874,15 @@ async function runLoop(
         const job = step(run, e, at);
         if (job !== null) needing.push({ ...slotEntry(store, job), e, job });
       }
+      // A result is settled before the slot is given: it may have ended the run. `run.exited`
+      // holds for the pass that does choose.
+      if (run.entries.some((e) => e.result !== null)) continue;
       const next = nextChild(needing, run.exited);
       run.exited = null;
       if (next !== null) {
         await holding(run, next.e, () => launchJob(run, next.e, next.job, at));
         continue;
       }
-      if (run.entries.some((e) => e.result !== null)) continue;
       // Count down to the earliest due entry as `run.wait` always did: in `pollMs` slices, ended
       // early only by a stop-now request, which the entry's next step answers.
       const seconds = Math.max(0, Math.min(...run.entries.map((e) => e.due)));
@@ -2485,7 +2486,7 @@ export function stopSession(
       `The interrupted session was discarded. ${jobsKept}` +
       (keys.length === 0
         ? '.'
-        : `; ${keys.map((k) => `orch do ${k}`).join(', ')} ${two ? 'continue them' : 'continues it'}.`) +
+        : `; ${keys.map((k) => `orch do ${k}`).join(', then ')} ${two ? 'continue them' : 'continues it'}.`) +
       (kept === null ? '' : ` The job's lease could not be released: ${kept}`),
   };
 }
