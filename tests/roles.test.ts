@@ -304,3 +304,35 @@ describe('runner permissions (ticket 0200)', () => {
     expect(uncoveredExecutables(['--permission-mode', 'auto'], ['pnpm'])).toEqual(['pnpm']);
   });
 });
+
+describe('maxJobsInFlight (ticket 0289)', () => {
+  it('accepts an empty map and 1 or 2 per identity; absent is an empty map', () => {
+    expect(parseConfig(undefined).maxJobsInFlight).toEqual({});
+    expect(parseConfig({}).maxJobsInFlight).toEqual({});
+    expect(parseConfig({ maxJobsInFlight: {} }).maxJobsInFlight).toEqual({});
+    expect(parseConfig({ maxJobsInFlight: { 'github.com/o/a': 1 } }).maxJobsInFlight).toEqual({
+      'github.com/o/a': 1,
+    });
+    expect(parseConfig({ maxJobsInFlight: { 'github.com/o/a': 2 } }).maxJobsInFlight).toEqual({
+      'github.com/o/a': 2,
+    });
+  });
+
+  it('rejects 0, 3, 1.5, "2", a non-object, and an empty identity', () => {
+    for (const value of [
+      { 'github.com/o/a': 0 },
+      { 'github.com/o/a': 3 },
+      { 'github.com/o/a': 1.5 },
+      { 'github.com/o/a': '2' },
+      2,
+      [2],
+      null,
+      { '': 2 },
+    ]) {
+      expect(() => parseConfig({ maxJobsInFlight: value })).toThrow(ValidationError);
+      expect(() => parseConfig({ maxJobsInFlight: value })).toThrow(
+        'factory.json: "maxJobsInFlight" must be',
+      );
+    }
+  });
+});

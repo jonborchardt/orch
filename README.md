@@ -140,7 +140,10 @@ What the code guarantees (`drive` and `runLoop` in `src/ops/run.ts`):
 
 - one controller per repository, enforced by a lock per repository; a second one for the same
   repository is refused, and a controller for the whole queue (`orch start`) runs alone;
-- one ticket at a time in each controller;
+- one Claude session at a time in each controller, and one ticket at a time unless you opt a
+  repository into CI overlap (`"maxJobsInFlight": { "<identity>": 2 }`): its `orch start --repo`
+  then takes the next ticket while one job waits for CI, never more than two
+  ([decision](docs/decisions/2026-12-03-ci-overlap-mode.md), [design](docs/ci-overlap.md));
 - a global queue across repositories, or one repository with `orch start --repo <path>` (or
   `orch start repo` for the current directory's);
 - dependencies decide readiness: the queue is `orch ticket ready`;
@@ -246,7 +249,9 @@ prunes them. The controller's Claude session gets
 never a permission bypass. A repository whose builder needs other tools (`pnpm`, `cargo`,
 `pytest`) gets them from `"extraAllowedTools"` (every repository) or `"repoAllowedTools"` (keyed by
 repository identity), added to the defaults; `orch init --check` names any check executable the
-list does not cover. A Windows
+list does not cover. `"maxJobsInFlight"` (keyed by repository identity, 1 or 2, default 1) turns
+on CI overlap for that repository's `orch start --repo`; the first use is a watched run
+([docs/operations.md](docs/operations.md#ci-overlap)). A Windows
 `claude.cmd` shim is refused, because the prompt cannot be passed through `cmd.exe` safely.
 Details and an example: [docs/workflow.md](docs/workflow.md#claude-code-configuration).
 
@@ -267,7 +272,7 @@ orch start --repo ../api  # only that repository; one such controller per reposi
 orch do 85                # one ticket: start its job, continue it, or merge it
 orch do 85 --fast         # the same, but a new job is a fast job (see below)
 orch status               # what needs you (a link per choice), controller, ticket, job, what happens next
-orch metrics              # unattended rate, time to merge, stage times, controller sessions, tickets per active hour, corrective tickets per 100 merged jobs (--since, --until, --repo, --type, --mode, --build)
+orch metrics              # unattended rate, time to merge, stage times, controller sessions, tickets per active hour, corrective tickets per 100 merged jobs (--since, --until, --repo, --type, --mode, --build, --max-in-flight)
 orch stop next            # finish the current ticket, start no other, exit
 orch stop                 # end the current session now; the job is kept, never cancelled
 orch stop --repo ../api   # with several controllers: that repository's (also stop next, resume)
@@ -379,7 +384,7 @@ orch status                     # one block per controller
 orch stop --repo ~/src/api      # stop, stop next, and resume take --repo when several exist
 ```
 
-Each still works one ticket at a time, and a second controller for the same repository (another
+Each still works one ticket at a time (two with CI overlap on for its repository), and a second controller for the same repository (another
 clone or a worktree included) is refused, as is `orch start` for the whole queue while any other
 runs. What changes when two run (decision
 [2026-11-25-one-controller-per-repository](docs/decisions/2026-11-25-one-controller-per-repository.md)):
@@ -398,8 +403,8 @@ runs. What changes when two run (decision
 ## Limitations
 
 Each limit is the price of a guarantee ([why](docs/operations.md#intentional-limitations)): one
-ticket and one headless `claude -p` session at a time per repository, never steered, keeps
-evidence pinned to a single head; no daemon means no hidden state outlives a command; bounded retries and no adoption of
+ticket (two with CI overlap, opt-in) and one headless `claude -p` session at a time per
+repository, never steered, keeps evidence pinned to each job's own head; no daemon means no hidden state outlives a command; bounded retries and no adoption of
 surviving processes make every stop explicit; GitHub only, through `gh`, gives one source for
 checks and the merge (one automatic re-run per commit, so a run Actions never started costs a repair
 cycle); a loopback-only, single-user dashboard needs no login and cannot start the controller.

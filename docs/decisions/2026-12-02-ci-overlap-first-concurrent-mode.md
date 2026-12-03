@@ -140,3 +140,5 @@ twice (orch: 48 visits for 20 jobs) and needs a child again after the first
 Two Claude children at once, and any prediction of which files a ticket will touch. Overlap in a
 whole-queue session or under `orch do`. A default of 2. Each is decided later, from recorded
 data, by ticket 0291 or a ticket it files.
+
+**Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).

@@ -44,3 +44,5 @@ Options considered: A, keep it as a manual convenience (docs only); B, document 
 main path; C, retire the launch (chosen). `docs/session-launch.md` is kept, marked superseded,
 because earlier decisions cite its evidence. Running more than one ticket at once by other means is
 a separate ticket.
+
+**Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).
