@@ -7,7 +7,7 @@
 import type { CiCheck } from '../core/ci.ts';
 import { ToolError } from '../core/errors.ts';
 import { spawnTool, type ToolResult, whichSync } from '../core/exec.ts';
-import type { CiStatus, CommitTree, PrState } from '../core/workflow.ts';
+import type { BaseCommit, BaseGain, CiStatus, CommitTree, PrState } from '../core/workflow.ts';
 import { normalizeRemote } from '../git/repo.ts';
 
 export const GH_SHIM_ENV = 'ORCH_GH_SHIM';
@@ -237,6 +237,36 @@ export function baseContains(
   try {
     const behind = ghJson<{ behind_by?: unknown } | null>(['api', path], cwd)?.behind_by;
     return typeof behind === 'number' && behind >= 0 ? behind === 0 : null;
+  } catch (err) {
+    if (err instanceof ToolError) return null;
+    throw err;
+  }
+}
+
+/**
+ * The commits `base` gained over `head`, from GitHub's compare of `head...base` (`commits[]` with
+ * their parents, and `ahead_by`); null when GitHub gave no usable answer.
+ */
+export function baseGain(prUrl: string, head: string, base: string, cwd: string): BaseGain | null {
+  const repo = prRepo(prUrl);
+  if (!repo) return null;
+  const path = `repos/${repo}/compare/${head}...${encodeURIComponent(base)}`;
+  try {
+    type Raw = { sha?: unknown; parents?: ({ sha?: unknown } | null)[] | null } | null;
+    const c = ghJson<{ ahead_by?: unknown; commits?: Raw[] } | null>(['api', path], cwd);
+    if (typeof c?.ahead_by !== 'number' || !Array.isArray(c.commits)) return null;
+    const valid = c.commits.every(
+      (x) =>
+        typeof x?.sha === 'string' &&
+        (x.parents == null ||
+          (Array.isArray(x.parents) && x.parents.every((p) => typeof p?.sha === 'string'))),
+    );
+    if (!valid) return null;
+    const commits = c.commits.map((x): BaseCommit => ({
+      sha: x?.sha as string,
+      parents: (x?.parents ?? []).map((p) => p?.sha as string),
+    }));
+    return { commits, aheadBy: c.ahead_by };
   } catch (err) {
     if (err instanceof ToolError) return null;
     throw err;

@@ -130,14 +130,22 @@ With two jobs waiting for CI at once, the first to pass merges and the second is
 merge. That is expected, and `MAX_BASE_REOPENS` (2) was sized for a base that moves only when a
 person pushes. Ticket 0287 counts reopens in two kinds before the mode lands:
 
-- **expected**: every commit the base gained since the head CI passed on is the `mergeCommit` of
-  a recorded, verified `pr.merged` event of a job of the same repository. It counts against a
-  separate, larger, finite bound.
-- **external**: anything else, including a commit that cannot be matched or read. It keeps the
-  bound of two.
+- **expected**: every commit on the base's first-parent chain since the head CI passed on (from
+  the base's tip back to the first commit that head already contains) is the `mergeCommit` of a
+  recorded, verified `pr.merged` event of a job of the same repository. It counts against
+  `MAX_EXPECTED_BASE_REOPENS` (6).
+- **external**: anything else, including a commit that cannot be matched or read, and a commit
+  list GitHub's compare truncated. It keeps `MAX_BASE_REOPENS` (2).
 
-`job.reopened` records the kind, and `base-moving` says which bound was reached. Counting changes;
-what a reopened job must prove does not.
+Only the first-parent chain is read because `gh pr merge --merge` brings the merged PR's own
+commits into the base as second parents, which no `pr.merged` event names; reading every commit
+would make every orch merge external. Those commits were checked in their own PR. A squash, a
+rebase, or a person's push on the chain is external
+([2026-12-02-expected-base-moves-have-their-own-budget](decisions/2026-12-02-expected-base-moves-have-their-own-budget.md)).
+
+`job.reopened` records the kind in `kind` (`expected` or `external`; an older event without it
+counts as external), and `base-moving` says which bound was reached. Counting changes; what a
+reopened job must prove does not.
 
 ## One-job assumptions
 

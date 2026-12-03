@@ -8,12 +8,20 @@
 import { describe, expect, it } from 'vitest';
 
 import { WorkflowError } from '../src/core/errors.ts';
+import { baseMoveKind } from '../src/core/workflow.ts';
 import { dashboardAction } from '../src/ops/actions.ts';
 import { resumeFactoryJob } from '../src/ops/factory.ts';
 import { mergeJob } from '../src/ops/merge.ts';
 import { showTicket } from '../src/ops/tickets.ts';
-import { listEvents } from '../src/storage/events.ts';
-import { claimJob, createJob, getJob, reopenJob } from '../src/storage/jobs.ts';
+import { appendEvent, listEvents } from '../src/storage/events.ts';
+import {
+  baseReopens,
+  claimJob,
+  createJob,
+  getJob,
+  reopenJob,
+  verifiedMergeCommits,
+} from '../src/storage/jobs.ts';
 import { listIntegrations } from '../src/storage/verification.ts';
 import {
   behind,
@@ -57,7 +65,13 @@ describe('merge when the base moved after CI passed', () => {
     const h2 = head(c.wt);
     expect(newest?.resultHead).toBe(h2);
     expect(gitIn(c.wt, 'rev-list', '--parents', '-n', '1', h2).split(' ')).toEqual([h2, h1, tip]);
-    expect(reopened(c)[0]?.payload).toMatchObject({ fromHead: h1, mergeHead: h2, baseSha: tip });
+    // No orch merge is recorded and the shim answers no commit list: the move is external.
+    expect(reopened(c)[0]?.payload).toMatchObject({
+      fromHead: h1,
+      mergeHead: h2,
+      baseSha: tip,
+      kind: 'external',
+    });
     expect(r.reason).toContain(h2.slice(0, 7));
 
     // The ordinary pr and ci stages, as /factory runs them.
@@ -120,7 +134,7 @@ describe('merge when the base moved after CI passed', () => {
     expect(reopened(c)).toHaveLength(0);
     // The storage function refuses it too, in its own transaction, never as a SQLite error.
     const { token } = claimJob(store, c.id, { session: 'merger' });
-    const ctx = { reason: 'main moved', mergeHead: h1, baseSha: h1 };
+    const ctx = { reason: 'main moved', mergeHead: h1, baseSha: h1, kind: 'external' as const };
     expect(() => reopenJob(store, c.id, { token }, ctx)).toThrow(WorkflowError);
     expect(() => reopenJob(store, c.id, { token }, ctx)).toThrow(sibling.id);
   });
@@ -134,5 +148,80 @@ describe('merge when the base moved after CI passed', () => {
     expect(r.message).toContain(`/factory ${c.id}`);
     expect(getJob(store.db, c.id)).toMatchObject({ stage: 'pr', status: 'pending' });
     expect(merges()).toHaveLength(0);
+  });
+
+  it("a base moved by another job's verified merge is reopened as expected", () => {
+    const { c, h1 } = completed();
+    const tip = advanceBase('docs/notes.md');
+    behind(h1, 1);
+    // Another job of the same repository merged at `tip`, verified (decision
+    // 2026-12-02-expected-base-moves-have-their-own-budget).
+    const other = createJob(store, {
+      title: 'Other',
+      description: 'Request',
+      repo: job(c).repo,
+      repoPath: clone,
+      baseBranch: 'main',
+    });
+    const evidence = { ok: true, verified: true, mergeCommit: tip };
+    appendEvent(store.db, other.id, 'pr.merged', evidence, null, '');
+    const parent = gitIn(clone, 'rev-parse', `${tip}~1`);
+    const api = shim.read().api;
+    shim.write({
+      api: {
+        ...api,
+        [`repos/acme/alpha/compare/${h1}...main`]: {
+          ahead_by: 1,
+          commits: [{ sha: tip, parents: [{ sha: parent }] }],
+        },
+      },
+    });
+    expect(merge(c)).toMatchObject({ outcome: 'base-moved' });
+    expect(reopened(c)[0]?.payload).toMatchObject({ kind: 'expected' });
+    expect(baseReopens(store.db, c.id)).toEqual({ expected: 1, external: 0 });
+  });
+
+  it('a malformed compare answer (a null commit) is external, never a crash', () => {
+    const { c, h1 } = completed();
+    advanceBase('docs/notes.md');
+    behind(h1, 1);
+    const compare = `repos/acme/alpha/compare/${h1}...main`;
+    shim.write({ api: { ...shim.read().api, [compare]: { ahead_by: 1, commits: [null] } } });
+    expect(merge(c)).toMatchObject({ outcome: 'base-moved' });
+    expect(reopened(c)[0]?.payload).toMatchObject({ kind: 'external' });
+  });
+
+  it('counts a job.reopened without kind (recorded before kinds) as external', () => {
+    const { c } = completed();
+    appendEvent(store.db, c.id, 'job.reopened', { reason: 'old' }, null, '');
+    appendEvent(store.db, c.id, 'job.reopened', { reason: 'odd', kind: 'other' }, null, '');
+    appendEvent(store.db, c.id, 'job.reopened', { reason: 'new', kind: 'expected' }, null, '');
+    expect(baseReopens(store.db, c.id)).toEqual({ expected: 1, external: 2 });
+  });
+
+  it('reads only verified, successful merges of the same repository', () => {
+    const { c } = completed();
+    const add = (repo: string, payload: Record<string, unknown>) => {
+      const j = createJob(store, {
+        title: 'Other',
+        description: 'Request',
+        repo,
+        repoPath: clone,
+        baseBranch: 'main',
+      });
+      appendEvent(store.db, j.id, 'pr.merged', payload, null, '');
+    };
+    add(job(c).repo, { ok: true, verified: true, mergeCommit: 'aaa' });
+    add(job(c).repo, { ok: true, verified: false, mergeCommit: 'bbb' });
+    add(job(c).repo, { ok: false, verified: true, mergeCommit: 'ccc' });
+    add('github.com/acme/beta', { ok: true, verified: true, mergeCommit: 'ddd' });
+    const set = verifiedMergeCommits(store.db, job(c).repo);
+    expect([...set].filter((s) => ['aaa', 'bbb', 'ccc', 'ddd'].includes(s))).toEqual(['aaa']);
+    // So a base whose one first-parent commit is any of the others is external.
+    for (const sha of ['bbb', 'ccc', 'ddd']) {
+      expect(baseMoveKind({ commits: [{ sha, parents: ['x'] }], aheadBy: 1 }, set), sha).toBe(
+        'external',
+      );
+    }
   });
 });
