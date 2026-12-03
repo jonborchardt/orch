@@ -11,6 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ticketKey } from '../../src/core/tickets.ts';
 import { now } from '../../src/core/workflow.ts';
 import { currentChoices } from '../../src/ops/actions.ts';
+import { type RunnerSession, writeSession } from '../../src/ops/runner-state.ts';
 import { appendEvent } from '../../src/storage/events.ts';
 import { getJob, releaseJob, resumeJob } from '../../src/storage/jobs.ts';
 import { jobs, tickets } from '../../src/storage/schema.ts';
@@ -274,6 +275,32 @@ describe('checkInvariants', () => {
       }).toThrow(new RegExp(`Invariant ${INVARIANTS.I9} broken by ${id}`));
     }
     expect(broken().sort()).toEqual([base, clean, once].map((id) => [INVARIANTS.I9, id]).sort());
+  });
+
+  it('I10: a session holds at most one ticket in flight, and a finished one none', () => {
+    const at = now();
+    const session: RunnerSession = {
+      pid: 2 ** 31 - 1,
+      startedAt: at,
+      beatAt: at,
+      mode: 'queue',
+      repo: null,
+      ticket: null,
+      inFlight: [{ ticketId: 1, pick: 'ready', jobId: null }],
+      child: null,
+      results: [],
+      skipped: [],
+      finished: null,
+    };
+    writeSession(store.paths, session);
+    expect(broken()).toEqual([]);
+    const two = [...session.inFlight, { ticketId: 2, pick: 'ready' as const, jobId: null }];
+    writeSession(store.paths, { ...session, inFlight: two });
+    expect(broken()).toEqual([[INVARIANTS.I10, 'session every repository']]);
+    writeSession(store.paths, { ...session, finished: { at, reason: 'done' } });
+    expect(broken()).toEqual([[INVARIANTS.I10, 'session every repository']]);
+    writeSession(store.paths, { ...session, inFlight: [], finished: { at, reason: 'done' } });
+    expect(broken()).toEqual([]);
   });
 
   it('a broken sequence names the invariant, the offender, and the numbered operations (AC6)', () => {

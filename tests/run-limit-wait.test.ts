@@ -118,7 +118,11 @@ describe('a usage limit waits, then continues the same job', () => {
       );
       expect(summaryExitCode(s)).toBe(1);
       const jobId = jobsOf(first)[0]?.id ?? '';
-      expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId, wait: null });
+      expect(lastSession()).toMatchObject({
+        finished: null,
+        inFlight: [{ ticketId: first, jobId: jobId }],
+        wait: null,
+      });
       expect(eventsOf(jobId, 'runner.stopped').at(-1)?.payload['code']).toBe('usage-limit');
       expect(jobsOf(second)).toHaveLength(0);
 
@@ -143,7 +147,7 @@ describe('a usage limit waits, then continues the same job', () => {
     expect(l.calls).toHaveLength(1);
     expect(s.tickets[0]).toMatchObject({ outcome: 'blocked', code: 'usage-limit' });
     expect(s.reason).toContain(new Date(reset * 1000).toISOString());
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: id });
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [{ ticketId: id }] });
 
     await resumeSession(store, {}, opts(launcher(done)));
     expect(status(id)).toBe('done');
@@ -232,7 +236,11 @@ describe('an unreachable API waits instead of passing tickets over (AC7)', () =>
       expect(s.reason).toContain("Can't reach the API server");
       expect(summaryExitCode(s)).toBe(1);
       const jobId = jobsOf(first)[0]?.id ?? '';
-      expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId, wait: null });
+      expect(lastSession()).toMatchObject({
+        finished: null,
+        inFlight: [{ ticketId: first, jobId: jobId }],
+        wait: null,
+      });
       expect(jobsOf(second)).toHaveLength(0);
 
       const r = launcher(done);
@@ -274,7 +282,11 @@ describe('a wait ends on a stop or a changed environment', () => {
       expect(l.calls).toHaveLength(1);
       expect(s.tickets[0]).toMatchObject({ ticketId: id, outcome: 'stopped' });
       const jobId = jobsOf(id)[0]?.id ?? '';
-      expect(lastSession()).toMatchObject({ finished: null, ticketId: id, jobId, wait: null });
+      expect(lastSession()).toMatchObject({
+        finished: null,
+        inFlight: [{ ticketId: id, jobId: jobId }],
+        wait: null,
+      });
       const slot = runnerSlots(store.paths).find((x) => x.session?.ticket === id);
       expect(stopRequests(store.paths, slot?.key).next).toBe(how === 'next');
 

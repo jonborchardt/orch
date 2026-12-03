@@ -53,7 +53,9 @@ function point(paths: RuntimePaths, jobId: string, a: Times, b: Times): LoadPoin
     busy: busy(a, b),
     freeMem: freemem(),
     claudeChildren: slots.filter((s) => s.session?.child && alive(s.session.child.pid)).length,
-    otherControllers: slots.filter((s) => s.pid !== null && s.session?.jobId !== jobId).length,
+    otherControllers: slots.filter(
+      (s) => s.pid !== null && !s.session?.inFlight.some((e) => e.jobId === jobId),
+    ).length,
   };
 }
 

@@ -24,9 +24,8 @@ describe('ci stage: a controller-launched session', () => {
       mode: 'ticket',
       repo: null,
       ticket: null,
-      ticketId: null,
-      jobId: c.id,
-      child: { pid: process.pid, startedAt: at },
+      inFlight: [{ ticketId: 1, pick: null, jobId: c.id }],
+      child: { pid: process.pid, startedAt: at, jobId: c.id },
       results: [],
       skipped: [],
       finished: null,
@@ -45,7 +44,10 @@ describe('ci stage: a controller-launched session', () => {
 
     for (const other of [
       { finished: { at, reason: 'done' } },
-      { jobId: 'job-00000000' },
+      {
+        inFlight: [{ ticketId: 1, pick: null, jobId: 'job-00000000' }],
+        child: { pid: process.pid, startedAt: at, jobId: 'job-00000000' },
+      },
       { child: null },
     ]) {
       writeSession(store.paths, { ...session, ...other });

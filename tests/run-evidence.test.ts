@@ -204,7 +204,7 @@ describe('runner.session: one Claude child, from start to exit', () => {
     ]);
     expect(stops(job?.id ?? '')).toHaveLength(0);
     expect(job).toMatchObject({ stage: 'spec', ownerSession: null });
-    expect(lastSession()).toMatchObject({ finished: null, jobId: job?.id });
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [{ jobId: job?.id }] });
   });
 });
 
@@ -452,7 +452,10 @@ describe('resume in the middle of a re-land', () => {
     const [first, second] = jobsOf(id).map((j) => j.id);
     expect(s.stopped).toBe(true);
     expect(h.calls.map((c) => c.jobId)).toEqual([first, second]);
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: id, jobId: second });
+    expect(lastSession()).toMatchObject({
+      finished: null,
+      inFlight: [{ ticketId: id, jobId: second }],
+    });
     expect(getJob(store.db, first ?? '').supersededBy).toBe(second);
     expect(getJob(store.db, second ?? '')).toMatchObject({ ticketId: id, ownerSession: null });
     return { id, first: first ?? '', second: second ?? '' };

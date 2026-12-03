@@ -89,6 +89,8 @@ import {
   childIdentity,
   childMayBeAlive,
   clearStop,
+  type InFlight,
+  inFlightOf,
   interruptedRefusal,
   readSession,
   requestStop,
@@ -381,7 +383,7 @@ function leave(store: Store, jobId: string, note?: (job: Job) => Note | null): s
 }
 
 /** How the queue took the ticket, for a `runner.*` payload; absent for `orch do`. */
-const pickOf = (session: RunnerSession) => (session.pick ? { pick: session.pick } : {});
+const pickOf = (entry: InFlight | undefined) => (entry?.pick ? { pick: entry.pick } : {});
 /** Which controller session and build a `runner.*` event came from: evidence, never decided on. */
 const idsOf = (run: Run) => ({
   controllerSession: run.session.id ?? null,
@@ -532,7 +534,7 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
       run.log(`  claude: ${line}`);
     },
   });
-  session.child = { pid: child.pid, startedAt: child.startedAt };
+  session.child = { pid: child.pid, startedAt: child.startedAt, jobId: job.id };
   let exit: ChildExit | undefined;
   let stopped = false;
   let lost: LostLockError | null = null;
@@ -730,7 +732,7 @@ export async function runJob(run: Run, jobId: string): Promise<JobRun> {
         sessionId,
         stderrTail: exit.stderrTail ?? null,
         result: exit.result ?? null,
-        ...pickOf(run.session),
+        ...pickOf(run.session.inFlight.find((e) => e.jobId === jobId)),
         ...idsOf(run),
       },
     }));
@@ -982,7 +984,7 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
                 stage: job.stage,
                 status: job.status,
                 next,
-                ...pickOf(session),
+                ...pickOf(inFlightOf(session, ticketId)),
                 ...idsOf(run),
               },
             },
@@ -1098,7 +1100,8 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
   const retry = `orch do ${key} tries again; /factory ${jobId} continues the job by hand`;
   try {
     for (;;) {
-      session.jobId = jobId;
+      const entry = inFlightOf(session, ticketId);
+      if (entry !== undefined) entry.jobId = jobId;
       run.save();
       const r = await runJob(run, jobId);
       if (r.kind === 'stopped') {
@@ -1293,13 +1296,17 @@ function passedOver(store: Store, session: RunnerSession): PassedEntry[] {
   ];
 }
 
-/** The first passed-over ticket the retake rule (`retake`) takes now, with its answer; null when none. */
-function nextRetake(
+/**
+ * The first passed-over ticket the retake rule (`retake`) takes now, with its answer; null when
+ * none. A ticket in flight is never taken again.
+ */
+export function nextRetake(
   store: Store,
   session: RunnerSession,
   ciWaitSeconds: number | undefined,
 ): { ticketId: number; reason: string } | null {
   for (const { ticketId, facts } of passedOver(store, session)) {
+    if (inFlightOf(session, ticketId) !== undefined) continue;
     const answer = retake(facts, ciWaitSeconds);
     if (answer.retake) return { ticketId, reason: answer.reason };
   }
@@ -1372,6 +1379,32 @@ function queueWait(store: Store, session: RunnerSession): string | null {
 }
 
 /**
+ * The queue's next ticket after the retake rule: the best stranded in-progress one (`resume`),
+ * else the best ready one, both undefined when none. Passed-over tickets (`passed`) stay passed
+ * over for the session, across `orch resume` too, until the retake rule takes them again; a
+ * suspended repository's tickets and the tickets in flight are never returned.
+ */
+export function queueNext(store: Store, session: RunnerSession) {
+  // Results hold one entry per ticket.
+  const passed = new Set([
+    ...session.skipped.map((s) => s.ticketId),
+    ...session.results.filter((r) => passesOver(session, r)).map((r) => r.ticketId),
+  ]);
+  // A suspended repository's tickets are neither resumed nor started (`suspendedRepos`).
+  const suspended = new Set(suspendedRepos(session).map((s) => s.repo));
+  const open = (t: { id: number; repo: string }): boolean =>
+    !passed.has(t.id) && !suspended.has(t.repo) && inFlightOf(session, t.id) === undefined;
+  const scope = session.repo === null ? {} : { repo: session.repo };
+  // `orderTickets` ranks open tickets only, so the in-progress ones are ranked as if open.
+  const inProgress = listTickets(store, { view: 'all', status: 'in-progress', ...scope }).tickets;
+  const resume = orderTickets(inProgress.map((t) => ({ ...t, status: 'open' as const }))).find(
+    (t) => open(t) && stranded(store, t.activeJob),
+  );
+  const next = resume ?? listTickets(store, { view: 'ready', ...scope }).tickets.find(open);
+  return { passed, resume, next };
+}
+
+/**
  * One ticket at a time, until none is left, a stop was requested, or one ended with a run-wide
  * outcome. First a passed-over ticket the retake rule takes again (`nextRetake`); else a stranded
  * in-progress ticket (`stranded`); else the best ready one. Any other ticket that could not be
@@ -1380,7 +1413,7 @@ function queueWait(store: Store, session: RunnerSession): string | null {
  */
 async function runQueue(
   run: Run,
-  attempt: (ticketId: number, pick: RunnerSession['pick']) => Promise<TicketResult>,
+  attempt: (ticketId: number, pick: InFlight['pick']) => Promise<TicketResult>,
   ciWaitSeconds: number | undefined,
 ): Promise<string | null> {
   const { store, session } = run;
@@ -1388,7 +1421,7 @@ async function runQueue(
   // The empty-queue wait in a row: seconds waited, and when its budget ends. An attempt resets it.
   let waited = 0;
   let until: string | null = null;
-  const take = (ticketId: number, pick: RunnerSession['pick']): Promise<TicketResult> => {
+  const take = (ticketId: number, pick: InFlight['pick']): Promise<TicketResult> => {
     waited = 0;
     until = null;
     return attempt(ticketId, pick);
@@ -1412,23 +1445,7 @@ async function runQueue(
         return `ticket ${key} is ${r.outcome}: ${r.reason}`;
       continue;
     }
-    // Passed-over tickets stay passed over for the session, across `orch resume` too, until the
-    // retake rule takes them again; results hold one entry per ticket.
-    const passed = new Set([
-      ...session.skipped.map((s) => s.ticketId),
-      ...session.results.filter((r) => passesOver(session, r)).map((r) => r.ticketId),
-    ]);
-    // A suspended repository's tickets are neither resumed nor started (`suspendedRepos`).
-    const suspended = new Set(suspendedRepos(session).map((s) => s.repo));
-    const open = (t: { id: number; repo: string }): boolean =>
-      !passed.has(t.id) && !suspended.has(t.repo);
-    const scope = session.repo === null ? {} : { repo: session.repo };
-    // `orderTickets` ranks open tickets only, so the in-progress ones are ranked as if open.
-    const inProgress = listTickets(store, { view: 'all', status: 'in-progress', ...scope }).tickets;
-    const resume = orderTickets(inProgress.map((t) => ({ ...t, status: 'open' as const }))).find(
-      (t) => open(t) && stranded(store, t.activeJob),
-    );
-    const next = resume ?? listTickets(store, { view: 'ready', ...scope }).tickets.find(open);
+    const { passed, resume, next } = queueNext(store, session);
     if (next === undefined) {
       const human = session.results.filter(isHuman).length;
       const over = passed.size - human;
@@ -1557,8 +1574,9 @@ export function keepChildLease(
   log: (line: string) => void,
   at = Date.now(),
 ): void {
-  const { child, jobId } = session;
-  if (child === null || jobId === null || keep.refused === child) return;
+  const { child } = session;
+  if (child === null || keep.refused === child) return;
+  const { jobId } = child;
   if (keep.jobId === jobId && at - keep.at < LEASE_RENEW_EVERY_MS) return;
   try {
     const job = getJob(store.db, jobId);
@@ -1668,12 +1686,14 @@ async function drive(
   // `counted` is false only for the ticket `orch resume` continues: the same attempt goes on.
   const attempt = async (
     ticketId: number,
-    pick: RunnerSession['pick'],
+    pick: InFlight['pick'],
     counted = true,
   ): Promise<TicketResult> => {
-    session.ticketId = ticketId;
-    session.pick = pick ?? null;
-    session.jobId = null;
+    // Taken: the ticket is in flight, its job not known yet (`runTicket` names it).
+    const taken: InFlight = { ticketId, pick, jobId: null };
+    session.inFlight = inFlightOf(session, ticketId)
+      ? session.inFlight.map((e) => (e.ticketId === ticketId ? taken : e))
+      : [...session.inFlight, taken];
     if (counted) {
       session.attempts = {
         ...session.attempts,
@@ -1697,9 +1717,7 @@ async function drive(
     // A stopped ticket, or one that ended the run resumably, stays the one in flight, for
     // `orch resume`; a whole-queue `checkout-timeout` suspends its repository instead.
     if (result.outcome !== 'stopped' && !(resumable(result.code) && ends(session, result))) {
-      session.ticketId = null;
-      session.pick = null;
-      session.jobId = null;
+      session.inFlight = session.inFlight.filter((e) => e.ticketId !== ticketId);
     }
     run.save();
     return result;
@@ -1708,13 +1726,24 @@ async function drive(
   try {
     let reason: string | null = null;
     let stopped = false;
-    const first = session.mode === 'ticket' ? session.ticket : resuming ? session.ticketId : null;
-    if (first !== null && run.environment() === null) {
-      // `orch resume` keeps how the ticket in flight was taken.
-      const r = await attempt(first, session.mode === 'ticket' ? null : session.pick, !resuming);
-      if (r.outcome === 'stopped') stopped = true;
-      else if (session.mode === 'ticket' || (r.outcome !== 'done' && !passesOver(session, r))) {
-        reason = `ticket ${ticketKey(first)} is ${r.outcome}: ${r.reason}`;
+    // `orch do`'s ticket, or what `orch resume` continues: every ticket in flight, in admission
+    // order, each keeping how it was taken.
+    const firsts: Pick<InFlight, 'ticketId' | 'pick'>[] =
+      session.mode === 'ticket'
+        ? session.ticket === null
+          ? []
+          : [{ ticketId: session.ticket, pick: null }]
+        : resuming
+          ? session.inFlight
+          : [];
+    if (firsts.length > 0 && run.environment() === null) {
+      for (const { ticketId, pick } of firsts) {
+        const r = await attempt(ticketId, pick, !resuming);
+        if (r.outcome === 'stopped') stopped = true;
+        else if (session.mode === 'ticket' || (r.outcome !== 'done' && !passesOver(session, r))) {
+          reason = `ticket ${ticketKey(ticketId)} is ${r.outcome}: ${r.reason}`;
+        }
+        if (stopped || reason !== null) break;
       }
     }
     if (!stopped && reason === null && halted === null) {
@@ -1741,7 +1770,7 @@ async function drive(
     // Only a resumably ended ticket is still in flight here (`attempt`): the run ended on it, and
     // the session stays unfinished with it, so `orch resume` continues it.
     const limited = session.results.find(
-      (r) => r.ticketId === session.ticketId && resumable(r.code),
+      (r) => inFlightOf(session, r.ticketId) !== undefined && resumable(r.code),
     );
     if (limited !== undefined) {
       run.save();
@@ -1749,9 +1778,7 @@ async function drive(
       return summarize(store, session, limited.reason, false);
     }
     session.finished = { at: now(), reason };
-    session.ticketId = null;
-    session.pick = null;
-    session.jobId = null;
+    session.inFlight = [];
     run.save();
     clearStop(paths, 'next', slot);
     entry('end', { code: 'finished', reason });
@@ -1870,8 +1897,7 @@ export async function startSession(
       ...(scope === undefined ? {} : { scope: scope.name }),
       ticket: input.ticket ?? null,
       ...(input.fast === true && input.mode === 'ticket' ? { fast: true } : {}),
-      ticketId: null,
-      jobId: null,
+      inFlight: [],
       child: null,
       results: [],
       skipped: [],
@@ -1970,7 +1996,7 @@ function orphanRefusal(
       ? `Get-Process -Id ${pid} | Select-Object Id,StartTime,Path`
       : `ps -o pid,lstart,command -p ${pid}`;
   return (
-    `The Claude process the interrupted controller started on job ${session.jobId ?? '?'} ` +
+    `The Claude process the interrupted controller started on job ${session.child?.jobId ?? '?'} ` +
     `(PID ${pid}, recorded start ${session.child?.startedAt ?? '?'}) ` +
     (identity === 'original'
       ? 'is still running: the process at that PID started then (identity confirmed). '
@@ -2054,7 +2080,11 @@ export function stopSession(
   let kept: string | null = null;
   try {
     if (!release.owned()) throw new LostLockError(slotPid(paths, slot));
-    if (session.jobId !== null) kept = leave(store, session.jobId);
+    // Every job in flight is handed back; the first refusal is reported.
+    for (const { jobId } of session.inFlight) {
+      const problem = jobId === null ? null : leave(store, jobId);
+      kept ??= problem;
+    }
     const reason = 'discarded by orch stop after an interruption';
     writeSession(paths, { ...session, child: null, finished: { at: now(), reason } }, slot);
     appendSessionLog(paths, slot, release, {
@@ -2073,7 +2103,9 @@ export function stopSession(
     pid: null,
     message:
       'The interrupted session was discarded. Its job is kept as it was' +
-      (session.ticketId === null ? '.' : `; orch do ${ticketKey(session.ticketId)} continues it.`) +
+      (session.inFlight.length === 0
+        ? '.'
+        : `; ${session.inFlight.map((e) => `orch do ${ticketKey(e.ticketId)}`).join(', ')} continues it.`) +
       (kept === null ? '' : ` The job's lease could not be released: ${kept}`),
   };
 }
@@ -2094,7 +2126,7 @@ export interface ControllerStatus {
   stop: StopRequests;
   current: {
     ticket: string;
-    /** How the queue took it (`RunnerSession.pick`); null for `orch do` and older records. */
+    /** How the queue took it (`InFlight.pick`); null for `orch do` and older records. */
     pick: 'resume' | 'ready' | null;
     job: string | null;
     repo: string | null;
@@ -2163,17 +2195,19 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
   const stop = stopRequests(store.paths, slot.key);
   const session = slot.session?.finished === null ? slot.session : null;
   let current: ControllerStatus['current'] = null;
-  if (session !== null && session.ticketId !== null) {
+  // ponytail: `current` shows the first entry; a status list of all is ticket 0352.
+  const entry = session?.inFlight[0];
+  if (session !== null && entry !== undefined) {
     let job: Job | null = null;
     try {
-      if (session.jobId !== null) job = getJob(store.db, session.jobId);
+      if (entry.jobId !== null) job = getJob(store.db, entry.jobId);
     } catch {
       /* the record names a job this database does not have */
     }
     current = {
-      ticket: ticketKey(session.ticketId),
-      pick: session.pick ?? null,
-      job: session.jobId,
+      ticket: ticketKey(entry.ticketId),
+      pick: entry.pick,
+      job: entry.jobId,
       repo: job?.repo ?? null,
       stage: job?.stage ?? null,
       status: job?.status ?? null,
@@ -2261,9 +2295,7 @@ export function runnerStatus(store: Store): RunnerStatus {
     session === null
       ? []
       : [
-          ...(session.ticketId === null
-            ? []
-            : [{ ticketId: session.ticketId, jobId: session.jobId }]),
+          ...session.inFlight.map(({ ticketId, jobId }) => ({ ticketId, jobId })),
           ...session.results,
         ],
   );

@@ -1,8 +1,8 @@
 /**
  * Hand-written cross-feature sequences (ticket 0260): each is a list of vocabulary operations,
  * with every invariant checked after every one (`scenario` in ./ops.ts). The store, the policy
- * repository, and the scripted Claude child come from tests/run-fixture.ts; one sequence makes
- * one controller pass, and everything else runs in-process.
+ * repository, and the scripted Claude child come from tests/run-fixture.ts; a sequence makes
+ * at most one controller pass (and an `orch resume` of it), and everything else runs in-process.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -10,10 +10,21 @@ import { tickBoxes, ticketKey } from '../../src/core/tickets.ts';
 import { REQUIRED_REVIEWERS } from '../../src/core/workflow.ts';
 import { currentChoices } from '../../src/ops/actions.ts';
 import { RUNNER_SESSION, stranded } from '../../src/ops/run.ts';
+import { runnerSlots } from '../../src/ops/runner-state.ts';
 import { listTickets, showTicket } from '../../src/ops/tickets.ts';
 import { getJob } from '../../src/storage/jobs.ts';
 import { waitingOn } from '../../src/storage/tickets.ts';
-import { type Act, clone, jobsOf, launcher, OTHER, SHA, status, store } from '../run-fixture.ts';
+import {
+  type Act,
+  clone,
+  done,
+  jobsOf,
+  launcher,
+  OTHER,
+  SHA,
+  status,
+  store,
+} from '../run-fixture.ts';
 import { MULTI_OPS, OP_NAMES, type Scenario, scenario, usedOps } from './ops.ts';
 import { TREE_MATCHES } from '../helpers.ts';
 import { PR, stage } from './steps.ts';
@@ -197,6 +208,48 @@ describe('cross-feature sequences', () => {
     s.release(id);
     expect(job(id)).toMatchObject({ status: 'interrupted', ownerSession: null });
     expect(stranded(store, id)).toBe(true);
+  });
+
+  it('orch stop during a child keeps its ticket in flight; stop next and resume continue it (ticket 0288)', async () => {
+    const s = scenario(store, clone);
+    const t = s.addTicket('Stopped and resumed');
+    // A child that runs until it is killed, while `orch stop` arrives from a terminal.
+    const stopping = launcher();
+    const hang = stopping.launch;
+    stopping.launch = (input) => {
+      const child = hang(input);
+      s.stop('now');
+      let end: (e: { code: null; signal: string; error: null }) => void = () => undefined;
+      const done = new Promise<{ code: null; signal: string; error: null }>((r) => (end = r));
+      return {
+        ...child,
+        done,
+        kill: () => {
+          end({ code: null, signal: 'SIGTERM', error: null });
+        },
+      };
+    };
+    const record = () => runnerSlots(store.paths).flatMap((x) => (x.session ? [x.session] : []));
+
+    const stopped = await s.controllerPass(t, stopping.launch);
+
+    const id = jobsOf(t)[0]?.id ?? '';
+    expect(stopped).toMatchObject({ stopped: true });
+    expect(record()).toMatchObject([
+      { finished: null, inFlight: [{ ticketId: t, jobId: id }], child: null },
+    ]);
+
+    // Recorded for the interrupted session; nothing changes in it.
+    expect(s.stop('next').message).toMatch(/Recorded for the interrupted session/);
+    expect(record()).toMatchObject([{ finished: null, inFlight: [{ ticketId: t, jobId: id }] }]);
+
+    const l = launcher(done);
+    const resumed = await s.resumePass(l.launch);
+
+    expect(l.calls.map((c) => c.jobId)).toEqual([id]);
+    expect(resumed.tickets.map((r) => [r.ticketId, r.outcome])).toEqual([[t, 'done']]);
+    expect(record()).toMatchObject([{ inFlight: [], attempts: { [String(t)]: 1 } }]);
+    expect(record()[0]?.finished).not.toBeNull();
   });
 
   it('every operation of the vocabulary was used by a sequence above (AC4)', () => {

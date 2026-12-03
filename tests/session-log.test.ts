@@ -76,8 +76,7 @@ function killedRun(id: string | undefined): void {
     mode: 'queue',
     repo: null,
     ticket: null,
-    ticketId: null,
-    jobId: null,
+    inFlight: [],
     child: null,
     results: [
       {
