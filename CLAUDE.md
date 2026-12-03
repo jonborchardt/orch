@@ -57,7 +57,11 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   condition there, never in a caller or a skill. A merge counts only once a second read of the PR
   says MERGED, and `recordMerge` in `storage/jobs.ts` writes the evidence and the ticket's
   completion in one transaction. Callers other than the dashboard need the repository in the
-  user's `mergeRepos` (`orch factory config merge`); never read that from a repository file. No
+  user's `mergeRepos` (`orch factory config merge`); never read that from a repository file. The
+  opt-in decides only whether orch merges, not whether the controller works a repository: without
+  it, `orch start` and `orch do` run the ticket to a ready PR with CI passing and stop at
+  `needs-human` / `not-authorized`, leaving the merge to the dashboard's Merge (decision
+  [2026-12-02-merge-permission-does-not-gate-dispatch](docs/decisions/2026-12-02-merge-permission-does-not-gate-dispatch.md)). No
   merge queue, lock, or polling; a completed job stays completed. The exceptions are the
   factory controller's bounded backoff on a transient GitHub failure (`transientGitHubError` in
   `core/workflow.ts`, decision

@@ -7,6 +7,7 @@
  */
 import { SPEC_REVIEW_PATH } from './artifact-rules.ts';
 import { UsageError, WorkflowError } from './errors.ts';
+import { DEFAULT_PORT } from './paths.ts';
 import { ROLES } from './roles.ts';
 import type { Authority } from './verification.ts';
 import type { Artifact, Integration, Job, Review } from '../storage/schema.ts';
@@ -965,7 +966,10 @@ const PERSON_MERGE_STEPS = {
   'workflow-changed': (job: string) =>
     `merge job ${job}'s PR with Merge on the dashboard (orch ui): it changes .github/workflows/, so only a human click merges it`,
   'not-authorized': (job: string, key: string) =>
-    `merge job ${job}'s PR with Merge on the dashboard (orch ui), or enable merging with orch factory config merge enable --repo <path>, then orch do ${key}`,
+    `job ${job}'s PR is ready and its CI passes; this repository leaves the merge to a person: ` +
+    `Merge on the dashboard (orch ui, http://127.0.0.1:${String(DEFAULT_PORT)}/#/jobs/${job}). ` +
+    `A merge made directly on GitHub is recorded with orch do ${key}. ` +
+    `To let orch merge here instead: orch factory config merge enable --repo <path>, then orch do ${key}`,
   'head-changed': (job: string, key: string) =>
     `remove the commits nobody verified from job ${job}'s PR branch, then orch do ${key}`,
   'pr-closed': (job: string, key: string) =>
@@ -1256,7 +1260,8 @@ export function mergeDecision(
   if (!facts.authorized) {
     return blocked(
       'not-authorized',
-      `merging without a human click is not enabled for ${job.repo}; enable it with orch factory config merge enable --repo <path>`,
+      `${job.repo} leaves the merge to a person (Merge on the dashboard); ` +
+        `to let orch merge it: orch factory config merge enable --repo <path>`,
     );
   }
   if (pr.mergeable === 'CONFLICTING') {

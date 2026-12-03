@@ -121,14 +121,13 @@ flowchart TD
     N -->|"Yes"| E["Exit"]
     N -->|"No"| Q{"Next ready ticket?"}
     Q -->|"None left"| E
-    Q -->|"Repository not opted in to merging"| P["Record as skipped, pass over"]
-    P --> Q
     Q -->|"Yes"| J["Resolve the job: continue it, create it, or go to its merge"]
     J --> F["Launch claude -p /factory job; on exit read the job row"]
     F --> CI["ci stage: the controller reads GitHub's verdict"]
     CI -->|"sent back to build"| F
     CI --> M["mergeJob: merge the verified head"]
     M -->|"conflict: one re-land job"| F
+    M -->|"repository not opted in to merging: not-authorized"| H
     M --> O{"Ticket outcome"}
     O -->|"done, or claimed by another process"| N
     O -->|"needs-human"| H["Release the job, runner.stopped on it; pass over, report at the end"]
@@ -145,11 +144,11 @@ What the code guarantees (`drive` and `runQueue` in `src/ops/run.ts`):
 - a global queue across repositories, or one repository with `orch start --repo <path>` (or
   `orch start repo` for the current directory's);
 - dependencies decide readiness: the queue is `orch ticket ready`;
-- in queue mode a ticket whose repository lacks the merge opt-in is passed over and recorded as
-  skipped, never started, and the queue continues; once you enable it, the running session takes
-  the ticket at its next pick;
-- `orch do <ticket>` refuses to start a new job without the opt-in, but continues an existing job,
-  whose merge is then blocked with `not-authorized`;
+- the merge opt-in decides only whether `orch` merges, not whether the controller works a
+  repository: without it, `orch start` and `orch do <ticket>` run the ticket to a ready PR with CI
+  passing and stop at `needs-human` / `not-authorized`, with a link to the job's Merge on the
+  dashboard; a merge made directly on GitHub is recorded by `orch do <ticket>`; once you enable
+  the opt-in, the running session takes the ticket again and merges it;
 - a ticket outcome of `done` continues to the next ready ticket; in queue mode every other
   outcome that concerns only its ticket (`needs-human`, `claimed`, and any `blocked` or `refused`,
   for example a merge that left a checklist box open) releases the job, passes the ticket over,
@@ -234,7 +233,10 @@ without CI. Details: [docs/workflow.md](docs/workflow.md#verification-authority)
 `.github/workflows/` is merged only by a human's click on the dashboard.
 
 The merge opt-in is off by default, per repository, and kept in your own `<config>/factory.json`,
-never in a repository. Model overrides, `maxRounds`, `maxCiRepairs`, and the session permissions go in
+never in a repository. It decides only whether `orch` merges a verified PR without your click: a
+repository without it is still worked by `orch start` and `orch do`, up to a ready PR with CI
+passing, and the merge is yours (Merge on the dashboard). To keep `orch` off a repository's work,
+leave its tickets `blocked` or drop them. Model overrides, `maxRounds`, `maxCiRepairs`, and the session permissions go in
 the same file (`orch factory config` prints it). `models.<role>` is a model (`opus`, `sonnet`,
 `haiku`, `fable`, `inherit`) or a pool, a non-empty array of distinct ones such as
 `{"builder": ["opus", "fable"]}`: orch draws one model per role when it creates a job, keeps it for

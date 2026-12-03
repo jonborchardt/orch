@@ -172,22 +172,49 @@ describe('orch start: the queue', () => {
     expect(text).toContain(`     next: ${human?.next ?? ''}`);
   });
 
-  it('passes over a repository where merging is not enabled, and says how to enable it', async () => {
+  it('runs a repository without the merge opt-in to a ready PR and leaves the merge to a person (ticket 0347)', async () => {
     setMergeAuthorization(store, clone, false);
-    const id = ticket('Not opted in');
-    const l = launcher(done);
+    const first = ticket('First', { priority: 'P1' });
+    const second = ticket('Second', { priority: 'P2' });
+    const l = launcher(done, done);
 
     const s = await queue(l);
 
-    expect(l.calls).toHaveLength(0);
-    expect(jobsOf(id)).toHaveLength(0);
-    expect(status(id)).toBe('open');
-    expect(s.skipped).toHaveLength(1);
-    expect(s.skipped[0]?.reason).toContain('orch factory config merge enable');
-    expect(s.reason).toContain('passed over');
+    const jobId = jobsOf(first)[0]?.id ?? '';
+    const [human] = s.tickets;
+    expect(s.tickets.map((t) => [t.ticketId, t.outcome, t.code])).toEqual([
+      [first, 'needs-human', 'not-authorized'],
+      [second, 'needs-human', 'not-authorized'],
+    ]);
+    expect(s.skipped).toEqual([]);
+    expect(merges()).toHaveLength(0);
+    expect(getJob(store.db, jobId)).toMatchObject({
+      stage: 'completed',
+      status: 'completed',
+      ciStatus: 'passing',
+      prState: 'ready',
+      ownerSession: null,
+    });
+    expect(status(first)).toBe('in-progress');
+    expect(
+      listEvents(store.db, jobId, 1000).find((e) => e.type === 'runner.stopped')?.payload,
+    ).toMatchObject({
+      outcome: 'needs-human',
+      code: 'not-authorized',
+      next: human?.next,
+    });
+    expect(human?.next).toContain(`http://127.0.0.1:4777/#/jobs/${jobId}`);
+    expect(human?.next).toContain('Merge on the dashboard');
+    expect(human?.next).toContain(`orch do ${ticketKey(first)}`);
+    expect(human?.next).not.toContain('tries again');
+    expect(human?.next).not.toContain('not started');
+    expect(s.reason).toBe('no ready ticket is left (2 waits for a person)');
+    expect(summaryExitCode(s)).toBe(1);
     const text = formatSummary(s);
-    expect(text.indexOf('Passed over')).toBeGreaterThan(text.indexOf('Needs you (0)'));
-    expect(text).toContain(`${ticketKey(id)} passed over: ${s.skipped[0]?.reason ?? '?'}`);
+    expect(text.indexOf(`${ticketKey(first)} needs-human:`)).toBeGreaterThan(
+      text.indexOf('Needs you'),
+    );
+    expect(text).toContain(`     next: ${human?.next ?? ''}`);
   });
 
   it('treats a lost claim as ordinary: the other job stays the only one', async () => {
@@ -241,13 +268,23 @@ describe('orch do: one ticket, from wherever it is', () => {
     expect(jobsOf(other)).toHaveLength(0);
   });
 
-  it('refuses to start without the merge opt-in', async () => {
+  it('runs a ticket without the merge opt-in to a ready PR and stops for a person (ticket 0347)', async () => {
     setMergeAuthorization(store, clone, false);
-    const id = ticket('Not opted in');
-    const s = await one(launcher(done), id);
-    expect(s.tickets[0]?.outcome).toBe('refused');
-    expect(s.tickets[0]?.reason).toContain('orch factory config merge enable');
-    expect(jobsOf(id)).toHaveLength(0);
+    const id = ticket('Not opted in', { priority: 'P1' });
+    const other = ticket('Other', { priority: 'P2' });
+    const l = launcher(done);
+
+    const s = await one(l, id);
+
+    const jobId = jobsOf(id)[0]?.id ?? '';
+    expect(l.calls.map((c) => c.jobId)).toEqual([jobId]);
+    expect(s.tickets).toHaveLength(1);
+    expect(s.tickets[0]).toMatchObject({ outcome: 'needs-human', code: 'not-authorized', jobId });
+    expect(s.tickets[0]?.next).toContain(`http://127.0.0.1:4777/#/jobs/${jobId}`);
+    expect(summaryExitCode(s)).toBe(1);
+    expect(jobsOf(other)).toHaveLength(0);
+    expect(merges()).toHaveLength(0);
+    expect(status(id)).toBe('in-progress');
   });
 
   it('continues the unfinished job instead of creating another', async () => {

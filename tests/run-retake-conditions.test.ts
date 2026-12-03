@@ -72,9 +72,9 @@ describe('the queue reconsiders a passed-over ticket', () => {
     ]);
   });
 
-  it('takes a skipped ticket, and a not-authorized merge, again once merging is enabled (AC3)', async () => {
+  it('takes a not-authorized merge again once merging is enabled (AC3)', async () => {
     const a = ticket('Merge refused', { priority: 'P1' });
-    const b = ticket('Skipped', { priority: 'P2' });
+    const b = ticket('Plain', { priority: 'P2' });
     const lines: string[] = [];
     // The session completes A's job, and the opt-in is turned off before the merge.
     const l = launcher((job) => {
@@ -83,8 +83,8 @@ describe('the queue reconsiders a passed-over ticket', () => {
     }, done);
     const log = (line: string) => {
       lines.push(line);
-      // A person enables merging once B was skipped.
-      if (line.startsWith(`ticket ${ticketKey(b)} [`)) setMergeAuthorization(store, clone, true);
+      // A person enables merging once A's merge was refused.
+      if (line.includes('(not-authorized)')) setMergeAuthorization(store, clone, true);
     };
 
     const s = await startSession(
@@ -93,12 +93,8 @@ describe('the queue reconsiders a passed-over ticket', () => {
       { launch: l.launch, ...quick, log },
     );
 
-    expect(lines.some((x) => x.includes('not-authorized'))).toBe(true);
     expect(lines).toContain(
       `ticket ${ticketKey(a)} taken again: merging is now enabled for its repository`,
-    );
-    expect(lines).toContain(
-      `ticket ${ticketKey(b)} taken again: merging is now enabled for its repository`,
     );
     // A's completed job reached mergeJob again without a second Claude session.
     expect(l.calls.map((c) => c.jobId)).toEqual([jobsOf(a)[0]?.id, jobsOf(b)[0]?.id]);

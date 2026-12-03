@@ -13,7 +13,10 @@ import type { Job } from '../storage/schema.ts';
  */
 export const BASE_FAILING = 'base-failing';
 
-/** The outcome standing for a ticket the queue skipped for a missing merge opt-in. */
+/**
+ * The outcome standing for a ticket the queue skipped for a missing merge opt-in, which only
+ * session files written before decision 2026-12-02-merge-permission-does-not-gate-dispatch carry.
+ */
 export const SKIPPED = 'skipped';
 
 /** Attempts of one ticket per session, whatever the reason. */
@@ -89,10 +92,16 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
     case 'ownership':
       return free ? take('no live lease holds its job') : still('another session holds its job');
     case SKIPPED:
-    case 'not-authorized':
       return f.mergeAuthorized
         ? take('merging is now enabled for its repository')
         : still('merging is not enabled for its repository');
+    case 'not-authorized':
+      if (f.mergeAuthorized) return take('merging is now enabled for its repository');
+      // A person's Merge on a moved base reopened the job (decision
+      // 2026-12-02-merge-permission-does-not-gate-dispatch): it goes back to a ready PR.
+      return free && job.stage !== 'completed' && job.status !== 'cancelled'
+        ? take('a Merge on the dashboard reopened its job for a moved base')
+        : still('its PR waits for a person to merge it');
     case 'ci-pending':
       if (free && job.stage !== 'ci') return take('its job left ci');
       return f.endedAfter || (f.ageSeconds !== null && f.ageSeconds >= ciWaitSeconds)
