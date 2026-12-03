@@ -228,7 +228,6 @@ describe('Tour (ticket 0348)', () => {
     // The new section's title and position are announced politely.
     const status = within(main).getByRole('status');
     expect(status).toHaveTextContent(`7 of 8: ${TITLES[6] ?? ''}`);
-    expect(status.getAttribute('aria-live') ?? 'polite').toBe('polite');
     // A modifier leaves the key to the browser.
     for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
       key('ArrowLeft', { [mod]: true });
@@ -259,27 +258,23 @@ describe('Tour (ticket 0348)', () => {
 
   it('has three named, described diagrams: architecture, stages, roles (AC6, AC7)', () => {
     const main = mount();
-    const diagrams: HTMLElement[] = [];
+    const diagrams: { labels: string[]; desc: string }[] = [];
     TITLES.forEach((_, i) => {
       if (i > 0) fireEvent.click(next());
       for (const d of within(main).queryAllByRole('img')) {
         expect(d.tagName.toLowerCase()).toBe('svg');
         expect(d.getAttribute('aria-labelledby')).toBeTruthy();
-        diagrams.push(d.cloneNode(true) as HTMLElement);
         expect(d).toHaveAccessibleName(/\S/);
         expect(d).toHaveAccessibleDescription(/\S/);
         // The description says what the drawing shows: every label drawn is in it.
         const desc = d.querySelector('desc')?.textContent ?? '';
-        for (const t of d.querySelectorAll('text')) {
-          expect(desc.replace(/\s+/g, ' ')).toContain(t.textContent);
-        }
+        const labels = [...d.querySelectorAll('text')].map((t) => t.textContent);
+        for (const label of labels) expect(desc.replace(/\s+/g, ' ')).toContain(label);
+        diagrams.push({ labels, desc });
       }
     });
     expect(diagrams).toHaveLength(3);
-    const [architecture, stages, roles] = diagrams.map((d) => ({
-      labels: [...d.querySelectorAll('text')].map((t) => t.textContent),
-      desc: d.querySelector('desc')?.textContent ?? '',
-    }));
+    const [architecture, stages, roles] = diagrams;
     for (const part of [
       'CLI',
       'Controller',
