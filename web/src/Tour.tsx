@@ -15,13 +15,11 @@ import { STAGES } from './Help.tsx';
 function Diagram({
   name,
   desc,
-  width,
   height,
   children,
 }: {
   name: string;
   desc: string;
-  width: number;
   height: number;
   children: ReactNode;
 }) {
@@ -30,10 +28,12 @@ function Diagram({
     <Box
       component="svg"
       role="img"
-      viewBox={`0 0 ${String(width)} ${String(height)}`}
+      viewBox={`0 0 800 ${String(height)}`}
       aria-labelledby={`${id}-name`}
       aria-describedby={`${id}-desc`}
-      // Text and strokes take the scheme's text colour; the type scales with the drawing.
+      // Text and strokes take the scheme's text colour. The type scales with the drawing: every
+      // diagram is 800 units wide, so a label is the prose size on a projector and
+      // body size in a narrow window.
       sx={{
         display: 'block',
         width: '100%',
@@ -103,42 +103,42 @@ function Line({ from, to }: { from: [number, number]; to: [number, number] }) {
 // --- Architecture ---
 
 const PARTS = [
-  { name: 'CLI', does: 'orch: every command and gate', x: 20, y: 20 },
-  { name: 'Controller', does: 'orch start: works the queue', x: 380, y: 20 },
-  { name: 'Claude Code', does: 'agents write and review', x: 740, y: 20 },
-  { name: 'Dashboard', does: 'orch ui: watch and decide', x: 20, y: 220 },
-  { name: 'SQLite', does: 'the one local record', x: 380, y: 220 },
-  { name: 'Git', does: 'a branch and worktree per job', x: 740, y: 120 },
-  { name: 'GitHub', does: 'pull request, CI, merge', x: 740, y: 220 },
+  { name: 'CLI', does: 'orch: every command and gate', x: 5, y: 5 },
+  { name: 'Controller', does: 'orch start: works the queue', x: 285, y: 5 },
+  { name: 'Claude Code', does: 'agents write and review', x: 565, y: 5 },
+  { name: 'Dashboard', does: 'orch ui: watch and decide', x: 5, y: 145 },
+  { name: 'SQLite', does: 'the one local record', x: 285, y: 145 },
+  { name: 'Git', does: 'its own branch for each job', x: 565, y: 75 },
+  { name: 'GitHub', does: 'pull request, CI checks, merge', x: 565, y: 145 },
 ] as const;
 const LINKS: [from: [number, number], to: [number, number]][] = [
   [
-    [260, 50],
-    [380, 50],
+    [235, 32],
+    [285, 32],
   ], // CLI starts the controller
   [
-    [140, 80],
-    [380, 235],
+    [120, 60],
+    [285, 158],
   ], // CLI records in SQLite
   [
-    [260, 250],
-    [380, 250],
+    [235, 172],
+    [285, 172],
   ], // Dashboard reads SQLite
   [
-    [500, 80],
-    [500, 220],
+    [400, 60],
+    [400, 145],
   ], // Controller reads and records
   [
-    [620, 50],
-    [740, 50],
+    [515, 32],
+    [565, 32],
   ], // Controller starts Claude Code
   [
-    [620, 65],
-    [740, 150],
+    [515, 45],
+    [565, 102],
   ], // Controller works in Git
   [
-    [600, 80],
-    [740, 250],
+    [500, 60],
+    [565, 172],
   ], // Controller delivers to GitHub
 ];
 
@@ -151,14 +151,13 @@ function Architecture() {
         'The CLI starts the controller; the CLI, the controller, and the dashboard share the ' +
         'SQLite record; the controller starts Claude Code, works in Git, and delivers to GitHub.'
       }
-      width={1000}
-      height={300}
+      height={205}
     >
       {LINKS.map(([from, to]) => (
         <Line key={`${String(from)}-${String(to)}`} from={from} to={to} />
       ))}
       {PARTS.map((p) => (
-        <Card key={p.name} x={p.x} y={p.y} w={240} h={60} title={p.name} lines={[p.does]} />
+        <Card key={p.name} x={p.x} y={p.y} w={230} h={55} title={p.name} lines={[p.does]} />
       ))}
     </Diagram>
   );
@@ -174,7 +173,7 @@ const GATES: Record<Exclude<StepId, 'done'>, string[]> = {
   review: ['no blocking', 'findings'],
   approve: ['approved at', 'this commit'],
   pr: ['only clean', 'base merges'],
-  ci: ['CI passes for', 'the exact head'],
+  ci: ['CI passes for', 'that exact commit'],
 };
 const FLOW = [
   ...(Object.keys(GATES) as (keyof typeof GATES)[]).map((id) => ({
@@ -183,41 +182,52 @@ const FLOW = [
   })),
   { label: 'Merged', gate: [] },
 ];
-const NEEDS_HUMAN = 'Needs human: any stage can stop and wait for a person to decide';
-const PERSON_MERGE = ['A person clicks Merge', 'where auto-merge is off'];
-const STEP = { pitch: 125, w: 110, h: 44, x: 7.5, y: 10 };
+const NEEDS_HUMAN = 'Needs human: any stage can stop for a person';
+const PERSON_MERGE = 'A person clicks Merge where auto-merge is off';
+/** Two rows of four, so a label keeps its size: the flow turns back under the first row. */
+const STEP = { perRow: 4, pitch: 200, w: 176, h: 66, x: 12, y: 5, rowPitch: 80 };
 
 function StageFlow() {
-  const x = (i: number) => STEP.x + i * STEP.pitch;
-  const mid = STEP.y + STEP.h / 2;
+  const x = (i: number) => STEP.x + (i % STEP.perRow) * STEP.pitch;
+  const y = (i: number) => STEP.y + Math.floor(i / STEP.perRow) * STEP.rowPitch;
+  const mid = (i: number) => y(i) + STEP.h / 2;
+  const turn = (STEP.rowPitch - STEP.h) / 2;
+  const below = y(FLOW.length - 1) + STEP.rowPitch;
   return (
     <Diagram
       name="The stages from ticket to merged change"
       desc={
         `${FLOW.map((s) => (s.gate.length ? `${s.label} (gate: ${s.gate.join(' ')})` : s.label)).join(', then ')}. ` +
-        `${NEEDS_HUMAN}. ${PERSON_MERGE.join(' ')}.`
+        `${NEEDS_HUMAN}. ${PERSON_MERGE}.`
       }
-      width={1000}
-      height={190}
+      height={below + 35}
     >
       {FLOW.map((s, i) => (
         <g key={s.label}>
-          <Card x={x(i)} y={STEP.y} w={STEP.w} h={STEP.h} title={s.label} />
+          <Card x={x(i)} y={y(i)} w={STEP.w} h={STEP.h} title={s.label} lines={s.gate} />
           {i > 0 && (
             <>
-              <Line from={[x(i - 1) + STEP.w, mid]} to={[x(i), mid]} />
-              <path d={`M ${String(x(i))} ${String(mid)} l -6 -4 v 8 z`} />
+              {i % STEP.perRow > 0 ? (
+                <Line from={[x(i - 1) + STEP.w, mid(i)]} to={[x(i), mid(i)]} />
+              ) : (
+                // From the end of one row, round to the start of the next.
+                <path
+                  d={
+                    `M ${String(x(i - 1) + STEP.w)} ${String(mid(i - 1))} h ${String(turn)} ` +
+                    `V ${String(y(i) - turn)} H ${String(x(i) - turn)} V ${String(mid(i))} H ${String(x(i))}`
+                  }
+                  fill="none"
+                  stroke="currentColor"
+                />
+              )}
+              <path d={`M ${String(x(i))} ${String(mid(i))} l -6 -4 v 8 z`} />
             </>
           )}
-          {s.gate.map((line, row) => (
-            <text key={line} x={x(i) + STEP.w / 2} y={78 + row * 20} textAnchor="middle">
-              {line}
-            </text>
-          ))}
         </g>
       ))}
-      <Card x={x(0)} y={120} w={x(5) + STEP.w - x(0)} h={56} lines={[NEEDS_HUMAN]} dashed />
-      <Card x={x(6)} y={120} w={x(7) + STEP.w - x(6)} h={56} lines={PERSON_MERGE} dashed />
+      {/* Each under the stages it is about: any of them, and the last two. */}
+      <Card x={x(0)} y={below} w={x(1) + STEP.w - x(0)} h={30} lines={[NEEDS_HUMAN]} dashed />
+      <Card x={x(2)} y={below} w={x(3) + STEP.w - x(2)} h={30} lines={[PERSON_MERGE]} dashed />
     </Diagram>
   );
 }
@@ -225,12 +235,14 @@ function StageFlow() {
 // --- Roles ---
 
 /** The roles of `ROLES` in src/core/roles.ts, under the stage each acts in. */
-const ROLE_STAGES: { stage: Exclude<StepId, 'done'>; roles: string[] }[] = [
-  { stage: 'spec', roles: ['spec-writer', 'spec-challenger'] },
-  { stage: 'build', roles: ['builder', 'fast-builder (fast jobs)'] },
-  { stage: 'simplify', roles: ['simplifier'] },
+const ROLE_STAGES: { stage: Exclude<StepId, 'done'>; x: number; w: number; roles: string[] }[] = [
+  { stage: 'spec', x: 5, w: 130, roles: ['spec-writer', 'spec-challenger'] },
+  { stage: 'build', x: 145, w: 185, roles: ['builder', 'fast-builder (fast jobs)'] },
+  { stage: 'simplify', x: 340, w: 90, roles: ['simplifier'] },
   {
     stage: 'review',
+    x: 440,
+    w: 260,
     roles: [
       'security',
       'correctness',
@@ -240,33 +252,35 @@ const ROLE_STAGES: { stage: Exclude<StepId, 'done'>; roles: string[] }[] = [
       'accessibility (UI)',
     ],
   },
-  { stage: 'approve', roles: ['approver'] },
+  { stage: 'approve', x: 710, w: 85, roles: ['approver'] },
 ];
-const ROLE = { pitch: 200, w: 180, x: 10, top: 10, head: 40, rowPitch: 40, row: 30 };
+/** Roles stack three deep, then start another stack beside it. */
+const ROLE = { top: 5, head: 32, row: 28, gap: 10, deep: 3 };
 
 function Roles() {
-  const rowY = (r: number) => ROLE.top + ROLE.head + 20 + r * ROLE.rowPitch;
+  const rowY = (r: number) => ROLE.top + ROLE.head + ROLE.gap + r * (ROLE.row + ROLE.gap);
   return (
     <Diagram
       name="The roles and the stage each acts in"
       desc={`${ROLE_STAGES.map((c) => `${STAGES[c.stage]}: ${c.roles.join(', ')}`).join('; ')}.`}
-      width={1000}
-      height={310}
+      height={rowY(ROLE.deep)}
     >
-      {ROLE_STAGES.map((c, i) => {
-        const x = ROLE.x + i * ROLE.pitch;
+      {ROLE_STAGES.map((c) => {
+        const stacks = Math.ceil(c.roles.length / ROLE.deep);
+        const w = (c.w - (stacks - 1) * ROLE.gap) / stacks;
         return (
           <g key={c.stage}>
-            <Card x={x} y={ROLE.top} w={ROLE.w} h={ROLE.head} title={STAGES[c.stage]} />
-            {c.roles.map((role, r) => (
-              <g key={role}>
-                <Line
-                  from={[x + ROLE.w / 2, r === 0 ? ROLE.top + ROLE.head : rowY(r - 1) + ROLE.row]}
-                  to={[x + ROLE.w / 2, rowY(r)]}
-                />
-                <Card x={x} y={rowY(r)} w={ROLE.w} h={ROLE.row} lines={[role]} />
-              </g>
-            ))}
+            <Card x={c.x} y={ROLE.top} w={c.w} h={ROLE.head} title={STAGES[c.stage]} />
+            {c.roles.map((role, i) => {
+              const x = c.x + Math.floor(i / ROLE.deep) * (w + ROLE.gap);
+              const r = i % ROLE.deep;
+              return (
+                <g key={role}>
+                  <Line from={[x + w / 2, rowY(r) - ROLE.gap]} to={[x + w / 2, rowY(r)]} />
+                  <Card x={x} y={rowY(r)} w={w} h={ROLE.row} lines={[role]} />
+                </g>
+              );
+            })}
           </g>
         );
       })}
@@ -337,15 +351,15 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
     body: (
       <>
         <Lead>
-          Every ticket takes the same seven stages. Under each stage is its gate: what orch requires
+          Every ticket takes the same seven stages. Each stage names its gate: what orch requires
           before the work may move on.
         </Lead>
         <StageFlow />
         <Points>
           <li>A failed gate sends the work back a bounded number of times, then asks a person.</li>
           <li>
-            A person is needed at two points only: a decision an agent escalated, and the Merge
-            click where automatic merging is not enabled.
+            A person is needed only when the work stops for a decision, or for the Merge click where
+            automatic merging is not enabled.
           </li>
         </Points>
       </>
@@ -385,10 +399,12 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
           Approval comes from a separate approver, for the current commit, with the verification
           still valid.
         </li>
-        <li>CI must pass for the exact head that was approved.</li>
         <li>
-          The merge happens only at the verified head, and counts only once a second read confirms
-          it.
+          CI, the automated checks on GitHub, must pass for the exact commit that was approved.
+        </li>
+        <li>
+          The merge happens only at that verified commit, and counts only once a second read
+          confirms it.
         </li>
       </Points>
     ),
@@ -404,8 +420,8 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
         </li>
         <li>Open the dashboard to see the queue, each job&apos;s stage, and its evidence.</li>
         <li>
-          Answer the &quot;needs you&quot; items on Home: a decision an agent escalated, a merge
-          left to a person, a policy change to accept.
+          Answer the &quot;needs you&quot; items on Home: a decision the work stopped for, such as a
+          policy change to accept, or a merge left to a person.
         </li>
         <li>Everything else proceeds without you.</li>
       </Points>
@@ -482,9 +498,17 @@ export function TourPage() {
 
   // Focus stays on the button that was pressed; when there is none (an arrow key from the page,
   // or a button that just became disabled), it goes to the section's heading, never to the body.
+  // Only on a section change: opening the page leaves focus where the browser put it.
+  const focused = useRef(index);
   useEffect(() => {
+    if (focused.current === index) return;
+    focused.current = index;
     const active = document.activeElement;
-    if (active === null || active === document.body || (active as HTMLButtonElement).disabled) {
+    if (
+      active === null ||
+      active === document.body ||
+      (active instanceof HTMLButtonElement && active.disabled)
+    ) {
       heading.current?.focus();
     }
   }, [index]);
@@ -528,8 +552,8 @@ export function TourPage() {
           variant="h4"
           component="h2"
           gutterBottom
-          // Focused by script only (never a tab stop), so it takes no focus ring.
-          sx={{ outline: 'none' }}
+          // As wide as its text, so the focus ring it takes after a section change hugs the title.
+          sx={{ width: 'fit-content' }}
         >
           {section.title}
         </Typography>

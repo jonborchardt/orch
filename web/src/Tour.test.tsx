@@ -211,6 +211,8 @@ describe('Tour (ticket 0348)', () => {
     const main = mount();
     const key = (k: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
       fireEvent.keyDown(target, { key: k, ...init });
+    // Opening the page moves no focus: the first Tab starts from the top of the document.
+    expect(document.activeElement).toBe(document.body);
     key('ArrowLeft');
     expect(shown(main).position).toMatch(/^1 of 8/);
     TITLES.slice(1).forEach((title, i) => {
@@ -371,5 +373,7 @@ describe('Tour (ticket 0348)', () => {
       /['"](?:black|white|red|green|blue|gray|grey|orange|yellow|purple)['"]/,
     );
     expect(tourSource).not.toMatch(/font(?:Size|Weight)|font-(?:size|weight)|\d(?:px|rem|em)\b/);
+    // The heading that takes the focus keeps the browser's focus ring.
+    expect(tourSource).not.toMatch(/outline:/);
   });
 });
