@@ -4,8 +4,8 @@ The design of the first concurrent mode within a repository (ticket 0286, decisi
 [2026-12-02-ci-overlap-first-concurrent-mode](decisions/2026-12-02-ci-overlap-first-concurrent-mode.md),
 which holds the baseline and how a gain is judged).
 
-**Status: designed, not built.** `orch` works one ticket at a time per repository, as `README.md`
-and `CLAUDE.md` say. Nothing below is behaviour until ticket 0289 lands, and after it single-job
+**Status: designed; step 1 (0288, the `inFlight` list) is built.** `orch` works one ticket at a
+time per repository, as `README.md` and `CLAUDE.md` say. Nothing below is behaviour until ticket 0289 lands, and after it single-job
 operation stays the default. Names of functions are those in `src/ops/run.ts` and
 `src/ops/runner-state.ts` today.
 

@@ -126,8 +126,7 @@ describe('a checkout that does not answer Git at dispatch', () => {
     expect(summaryExitCode(s)).toBe(1);
     expect(lastSession()).toMatchObject({
       finished: null,
-      ticketId: first,
-      jobId: null,
+      inFlight: [{ ticketId: first, jobId: null }],
       wait: null,
       skipped: [],
     });
@@ -169,7 +168,7 @@ describe('a checkout that does not answer Git at dispatch', () => {
     expect(s).toMatchObject({ stopped: false, interrupted: false });
     // Nothing is in flight, and the session ended on its own: nothing to resume.
     const ended = lastSession();
-    expect(ended).toMatchObject({ ticketId: null, jobId: null, wait: null });
+    expect(ended).toMatchObject({ inFlight: [], wait: null });
     expect(ended?.finished?.reason).toBe(s.reason);
     expect([...jobsOf(hung), ...jobsOf(same)]).toHaveLength(0);
     expect(status(same)).toBe('open');
@@ -193,7 +192,11 @@ describe('a checkout that does not answer Git at dispatch', () => {
       expect(git.dispatchLookups).toBe(1);
       expect(s.stopped).toBe(true);
       expect(s.tickets).toMatchObject([{ ticketId: id, outcome: 'stopped', next: 'orch resume' }]);
-      expect(lastSession()).toMatchObject({ finished: null, ticketId: id, wait: null });
+      expect(lastSession()).toMatchObject({
+        finished: null,
+        inFlight: [{ ticketId: id }],
+        wait: null,
+      });
       expect(jobsOf(id)).toHaveLength(0);
       const slot = runnerSlots(store.paths).find((x) => x.session !== null);
       expect(stopRequests(store.paths, slot?.key).next).toBe(how === 'next');
@@ -220,7 +223,7 @@ describe('a checkout that does not answer Git at dispatch', () => {
     expect(s.tickets[0]).toMatchObject({ ticketId: id, outcome: 'blocked', code: 'orch-rebuilt' });
     expect(s).toMatchObject({ interrupted: true });
     expect(s.handoff).toBeDefined();
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: id });
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [{ ticketId: id }] });
     expect(jobsOf(id)).toHaveLength(0);
 
     git.timeouts = 0;
@@ -266,7 +269,7 @@ describe('a checkout that does not answer Git at dispatch', () => {
     expect(s.tickets).toMatchObject([{ ticketId: id, outcome: 'refused' }]);
     expect(s.tickets[0]?.reason).toMatch(/is not available here/);
     expect(s.reason).toBe('no ready ticket is left that can be started (1 passed over)');
-    expect(lastSession()).toMatchObject({ ticketId: null });
+    expect(lastSession()).toMatchObject({ inFlight: [] });
     expect(jobsOf(id)).toHaveLength(0);
   });
 });

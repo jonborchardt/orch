@@ -31,8 +31,7 @@ describe('childIdentity', () => {
     mode: 'queue',
     repo: null,
     ticket: null,
-    ticketId: null,
-    jobId: null,
+    inFlight: [],
     child,
     results: [],
     skipped: [],
@@ -45,11 +44,13 @@ describe('childIdentity', () => {
 
   it('is gone without a child or with a dead PID, and never looks it up then', () => {
     expect(childIdentity(session(null), never)).toBe('gone');
-    expect(childIdentity(session({ pid: 2 ** 31 - 1, startedAt: now }), never)).toBe('gone');
+    expect(
+      childIdentity(session({ pid: 2 ** 31 - 1, startedAt: now, jobId: 'job-0000000a' }), never),
+    ).toBe('gone');
   });
 
   it('asks the lookup about a live PID', () => {
-    const live = session({ pid: process.pid, startedAt: now });
+    const live = session({ pid: process.pid, startedAt: now, jobId: 'job-0000000a' });
     expect(childIdentity(live, () => Date.parse(now))).toBe('original');
     expect(childIdentity(live, () => Date.parse(now) - 3_600_000)).toBe('reused');
     expect(childIdentity(live, () => null)).toBe('unknown');

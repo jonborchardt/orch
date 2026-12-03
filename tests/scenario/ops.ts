@@ -18,7 +18,7 @@ import {
 } from '../../src/core/workflow.ts';
 import { type ActionInput, dashboardAction, type DashboardAction } from '../../src/ops/actions.ts';
 import { resumeFactoryJob } from '../../src/ops/factory.ts';
-import { type RunOptions, startSession } from '../../src/ops/run.ts';
+import { resumeSession, type RunOptions, startSession, stopSession } from '../../src/ops/run.ts';
 import { addTicket, ticketAction } from '../../src/ops/tickets.ts';
 import { createWorktree } from '../../src/ops/worktree.ts';
 import type { Store } from '../../src/storage/client.ts';
@@ -199,6 +199,12 @@ const OPS = {
   /** One controller pass over the repository's queue (`orch start --repo`); `opts` replace the quick ones. */
   queuePass: (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) =>
     startSession(c.store, { mode: 'queue', repo: c.repo }, { launch, ...QUICK, ...opts }),
+
+  /** `orch stop` (`now`) or `orch stop next` from a terminal; it never waits for the controller. */
+  stop: (c: Ctx, which: 'now' | 'next') => stopSession(c.store, which, 0),
+  /** `orch resume` of the interrupted session, with a scripted Claude child and no waits. */
+  resumePass: (c: Ctx, launch: NonNullable<RunOptions['launch']>) =>
+    resumeSession(c.store, {}, { launch, ...QUICK }),
 
   /** Time passing: the lease ran out a minute ago. The one row write, as in tests/run-fixture.ts. */
   expireLease: (c: Ctx, job: string) => {

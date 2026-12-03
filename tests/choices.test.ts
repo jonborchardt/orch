@@ -334,8 +334,7 @@ describe('the after-action line (AC6)', () => {
       mode: 'queue',
       repo: null,
       ticket: null,
-      ticketId: null,
-      jobId: null,
+      inFlight: [],
       child: null,
       results: [
         {

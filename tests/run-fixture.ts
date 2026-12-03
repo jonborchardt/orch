@@ -145,8 +145,7 @@ export function claimedEarlier(a: number): string {
     mode: 'queue',
     repo: null,
     ticket: null,
-    ticketId: null,
-    jobId: null,
+    inFlight: [],
     child: null,
     results: [
       {

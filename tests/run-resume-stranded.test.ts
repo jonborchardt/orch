@@ -47,8 +47,7 @@ const session = (o: Partial<RunnerSession>): RunnerSession => {
     mode: 'queue',
     repo: null,
     ticket: null,
-    ticketId: null,
-    jobId: null,
+    inFlight: [],
     child: null,
     results: [],
     skipped: [],
@@ -156,13 +155,16 @@ describe('the queue resumes stranded in-progress tickets first', () => {
   });
 
   it('orch status reports the pick of the ticket in flight', () => {
-    writeSession(store.paths, session({ ticketId: 42, pick: 'resume' }));
+    writeSession(
+      store.paths,
+      session({ inFlight: [{ ticketId: 42, pick: 'resume', jobId: null }] }),
+    );
 
     const st = runnerStatus(store);
 
     expect(st.controllers[0]?.current?.pick).toBe('resume');
     expect(formatStatus(st)).toContain('ticket      0042 (pick resume)');
-    writeSession(store.paths, session({ ticketId: 42 })); // an older record has no pick
+    writeSession(store.paths, session({ inFlight: [{ ticketId: 42, pick: null, jobId: null }] })); // an older record has no pick
     expect(runnerStatus(store).controllers[0]?.current?.pick).toBeNull();
   });
 });

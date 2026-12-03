@@ -76,6 +76,18 @@ export interface TicketResult {
   ciHead?: string | null | undefined;
 }
 
+/** One ticket in flight in a controller session. */
+export interface InFlight {
+  ticketId: number;
+  /**
+   * How the queue took it: `resume` a stranded in-progress one, or `ready` a new one. Null for
+   * `orch do` and in records written before picks.
+   */
+  pick: 'resume' | 'ready' | null;
+  /** Its job; null until the job is known. */
+  jobId: string | null;
+}
+
 export interface RunnerSession {
   /**
    * The controller session's id, the same across `orch resume`: `startSession` creates it, and
@@ -101,16 +113,14 @@ export interface RunnerSession {
    * records written before fast mode; kept across `orch resume`.
    */
   fast?: boolean | undefined;
-  /** The ticket and job in flight. */
-  ticketId: number | null;
   /**
-   * How the queue took the ticket in flight: `resume` a stranded in-progress one, or `ready` a new
-   * one. Null for `orch do` and between tickets; absent in older records.
+   * The tickets in flight, in admission order (docs/ci-overlap.md, step 1). Today at most one: an
+   * entry is added when a ticket is taken and leaves in the write that adds its result; it stays
+   * when the ticket was stopped or the run ended resumably. Empty in a finished session.
    */
-  pick?: 'resume' | 'ready' | null | undefined;
-  jobId: string | null;
-  /** The Claude process started for that job, until its exit was seen. */
-  child: { pid: number; startedAt: string } | null;
+  inFlight: InFlight[];
+  /** The Claude process started for the job `jobId`, until its exit was seen. */
+  child: { pid: number; startedAt: string; jobId: string } | null;
   /**
    * While the controller waits out a usage limit, a rate limit, or an unreachable API before
    * relaunching the job (decision 2026-11-26-controller-waits-for-limits), a slow checkout, or
@@ -132,12 +142,41 @@ const bootMs = (nowMs: number) => nowMs - uptime() * 1000;
 /** The session record of one slot (`key`; none is the unscoped slot). */
 export function readSession(paths: RuntimePaths, key?: string): RunnerSession | null {
   try {
-    const s = JSON.parse(readFileSync(runnerPaths(paths, key).state, 'utf8')) as RunnerSession;
-    return typeof s.pid === 'number' && typeof s.startedAt === 'string' ? s : null;
+    const s = JSON.parse(readFileSync(runnerPaths(paths, key).state, 'utf8')) as
+      RunnerSession | ScalarRecord;
+    return typeof s.pid === 'number' && typeof s.startedAt === 'string' ? fromScalars(s) : null;
   } catch {
     return null;
   }
 }
+
+/** A record written before `inFlight`: scalars instead of the list, a `child` without `jobId`. */
+type ScalarRecord = Omit<RunnerSession, 'inFlight' | 'child'> & {
+  inFlight?: undefined;
+  ticketId?: number | null;
+  pick?: InFlight['pick'] | undefined;
+  jobId?: string | null;
+  child: { pid: number; startedAt: string; jobId?: string } | null;
+};
+
+/**
+ * A record written by a build before `inFlight` in the current shape, so every reader (resume
+ * after a hand-off, status, stop, `controllerTakesCi`) sees one shape. A current record is
+ * returned as it is.
+ */
+function fromScalars(s: RunnerSession | ScalarRecord): RunnerSession {
+  if (s.inFlight !== undefined) return s;
+  const { ticketId = null, pick, jobId = null, child, ...rest } = s;
+  return {
+    ...rest,
+    inFlight: ticketId === null ? [] : [{ ticketId, pick: pick ?? null, jobId }],
+    child: child === null ? null : { ...child, jobId: child.jobId ?? jobId ?? '' },
+  };
+}
+
+/** The entry of a ticket in flight; undefined when it is not in flight. */
+export const inFlightOf = (s: RunnerSession, ticketId: number): InFlight | undefined =>
+  s.inFlight.find((e) => e.ticketId === ticketId);
 
 /** Replace a file in one step: a reader sees the old content or the new. */
 function replaceFile(file: string, text: string): void {
@@ -278,7 +317,9 @@ const runningRefusal = (pid: number, name: string): string =>
 export function interruptedRefusal(key: string | undefined, session: RunnerSession): string {
   return (
     `A factory session for ${slotName({ key, session })} started ${session.startedAt} was interrupted` +
-    (session.ticketId === null ? '' : ` at ticket ${ticketKey(session.ticketId)}`) +
+    (session.inFlight.length === 0
+      ? ''
+      : ` at ticket ${session.inFlight.map((e) => ticketKey(e.ticketId)).join(', ')}`) +
     '. Continue it with orch resume, or discard it with orch stop; then start again.'
   );
 }
@@ -497,8 +538,7 @@ export function controllerContinues(
  */
 export function controllerTakesCi(paths: RuntimePaths, job: { id: string }): boolean {
   return runnerSlots(paths).some(
-    ({ pid, session: s }) =>
-      s?.finished === null && s.jobId === job.id && s.child !== null && pid === s.pid,
+    ({ pid, session: s }) => s?.finished === null && s.child?.jobId === job.id && pid === s.pid,
   );
 }
 

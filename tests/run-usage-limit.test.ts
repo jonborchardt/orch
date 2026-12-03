@@ -85,7 +85,10 @@ describe('a usage limit ends the run resumably past the wait', () => {
       next: 'orch resume',
     });
     expect(jobsOf(second)).toHaveLength(0);
-    expect(lastSession()).toMatchObject({ finished: null, ticketId: first, jobId });
+    expect(lastSession()).toMatchObject({
+      finished: null,
+      inFlight: [{ ticketId: first, jobId: jobId }],
+    });
     expect(status(first)).toBe('in-progress');
 
     const l = launcher(done);

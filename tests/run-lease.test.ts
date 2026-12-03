@@ -121,8 +121,14 @@ describe('keepChildLease: the heartbeat step', () => {
     setLease(job.id, new Date(T + 60_000).toISOString());
     return getJob(store.db, job.id);
   };
-  const session = (jobId: string, child: RunnerSession['child']) =>
-    ({ jobId, child }) as RunnerSession;
+  const session = (
+    jobId: string,
+    child: Omit<NonNullable<RunnerSession['child']>, 'jobId'> | null,
+  ) =>
+    ({
+      inFlight: [{ ticketId: 1, pick: null, jobId }],
+      child: child === null ? null : { ...child, jobId },
+    }) as RunnerSession;
   const fresh = (): LeaseKeep => ({ jobId: null, at: 0, refused: null });
 
   it('renews at most once per interval (AC2)', () => {
