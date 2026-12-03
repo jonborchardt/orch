@@ -11,7 +11,12 @@ import { ticketKey } from '../../src/core/tickets.ts';
 import type { ClaudeChild } from '../../src/integrations/claude-session.ts';
 import { setMergeAuthorization } from '../../src/ops/merge.ts';
 import { runnerScope } from '../../src/ops/repo.ts';
-import { readSession, type RunnerSession, writeSession } from '../../src/ops/runner-state.ts';
+import {
+  readSession,
+  readSessionLog,
+  type RunnerSession,
+  writeSession,
+} from '../../src/ops/runner-state.ts';
 import { showTicket } from '../../src/ops/tickets.ts';
 import { ticketJobs } from '../../src/storage/tickets.ts';
 import { type TempStore, tempStore } from '../helpers.ts';
@@ -22,6 +27,8 @@ import { checkSeed, type Step, type World } from './walk.ts';
 
 /** Seeds whose walks, offered the two-in-flight operations, write a record and resume and stop it. */
 const TWO_SEEDS = [1];
+/** Seeds whose walks are offered the CI-overlap queue pass as well (ticket 0289). */
+const ADMIT_SEEDS = [1];
 const SWEEP = Number(process.env['ORCH_SCENARIO_SWEEP'] ?? 0);
 
 const stores: TempStore[] = [];
@@ -104,6 +111,18 @@ describe('two tickets in flight: sequences', () => {
       expect(ticketJobs(w.store.db, t)).toHaveLength(1);
       expect(ticketJobs(w.store.db, t)[0]).toMatchObject({ ownerSession: null });
     }
+  });
+
+  it('a queue pass at maxJobsInFlight 2 keeps I10 to I13 and records the setting (ticket 0289)', async () => {
+    const w = here();
+    const a = w.s.addTicket('Taken first');
+    const b = w.s.addTicket('Taken after');
+    // Neither job waits for CI, so nothing is admitted: one at a time, each to its outcome.
+    const l = launcher();
+    const s = await w.s.overlapPass(l.launch);
+    expect(s.tickets.map((r) => r.ticketId)).toEqual([a, b]);
+    expect(readSessionLog(w.store.paths, slot()).map((e) => e.maxJobsInFlight)).toEqual([2, 2]);
+    expect(broken(w)).toEqual([]);
     expect(TWO_OPS.filter((op) => !usedOps.has(op))).toEqual([]);
   });
 });
@@ -134,6 +153,14 @@ describe('two tickets in flight: walks', () => {
       'twoEntries',
     ]);
   });
+
+  it.each(ADMIT_SEEDS)(
+    'seed %i, offered the CI-overlap queue pass too, breaks no invariant',
+    async (seed) => {
+      const walked = await checkSeed(seed, fresh, { two: true, admit: true });
+      expect(walked.steps.map((x) => x.op)).toContain('overlapPass');
+    },
+  );
 
   it.skipIf(SWEEP === 0).each(Array.from({ length: SWEEP }, (_, i) => i + 1))(
     'sweep seed %i, offered the two-in-flight operations, breaks no invariant',

@@ -1,14 +1,17 @@
 /**
  * Shared setup for the tests of a controller session with two tickets in flight (ticket 0352,
- * docs/ci-overlap.md). Nothing admits a second ticket yet, so each test writes the interrupted
- * session record itself and resumes, stops, or reads it. Ticket A's job is a real fast job waiting
+ * docs/ci-overlap.md). A test either writes the interrupted session record itself and resumes,
+ * stops, or reads it, or sets `maxJobsInFlight` to 2 (`overlap`, ticket 0289) and lets the
+ * controller admit the second ticket. Ticket A's job is a real fast job waiting
  * in `ci` with a PR; ticket B's is a dispatched job that needs a Claude session. Built on
  * tests/ci-fixture.ts, whose state is per test file.
  */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { ChildExit, ClaudeChild, LaunchInput } from '../src/integrations/claude-session.ts';
 import { dispatchJob } from '../src/ops/dispatch.ts';
+import { configPath } from '../src/ops/factory.ts';
 import { setMergeAuthorization } from '../src/ops/merge.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import { resumeSession, type RunOptions, RUNNER_SESSION } from '../src/ops/run.ts';
@@ -21,6 +24,14 @@ import { checks, clone, run, shim, store } from './ci-fixture.ts';
 import { type Ctx, deliverPr, fastBuild, go, head, startFast } from './drive.ts';
 
 export const DEAD_PID = 2 ** 31 - 1;
+
+/** The user's `maxJobsInFlight` for the repository, in the user's factory.json; other keys are kept. */
+export function overlap(n: 1 | 2 = 2): void {
+  const file = configPath(store);
+  const raw = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as object) : {};
+  const maxJobsInFlight = { [runnerScope(clone).name]: n };
+  writeFileSync(file, `${JSON.stringify({ ...raw, maxJobsInFlight }, null, 2)}\n`);
+}
 /** The slot of the repository's queue (`orch start --repo`). */
 export const slot = (): string => runnerScope(clone).key;
 export const session = (): RunnerSession => {

@@ -19,6 +19,7 @@ import {
   UsageError,
   ValidationError,
 } from '../core/errors.ts';
+import { type AdmissionFacts, admits } from '../core/admission.ts';
 import { nextChild, type SlotEntry } from '../core/child-slot.ts';
 import { apiUnreachable, claudeLimit, limitUntil } from '../core/claude-limit.ts';
 import { runForeground } from '../core/exec.ts';
@@ -69,7 +70,7 @@ import { type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
 import { needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
 import { loadConfig, resumeFactoryJob, specResumeSteps } from './factory.ts';
-import { transitionGuarded } from './gates.ts';
+import { isPreReview, transitionGuarded } from './gates.ts';
 import { isObservation, reconcileCi } from './github.ts';
 import {
   buildStamp,
@@ -111,6 +112,7 @@ import {
 import { finishLines, listTickets, showTicket } from './tickets.ts';
 import { jobSeconds, jobTokens, recordSession } from './token-usage.ts';
 import { sleep } from './verify-lock.ts';
+import { showWorktree } from './worktree.ts';
 
 /** The controller's owner identity on every job it runs; its Claude child claims under it too. */
 export const RUNNER_SESSION = 'orch-runner';
@@ -355,6 +357,12 @@ interface Run {
    */
   limit: { waited: number; waits: number };
   onStep: ((step: StepTrace) => void) | undefined;
+  /**
+   * How many tickets this run may have in flight (decision 2026-12-03-ci-overlap-mode): the
+   * user's `maxJobsInFlight` for a repository-scoped queue session, read once when the run
+   * started or resumed; 1 for the whole queue and `orch do`, which never admit.
+   */
+  maxJobsInFlight: 1 | 2;
 }
 
 /** `code` says which budget or refusal stopped the job; it goes on `runner.stopped`. */
@@ -390,9 +398,16 @@ interface Entry {
   /**
    * The current `ci` visit: the lease it holds, its reads, and its GitHub failures in a row (the
    * transient ones apart). `token` is null in a visit that began with two tickets in flight:
-   * each read then claims and releases on its own (`stepCi`). Null outside a visit.
+   * each read then claims and releases on its own (`stepCi`). `last` is what its last read said,
+   * for admission (`admits`). Null outside a visit.
    */
-  ci: { token: string | null; reads: number; failures: number; transient: number } | null;
+  ci: {
+    token: string | null;
+    reads: number;
+    failures: number;
+    transient: number;
+    last: AdmissionFacts['lastCi'];
+  } | null;
   /** The merge under way: `mergeJob` calls, mergeability waits, and transient retries. */
   merge: { attempts: number; waits: number; retries: number } | null;
   /** The slow-checkout wait at dispatch: seconds waited in a row, and how many waits. */
@@ -439,10 +454,15 @@ function leave(store: Store, jobId: string, note?: (job: Job) => Note | null): s
 
 /** How the queue took the ticket, for a `runner.*` payload; absent for `orch do`. */
 const pickOf = (entry: InFlight | undefined) => (entry?.pick ? { pick: entry.pick } : {});
-/** Which controller session and build a `runner.*` event came from: evidence, never decided on. */
+/**
+ * Which controller session and build a `runner.*` event came from, and the run's
+ * `maxJobsInFlight` when it is 2 (absent is 1, as on events from before ticket 0289): evidence,
+ * never decided on.
+ */
 const idsOf = (run: Run) => ({
   controllerSession: run.session.id ?? null,
   buildCommit: run.buildCommit,
+  ...(run.maxJobsInFlight === 2 ? { maxJobsInFlight: 2 } : {}),
 });
 
 /** Release a lease the controller took with `token`, when it still holds the lock and the lease. */
@@ -659,6 +679,7 @@ function readCi(
     };
   }
   ci.reads += 1;
+  ci.last = null;
   if (run.stopNow()) return 'stopped';
   const job = getJob(store.db, jobId);
   if (job.stage !== 'ci') return null;
@@ -672,11 +693,14 @@ function readCi(
     // The base fails the same checks: no wait here; the job is released and taken again
     // after another ticket lands (`runLoop`), or by orch start or orch do later.
     if (r.outcome === 'base-failing') {
+      ci.last = 'base-failing';
       return { code: BASE_FAILING, reason: r.reason };
     }
+    ci.last = 'wait';
     return r.waitSeconds ?? RETRY_SECONDS;
   } catch (err) {
     if (!(err instanceof ToolError)) throw err;
+    ci.last = 'unreadable';
     // Failures in a row: transient ones back off on `githubBackoff`, others retry on `RETRY_SECONDS`.
     const passing = transientGitHubError(err.message);
     if (passing) ci.transient += 1;
@@ -1358,7 +1382,7 @@ function place(run: Run, e: Entry, jobId: string): Job | null {
   // With two tickets in flight each read claims on its own (`stepCi`), so a job with no child is
   // unheld between steps; a session with one keeps the visit-long lease it always had.
   const token = session.inFlight.length > 1 ? null : claimForCi(run, jobId);
-  e.ci = { token, reads: 0, failures: 0, transient: 0 };
+  e.ci = { token, reads: 0, failures: 0, transient: 0, last: null };
   return null;
 }
 
@@ -1670,8 +1694,8 @@ export function queueNext(store: Store, session: RunnerSession) {
 /**
  * Take a ticket: it is in flight from here (counted as an attempt unless `orch resume` continues
  * it), and `begin` dispatches its job or finds the one it has. The queue takes one at a time:
- * only the entries of the record `orch resume` continues (`first`) join another in flight, and
- * nothing admits a second ticket (ticket 0289).
+ * only the entries of the record `orch resume` continues (`first`) join another in flight, and a
+ * second ticket only by admission (`admitting`), under a run whose `maxJobsInFlight` is 2.
  */
 async function take(
   run: Run,
@@ -1681,8 +1705,8 @@ async function take(
   counted = true,
 ): Promise<void> {
   const { store, session } = run;
-  if (run.entries.length > 0 && how !== 'first') {
-    throw new Error('unreachable: the queue takes a ticket only while none is in flight');
+  if (how !== 'first' && run.entries.length >= run.maxJobsInFlight) {
+    throw new Error('unreachable: the queue takes a ticket only below maxJobsInFlight');
   }
   // Taken: the ticket is in flight, its job not known yet (`begin` names it).
   const taken: InFlight = { ticketId, pick, jobId: null };
@@ -1696,6 +1720,16 @@ async function take(
     };
   }
   run.save();
+  // Admitted beside a job in a `ci` visit: its visit-long lease goes back, and the visit goes on
+  // per read (`stepCi`), so that job is unheld between steps (docs/ci-overlap.md).
+  if (how !== 'first') {
+    for (const o of run.entries) {
+      const jobId = jobOf(run, o);
+      if (o.ci?.token == null || jobId === null) continue;
+      releaseIfHeld(run, jobId, o.ci.token);
+      o.ci.token = null;
+    }
+  }
   const mark = mailWatermark(store);
   const e: Entry = {
     ticketId,
@@ -1764,6 +1798,86 @@ async function settle(run: Run, e: Entry, ran: TicketResult): Promise<TicketResu
 }
 
 /**
+ * Take the queue's next ticket by its existing selection: a passed-over ticket the retake rule
+ * takes again (`nextRetake`; taken directly, the way `orch do` would, so a completed job goes
+ * straight to `mergeJob`), else a stranded in-progress ticket, else the best ready one
+ * (`queueNext`). Null once one was taken; else the passed-over tickets, for the empty queue's
+ * reason. `admitted`: it joins a ticket in flight (`admitting`), and the log says so.
+ */
+async function takeNext(
+  run: Run,
+  ciWaitSeconds: number | undefined,
+  admitted = false,
+): Promise<Set<number> | null> {
+  const { store, session } = run;
+  const as = admitted ? ' (admitted while a job waits for CI)' : '';
+  const again = nextRetake(store, session, ciWaitSeconds);
+  if (again !== null) {
+    run.log(`ticket ${ticketKey(again.ticketId)} taken again${as}: ${again.reason}`);
+    session.skipped = session.skipped.filter((s) => s.ticketId !== again.ticketId);
+    await take(run, again.ticketId, 'resume', 'again');
+    return null;
+  }
+  const { passed, resume, next } = queueNext(store, session);
+  if (next === undefined) return passed;
+  run.log(
+    resume === undefined
+      ? `ticket ${next.key}: new from ready${as}`
+      : `ticket ${next.key}: resuming in-progress job ${resume.activeJob ?? '?'}${as}`,
+  );
+  await take(run, next.id, resume === undefined ? 'ready' : 'resume', 'next');
+  return null;
+}
+
+/** Whether the job's worktree says it is in its pre-review CI pass; true when that cannot be read. */
+function inPreReview(store: Store, jobId: string): boolean {
+  try {
+    const { worktree: wt } = showWorktree(store, jobId);
+    if (!wt.exists || !wt.isWorktree || !wt.head || !wt.baseRef) return true;
+    return isPreReview(store, getJob(store.db, jobId), { ...wt, head: wt.head });
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Whether the admission rule (`admits`) lets the loop take a second ticket now, from the facts of
+ * this run; the Git read and the environment check run only once every other fact holds. The
+ * check is not a stop: `run.halted` is left as it was. A run that may hold one reads nothing.
+ */
+function admitting(run: Run): boolean {
+  if (run.maxJobsInFlight === 1) return false;
+  const { store, session } = run;
+  const [e, ...rest] = run.entries;
+  const jobId = e === undefined ? null : jobOf(run, e);
+  const facts: AdmissionFacts = {
+    setting: run.maxJobsInFlight,
+    repoQueue: session.mode === 'queue' && session.repo !== null,
+    inFlight: run.entries.length,
+    job: jobId === null || rest.length > 0 ? null : getJob(store.db, jobId),
+    lastCi: e?.ci?.last ?? null,
+    get preReview() {
+      return jobId === null || inPreReview(store, jobId);
+    },
+    childAlive: session.child !== null,
+    waiting: session.wait !== null,
+    stop: {
+      next: stopRequests(store.paths, run.slot).next,
+      get now() {
+        return run.stopNow();
+      },
+    },
+    get environmentOk() {
+      const halted = run.halted;
+      const ok = run.environment() === null;
+      run.halted = halted;
+      return ok;
+    },
+  };
+  return admits(facts);
+}
+
+/**
  * The controller's one loop, for `orch start`, `orch do`, and `orch resume`. With nothing in
  * flight it takes a ticket: first `firsts` (`orch do`'s ticket, or what `orch resume` continues),
  * then the queue's choice: a passed-over ticket the retake rule takes again (`nextRetake`), else a
@@ -1818,51 +1932,35 @@ async function runLoop(
         // Before any ticket is taken.
         const env = run.environment();
         if (env !== null) return env.reason;
-        // Taken directly, the way `orch do` would: a completed job goes straight to `mergeJob`.
-        const again = nextRetake(store, session, ciWaitSeconds);
-        if (again !== null) {
-          run.log(`ticket ${ticketKey(again.ticketId)} taken again: ${again.reason}`);
-          session.skipped = session.skipped.filter((s) => s.ticketId !== again.ticketId);
+        const passed = await takeNext(run, ciWaitSeconds);
+        if (passed === null) {
           waited = 0;
           until = null;
-          await take(run, again.ticketId, 'resume', 'again');
           continue;
         }
-        const { passed, resume, next } = queueNext(store, session);
-        if (next === undefined) {
-          const human = session.results.filter((r) => r.outcome === 'needs-human').length;
-          const over = passed.size - human;
-          const end =
-            over > 0
-              ? `no ready ticket is left that can be started (${String(over)} passed over)`
-              : 'no ready ticket is left';
-          const reason = human > 0 ? `${end} (${String(human)} waits for a person)` : end;
-          // Before ending: what is passed over may become workable without a person (decision
-          // 2026-12-01-controller-waits-for-self-clearing-work). One CI read per evaluation.
-          const tick = observeCi(run);
-          if (nextRetake(store, session, ciWaitSeconds) !== null) continue;
-          const waiting = queueWait(store, session);
-          if (waiting === null) return reason;
-          const { boundSeconds, tickSeconds } = run.queueWaits;
-          if (waited >= boundSeconds) {
-            return `${reason}; waited ${String(Math.round(waited / 60))} min for ${waiting}`;
-          }
-          const seconds = Math.min(tick ?? tickSeconds, boundSeconds - waited);
-          until ??= new Date(Date.now() + (boundSeconds - waited) * 1000).toISOString();
-          if (waited === 0) run.log(`waiting for ${waiting} until ${until} at the latest`);
-          // A stop ends it; the top of the loop answers it, and checks the environment after a tick.
-          await waitOut(run, { reason: waiting, until }, seconds);
-          waited += seconds;
-          continue;
+        const human = session.results.filter((r) => r.outcome === 'needs-human').length;
+        const over = passed.size - human;
+        const end =
+          over > 0
+            ? `no ready ticket is left that can be started (${String(over)} passed over)`
+            : 'no ready ticket is left';
+        const reason = human > 0 ? `${end} (${String(human)} waits for a person)` : end;
+        // Before ending: what is passed over may become workable without a person (decision
+        // 2026-12-01-controller-waits-for-self-clearing-work). One CI read per evaluation.
+        const tick = observeCi(run);
+        if (nextRetake(store, session, ciWaitSeconds) !== null) continue;
+        const waiting = queueWait(store, session);
+        if (waiting === null) return reason;
+        const { boundSeconds, tickSeconds } = run.queueWaits;
+        if (waited >= boundSeconds) {
+          return `${reason}; waited ${String(Math.round(waited / 60))} min for ${waiting}`;
         }
-        run.log(
-          resume === undefined
-            ? `ticket ${next.key}: new from ready`
-            : `ticket ${next.key}: resuming in-progress job ${resume.activeJob ?? '?'}`,
-        );
-        waited = 0;
-        until = null;
-        await take(run, next.id, resume === undefined ? 'ready' : 'resume', 'next');
+        const seconds = Math.min(tick ?? tickSeconds, boundSeconds - waited);
+        until ??= new Date(Date.now() + (boundSeconds - waited) * 1000).toISOString();
+        if (waited === 0) run.log(`waiting for ${waiting} until ${until} at the latest`);
+        // A stop ends it; the top of the loop answers it, and checks the environment after a tick.
+        await waitOut(run, { reason: waiting, until }, seconds);
+        waited += seconds;
         continue;
       }
       // Step every entry that is due; then the one child slot goes to one of those that need a
@@ -1883,6 +1981,8 @@ async function runLoop(
         await holding(run, next.e, () => launchJob(run, next.e, next.job, at));
         continue;
       }
+      // CI overlap: while the one job waits for its verdict, a second ticket may be taken.
+      if (admitting(run) && (await takeNext(run, ciWaitSeconds, true)) === null) continue;
       // Count down to the earliest due entry as `run.wait` always did: in `pollMs` slices, ended
       // early only by a stop-now request, which the entry's next step answers.
       const seconds = Math.max(0, Math.min(...run.entries.map((e) => e.due)));
@@ -2007,6 +2107,21 @@ export function keepChildLease(
   }
 }
 
+/**
+ * The run's `maxJobsInFlight`: the user's setting for the repository of a repository-scoped queue
+ * session (by its scope's identity), else 1. A `factory.json` that does not load is 1 here; the
+ * run's `environment` check stops on it.
+ */
+function maxJobsInFlight(store: Store, session: RunnerSession): 1 | 2 {
+  if (session.mode !== 'queue' || session.repo === null || session.scope === undefined) return 1;
+  try {
+    return loadConfig(store).maxJobsInFlight[session.scope] ?? 1;
+  } catch (err) {
+    if (err instanceof ValidationError) return 1;
+    throw err;
+  }
+}
+
 /** Run the session to its end as the lock holder; `resuming` continues the ticket in flight. */
 async function drive(
   store: Store,
@@ -2073,13 +2188,20 @@ async function drive(
     exited: null,
     limit: { waited: 0, waits: 0 },
     onStep: opts.onStep,
+    maxJobsInFlight: maxJobsInFlight(store, session),
   };
   // A stop-now request was for the controller alive when it was made.
   clearStop(paths, 'now', slot);
   // Evidence only (decision 2026-11-29-controller-session-log): before the first save, so a run a
   // killed controller left open is closed at that session's last heartbeat.
   const entry = (kind: 'start' | 'resume' | 'end', end?: { code: string; reason: string }) => {
-    appendSessionLog(paths, slot, lock, { kind, session, build: buildCommit, end }, run.log);
+    appendSessionLog(
+      paths,
+      slot,
+      lock,
+      { kind, session, build: buildCommit, end, maxJobsInFlight: run.maxJobsInFlight },
+      run.log,
+    );
   };
   entry(resuming ? 'resume' : 'start');
   session.pid = process.pid;

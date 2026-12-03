@@ -64,3 +64,5 @@ process. The verification queue stays machine-wide and serial
 - Both controllers lease jobs as `orch-runner`. That is safe only because admitted slots never
   overlap.
 - Lock generations are still never pruned, and the root files are not moved.
+
+**Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).

@@ -62,3 +62,5 @@ lands, with its own decision record and documentation.
 **What stays out.** Indiscriminate parallel sessions; live steering; a custom merge queue that
 duplicates GitHub's; file ownership as a hard restriction; raising retry budgets without telling
 expected base movement from failure.
+
+**Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).
