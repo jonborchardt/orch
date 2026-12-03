@@ -388,7 +388,7 @@ describe('orch init --check: readiness grade (advice, never the exit code)', () 
     const at = lines.findIndex((l) => l.startsWith('grade'));
     expect(lines[at]).toBe('grade     B (3/4)');
     expect(lines.slice(at + 1).filter((l) => l.trim().startsWith('- '))).toEqual([
-      expect.stringMatching(/up to date.*merge queue/),
+      expect.stringMatching(/up to date before merging on the base branch\.$/),
     ]);
   });
 });
