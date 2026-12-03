@@ -58,8 +58,10 @@ orch factory config merge status --repo ~/code/my-app
 `factory.json` on the base branch is the verification policy `orch verify` runs; without it no job
 can pass its gates ([workflow.md](workflow.md#verification-evidence)). The merge opt-in
 (`mergeRepos` in your own `<config>/factory.json`, never in a repository) lets `orch` merge that
-repository's verified PRs without a click. In the global queue a ticket of a repository without
-the opt-in is passed over; `orch do` refuses to start a job for it.
+repository's verified PRs without a click; it does not decide whether the controller works the
+repository. Without it, `orch start` and `orch do` run a ticket to a ready PR with CI passing and
+stop at `needs-human` / `not-authorized` for your Merge on the dashboard (decision
+2026-12-02-merge-permission-does-not-gate-dispatch).
 
 `orch init --check` also prints `allowed`, the tools a factory session in that repository may
 run, and `uncovered`, any check executable outside that list (a pnpm repository under the
@@ -86,8 +88,7 @@ loops:
    `needs-human` or `completed`, and unowned or with an expired lease (for example one sent back
    with `orch factory resume <job> --to build --release`), and the ticket was not passed over in
    this session. Take the first in queue order and continue its job the way `orch do` does. Only
-   when there is none, read the ready queue (`orch ticket ready` across every repository). Either
-   way, pass over and record as skipped any ticket whose repository lacks the merge opt-in
+   when there is none, read the ready queue (`orch ticket ready` across every repository)
    (decision 2026-11-24-queue-resumes-stranded-tickets).
 2. For the first remaining ticket, find its job: continue the unfinished one, create one
    (`orch factory dispatch --ticket`, which claims the ticket in the job's insert transaction), or,
@@ -185,9 +186,12 @@ orch do 85
 ```
 
 Runs that one ticket to its outcome and exits, whatever the outcome: start its job, continue the
-unfinished one, or merge the completed one. Without the merge opt-in it refuses to create a new
-job, but it still continues an existing one; that job's merge is then refused with
-`not-authorized`, which ends the ticket as `blocked`. Cancelling a job reopens its ticket, so `orch do 85`
+unfinished one, or merge the completed one. Without the merge opt-in it runs the job to a ready
+PR with CI passing and ends `needs-human` / `not-authorized` (exit 1), its step a link to the
+job's Merge on the dashboard. A merge made directly on GitHub is recorded by `orch do 85` (or
+`orch job merge`, or the dashboard's Merge), which closes the ticket; until then the ticket stays
+`in-progress` and its dependents wait. A dashboard Merge on a base that moved reopens the job;
+`orch do 85` runs it to a ready PR again. Cancelling a job reopens its ticket, so `orch do 85`
 then gives it a new job; `orch ticket drop 85` stops it for good.
 
 ### 7. `orch status`: what is happening
@@ -402,8 +406,8 @@ A GitHub failure that `transientGitHubError` calls transient (5xx, GraphQL "Some
 wrong", timeouts, network errors; never a refusal or a rate limit) is first retried after 1, 2, 4,
 8, and 16 minutes (`GITHUB_BACKOFF_SECONDS`, decision 2026-11-25-bounded-github-retry); `orch stop`
 ends the wait. A ticket of a repository without the merge
-opt-in is not an outcome: the queue records it as skipped and moves on. `orch do` reports its one
-ticket's outcome and exits either way.
+opt-in runs to a ready PR and ends `needs-human` / `not-authorized`, which passes it over like any
+person-merge. `orch do` reports its one ticket's outcome and exits either way.
 
 ### Waiting before the queue ends
 
@@ -443,8 +447,8 @@ before any stranded or ready ticket, the way `orch do` would, so a completed job
 | --------------------------------------- | --------------------------------------------------------------------------------- |
 | `needs-human` (an escalation)           | a person moved its job on: out of needs-human, not cancelled, no live lease       |
 | `claimed`, `ownership`                  | its job has no live lease (released, or expired)                                  |
-| skipped for the merge opt-in            | the repository is in `mergeRepos` (`orch factory config merge enable`)            |
-| `not-authorized`                        | the same                                                                          |
+| `not-authorized`                        | the repository is in `mergeRepos`, or a dashboard Merge reopened its job unheld   |
+| skipped (session files before 0347)     | the repository is in `mergeRepos` (`orch factory config merge enable`)            |
 | `ci-pending`                            | its job has left `ci` unheld, another ticket ended after it, or 30 minutes passed |
 | `pr-draft`, `head-changed`, `pr-closed` | the job row's `prState` or `ciHead` differs from when it ended                    |
 | `no-progress`, `error`                  | another ticket ended after it; two attempts at most                               |
@@ -565,8 +569,11 @@ The controller reads CI with the same rules as `orch gh ci` ([workflow.md](workf
 
 - `waiting`: GitHub has not computed mergeability; call again. The controller tries five times,
   30 s apart, then stops with `merge-no-answer`.
-- `blocked` / `not-authorized`: enable the repository (`orch factory config merge enable --repo
-<path>`) or click Merge on the dashboard, which needs no opt-in.
+- `blocked` / `not-authorized`: the repository leaves the merge to a person: click Merge on the
+  dashboard, which needs no opt-in, or enable the repository (`orch factory config merge enable
+--repo <path>`). The controller reports it as `needs-human` with that step. It is decided
+  before any base or conflict check, so a conflicting PR shows here too; the click then starts a
+  re-land job that the next session or `orch do` continues.
 - `blocked` / `head-changed`: the PR head is not the CI-verified head; a person looks at what
   moved the branch.
 - `blocked` / `workflow-changed`: the PR adds, edits, deletes, or renames a file under

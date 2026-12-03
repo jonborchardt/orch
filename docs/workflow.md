@@ -17,8 +17,9 @@ How a ticket becomes merged software, in order. Each step links to its detailed 
    ([tickets.md](tickets.md#order-and-readiness)).
 3. **Readiness.** A ticket is ready when it is `open`, not a `question`, every dependency is
    `done`, no unfinished job is linked to it, and its repository checkout exists. Anything else is
-   blocked, with a reason per blocker. In the controller's global queue a ready ticket of a
-   repository without the merge opt-in is passed over.
+   blocked, with a reason per blocker. The merge opt-in plays no part: the controller runs a ready
+   ticket of a repository without it to a ready PR and stops at `not-authorized` for a person's
+   Merge (decision 2026-12-02-merge-permission-does-not-gate-dispatch).
 4. **Claim.** Creating the job (`orch factory start --ticket`, `orch factory dispatch --ticket`, or
    the controller's dispatch) checks the ticket, marks it `in-progress`, and links it, in the
    transaction that inserts the job; a partial unique index allows one unfinished job per ticket
@@ -668,10 +669,11 @@ nothing more, and exits 1 with "Another factory controller took the lock". The j
 `orch-runner` lease for the controller that has the lock, and `orch resume` continues the session
 (decision 2026-11-21-controller-checks-its-lock).
 
-Tickets passed over for a missing merge opt-in are part of the saved session: `orch resume`
-continues that session and keeps skipping them, also after
-`orch factory config merge enable` for their repository. A new session reconsiders them: let the
-session end (or discard an interrupted one with `orch stop`), then `orch start` again.
+A ticket of a repository without the merge opt-in runs to a ready PR and is passed over at
+`not-authorized`, waiting for a person's Merge. The session takes it again once the repository is
+in `mergeRepos`, or once a dashboard Merge on a moved base reopened its job. Session files written
+before this change may still list tickets skipped for the opt-in; `orch resume` keeps them passed
+over until the opt-in is enabled or a new session starts.
 
 ### Two repositories at once
 

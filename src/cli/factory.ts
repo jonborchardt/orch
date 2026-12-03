@@ -74,7 +74,10 @@ export const FACTORY_HELP = `Usage: orch factory <command> [options]
                               Whether orch job merge may merge PRs of that repository (default:
                               this one) without a human click. Off until enabled; stored per
                               repository identity in your own factory.json, never in a repository.
-                              It lifts no gate: every merge check still has to pass. Also shows
+                              It lifts no gate: every merge check still has to pass. It decides
+                              only whether orch merges: without it, orch start and orch do still
+                              run tickets to a ready PR and stop there for a person's Merge on
+                              the dashboard. Also shows
                               the repository's readiness grade (orch init --check), as advice
 
 --session defaults to $ORCH_SESSION, else to a newly generated unique id. start, dispatch, resume,

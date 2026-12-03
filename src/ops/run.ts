@@ -834,18 +834,6 @@ export async function runJob(run: Run, jobId: string): Promise<JobRun> {
   }
 }
 
-/** Why `orch` may not merge in the ticket's repository without a click, or null when it may. */
-export function mergeNotEnabled(
-  store: Store,
-  t: { repo: string; repoPath: string },
-): string | null {
-  if (mergeAuthorized(store, t.repo)) return null;
-  return (
-    `merging without a human click is not enabled for ${t.repo}, so the ticket is not started; ` +
-    `enable it with: orch factory config merge enable --repo "${t.repoPath}"`
-  );
-}
-
 type MergeRun =
   | { kind: 'done' }
   | { kind: 'reland'; jobId: string }
@@ -1036,8 +1024,6 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
   // `orch do --fast` decides the mode of a job created for its own ticket, and nothing else.
   const fast = session.fast === true && session.ticket === ticketId;
   if (job === undefined) {
-    const refused = mergeNotEnabled(store, ticket);
-    if (refused !== null) return out('refused', refused, null);
     // Seconds waited in a row for a checkout that did not answer Git, and how many waits.
     let waited = 0;
     let waits = 0;
@@ -1411,7 +1397,7 @@ async function runQueue(
     if (run.stopNow()) return null;
     if (stopRequests(store.paths, run.slot).next)
       return 'stopped after the current ticket (orch stop next)';
-    // Before any ticket is taken, and before `mergeNotEnabled` reads the config.
+    // Before any ticket is taken.
     const env = run.environment();
     if (env !== null) return env.reason;
     // Taken directly, the way `orch do` would: a completed job goes straight to `mergeJob`.
@@ -1467,17 +1453,6 @@ async function runQueue(
       // A stop ends it; the top of the loop answers it, and checks the environment after a tick.
       await waitOut(run, { reason: waiting, until }, seconds);
       waited += seconds;
-      continue;
-    }
-    // Reported and passed over, never started: an opt-in is per repository.
-    const refused = mergeNotEnabled(store, next);
-    if (refused !== null) {
-      run.log(`ticket ${next.key} [${next.repo}] passed over: ${refused}`);
-      session.skipped = [
-        ...session.skipped.filter((s) => s.ticketId !== next.id),
-        { ticketId: next.id, reason: refused },
-      ];
-      run.save();
       continue;
     }
     run.log(
