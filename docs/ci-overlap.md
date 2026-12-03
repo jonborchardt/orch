@@ -217,10 +217,6 @@ perhaps a child. The job rows are the truth; the record only says which tickets 
   `runTicket` does today.
 - An entry is never lost: it leaves the list only in the same write that adds its result.
 
-The crash tests (`tests/crash-merge.test.ts`, `tests/crash-delivery.test.ts`) are extended with
-these cases by tickets 0352 and 0289, and the scenario harness gets the invariants: never two
-children, never more than two entries, no ticket in flight selected again, no entry lost.
-
 ## Go or no-go
 
 Making the mode available means merging ticket 0289, after which a person may set 2 for a
@@ -228,9 +224,11 @@ repository. **Go** needs all of:
 
 1. Tickets 0287, 0288, 0350, 0351, and 0352 are merged with their acceptance met. No part before
    0289 has a setting or admits a second ticket, so none makes the mode reachable.
-2. In the verification of ticket 0289: the crash tests with two entries pass, the scenario
-   harness holds the invariants above, and a test shows the launcher is never called while a child
-   is alive.
+2. In the verification of ticket 0289: the crash tests (`tests/crash-merge.test.ts`,
+   `tests/crash-delivery.test.ts`) pass with the cases above for two entries, the scenario harness
+   holds the invariants (never two children, never more than two entries, no ticket in flight
+   selected again, no entry lost), and a test shows the launcher is never called while a child is
+   alive.
 3. Behaviour with the setting absent is unchanged, shown by the existing tests passing unchanged.
 
 **The first use on a repository is a watched run**: `orch start` with the setting at 2, with a
@@ -275,11 +273,10 @@ Build order. Each part is safe to merge alone; only the last makes the mode reac
 | 6    | 0290   | Admit independent work first, and record how much two jobs overlapped                                   | 0289                               | A preference among pickable tickets and a record; it refuses nothing.                                     |
 | 7    | 0291   | Evaluate CI overlap on real work, and decide on a bounded two-builder mode and the default              | 0283, 0289, 0290                   | A report and a decision; no code.                                                                         |
 
-The two parts at step 4 depend on nothing in steps 1 to 3 and may land at any time before step 5.
 Ticket 0289 was split at three seams: the step loop (0350), two entries in a session (0352), and
-the metrics (0351). It stays the last part, so tickets 0290 and 0291 already depend on it. Tickets
-0351 and 0352 were filed by an agent as features, so they are held as questions until a person
-releases them (`orch ticket edit <id> --type feature`); 0289 waits on both.
+the metrics (0351). Tickets 0351 and 0352 were filed by an agent as features, so they are held as
+questions until a person releases them (`orch ticket edit <id> --type feature`); 0289 waits on
+both.
 
 ## What does not change
 

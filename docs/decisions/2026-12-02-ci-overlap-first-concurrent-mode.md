@@ -8,8 +8,9 @@ The design is [ci-overlap.md](../ci-overlap.md).
 opt-in per repository, with 1 job in flight as the default. While a job waits for its delivery CI
 verdict with no Claude child, the controller may take the next ticket and run its child; it keeps
 reading the first job's CI, merges it when CI passes, and gives the one child slot to whichever
-job needs it next, one session at a time. It is built as six tickets after this one, and only the
-last makes the mode reachable.
+job needs it next, one session at a time. It is built as the six tickets of steps 1 to 5 in
+[ci-overlap.md](../ci-overlap.md#tickets), and only the last of them (0289) makes the mode
+reachable.
 
 **This record changes no behaviour.** `orch` still works one ticket at a time per repository, as
 `README.md` and `CLAUDE.md` say. That changes only when ticket 0289 lands, with its own decision
@@ -17,16 +18,10 @@ record and documentation, and single-job operation stays the default after it.
 
 ## What is kept
 
-Nothing here relaxes a gate, an evidence rule, or a bound:
-
-- Evidence stays pinned to one head. A job whose base moved delivers only on a head that contains
-  the base and that CI passed on (`mergeDecision`, `integrateBase`); no evidence is reused across
-  a head it was not pinned to.
-- Merges stay serial, through `mergeJob`, in the one controller.
-- One controller per repository, in the foreground. One Claude child at a time.
-- Every existing wait and budget keeps its bound, and the mode adds no wait without one: at most
-  two jobs in flight, and a job that needs the child waits for at most one session of the other
-  job each time ([ci-overlap.md](../ci-overlap.md#switching-rule)).
+Nothing here relaxes a gate, an evidence rule, or a bound: evidence stays pinned to one head,
+merges stay serial through `mergeJob`, and there is one controller per repository, one Claude
+child, and a bound on every wait and budget. See
+[ci-overlap.md](../ci-overlap.md#what-does-not-change).
 
 ## Baseline
 
@@ -40,14 +35,12 @@ orch metrics --repo github.com/jonborchardt/orch --since 2026-11-29T17:51:18Z --
 orch metrics --repo github.com/jonborchardt/mortal-doctrine --since 2026-11-29T17:51:18Z --until 2026-12-03T03:00:00Z
 ```
 
-| value                                      | orch                                     | mortal-doctrine                          | definition ([metrics.md](../metrics.md))    |
-| ------------------------------------------ | ---------------------------------------- | ---------------------------------------- | ------------------------------------------- |
-| Verified tickets delivered per active hour | 0.47 (20 covered, 42.48 h)               | 0.64 (24 covered, 37.62 h)               | Delivered per active hour; Active hours     |
-| Time to merge                              | median 1.8 h, P90 5.7 h (20 of 20)       | median 1.2 h, P90 11.7 h (24 of 24)      | Creation to merge                           |
-| Controller time with no child running      | 8.89 h of 42.48 h (20.9%), 4 runs        | 8.16 h of 37.62 h (21.7%), 4 runs        | derived, below; not an `orch metrics` value |
-| Controller runs                            | 5, 1 open (not measured)                 | 4, none open                             | Controller runs                             |
-| CI wait per `ci` visit                     | median 10.6 min, P90 13.3 min (48 of 48) | median 11.2 min, P90 14.3 min (25 of 25) | CI wait                                     |
-| `ci` visits, repeats                       | 48, 8                                    | 25, 1                                    | Stage visits; Repeat visits                 |
+| value                                      | orch                               | mortal-doctrine                     | definition ([metrics.md](../metrics.md))    |
+| ------------------------------------------ | ---------------------------------- | ----------------------------------- | ------------------------------------------- |
+| Verified tickets delivered per active hour | 0.47 (20 covered, 42.48 h)         | 0.64 (24 covered, 37.62 h)          | Delivered per active hour; Active hours     |
+| Time to merge                              | median 1.8 h, P90 5.7 h (20 of 20) | median 1.2 h, P90 11.7 h (24 of 24) | Creation to merge                           |
+| Controller time with no child running      | 8.89 h of 42.48 h (20.9%), 4 runs  | 8.16 h of 37.62 h (21.7%), 4 runs   | derived, below; not an `orch metrics` value |
+| `ci` visits, repeats                       | 48, 8                              | 25, 1                               | Stage visits; Repeat visits                 |
 
 Time to merge is over every completed job of the cohort, not only tickets, and is derived from
 wall-clock gaps: it includes time a job waited for a person or for a dependency. No run of the
@@ -71,17 +64,8 @@ not report it, so it is derived from the same records, and nothing is estimated:
   group by 1, 2;
   ```
 
-| repository      | session    | active time (s) | children | child time (s) |
-| --------------- | ---------- | --------------- | -------- | -------------- |
-| orch            | `6b02e415` | 2,893           | 2        | 2,332          |
-| orch            | `bbc814a9` | 2,250           | 2        | 1,706          |
-| orch            | `7a093918` | 93,134          | 37       | 72,875         |
-| orch            | `4d019d2e` | 54,656          | 25       | 44,026         |
-| mortal-doctrine | `543b6efa` | 113,693         | 45       | 87,908         |
-| mortal-doctrine | `7ba5efd0` | 21,743          | 5        | 18,164         |
-
-orch: 152,933 s active, 120,939 s with a child, 31,994 s without (8.89 h). mortal-doctrine:
-135,436 s active, 106,072 s with a child, 29,364 s without (8.16 h).
+Summed over the closed runs: orch 152,933 s active, 120,939 s with a child, 31,994 s without
+(8.89 h); mortal-doctrine 135,436 s active, 106,072 s with a child, 29,364 s without (8.16 h).
 
 Coverage and limits of the derived value:
 
@@ -141,19 +125,10 @@ Rules for the comparison:
 
 ## Choices the measurements led to
 
-- **Only delivery CI waits are used at first.** Under `verification.authority: "ci"` a job visits
-  `ci` twice (orch: 48 visits for 20 jobs), and after the first visit it needs a child again for
-  review. Admitting a second job there would make the first wait for the child slot on every
-  passing verdict, which lengthens its time to merge by design. The first mode admits only while
-  a passing verdict would complete the waiting job. Whether to widen it is a question for ticket
-  0291, from the recorded child wait.
-- **One child stays.** Verification already fails more often on a busy machine in one repository
-  (mortal-doctrine: 10 of 19 runs failed at a load of 0.8 or more, against 20 of 67 below 0.5).
-  That is evidence about load, recorded by `orch metrics`, and one reason the first mode adds no
-  second child.
-- **The base budget is split before the mode lands** (ticket 0287): with two jobs waiting for CI
-  at once, the first to merge moves the base under the second, which is expected and must not
-  spend the budget meant for a base that keeps moving for other reasons.
+Only delivery CI waits are used at first: under `verification.authority: "ci"` a job visits `ci`
+twice (orch: 48 visits for 20 jobs) and needs a child again after the first
+([ci-overlap.md](../ci-overlap.md#admission)). The base budget is split before the mode lands
+([ci-overlap.md](../ci-overlap.md#base-movement), ticket 0287).
 
 ## What stays out
 
