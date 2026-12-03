@@ -1018,7 +1018,7 @@ export const REPO_ENDING_CODES: readonly string[] = ['github-unreadable', 'check
 /**
  * Codes that concern one ticket and end the run only on a further fact:
  * - `github-refused`: only when the refusal is a transient GitHub failure (`transientGitHubError`
- *   of its reason), which `merge` returns once its backoff is spent: GitHub is down for all.
+ *   of its reason), which the merge step returns once its backoff is spent: GitHub is down for all.
  * - `merge-no-answer`: never; that job's merge got no answer, and the ticket is passed over.
  * - `claude-failed`: only when the result that ended just before it was `claude-failed` on
  *   another ticket: twice in a row, claude cannot start at all.

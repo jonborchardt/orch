@@ -66,7 +66,7 @@ export interface Retake {
   reason: string;
 }
 
-/** A result's code; older records carry none, and an outcome is its own code, as `runTicket` records it. */
+/** A result's code; older records carry none, and an outcome is its own code, as `out` in ops/run.ts records it. */
 export function codeOf(r: { outcome: string; code?: string | undefined }): string {
   return r.code ?? r.outcome;
 }

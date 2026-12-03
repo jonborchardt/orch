@@ -24,7 +24,7 @@ How a ticket becomes merged software, in order. Each step links to its detailed 
    the controller's dispatch) checks the ticket, marks it `in-progress`, and links it, in the
    transaction that inserts the job; a partial unique index allows one unfinished job per ticket
    ([tickets.md](tickets.md#tickets-and-jobs)).
-5. **Job create or recover.** The controller (`runTicket`) continues the ticket's unfinished job if
+5. **Job create or recover.** The controller (`begin` in `src/ops/run.ts`) continues the ticket's unfinished job if
    there is one, merges its last job if that one completed, and creates a job only for an `open`
    ticket. Cancelling a job reopens its ticket, so the next run gives it a new job
    ([Factory controller](#factory-controller)).
@@ -513,7 +513,7 @@ path, `orch do <ticket>` one ticket, `orch resume` an interrupted session. One c
 repository; a second start for the same repository is refused (see
 [Two repositories at once](#two-repositories-at-once)).
 
-For each ticket, `runTicket` (`src/ops/run.ts`) reads the ticket's jobs and takes the first row
+For each ticket, `begin` and `step` (`src/ops/run.ts`) read the ticket's jobs and take the first row
 that applies:
 
 | The ticket has                                       | The controller                                                                                   |
@@ -648,7 +648,7 @@ discard; it is evidence only (decision 2026-11-29-controller-session-log).
 admission order, each `{ ticketId, pick, jobId }`; at most one today), and the child PID with the
 job it was started for (`child.jobId`); a record an older `orch` wrote with scalar `ticketId`,
 `pick`, and `jobId` reads as one entry. Everything else `orch status` prints is read from the job
-row. After a crash, `orch resume` re-runs `runTicket` for each ticket in flight, uncounted, which
+row. After a crash, `orch resume` takes each ticket in flight again (`runLoop`), uncounted, which
 continues the same job or
 finishes the same merge, and then goes on as the session was configured. It refuses while the
 recorded child PID is alive and is still the child: `childIdentity` (`src/ops/runner-state.ts`)

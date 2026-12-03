@@ -3,7 +3,7 @@
  * 2026-11-21-foreground-factory-runner): take a ticket from the queue, run its job with the
  * existing /factory skill in a `claude -p` child, read GitHub's CI verdict where no agent is
  * needed, merge through `mergeJob`, and go on to the next ticket. It sequences what exists and
- * decides nothing about a job's stages: every step re-reads the job row, so calling `runTicket`
+ * decides nothing about a job's stages: every step re-reads the job row, so taking a ticket
  * again after any interruption continues from wherever the durable state is.
  */
 import { randomUUID } from 'node:crypto';
@@ -228,6 +228,8 @@ export interface RunOptions {
   beatMs?: number | undefined;
   /** When a `ci-pending` ticket is taken again; tests shorten it. Defaults to `CI_PENDING_RETAKE_SECONDS`. */
   ciRetakeSeconds?: number | undefined;
+  /** Called after each step of a ticket in flight (`step`); tests observe the loop with it. */
+  onStep?: ((step: StepTrace) => void) | undefined;
 }
 
 export interface RunSummary {
@@ -338,15 +340,57 @@ interface Run {
    * fails validation, as the run-wide stop it is; null when neither.
    */
   environment(): Blocked | null;
+  /** The run-wide stop the last `environment` check found; it ends the session unfinished. */
+  halted: Blocked | null;
+  /** The tickets in flight, as the loop drives them (`Entry`). */
+  entries: Entry[];
+  /** The entry a wait holds the loop for (`holding`); null between steps. */
+  busy: Entry | null;
+  /**
+   * Seconds waited in a row on limits and outages, and how many waits: once per run, since they
+   * describe the account. Started again whenever an entry starts on a job (`enter`).
+   */
+  limit: { waited: number; waits: number };
+  onStep: ((step: StepTrace) => void) | undefined;
 }
 
 /** `code` says which budget or refusal stopped the job; it goes on `runner.stopped`. */
 interface Blocked {
-  kind: 'blocked';
   code: string;
   reason: string;
 }
-type JobRun = { kind: 'finished' } | { kind: 'stopped' } | Blocked;
+
+/**
+ * A ticket in flight as the loop holds it, beside its `InFlight` record: the budgets and the
+ * position of its drive. In memory only, never in `runner.json` and never a copy of job state: a
+ * resumed session starts them again, as it always did.
+ */
+interface Entry {
+  ticketId: number;
+  /** How the loop took it: `orch do`'s ticket or one `orch resume` continues, a retake, the queue's next. */
+  how: 'first' | 'again' | 'next';
+  /** The mail watermark of this attempt (`reportJobMail`). */
+  mark: number;
+  ticket: ReturnType<typeof showTicket>['ticket'];
+  /** The next step named after an error; it names the ticket's first job. */
+  retry: string;
+  relands: number;
+  /** Claude sessions in a row that did not move the job. */
+  idle: number;
+  /**
+   * The current `ci` visit: the lease it holds, its reads, and its GitHub failures in a row (the
+   * transient ones apart). Null outside a visit.
+   */
+  ci: { token: string; reads: number; failures: number; transient: number } | null;
+  /** The merge under way: `mergeJob` calls, mergeability waits, and transient retries. */
+  merge: { attempts: number; waits: number; retries: number } | null;
+  /** The slow-checkout wait at dispatch: seconds waited in a row, and how many waits. */
+  checkout: { waited: number; waits: number };
+  /** Seconds until its next step; the loop counts it down. */
+  due: number;
+  /** Set once, by `out`; the loop then settles the entry. */
+  result: TicketResult | null;
+}
 
 /**
  * What the controller itself did to a job, on the job's own event log: `runner.session` (one
@@ -389,6 +433,13 @@ const idsOf = (run: Run) => ({
   controllerSession: run.session.id ?? null,
   buildCommit: run.buildCommit,
 });
+
+/** Release a lease the controller took with `token`, when it still holds the lock and the lease. */
+function releaseIfHeld(run: Run, jobId: string, token: string): void {
+  if (run.owned() && getJob(run.store.db, jobId).ownerToken === token) {
+    releaseJob(run.store, jobId, { token });
+  }
+}
 
 function leaveJob(run: Run, jobId: string, note?: (job: Job) => Note | null): void {
   run.assertOwned();
@@ -558,7 +609,7 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
           stopped = true;
           run.log('  claude: stopping on request');
           child.kill();
-        }
+        } else stepOthers(run, run.pollMs);
       } catch (err) {
         if (!(err instanceof LostLockError)) throw err;
         lost = err;
@@ -575,68 +626,83 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
 }
 
 /**
- * The ci stage needs no agent: read GitHub as the job's owner until the verdict acts (complete,
- * rework to build, escalate), the way the recovery worker does. Null when the stage moved on.
+ * One CI read of the entry's `ci` visit, as the job's owner: the seconds until the next read, null
+ * when the stage moved on (the verdict acted: complete, rework to build, escalate; the way the
+ * recovery worker does), or why the visit ends. No wait happens here: the loop owns it.
  */
-async function pollCi(run: Run, jobId: string): Promise<JobRun | null> {
+function readCi(
+  run: Run,
+  jobId: string,
+  ci: NonNullable<Entry['ci']>,
+): 'stopped' | Blocked | number | null {
   const { store } = run;
-  run.assertOwned();
-  const { token } = resumeFactoryJob(store, jobId, {
-    session: RUNNER_SESSION,
-    source: 'controller',
-  });
-  const auth = { token };
-  // Failures in a row: transient ones back off on `githubBackoff`, others retry on `RETRY_SECONDS`.
-  let failures = 0;
-  let transient = 0;
-  try {
-    for (let polls = 0; polls < run.ciMaxPolls; polls++) {
-      if (run.stopNow()) return { kind: 'stopped' };
-      const job = getJob(store.db, jobId);
-      if (job.stage !== 'ci') return null;
-      if (job.status !== 'running') transitionGuarded(store, jobId, 'start', auth);
-      let waitSeconds = RETRY_SECONDS;
-      try {
-        const r = reconcileCi(store, jobId, auth);
-        failures = 0;
-        transient = 0;
-        run.log(`  ci: ${r.action}: ${r.reason}`);
-        if (r.action !== 'wait') return null;
-        // The base fails the same checks: no wait here; the job is released and taken again
-        // after another ticket lands (`runQueue`), or by orch start or orch do later.
-        if (r.outcome === 'base-failing') {
-          return { kind: 'blocked', code: BASE_FAILING, reason: r.reason };
-        }
-        waitSeconds = r.waitSeconds ?? RETRY_SECONDS;
-      } catch (err) {
-        if (!(err instanceof ToolError)) throw err;
-        const passing = transientGitHubError(err.message);
-        if (passing) transient += 1;
-        else failures += 1;
-        run.log(`  ci: could not read GitHub (${err.message})`);
-        if (passing ? transient > run.githubBackoff.length : failures >= TRANSIENT_ATTEMPTS) {
-          return {
-            kind: 'blocked',
-            code: 'github-unreadable',
-            reason: `GitHub could not be read ${String(failures + transient)} times in a row: ${err.message}`,
-          };
-        }
-        if (passing) waitSeconds = run.githubBackoff[transient - 1] ?? RETRY_SECONDS;
-      }
-      await run.wait(waitSeconds);
-    }
+  const auth = { token: ci.token };
+  if (ci.reads >= run.ciMaxPolls) {
     return {
-      kind: 'blocked',
       code: 'ci-pending',
       reason: `CI was still pending after ${String(run.ciMaxPolls)} observations by the controller`,
     };
-  } finally {
-    // Completing released it already; anything else goes back for whoever continues the job.
-    // After a lost lock the lease is left for the controller that took over (same name).
-    if (run.owned() && getJob(store.db, jobId).ownerToken === token) {
-      releaseJob(store, jobId, auth);
-    }
   }
+  ci.reads += 1;
+  if (run.stopNow()) return 'stopped';
+  const job = getJob(store.db, jobId);
+  if (job.stage !== 'ci') return null;
+  if (job.status !== 'running') transitionGuarded(store, jobId, 'start', auth);
+  try {
+    const r = reconcileCi(store, jobId, auth);
+    ci.failures = 0;
+    ci.transient = 0;
+    run.log(`  ci: ${r.action}: ${r.reason}`);
+    if (r.action !== 'wait') return null;
+    // The base fails the same checks: no wait here; the job is released and taken again
+    // after another ticket lands (`runLoop`), or by orch start or orch do later.
+    if (r.outcome === 'base-failing') {
+      return { code: BASE_FAILING, reason: r.reason };
+    }
+    return r.waitSeconds ?? RETRY_SECONDS;
+  } catch (err) {
+    if (!(err instanceof ToolError)) throw err;
+    // Failures in a row: transient ones back off on `githubBackoff`, others retry on `RETRY_SECONDS`.
+    const passing = transientGitHubError(err.message);
+    if (passing) ci.transient += 1;
+    else ci.failures += 1;
+    run.log(`  ci: could not read GitHub (${err.message})`);
+    if (passing ? ci.transient > run.githubBackoff.length : ci.failures >= TRANSIENT_ATTEMPTS) {
+      return {
+        code: 'github-unreadable',
+        reason: `GitHub could not be read ${String(ci.failures + ci.transient)} times in a row: ${err.message}`,
+      };
+    }
+    return passing ? (run.githubBackoff[ci.transient - 1] ?? RETRY_SECONDS) : RETRY_SECONDS;
+  }
+}
+
+/**
+ * End the entry's `ci` visit: the lease taken at its first read goes back for whoever continues
+ * the job. Completing released it already, and after a lost lock it is left for the controller
+ * that took over (same name). The one place a visit's claim is released.
+ */
+function endVisit(run: Run, e: Entry): void {
+  const { ci } = e;
+  const jobId = jobOf(run, e);
+  if (ci === null || jobId === null) return;
+  e.ci = null;
+  releaseIfHeld(run, jobId, ci.token);
+}
+
+/** The `ci` half of `step`: one read, then the entry is due again or its visit ends. */
+function stepCi(run: Run, e: Entry, jobId: string, ci: NonNullable<Entry['ci']>): void {
+  let r: ReturnType<typeof readCi> = null;
+  try {
+    r = readCi(run, jobId, ci);
+  } finally {
+    // Also when the read threw.
+    if (typeof r !== 'number') endVisit(run, e);
+  }
+  if (typeof r === 'number') e.due = r;
+  else if (r === null) e.due = 0;
+  else if (r === 'stopped') endStopped(run, e, jobId);
+  else endBlocked(run, e, jobId, r.code, r.reason);
 }
 
 /**
@@ -655,6 +721,7 @@ async function waitOut(
   try {
     for (let left = seconds * 1000; left > 0; left -= run.pollMs) {
       if (stop()) return true;
+      stepOthers(run, Math.min(left, run.pollMs));
       await run.pause(Math.min(left, run.pollMs));
     }
     return stop();
@@ -665,261 +732,282 @@ async function waitOut(
 }
 
 /**
- * Drive one job until it is finished (completed, cancelled, or waiting in needs-human), a stop
- * was requested, or a budget is spent. Agent stages run in a Claude child; the ci stage is read
- * here. The caller reads the job row for what "finished" means.
+ * The child slot, for an entry whose job needs an agent (`place` returned its row): one Claude
+ * session on the job, from the idle budget to what its exit means. The entry then has its result
+ * or is due at once, and its next step reads the job row for where the session left it. A limit
+ * or an outage is waited out here (`waitOut`) before the same job is launched again.
  */
-export async function runJob(run: Run, jobId: string): Promise<JobRun> {
-  const { store } = run;
-  let idle = 0;
-  // Seconds waited in a row on limits and outages, and how many waits; a launch that moves the
-  // job or ends any other way resets both.
-  let waited = 0;
-  let waits = 0;
-  const reset = () => {
-    waited = 0;
-    waits = 0;
-  };
-  for (;;) {
-    if (run.stopNow()) return { kind: 'stopped' };
-    const job = getJob(store.db, jobId);
-    if (TERMINAL_STATUSES.includes(job.status) || job.stage === 'needs-human') {
-      return { kind: 'finished' };
-    }
-    // Parked on another ticket, in any stage: no CI read, no child, until that ticket is done.
-    const on = waitingOn(store.db, job);
-    if (on.length > 0)
-      return { kind: 'blocked', code: WAITING_ON_TICKET, reason: waitLine(store, job, on) };
-    if (job.stage === 'ci' && job.prUrl !== null) {
-      const ci = await pollCi(run, jobId);
-      if (ci !== null) return ci;
-      continue;
-    }
-    if (idle >= MAX_IDLE_LAUNCHES) {
-      return {
-        kind: 'blocked',
-        code: 'no-progress',
-        reason:
-          `the Claude session ended ${String(idle)} times without moving the job ` +
-          `(still ${job.stage}/${job.status})`,
-      };
-    }
-    const env = run.environment();
-    if (env !== null) return env;
-    // A role drawn as a model whose own allowance is spent runs the next one in its pool.
-    fallBack(run, jobId);
-    const mark = maxEventId(store.db);
-    const before = progressOf(store, job);
-    const startedMs = Date.now();
-    const { exit, stopped, pid, sessionId } = await runChild(run, job);
-    const after = getJob(store.db, jobId);
-    const moved = progressOf(store, after) !== before;
-    // The exit code is a hint; the job row is the outcome. `exited` says only that the process
-    // ended on its own, and `moved` only that the job is somewhere else than before.
-    leaveJob(run, jobId, () => ({
-      type: 'runner.session',
-      payload: {
-        outcome: stopped ? 'stopped' : exit.error !== null ? 'failed' : 'exited',
-        exitCode: exit.code,
-        signal: exit.signal,
-        error: exit.error,
-        pid: pid === 0 ? null : pid,
-        seconds: Math.round((Date.now() - startedMs) / 1000),
-        moved,
-        stage: after.stage,
-        status: after.status,
-        // What the child left behind, for when it failed: evidence, never decided on.
-        sessionId,
-        stderrTail: exit.stderrTail ?? null,
-        result: exit.result ?? null,
-        ...pickOf(run.session.inFlight.find((e) => e.jobId === jobId)),
-        ...idsOf(run),
-      },
-    }));
-    // The session ended: record its token counts once. Evidence only, like the note above.
-    try {
-      const problem = recordSession(store, jobId, sessionId, 'runner');
-      if (problem !== null) run.log(`  usage: session ${sessionId} not recorded: ${problem}`);
-    } catch (err) {
-      run.log(`  usage: session ${sessionId} not recorded: ${(err as Error).message}`);
-    }
-    if (stopped) return { kind: 'stopped' };
-    if (moved) reset();
-    // A spent account or an unreachable API would fail every ticket the same way: wait it out
-    // here and relaunch the same job, never counting the exit as idle; past the bound, end the run
-    // resumably (decision 2026-11-26-controller-waits-for-limits).
-    const limit = claudeLimit(exit.stderrTail, exit.result);
-    // Limits the session reported for a subagent (`orch job limit`) while this child ran, and the
-    // child's own when it names a model: recorded here, since the child could not.
-    const hits = eventsAfter(store.db, jobId, mark, ['models.limit']).map(
-      (e) => e.payload as unknown as LimitRecord,
-    );
-    if (limit !== null && limit.model !== null) {
-      const own = limitRecord(limit.model, limitLine(exit));
-      recordModelEvents(run, jobId, [{ type: 'models.limit', payload: { ...own } }]);
-      hits.push(own);
-    }
-    const limited = limit !== null || hits.length > 0;
-    const unreachable = limited ? null : apiUnreachable(exit.stderrTail, exit.result);
-    if (limited || unreachable !== null) {
-      // Only a model with an allowance of its own falls back, and only when every affected role
-      // has another model (decision 2026-11-26-per-model-limit-falls-back); else the run waits.
-      // (`limit?.model` is undefined when only the session reported one.)
-      if (
-        limited &&
-        limit?.model !== null &&
-        hits.every((h) => OWN_ALLOWANCE_MODELS.includes(h.model))
-      ) {
-        run.limits.push(...hits.filter((h) => h.until === null));
-        if (fallBack(run, jobId)) continue;
-      }
-      const ws = run.limitWaits;
-      const rate = limit?.limit === 'rate limit';
-      // The earliest known reset of the limit and the hits; ISO times sort as text.
-      const until = rate
-        ? null
-        : ([limitUntil(limit?.resetsAt), ...hits.map((h) => h.until)]
-            .filter((u): u is string => u !== null)
-            .sort()[0] ?? null);
-      const backoff = ws.backoffSeconds[Math.min(waits, ws.backoffSeconds.length - 1)] ?? 0;
-      const toReset =
-        until === null ? null : Math.max(0, Math.ceil((Date.parse(until) - Date.now()) / 1000));
-      const probe = limited && !rate;
-      const seconds =
-        toReset === null ? (probe ? ws.probeSeconds : backoff) : toReset + ws.marginSeconds;
-      if (waited + (toReset ?? seconds) > ws.boundSeconds) {
-        if (unreachable !== null) {
-          return {
-            kind: 'blocked',
-            code: API_UNREACHABLE,
-            reason: `the Claude API could not be reached (${unreachable.slice(0, 200)}); orch resume continues the session`,
-          };
-        }
-        const resets = until ?? limit?.resetsAt ?? null;
-        return {
-          kind: 'blocked',
-          code: USAGE_LIMIT,
-          reason: `Claude ${limit?.limit ?? 'usage limit'} reached${resets === null ? '' : ` (resets ${resets})`}; orch resume continues the session`,
-        };
-      }
-      const wait = {
-        reason:
-          unreachable !== null
-            ? 'the next try at reaching the Claude API'
-            : rate
-              ? 'the next try after a rate limit'
-              : until !== null
-                ? 'the usage limit to reset'
-                : 'the next usage limit probe',
-        until: new Date(
-          (until === null ? Date.now() : Date.parse(until)) +
-            (until === null ? seconds : ws.marginSeconds) * 1000,
-        ).toISOString(),
-      };
-      run.log(
-        `  claude: ${unreachable ?? limitLine(exit)}; waiting for ${wait.reason} at ${wait.until}`,
-      );
-      if (await waitOut(run, wait, seconds)) return { kind: 'stopped' };
-      waited += seconds;
-      waits += 1;
-      continue;
-    }
-    reset();
-    run.log(
-      `  claude: exited (${exit.error ?? `code ${String(exit.code ?? exit.signal)}`}); ` +
-        `job is ${after.stage}/${after.status}`,
-    );
-    if (exit.error !== null) {
-      return { kind: 'blocked', code: 'claude-failed', reason: `claude: ${exit.error}` };
-    }
-    idle = moved ? 0 : idle + 1;
+async function launchJob(run: Run, e: Entry, job: Job): Promise<void> {
+  try {
+    await launchOnce(run, e, job);
+  } catch (err) {
+    endFailed(run, e, job.id, err);
   }
 }
 
-type MergeRun =
-  | { kind: 'done' }
-  | { kind: 'reland'; jobId: string }
-  | { kind: 'continue' }
-  | { kind: 'stopped' }
-  | Blocked;
+async function launchOnce(run: Run, e: Entry, job: Job): Promise<void> {
+  const { store } = run;
+  const jobId = job.id;
+  // Seconds waited in a row on limits and outages, and how many waits (`run.limit`); a launch
+  // that moves the job or ends any other way resets both.
+  const reset = () => {
+    run.limit = { waited: 0, waits: 0 };
+  };
+  if (e.idle >= MAX_IDLE_LAUNCHES) {
+    endBlocked(
+      run,
+      e,
+      jobId,
+      'no-progress',
+      `the Claude session ended ${String(e.idle)} times without moving the job ` +
+        `(still ${job.stage}/${job.status})`,
+    );
+    return;
+  }
+  const env = run.environment();
+  if (env !== null) {
+    endBlocked(run, e, jobId, env.code, env.reason);
+    return;
+  }
+  // A role drawn as a model whose own allowance is spent runs the next one in its pool.
+  fallBack(run, jobId);
+  const mark = maxEventId(store.db);
+  const before = progressOf(store, job);
+  const startedMs = Date.now();
+  const { exit, stopped, pid, sessionId } = await runChild(run, job);
+  const after = getJob(store.db, jobId);
+  const moved = progressOf(store, after) !== before;
+  // The exit code is a hint; the job row is the outcome. `exited` says only that the process
+  // ended on its own, and `moved` only that the job is somewhere else than before.
+  leaveJob(run, jobId, () => ({
+    type: 'runner.session',
+    payload: {
+      outcome: stopped ? 'stopped' : exit.error !== null ? 'failed' : 'exited',
+      exitCode: exit.code,
+      signal: exit.signal,
+      error: exit.error,
+      pid: pid === 0 ? null : pid,
+      seconds: Math.round((Date.now() - startedMs) / 1000),
+      moved,
+      stage: after.stage,
+      status: after.status,
+      // What the child left behind, for when it failed: evidence, never decided on.
+      sessionId,
+      stderrTail: exit.stderrTail ?? null,
+      result: exit.result ?? null,
+      ...pickOf(run.session.inFlight.find((e) => e.jobId === jobId)),
+      ...idsOf(run),
+    },
+  }));
+  // The session ended: record its token counts once. Evidence only, like the note above.
+  try {
+    const problem = recordSession(store, jobId, sessionId, 'runner');
+    if (problem !== null) run.log(`  usage: session ${sessionId} not recorded: ${problem}`);
+  } catch (err) {
+    run.log(`  usage: session ${sessionId} not recorded: ${(err as Error).message}`);
+  }
+  if (stopped) {
+    endStopped(run, e, jobId);
+    return;
+  }
+  if (moved) reset();
+  // A spent account or an unreachable API would fail every ticket the same way: wait it out
+  // here and relaunch the same job, never counting the exit as idle; past the bound, end the run
+  // resumably (decision 2026-11-26-controller-waits-for-limits).
+  const limit = claudeLimit(exit.stderrTail, exit.result);
+  // Limits the session reported for a subagent (`orch job limit`) while this child ran, and the
+  // child's own when it names a model: recorded here, since the child could not.
+  const hits = eventsAfter(store.db, jobId, mark, ['models.limit']).map(
+    (ev) => ev.payload as unknown as LimitRecord,
+  );
+  if (limit !== null && limit.model !== null) {
+    const own = limitRecord(limit.model, limitLine(exit));
+    recordModelEvents(run, jobId, [{ type: 'models.limit', payload: { ...own } }]);
+    hits.push(own);
+  }
+  const limited = limit !== null || hits.length > 0;
+  const unreachable = limited ? null : apiUnreachable(exit.stderrTail, exit.result);
+  if (limited || unreachable !== null) {
+    // Only a model with an allowance of its own falls back, and only when every affected role
+    // has another model (decision 2026-11-26-per-model-limit-falls-back); else the run waits.
+    // (`limit?.model` is undefined when only the session reported one.)
+    if (
+      limited &&
+      limit?.model !== null &&
+      hits.every((h) => OWN_ALLOWANCE_MODELS.includes(h.model))
+    ) {
+      run.limits.push(...hits.filter((h) => h.until === null));
+      if (fallBack(run, jobId)) return;
+    }
+    const ws = run.limitWaits;
+    const rate = limit?.limit === 'rate limit';
+    // The earliest known reset of the limit and the hits; ISO times sort as text.
+    const until = rate
+      ? null
+      : ([limitUntil(limit?.resetsAt), ...hits.map((h) => h.until)]
+          .filter((u): u is string => u !== null)
+          .sort()[0] ?? null);
+    const backoff = ws.backoffSeconds[Math.min(run.limit.waits, ws.backoffSeconds.length - 1)] ?? 0;
+    const toReset =
+      until === null ? null : Math.max(0, Math.ceil((Date.parse(until) - Date.now()) / 1000));
+    const probe = limited && !rate;
+    const seconds =
+      toReset === null ? (probe ? ws.probeSeconds : backoff) : toReset + ws.marginSeconds;
+    if (run.limit.waited + (toReset ?? seconds) > ws.boundSeconds) {
+      const resets = until ?? limit?.resetsAt ?? null;
+      if (unreachable !== null) {
+        endBlocked(
+          run,
+          e,
+          jobId,
+          API_UNREACHABLE,
+          `the Claude API could not be reached (${unreachable.slice(0, 200)}); orch resume continues the session`,
+        );
+      } else {
+        endBlocked(
+          run,
+          e,
+          jobId,
+          USAGE_LIMIT,
+          `Claude ${limit?.limit ?? 'usage limit'} reached${resets === null ? '' : ` (resets ${resets})`}; orch resume continues the session`,
+        );
+      }
+      return;
+    }
+    const wait = {
+      reason:
+        unreachable !== null
+          ? 'the next try at reaching the Claude API'
+          : rate
+            ? 'the next try after a rate limit'
+            : until !== null
+              ? 'the usage limit to reset'
+              : 'the next usage limit probe',
+      until: new Date(
+        (until === null ? Date.now() : Date.parse(until)) +
+          (until === null ? seconds : ws.marginSeconds) * 1000,
+      ).toISOString(),
+    };
+    run.log(
+      `  claude: ${unreachable ?? limitLine(exit)}; waiting for ${wait.reason} at ${wait.until}`,
+    );
+    if (await waitOut(run, wait, seconds)) {
+      endStopped(run, e, jobId);
+      return;
+    }
+    run.limit.waited += seconds;
+    run.limit.waits += 1;
+    return;
+  }
+  reset();
+  run.log(
+    `  claude: exited (${exit.error ?? `code ${String(exit.code ?? exit.signal)}`}); ` +
+      `job is ${after.stage}/${after.status}`,
+  );
+  if (exit.error !== null) {
+    endBlocked(run, e, jobId, 'claude-failed', `claude: ${exit.error}`);
+    return;
+  }
+  e.idle = moved ? 0 : e.idle + 1;
+}
 
 /**
- * `mergeJob` until it gives an answer that is not "try again", within a small budget: an unknown
- * mergeability waits `RETRY_SECONDS` up to `TRANSIENT_ATTEMPTS` times; an `error` or a
- * `github-refused` the rule calls transient backs off on `githubBackoff`.
+ * The merge half of `step`: one `mergeJob` call. An answer ends the ticket or hands it another
+ * job to run; "try again" makes the entry due later, within a small budget: an unknown
+ * mergeability after `RETRY_SECONDS` up to `TRANSIENT_ATTEMPTS` times, an `error` or a
+ * `github-refused` the rule calls transient after the next `githubBackoff`. No wait happens here.
  */
-async function merge(run: Run, jobId: string): Promise<MergeRun> {
-  let waits = 0;
-  let retries = 0;
-  for (let attempt = 1; ; attempt++) {
-    run.assertOwned();
-    const m = mergeJob(run.store, jobId, { session: RUNNER_SESSION });
-    run.log(`  merge: ${m.outcome}${m.code ? ` (${m.code})` : ''}: ${m.reason}`);
-    switch (m.outcome) {
-      case 'merged':
-      case 'already_merged':
-        // Merged is not enough: only the head CI passed on counts, and only the ticket's own
-        // lifecycle says it is done.
-        if (!m.verified) {
-          return {
-            kind: 'blocked',
-            code: 'unverified-merge',
-            reason: `unverified merge: ${m.reason}`,
-          };
-        }
-        if (m.ticket?.completed) return { kind: 'done' };
-        return {
-          kind: 'blocked',
-          code: 'ticket-open',
-          reason: `merged, but the ticket stays ${m.ticket?.status ?? 'open'}: ${m.ticket?.reason ?? 'not closed'}`,
-        };
-      case 'base-moved':
-        // The job is back in pr (or build) on a merge commit: runJob takes it from there.
-        return { kind: 'continue' };
-      case 'reland':
-        if (m.relandJob !== null) return { kind: 'reland', jobId: m.relandJob };
-        return { kind: 'blocked', code: 'reland-refused', reason: m.reason };
-      case 'blocked': {
-        const code = m.code ?? 'merge-blocked';
-        if (code !== 'github-refused' || !transientGitHubError(m.reason)) {
-          return { kind: 'blocked', code, reason: `${code}: ${m.reason}` };
-        }
-        if (retries >= run.githubBackoff.length) {
-          return {
-            kind: 'blocked',
-            code,
-            reason: `${code} in ${String(attempt)} attempts: ${m.reason}`,
-          };
-        }
-        break;
-      }
-      case 'waiting':
-        waits += 1;
-        if (waits >= TRANSIENT_ATTEMPTS) {
-          return {
-            kind: 'blocked',
-            code: 'merge-no-answer',
-            reason: `merge gave no answer in ${String(attempt)} attempts: ${m.reason}`,
-          };
-        }
-        await run.wait(RETRY_SECONDS);
-        if (run.stopNow()) return { kind: 'stopped' };
-        continue;
-      case 'error':
-        if (retries >= run.githubBackoff.length) {
-          return {
-            kind: 'blocked',
-            code: 'merge-no-answer',
-            reason: `merge gave no answer in ${String(attempt)} attempts: ${m.reason}`,
-          };
-        }
-        break;
-    }
-    // A transient failure: back off, then ask mergeJob again.
-    await run.wait(run.githubBackoff[retries] ?? 0);
-    retries += 1;
-    if (run.stopNow()) return { kind: 'stopped' };
+function stepMerge(run: Run, e: Entry, jobId: string, m: NonNullable<Entry['merge']>): void {
+  const key = e.ticket.key;
+  // After a wait; the first call follows the stop check that placed the entry.
+  if (m.attempts > 0 && run.stopNow()) {
+    out(run, e, 'stopped', 'stopped on request', jobId, 'orch resume');
+    return;
   }
+  m.attempts += 1;
+  const refuse = (code: string, reason: string): void => {
+    // A refusal only a person can lift waits for that person, like an escalation (decision
+    // 2026-11-23-queue-passes-over-person-merge-blocks).
+    const person = personMergeStep(code, jobId, key);
+    if (person !== null) {
+      out(run, e, 'needs-human', reason, jobId, person, code);
+      return;
+    }
+    // Merged and verified: nothing is left to retry, only the boxes the merge left open.
+    const next =
+      code === 'ticket-open'
+        ? `finish the ticket on the dashboard (orch ui), one of: ${finishLines(e.ticketId).join('; ')}`
+        : `orch do ${key} tries again`;
+    out(run, e, 'blocked', reason, jobId, next, code);
+  };
+  run.assertOwned();
+  const r = mergeJob(run.store, jobId, { session: RUNNER_SESSION });
+  run.log(`  merge: ${r.outcome}${r.code ? ` (${r.code})` : ''}: ${r.reason}`);
+  switch (r.outcome) {
+    case 'merged':
+    case 'already_merged':
+      // Merged is not enough: only the head CI passed on counts, and only the ticket's own
+      // lifecycle says it is done.
+      if (!r.verified) refuse('unverified-merge', `unverified merge: ${r.reason}`);
+      else if (r.ticket?.completed)
+        out(run, e, 'done', `merged and verified (job ${jobId})`, jobId);
+      else {
+        refuse(
+          'ticket-open',
+          `merged, but the ticket stays ${r.ticket?.status ?? 'open'}: ${r.ticket?.reason ?? 'not closed'}`,
+        );
+      }
+      return;
+    case 'base-moved':
+      // The job is back in pr (or build) on a merge commit: the next step takes it from there.
+      run.log(`  job ${jobId}: reopened for a moved base`);
+      enter(run, e, jobId);
+      return;
+    case 'reland':
+      if (r.relandJob === null) {
+        refuse('reland-refused', r.reason);
+        return;
+      }
+      e.relands += 1;
+      run.log(`  job ${r.relandJob}: re-land`);
+      enter(run, e, r.relandJob);
+      return;
+    case 'blocked': {
+      const code = r.code ?? 'merge-blocked';
+      if (code !== 'github-refused' || !transientGitHubError(r.reason)) {
+        refuse(code, `${code}: ${r.reason}`);
+        return;
+      }
+      if (m.retries >= run.githubBackoff.length) {
+        refuse(code, `${code} in ${String(m.attempts)} attempts: ${r.reason}`);
+        return;
+      }
+      break;
+    }
+    case 'waiting':
+      m.waits += 1;
+      if (m.waits >= TRANSIENT_ATTEMPTS) {
+        refuse(
+          'merge-no-answer',
+          `merge gave no answer in ${String(m.attempts)} attempts: ${r.reason}`,
+        );
+        return;
+      }
+      e.due = RETRY_SECONDS;
+      return;
+    case 'error':
+      if (m.retries >= run.githubBackoff.length) {
+        refuse(
+          'merge-no-answer',
+          `merge gave no answer in ${String(m.attempts)} attempts: ${r.reason}`,
+        );
+        return;
+      }
+      break;
+  }
+  // A transient failure: back off, then ask mergeJob again.
+  e.due = run.githubBackoff[m.retries] ?? 0;
+  m.retries += 1;
 }
 
 /** `waits on 0210, 0213 in build: <the newest job.waiting reason>`, for the summary and the stop record. */
@@ -940,72 +1028,114 @@ function blockedReason(store: Store, jobId: string): string {
 }
 
 /**
- * Take one ticket as far as it goes: dispatch its job or pick up the one it has, run it, merge,
- * run the re-land a conflict asks for, and report where it ended. Idempotent: it looks at the
- * ticket's jobs first, so a second call never creates a second job for work already under way,
- * never replaces a cancelled job, and merges nothing twice.
+ * The ticket's one way out: every result passes here, so this is where a job the controller gives
+ * up is handed back: with a `runner.stopped` event when it was not completed and not stopped on
+ * request. A cancelled job already says why it ended. The result waits on the entry for the loop
+ * (`settle`).
  */
-export async function runTicket(run: Run, ticketId: number): Promise<TicketResult> {
+function out(
+  run: Run,
+  e: Entry,
+  outcome: TicketOutcome,
+  reason: string,
+  jobId: string | null,
+  next: string | null = null,
+  code: string = outcome,
+): void {
   const { store, session } = run;
-  const { ticket } = showTicket(store, ticketId);
-  const key = ticket.key;
-  let relands = 0;
-  // Every way out of the ticket passes here, so this is where a job the controller gives up is
-  // handed back: with a `runner.stopped` event when it was not completed and not stopped on
-  // request. A cancelled job already says why it ended.
-  const out = (
-    outcome: TicketOutcome,
-    reason: string,
-    jobId: string | null,
-    next: string | null = null,
-    code: string = outcome,
-  ): TicketResult => {
-    // A job waiting in needs-human leads with what is needed and a link per choice; the recorded
-    // reason (returned and on `runner.stopped`) is unchanged and printed below.
-    const waiting =
-      outcome === 'needs-human' && jobId !== null ? waitingJob(store, ticketId, jobId) : null;
-    if (waiting === null) run.log(`  ticket ${key}: ${outcome}: ${reason}`);
-    else {
-      const [head, ...rest] = needsHumanLines(waiting, reason);
-      run.log(`  ticket ${key}: ${head ?? ''}`);
-      for (const l of rest) run.log(`    ${l}`);
-    }
-    if (jobId !== null && outcome === 'stopped') leaveJob(run, jobId);
-    if (jobId !== null && (outcome === 'blocked' || outcome === 'needs-human')) {
-      leaveJob(run, jobId, (job) =>
-        job.status === 'cancelled' || sameStop(store, jobId, code, reason)
-          ? null
-          : {
-              type: 'runner.stopped',
-              payload: {
-                outcome,
-                code,
-                reason,
-                stage: job.stage,
-                status: job.status,
-                next,
-                ...pickOf(inFlightOf(session, ticketId)),
-                ...idsOf(run),
-              },
+  const { ticketId, ticket } = e;
+  // A job waiting in needs-human leads with what is needed and a link per choice; the recorded
+  // reason (returned and on `runner.stopped`) is unchanged and printed below.
+  const waiting =
+    outcome === 'needs-human' && jobId !== null ? waitingJob(store, ticketId, jobId) : null;
+  if (waiting === null) run.log(`  ticket ${ticket.key}: ${outcome}: ${reason}`);
+  else {
+    const [head, ...rest] = needsHumanLines(waiting, reason);
+    run.log(`  ticket ${ticket.key}: ${head ?? ''}`);
+    for (const l of rest) run.log(`    ${l}`);
+  }
+  if (jobId !== null && outcome === 'stopped') leaveJob(run, jobId);
+  if (jobId !== null && (outcome === 'blocked' || outcome === 'needs-human')) {
+    leaveJob(run, jobId, (job) =>
+      job.status === 'cancelled' || sameStop(store, jobId, code, reason)
+        ? null
+        : {
+            type: 'runner.stopped',
+            payload: {
+              outcome,
+              code,
+              reason,
+              stage: job.stage,
+              status: job.status,
+              next,
+              ...pickOf(inFlightOf(session, ticketId)),
+              ...idsOf(run),
             },
-      );
-    }
-    return {
-      ticketId,
-      title: ticket.title,
-      repo: ticket.repo,
-      jobId,
-      outcome,
-      code,
-      reason,
-      relands,
-      next,
-    };
+          },
+    );
+  }
+  e.result = {
+    ticketId,
+    title: ticket.title,
+    repo: ticket.repo,
+    jobId,
+    outcome,
+    code,
+    reason,
+    relands: e.relands,
+    next,
   };
+}
+
+function endStopped(run: Run, e: Entry, jobId: string): void {
+  out(run, e, 'stopped', 'stopped on request; the job is kept as it is', jobId, 'orch resume');
+}
+
+/** A budget or a refusal stopped the job: the ticket is blocked, with what continues it. */
+function endBlocked(run: Run, e: Entry, jobId: string, code: string, reason: string): void {
+  const key = e.ticket.key;
+  const next = resumable(code)
+    ? 'orch resume'
+    : code === BASE_FAILING
+      ? `nothing for a person: this session takes it again after another ticket lands, else orch do ${key} once the base is green`
+      : code === WAITING_ON_TICKET
+        ? `nothing for a person: it continues where it stopped once the tickets it waits on are done (this session takes it again; else orch start or orch do ${key})`
+        : e.retry;
+  out(run, e, 'blocked', reason, jobId, next, code);
+}
+
+/** An error while the ticket's job was driven: the ticket's result, unless it is the run's own. */
+function endFailed(run: Run, e: Entry, jobId: string, err: unknown): void {
+  // A lost lock is never a ticket result: it goes up to the command, which exits.
+  if (err instanceof LostLockError || !(err instanceof OrchError)) throw err;
+  // A job another session holds is left alone: `leave` writes nothing to it.
+  if (err instanceof OwnershipError) {
+    out(run, e, 'blocked', err.message, jobId, e.retry, 'ownership');
+    return;
+  }
+  // A config read deeper in the ticket failed: that is the run's problem, not the ticket's.
+  const bad = configProblem(run.store);
+  if (bad !== null) out(run, e, 'blocked', bad, jobId, 'orch resume', 'bad-config');
+  else out(run, e, 'blocked', err.message, jobId, e.retry, 'error');
+}
+
+/**
+ * The first thing done for a ticket taken: dispatch its job or pick up the one it has.
+ * Idempotent: it looks at the ticket's jobs first, so taking a ticket again never creates a
+ * second job for work already under way and never replaces a cancelled job.
+ */
+async function begin(run: Run, e: Entry): Promise<void> {
+  const { store, session } = run;
+  const { ticketId, ticket } = e;
+  const key = ticket.key;
   run.log(`ticket ${key} [${ticket.repo}] ${ticket.title}`);
-  if (ticket.status === 'done') return out('done', 'the ticket is already done', null);
+  if (ticket.status === 'done') {
+    out(run, e, 'done', 'the ticket is already done', null);
+    return;
+  }
   if (ticket.status !== 'open' && ticket.status !== 'in-progress') {
-    return out('refused', `the ticket is ${ticket.status}`, null);
+    out(run, e, 'refused', `the ticket is ${ticket.status}`, null);
+    return;
   }
 
   // The unfinished job if there is one; else, for a ticket still in progress, its last job. An
@@ -1016,19 +1146,21 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
     jobs.find((j) => !TERMINAL_STATUSES.includes(j.status)) ??
     (ticket.status === 'in-progress' ? jobs.at(-1) : undefined);
   if (job?.status === 'cancelled') {
-    return out(
+    out(
+      run,
+      e,
       'blocked',
       `job ${job.id} was cancelled; a cancelled job is not replaced automatically`,
       job.id,
       `orch ticket reopen ${key} queues the ticket for a new job`,
     );
+    return;
   }
   // `orch do --fast` decides the mode of a job created for its own ticket, and nothing else.
   const fast = session.fast === true && session.ticket === ticketId;
   if (job === undefined) {
     // Seconds waited in a row for a checkout that did not answer Git, and how many waits.
-    let waited = 0;
-    let waits = 0;
+    const waits = e.checkout;
     while (job === undefined) {
       run.assertOwned();
       try {
@@ -1044,11 +1176,14 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
         // dispatch it again (decision 2026-11-27-controller-waits-for-slow-git).
         if (err instanceof CheckoutTimeoutError) {
           const cw = run.checkoutWaits;
-          const seconds = cw.backoffSeconds[Math.min(waits, cw.backoffSeconds.length - 1)] ?? 0;
-          if (waited + seconds > cw.boundSeconds) {
+          const seconds =
+            cw.backoffSeconds[Math.min(waits.waits, cw.backoffSeconds.length - 1)] ?? 0;
+          if (waits.waited + seconds > cw.boundSeconds) {
             // A whole-queue run goes on with other repositories (`suspendedRepos`).
             const whole = wholeQueue(session);
-            return out(
+            out(
+              run,
+              e,
               'blocked',
               whole
                 ? `${err.message} Its repository is left alone for the rest of this session`
@@ -1057,6 +1192,7 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
               whole ? 'orch start, in a new session' : 'orch resume',
               CHECKOUT_TIMEOUT,
             );
+            return;
           }
           const wait = {
             reason: 'the repository checkout to answer Git',
@@ -1064,26 +1200,35 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
           };
           run.log(`  ticket ${key}: ${err.message} Waiting until ${wait.until}`);
           if (await waitOut(run, wait, seconds)) {
-            return out(
+            out(
+              run,
+              e,
               'stopped',
               'stopped on request; nothing was dispatched',
               null,
               'orch resume',
             );
+            return;
           }
-          waited += seconds;
-          waits += 1;
+          waits.waited += seconds;
+          waits.waits += 1;
           const env = run.environment();
-          if (env !== null) return out('blocked', env.reason, null, 'orch resume', env.code);
+          if (env !== null) {
+            out(run, e, 'blocked', env.reason, null, 'orch resume', env.code);
+            return;
+          }
           continue;
         }
         // Losing the claim to another process is an ordinary outcome: its job is the ticket's job.
         const other = showTicket(store, ticketId).ticket.activeJob;
-        if (other !== null)
-          return out('claimed', `job ${other} was created for it meanwhile`, other);
+        if (other !== null) {
+          out(run, e, 'claimed', `job ${other} was created for it meanwhile`, other);
+          return;
+        }
         const bad = configProblem(store);
-        if (bad !== null) return out('blocked', bad, null, 'orch resume', 'bad-config');
-        return out('refused', err.message, null);
+        if (bad !== null) out(run, e, 'blocked', bad, null, 'orch resume', 'bad-config');
+        else out(run, e, 'refused', err.message, null);
+        return;
       }
     }
     run.log(`  job ${job.id}: dispatched${job.mode === 'fast' ? ' (fast)' : ''}`);
@@ -1095,82 +1240,151 @@ export async function runTicket(run: Run, ticketId: number): Promise<TicketResul
       );
     }
   }
+  e.retry = `orch do ${key} tries again; /factory ${job.id} continues the job by hand`;
+  enter(run, e, job.id);
+}
 
-  let jobId = job.id;
-  const retry = `orch do ${key} tries again; /factory ${jobId} continues the job by hand`;
+/** The job the entry drives, from its `InFlight` record: null until `begin` dispatched or found it. */
+const jobOf = (run: Run, e: Entry): string | null =>
+  inFlightOf(run.session, e.ticketId)?.jobId ?? null;
+
+/**
+ * The entry runs this job from here (its first, the same one reopened for a moved base, or a
+ * re-land): named on the session record, due at once, with the launch budgets started again.
+ */
+function enter(run: Run, e: Entry, jobId: string): void {
+  e.merge = null;
+  e.idle = 0;
+  e.due = 0;
+  run.limit = { waited: 0, waits: 0 };
+  const entry = inFlightOf(run.session, e.ticketId);
+  if (entry !== undefined) entry.jobId = jobId;
+  run.save();
+}
+
+/**
+ * Where the entry's job is, read from its row: a result when the job is cancelled, waits for a
+ * person, waits on another ticket, or a stop was requested; the start of a merge when it is
+ * completed; the start of a `ci` visit (one lease, taken here and released by `endVisit`) when it
+ * waits for a verdict. Returns the row when the job needs a Claude session instead.
+ */
+function place(run: Run, e: Entry, jobId: string): Job | null {
+  const { store, session } = run;
+  const key = e.ticket.key;
+  if (run.stopNow()) {
+    endStopped(run, e, jobId);
+    return null;
+  }
+  const job = getJob(store.db, jobId);
+  if (job.status === 'cancelled') {
+    out(
+      run,
+      e,
+      'blocked',
+      `job ${jobId} was cancelled; its ticket was reopened`,
+      jobId,
+      `orch do ${key} runs it with a new job; orch ticket drop ${key} stops it for good`,
+    );
+    return null;
+  }
+  if (job.stage === 'needs-human') {
+    out(
+      run,
+      e,
+      'needs-human',
+      `job ${jobId} waits for a person at ${job.returnStage ?? 'an unknown stage'}: ${blockedReason(store, jobId)}`,
+      jobId,
+      job.returnStage === 'spec'
+        ? specResumeSteps(jobId, jobArtifactDir(jobId, store.paths), e.ticketId)
+        : session.mode === 'queue'
+          ? `decide it on the dashboard (orch ui): this orch start session takes it again; once it has ended, orch do ${key}`
+          : `decide it on the dashboard (orch ui), then orch do ${key}`,
+    );
+    return null;
+  }
+  if (TERMINAL_STATUSES.includes(job.status)) {
+    e.merge = { attempts: 0, waits: 0, retries: 0 };
+    return null;
+  }
+  // Parked on another ticket, in any stage: no CI read, no child, until that ticket is done.
+  const on = waitingOn(store.db, job);
+  if (on.length > 0) {
+    endBlocked(run, e, jobId, WAITING_ON_TICKET, waitLine(store, job, on));
+    return null;
+  }
+  if (job.stage !== 'ci' || job.prUrl === null) return job;
+  run.assertOwned();
+  const { token } = resumeFactoryJob(store, jobId, {
+    session: RUNNER_SESSION,
+    source: 'controller',
+  });
+  e.ci = { token, reads: 0, failures: 0, transient: 0 };
+  return null;
+}
+
+/** What one `step` did, for tests (`RunOptions.onStep`). */
+export interface StepTrace {
+  ticketId: number;
+  /** The kind of step: a `ci` visit's read, a merge call, or neither (the entry was only placed). */
+  op: 'ci' | 'merge' | null;
+  /** Seconds until the entry is due again; null when it has its result or needs a Claude session. */
+  due: number | null;
+}
+
+/**
+ * One step of an entry without the child slot: at most one `reconcileCi` read or one `mergeJob`
+ * call, as the job's owner, after re-reading the job row; then the entry has its result, is due
+ * again after `due` seconds, or needs a Claude session (its row is returned, and the loop gives it
+ * the child slot). Nothing waits in here. Called by the loop, and through `stepOthers` on every
+ * poll of a running child and of `waitOut`.
+ */
+function step(run: Run, e: Entry): Job | null {
+  const jobId = jobOf(run, e);
+  if (e.result !== null || jobId === null) return null;
+  let needs: Job | null = null;
+  let op: StepTrace['op'] = null;
   try {
-    for (;;) {
-      const entry = inFlightOf(session, ticketId);
-      if (entry !== undefined) entry.jobId = jobId;
-      run.save();
-      const r = await runJob(run, jobId);
-      if (r.kind === 'stopped') {
-        return out('stopped', 'stopped on request; the job is kept as it is', jobId, 'orch resume');
-      }
-      if (r.kind === 'blocked') {
-        const next = resumable(r.code)
-          ? 'orch resume'
-          : r.code === BASE_FAILING
-            ? `nothing for a person: this session takes it again after another ticket lands, else orch do ${key} once the base is green`
-            : r.code === WAITING_ON_TICKET
-              ? `nothing for a person: it continues where it stopped once the tickets it waits on are done (this session takes it again; else orch start or orch do ${key})`
-              : retry;
-        return out('blocked', r.reason, jobId, next, r.code);
-      }
-      const after = getJob(store.db, jobId);
-      if (after.status === 'cancelled') {
-        return out(
-          'blocked',
-          `job ${jobId} was cancelled; its ticket was reopened`,
-          jobId,
-          `orch do ${key} runs it with a new job; orch ticket drop ${key} stops it for good`,
-        );
-      }
-      if (after.stage === 'needs-human') {
-        return out(
-          'needs-human',
-          `job ${jobId} waits for a person at ${after.returnStage ?? 'an unknown stage'}: ${blockedReason(store, jobId)}`,
-          jobId,
-          after.returnStage === 'spec'
-            ? specResumeSteps(jobId, jobArtifactDir(jobId, store.paths), ticketId)
-            : session.mode === 'queue'
-              ? `decide it on the dashboard (orch ui): this orch start session takes it again; once it has ended, orch do ${key}`
-              : `decide it on the dashboard (orch ui), then orch do ${key}`,
-        );
-      }
-      const m = await merge(run, jobId);
-      if (m.kind === 'done') return out('done', `merged and verified (job ${jobId})`, jobId);
-      if (m.kind === 'stopped') return out('stopped', 'stopped on request', jobId, 'orch resume');
-      if (m.kind === 'blocked') {
-        // A refusal only a person can lift waits for that person, like an escalation (decision
-        // 2026-11-23-queue-passes-over-person-merge-blocks).
-        const person = personMergeStep(m.code, jobId, key);
-        if (person !== null) return out('needs-human', m.reason, jobId, person, m.code);
-        // Merged and verified: nothing is left to retry, only the boxes the merge left open.
-        const step =
-          m.code === 'ticket-open'
-            ? `finish the ticket on the dashboard (orch ui), one of: ${finishLines(ticketId).join('; ')}`
-            : `orch do ${key} tries again`;
-        return out('blocked', m.reason, jobId, step, m.code);
-      }
-      if (m.kind === 'continue') {
-        run.log(`  job ${jobId}: reopened for a moved base`);
-        continue;
-      }
-      relands += 1;
-      jobId = m.jobId;
-      run.log(`  job ${jobId}: re-land`);
+    if (e.ci === null && e.merge === null) needs = place(run, e, jobId);
+    if (e.ci !== null) {
+      op = 'ci';
+      stepCi(run, e, jobId, e.ci);
+    } else if (e.merge !== null) {
+      op = 'merge';
+      stepMerge(run, e, jobId, e.merge);
     }
   } catch (err) {
-    // A lost lock is never a ticket result: it goes up to the command, which exits.
-    if (err instanceof LostLockError || !(err instanceof OrchError)) throw err;
-    // A job another session holds is left alone: `leave` writes nothing to it.
-    if (err instanceof OwnershipError)
-      return out('blocked', err.message, jobId, retry, 'ownership');
-    // A config read deeper in the ticket failed: that is the run's problem, not the ticket's.
-    const bad = configProblem(store);
-    if (bad !== null) return out('blocked', bad, jobId, 'orch resume', 'bad-config');
-    return out('blocked', err.message, jobId, retry, 'error');
+    endFailed(run, e, jobId, err);
+  }
+  // `place` returns a row only when it left the entry without a result.
+  run.onStep?.({ ticketId: e.ticketId, op, due: needs !== null || hasResult(e) ? null : e.due });
+  return needs;
+}
+
+/** Whether `out` gave the entry its result (a function, so no earlier check narrows it away). */
+const hasResult = (e: Entry): boolean => e.result !== null;
+
+/**
+ * Every poll of a wait that holds the loop (a running child, `waitOut`) calls this before it
+ * pauses `ms`: the entries the wait is not for go on, each stepped when due. With one entry in
+ * flight there is none.
+ * ponytail: an entry that gets its result or needs a session here waits for the loop to come
+ * back to it; ticket 0352 adds the second entry and decides the switching.
+ */
+function stepOthers(run: Run, ms: number): void {
+  for (const e of run.entries) {
+    if (e === run.busy) continue;
+    if (e.due <= 0) step(run, e);
+    e.due -= ms / 1000;
+  }
+}
+
+/** `work` holds the loop for `e` (its dispatch, its Claude session): `stepOthers` leaves it out. */
+async function holding(run: Run, e: Entry, work: () => Promise<void>): Promise<void> {
+  run.busy = e;
+  try {
+    await work();
+  } finally {
+    run.busy = null;
   }
 }
 
@@ -1351,9 +1565,7 @@ function observeCi(run: Run): number | null {
       if (err instanceof LostLockError || !(err instanceof OrchError)) throw err;
       run.log(`  ci (${jobId}): could not be read (${err.message})`);
     } finally {
-      if (token !== undefined && run.owned() && getJob(store.db, jobId).ownerToken === token) {
-        releaseJob(store, jobId, { token });
-      }
+      if (token !== undefined) releaseIfHeld(run, jobId, token);
     }
   }
   return tick;
@@ -1405,83 +1617,195 @@ export function queueNext(store: Store, session: RunnerSession) {
 }
 
 /**
- * One ticket at a time, until none is left, a stop was requested, or one ended with a run-wide
- * outcome. First a passed-over ticket the retake rule takes again (`nextRetake`); else a stranded
- * in-progress ticket (`stranded`); else the best ready one. Any other ticket that could not be
- * finished stays passed over (`passesOver`); its dependents are not ready until it is done.
- * Returns why it ended, or null when `orch stop` interrupted it.
+ * Take a ticket: it is in flight from here (counted as an attempt unless `orch resume` continues
+ * it), and `begin` dispatches its job or finds the one it has. One entry at a time: nothing is
+ * taken while another is in flight (ticket 0352 lifts that).
  */
-async function runQueue(
+async function take(
   run: Run,
-  attempt: (ticketId: number, pick: InFlight['pick']) => Promise<TicketResult>,
+  ticketId: number,
+  pick: InFlight['pick'],
+  how: Entry['how'],
+  counted = true,
+): Promise<void> {
+  const { store, session } = run;
+  if (run.entries.length > 0) {
+    throw new Error('unreachable: a ticket is taken only while none is in flight');
+  }
+  // Taken: the ticket is in flight, its job not known yet (`begin` names it).
+  const taken: InFlight = { ticketId, pick, jobId: null };
+  session.inFlight = inFlightOf(session, ticketId)
+    ? session.inFlight.map((e) => (e.ticketId === ticketId ? taken : e))
+    : [...session.inFlight, taken];
+  if (counted) {
+    session.attempts = {
+      ...session.attempts,
+      [String(ticketId)]: attemptsOf(session, ticketId) + 1,
+    };
+  }
+  run.save();
+  const mark = mailWatermark(store);
+  const e: Entry = {
+    ticketId,
+    how,
+    mark,
+    ticket: showTicket(store, ticketId).ticket,
+    retry: '',
+    relands: 0,
+    idle: 0,
+    ci: null,
+    merge: null,
+    checkout: { waited: 0, waits: 0 },
+    due: 0,
+    result: null,
+  };
+  run.entries.push(e);
+  await holding(run, e, () => begin(run, e));
+}
+
+/**
+ * An entry whose result is known leaves the loop: the mail report, the result on the session
+ * record, and its removal from the list, in that order.
+ */
+async function settle(run: Run, e: Entry, ran: TicketResult): Promise<TicketResult> {
+  const { store, session } = run;
+  run.assertOwned();
+  await reportJobMail(store, e.mark);
+  // The snapshot the retake rule compares with later (`nextRetake`).
+  const job = ran.jobId === null ? null : getJob(store.db, ran.jobId);
+  const result: TicketResult = {
+    ...ran,
+    endedAt: now(),
+    prState: job?.prState ?? null,
+    ciHead: job?.ciHead ?? null,
+  };
+  session.results = [...session.results.filter((r) => r.ticketId !== e.ticketId), result];
+  // A stopped ticket, or one that ended the run resumably, stays the one in flight, for
+  // `orch resume`; a whole-queue `checkout-timeout` suspends its repository instead.
+  if (result.outcome !== 'stopped' && !(resumable(result.code) && ends(session, result))) {
+    session.inFlight = session.inFlight.filter((x) => x.ticketId !== e.ticketId);
+  }
+  run.save();
+  run.entries = run.entries.filter((x) => x !== e);
+  return result;
+}
+
+/**
+ * The controller's one loop, for `orch start`, `orch do`, and `orch resume`. With nothing in
+ * flight it takes a ticket: first `firsts` (`orch do`'s ticket, or what `orch resume` continues),
+ * then the queue's choice: a passed-over ticket the retake rule takes again (`nextRetake`), else a
+ * stranded in-progress ticket (`stranded`), else the best ready one. With a ticket in flight it
+ * steps it when due (`step`), gives it the child slot when it needs a Claude session
+ * (`launchJob`), and waits until it is due again: the only wait between two CI reads or two merge
+ * calls. A ticket that could not be finished stays passed over (`passesOver`); its dependents are
+ * not ready until it is done. Returns why the run ended, or null when `orch stop` interrupted it.
+ */
+async function runLoop(
+  run: Run,
+  firsts: readonly Pick<InFlight, 'ticketId' | 'pick'>[],
+  counted: boolean,
   ciWaitSeconds: number | undefined,
 ): Promise<string | null> {
   const { store, session } = run;
-  const isHuman = (r: TicketResult): boolean => r.outcome === 'needs-human';
-  // The empty-queue wait in a row: seconds waited, and when its budget ends. An attempt resets it.
+  const queued = [...firsts];
+  // The empty-queue wait in a row: seconds waited, and when its budget ends. A take resets it.
   let waited = 0;
   let until: string | null = null;
-  const take = (ticketId: number, pick: InFlight['pick']): Promise<TicketResult> => {
-    waited = 0;
-    until = null;
-    return attempt(ticketId, pick);
-  };
-  for (;;) {
-    if (run.stopNow()) return null;
-    if (stopRequests(store.paths, run.slot).next)
-      return 'stopped after the current ticket (orch stop next)';
-    // Before any ticket is taken.
-    const env = run.environment();
-    if (env !== null) return env.reason;
-    // Taken directly, the way `orch do` would: a completed job goes straight to `mergeJob`.
-    const again = nextRetake(store, session, ciWaitSeconds);
-    if (again !== null) {
-      const key = ticketKey(again.ticketId);
-      run.log(`ticket ${key} taken again: ${again.reason}`);
-      session.skipped = session.skipped.filter((s) => s.ticketId !== again.ticketId);
-      const r = await take(again.ticketId, 'resume');
-      if (r.outcome === 'stopped') return null;
-      if (r.outcome !== 'done' && !passesOver(session, r))
-        return `ticket ${key} is ${r.outcome}: ${r.reason}`;
-      continue;
-    }
-    const { passed, resume, next } = queueNext(store, session);
-    if (next === undefined) {
-      const human = session.results.filter(isHuman).length;
-      const over = passed.size - human;
-      const end =
-        over > 0
-          ? `no ready ticket is left that can be started (${String(over)} passed over)`
-          : 'no ready ticket is left';
-      const reason = human > 0 ? `${end} (${String(human)} waits for a person)` : end;
-      // Before ending: what is passed over may become workable without a person (decision
-      // 2026-12-01-controller-waits-for-self-clearing-work). One CI read per evaluation.
-      const tick = observeCi(run);
-      if (nextRetake(store, session, ciWaitSeconds) !== null) continue;
-      const waiting = queueWait(store, session);
-      if (waiting === null) return reason;
-      const { boundSeconds, tickSeconds } = run.queueWaits;
-      if (waited >= boundSeconds) {
-        return `${reason}; waited ${String(Math.round(waited / 60))} min for ${waiting}`;
+  try {
+    for (;;) {
+      for (const e of [...run.entries]) {
+        if (e.result === null) continue;
+        const key = ticketKey(e.ticketId);
+        const r = await settle(run, e, e.result);
+        if (r.outcome === 'stopped') return null;
+        if (
+          (e.how === 'first' && session.mode === 'ticket') ||
+          (r.outcome !== 'done' && !passesOver(session, r))
+        ) {
+          return `ticket ${key} is ${r.outcome}: ${r.reason}`;
+        }
+        if (e.how === 'next' && r.outcome !== 'done') {
+          run.log(`ticket ${key} passed over: ${r.code ?? r.outcome}`);
+        }
+        // The queue is not started on a halted run (`environment`).
+        if (e.how === 'first' && queued.length === 0 && run.halted !== null) {
+          return run.halted.reason;
+        }
       }
-      const seconds = Math.min(tick ?? tickSeconds, boundSeconds - waited);
-      until ??= new Date(Date.now() + (boundSeconds - waited) * 1000).toISOString();
-      if (waited === 0) run.log(`waiting for ${waiting} until ${until} at the latest`);
-      // A stop ends it; the top of the loop answers it, and checks the environment after a tick.
-      await waitOut(run, { reason: waiting, until }, seconds);
-      waited += seconds;
-      continue;
+      if (run.entries.length === 0) {
+        const first = queued.shift();
+        if (first !== undefined) {
+          await take(run, first.ticketId, first.pick, 'first', counted);
+          continue;
+        }
+        if (run.stopNow()) return null;
+        if (stopRequests(store.paths, run.slot).next)
+          return 'stopped after the current ticket (orch stop next)';
+        // Before any ticket is taken.
+        const env = run.environment();
+        if (env !== null) return env.reason;
+        // Taken directly, the way `orch do` would: a completed job goes straight to `mergeJob`.
+        const again = nextRetake(store, session, ciWaitSeconds);
+        if (again !== null) {
+          run.log(`ticket ${ticketKey(again.ticketId)} taken again: ${again.reason}`);
+          session.skipped = session.skipped.filter((s) => s.ticketId !== again.ticketId);
+          waited = 0;
+          until = null;
+          await take(run, again.ticketId, 'resume', 'again');
+          continue;
+        }
+        const { passed, resume, next } = queueNext(store, session);
+        if (next === undefined) {
+          const human = session.results.filter((r) => r.outcome === 'needs-human').length;
+          const over = passed.size - human;
+          const end =
+            over > 0
+              ? `no ready ticket is left that can be started (${String(over)} passed over)`
+              : 'no ready ticket is left';
+          const reason = human > 0 ? `${end} (${String(human)} waits for a person)` : end;
+          // Before ending: what is passed over may become workable without a person (decision
+          // 2026-12-01-controller-waits-for-self-clearing-work). One CI read per evaluation.
+          const tick = observeCi(run);
+          if (nextRetake(store, session, ciWaitSeconds) !== null) continue;
+          const waiting = queueWait(store, session);
+          if (waiting === null) return reason;
+          const { boundSeconds, tickSeconds } = run.queueWaits;
+          if (waited >= boundSeconds) {
+            return `${reason}; waited ${String(Math.round(waited / 60))} min for ${waiting}`;
+          }
+          const seconds = Math.min(tick ?? tickSeconds, boundSeconds - waited);
+          until ??= new Date(Date.now() + (boundSeconds - waited) * 1000).toISOString();
+          if (waited === 0) run.log(`waiting for ${waiting} until ${until} at the latest`);
+          // A stop ends it; the top of the loop answers it, and checks the environment after a tick.
+          await waitOut(run, { reason: waiting, until }, seconds);
+          waited += seconds;
+          continue;
+        }
+        run.log(
+          resume === undefined
+            ? `ticket ${next.key}: new from ready`
+            : `ticket ${next.key}: resuming in-progress job ${resume.activeJob ?? '?'}`,
+        );
+        waited = 0;
+        until = null;
+        await take(run, next.id, resume === undefined ? 'ready' : 'resume', 'next');
+        continue;
+      }
+      for (const e of run.entries) {
+        if (e.result !== null || e.due > 0) continue;
+        const job = step(run, e);
+        if (job !== null) await holding(run, e, () => launchJob(run, e, job));
+      }
+      if (run.entries.some((e) => e.result !== null)) continue;
+      // Count down to the earliest due entry as `run.wait` always did: in `pollMs` slices, ended
+      // early only by a stop-now request, which the entry's next step answers.
+      const seconds = Math.max(0, Math.min(...run.entries.map((e) => e.due)));
+      await run.wait(seconds);
+      for (const e of run.entries) e.due -= seconds;
     }
-    run.log(
-      resume === undefined
-        ? `ticket ${next.key}: new from ready`
-        : `ticket ${next.key}: resuming in-progress job ${resume.activeJob ?? '?'}`,
-    );
-    const r = await take(next.id, resume === undefined ? 'ready' : 'resume');
-    if (r.outcome === 'stopped') return null;
-    if (r.outcome === 'done') continue;
-    if (!passesOver(session, r)) return `ticket ${next.key} is ${r.outcome}: ${r.reason}`;
-    run.log(`ticket ${next.key} passed over: ${r.code ?? r.outcome}`);
+  } finally {
+    // Only an error leaves a `ci` visit open: its lease goes back unless the lock was lost.
+    for (const e of run.entries) endVisit(run, e);
   }
 }
 
@@ -1616,8 +1940,6 @@ async function drive(
   const build = opts.build ?? buildStamp;
   const builtAt = build();
   const buildCommit = stampCommit(builtAt);
-  // The run-wide stop an `environment` check found; it ends the session unfinished.
-  let halted = null as Blocked | null; // set from a closure: no narrowing to null
   // ponytail: a starter can take the next generation between a check and the write after it;
   // the next check stops this controller. Closing that gap needs a real mutex (a lock redesign).
   const run: Run = {
@@ -1655,12 +1977,15 @@ async function drive(
     environment: () => {
       const rebuilt = builtAt !== null && build() !== builtAt;
       const reason = rebuilt ? REBUILT_REASON : configProblem(store);
-      halted =
-        reason === null
-          ? null
-          : { kind: 'blocked', code: rebuilt ? 'orch-rebuilt' : 'bad-config', reason };
-      return halted;
+      run.halted =
+        reason === null ? null : { code: rebuilt ? 'orch-rebuilt' : 'bad-config', reason };
+      return run.halted;
     },
+    halted: null,
+    entries: [],
+    busy: null,
+    limit: { waited: 0, waits: 0 },
+    onStep: opts.onStep,
   };
   // A stop-now request was for the controller alive when it was made.
   clearStop(paths, 'now', slot);
@@ -1683,51 +2008,12 @@ async function drive(
   }, opts.beatMs ?? BEAT_MS);
   beat.unref();
 
-  // `counted` is false only for the ticket `orch resume` continues: the same attempt goes on.
-  const attempt = async (
-    ticketId: number,
-    pick: InFlight['pick'],
-    counted = true,
-  ): Promise<TicketResult> => {
-    // Taken: the ticket is in flight, its job not known yet (`runTicket` names it).
-    const taken: InFlight = { ticketId, pick, jobId: null };
-    session.inFlight = inFlightOf(session, ticketId)
-      ? session.inFlight.map((e) => (e.ticketId === ticketId ? taken : e))
-      : [...session.inFlight, taken];
-    if (counted) {
-      session.attempts = {
-        ...session.attempts,
-        [String(ticketId)]: attemptsOf(session, ticketId) + 1,
-      };
-    }
-    run.save();
-    const mark = mailWatermark(store);
-    const ran = await runTicket(run, ticketId);
-    run.assertOwned();
-    await reportJobMail(store, mark);
-    // The snapshot the retake rule compares with later (`nextRetake`).
-    const job = ran.jobId === null ? null : getJob(store.db, ran.jobId);
-    const result: TicketResult = {
-      ...ran,
-      endedAt: now(),
-      prState: job?.prState ?? null,
-      ciHead: job?.ciHead ?? null,
-    };
-    session.results = [...session.results.filter((r) => r.ticketId !== ticketId), result];
-    // A stopped ticket, or one that ended the run resumably, stays the one in flight, for
-    // `orch resume`; a whole-queue `checkout-timeout` suspends its repository instead.
-    if (result.outcome !== 'stopped' && !(resumable(result.code) && ends(session, result))) {
-      session.inFlight = session.inFlight.filter((e) => e.ticketId !== ticketId);
-    }
-    run.save();
-    return result;
-  };
-
   try {
     let reason: string | null = null;
     let stopped = false;
     // `orch do`'s ticket, or what `orch resume` continues: every ticket in flight, in admission
-    // order, each keeping how it was taken.
+    // order, each keeping how it was taken. `orch resume` does not count them again: the same
+    // attempt goes on.
     const firsts: Pick<InFlight, 'ticketId' | 'pick'>[] =
       session.mode === 'ticket'
         ? session.ticket === null
@@ -1736,27 +2022,17 @@ async function drive(
         : resuming
           ? session.inFlight
           : [];
-    if (firsts.length > 0 && run.environment() === null) {
-      for (const { ticketId, pick } of firsts) {
-        const r = await attempt(ticketId, pick, !resuming);
-        if (r.outcome === 'stopped') stopped = true;
-        else if (session.mode === 'ticket' || (r.outcome !== 'done' && !passesOver(session, r))) {
-          reason = `ticket ${ticketKey(ticketId)} is ${r.outcome}: ${r.reason}`;
-        }
-        if (stopped || reason !== null) break;
-      }
-    }
-    if (!stopped && reason === null && halted === null) {
-      reason = await runQueue(run, attempt, opts.ciRetakeSeconds);
+    if (firsts.length === 0 || run.environment() === null) {
+      reason = await runLoop(run, firsts, !resuming, opts.ciRetakeSeconds);
       stopped = reason === null;
     }
     // Rebuilt or bad config: unfinished, so `orch resume` continues once the cause is gone. A stop
     // before a ticket has none in flight, so the reason comes from here, not from a result.
-    if (halted !== null) {
+    if (run.halted !== null) {
       run.save();
-      entry('end', { code: halted.code, reason: halted.reason });
-      const s = { ...summarize(store, session, halted.reason, false), interrupted: true };
-      return halted.code === 'orch-rebuilt'
+      entry('end', { code: run.halted.code, reason: run.halted.reason });
+      const s = { ...summarize(store, session, run.halted.reason, false), interrupted: true };
+      return run.halted.code === 'orch-rebuilt'
         ? { ...s, handoff: { repo: slotRepo(store, session, slot) } }
         : s;
     }
@@ -1767,7 +2043,7 @@ async function drive(
       entry('end', { code: 'stopped', reason: stop });
       return summarize(store, session, stop, true);
     }
-    // Only a resumably ended ticket is still in flight here (`attempt`): the run ended on it, and
+    // Only a resumably ended ticket is still in flight here (`settle`): the run ended on it, and
     // the session stays unfinished with it, so `orch resume` continues it.
     const limited = session.results.find(
       (r) => inFlightOf(session, r.ticketId) !== undefined && resumable(r.code),

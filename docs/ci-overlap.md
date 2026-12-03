@@ -4,7 +4,7 @@ The design of the first concurrent mode within a repository (ticket 0286, decisi
 [2026-12-02-ci-overlap-first-concurrent-mode](decisions/2026-12-02-ci-overlap-first-concurrent-mode.md),
 which holds the baseline and how a gain is judged).
 
-**Status: designed; step 1 (0288, the `inFlight` list) is built.** `orch` works one ticket at a
+**Status: designed; steps 1 (0288, the `inFlight` list) and 2 (0350, the step loop) are built.** `orch` works one ticket at a
 time per repository, as `README.md` and `CLAUDE.md` say. Nothing below is behaviour until ticket 0289 lands, and after it single-job
 operation stays the default. Names of functions are those in `src/ops/run.ts` and
 `src/ops/runner-state.ts` today.
@@ -86,12 +86,15 @@ merge is one of the measures the evaluation reports.
 
 ### How the controller does it
 
-Today the loop is blocked inside one ticket: `runQueue` awaits `runTicket`, `runJob`, and
-`pollCi`. The mode needs the same work in steps (ticket 0350):
+The mode needs the work on a job done in steps. Ticket 0350 built that for one job: the loop
+(`runLoop`) no longer waits inside one ticket; it calls `step` and owns the wait until the job is
+due again.
 
 - A **step** of a job with no child is one `reconcileCi` read or one `mergeJob` call, made as the
   job's owner and released afterwards, as `observeCi` does today for passed-over jobs. Then the
-  job is due again after the same interval as today.
+  job is due again after the same interval as today. (Built with one difference: the lease of a
+  `ci` visit is taken at its first read and released when the visit ends, in `endVisit`, as
+  before ticket 0350. Releasing it after every read is left to ticket 0352.)
 - The loop steps every job that is due, gives the child slot by the switching rule, and admits by
   the admission rule. While a child runs, and during any `waitOut`, each poll steps the other job.
 - `run.ts` still performs no stage: it calls `dispatchJob`, `resumeFactoryJob`, `reconcileCi`, and
@@ -165,8 +168,8 @@ ticket 0286 names; the rest were found in `src/ops/run.ts` and `src/ops/runner-s
 | `ControllerStatus.current`: one ticket in flight                                                     | `inFlight` lists every entry, each shaped like `current`. `current` stays, as the entry that holds the child or is next to get it, so the output for one job does not change.                                      | 0352       |
 | `controllerTakesCi`: the session is on this job and has a child                                      | True when the slot's live session has a child whose `jobId` is this job. Only a running child asks, so it never needs to be true for the job without one.                                                          | 0288       |
 | Mail watermarks: one per ticket attempt (`mailWatermark` before, `reportJobMail` after)              | Unchanged, one per entry. Two attempts' ranges may overlap; each job's mail cursor is claimed before a send (`claimMailCursor`), so a batch is still sent at most once.                                            | none       |
-| `runQueue` awaits `runTicket`, `runJob`, `pollCi`; `merge` waits inline                              | The step loop above. For one job the sequence of operations, events, and results is the same.                                                                                                                      | 0350       |
-| Budgets are locals of those loops (`polls`, `failures`, `transient`, `idle`, merge waits, `relands`) | Kept per entry, in memory, as today (a resume starts them again, as today). The limit and outage wait is counted once per run: it describes the account.                                                           | 0350       |
+| Before 0350 `runQueue` awaited one ticket to its end; now `runLoop` calls `step` and owns the waits. | The step loop above. For one job the sequence of operations, events, and results is the same.                                                                                                                      | 0350       |
+| Budgets were locals of those loops (CI reads, failures, `idle`, merge waits, `relands`)              | Kept per entry, in memory, as today (a resume starts them again, as today). The limit and outage wait is counted once per run: it describes the account.                                                           | 0350       |
 | The queue's selection (`nextRetake`, `stranded`, ready) never meets the ticket in flight             | It leaves out every ticket in the list. A job waiting for CI is in progress and unheld between steps, so without this `stranded` would pick it.                                                                    | 0288       |
 | `attempt` clears the scalars when a ticket ends, and keeps them for a stop or a resumable end        | An entry leaves the list when its ticket has a result. It stays when the ticket was stopped or the run ended resumably.                                                                                            | 0288       |
 | A run-ending result ends the run on "the" ticket (`ends`, `RESUMABLE_CODES`)                         | A resumable run-ending result keeps every entry. Any other ends the session: the other entry is recorded `blocked` with the same code and a `runner.stopped` event, and its job is left for the next `orch start`. | 0352       |
@@ -176,7 +179,7 @@ ticket 0286 names; the rest were found in `src/ops/run.ts` and `src/ops/runner-s
 | `interruptedRefusal`, `orphanRefusal`, and the stop messages name one ticket or job                  | They name every ticket in flight, and the job of the child.                                                                                                                                                        | 0288, 0352 |
 | `runnerStatus` collects waiting and parked jobs from the one ticket in flight and the results        | From every entry and the results.                                                                                                                                                                                  | 0288       |
 | A finished session clears the scalars                                                                | A finished session has an empty list.                                                                                                                                                                              | 0288       |
-| `runTicket` has one exit (`out`) that records `runner.stopped` and releases the job                  | Kept per entry: each ticket still ends through one exit.                                                                                                                                                           | 0350       |
+| A ticket has one exit (`out`) that records `runner.stopped` and releases the job                     | Kept per entry: each ticket still ends through one exit.                                                                                                                                                           | 0350       |
 | The empty-queue wait (`QUEUE_WAITS`, `observeCi`) runs when nothing can be taken                     | Unchanged, and only with nothing in flight. A job in flight is stepped, not waited for.                                                                                                                            | none       |
 | `handOff` resumes the slot's session after `orch-rebuilt`                                            | Unchanged: it is per slot, and the resumed session carries its entries.                                                                                                                                            | 0352       |
 | The session log and `runner.*` events say nothing about how many jobs may be in flight               | Session log entries and `runner.session` and `runner.stopped` carry `maxJobsInFlight`; `runner.session` also carries `inFlight` and `childWaitMs`.                                                                 | 0352, 0289 |
@@ -218,12 +221,12 @@ perhaps a child. The job rows are the truth; the record only says which tickets 
 - Killed while B's child runs: B's job keeps its lease until it expires or the resumed controller
   claims it under the same name. A's job is unheld. Resume continues both.
 - Killed during a step of A (a claim held for a CI read or a merge): the lease expires or is
-  taken by the resumed controller, as after a crash inside `pollCi` today.
+  taken by the resumed controller, as after a crash during a `ci` visit today.
 - Killed between `mergeJob` reporting merged and the session write: resume finds the ticket done
   and records `done`. `mergeJob` is idempotent (`already_merged`), and nothing merges twice.
 - Killed after an entry was saved and before its job was dispatched: resume dispatches it. Killed
   after dispatch and before the job id was saved: resume finds the ticket's unfinished job, as
-  `runTicket` does today.
+  `begin` does today.
 - An entry is never lost: it leaves the list only in the same write that adds its result.
 
 ## Go or no-go
