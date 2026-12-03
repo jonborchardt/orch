@@ -67,7 +67,8 @@ async function load(now: number): Promise<Data> {
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 const count = (n: number) => n.toLocaleString();
 /** A count with its noun: `1 review`, `3 reviews`. */
-const plural = (n: number, noun: string) => `${count(n)} ${noun}${n === 1 ? '' : 's'}`;
+const plural = (n: number, noun: string, nouns = `${noun}s`) =>
+  `${count(n)} ${n === 1 ? noun : nouns}`;
 const percent = (share: number) => `${String(Math.round(share * 100))}%`;
 /** A week's Monday without its year, in UTC. */
 const day = (iso: string) =>
@@ -383,7 +384,7 @@ function Charts({ data }: { data: Data }) {
       <Chart
         title="Merged with no person involved"
         period={weekly}
-        sample={`${count(merged.n)} of ${count(merged.of)} jobs`}
+        sample={`${count(merged.n)} of ${plural(merged.of, 'job')}`}
         n={merged.of}
         note="The share, by the week a job finished, of finished jobs the controller ran that it also merged, with no person stepping in. Under each week: jobs merged that way / jobs"
         {...weeklyChart(unattended, 'jobs')}
@@ -391,7 +392,7 @@ function Charts({ data }: { data: Data }) {
       <Chart
         title="Time from ticket start to merge"
         period="All recorded jobs"
-        sample={`${count(times.length)} tickets`}
+        sample={plural(times.length, 'ticket')}
         n={times.length}
         note={
           `Merged tickets by the summed time of their jobs, each from creation to finish` +
@@ -418,14 +419,18 @@ function Charts({ data }: { data: Data }) {
       <Chart
         title="Review: objections and confirmed catches"
         period="All recorded reviews"
-        sample={`${count(reviews)} reviews`}
+        sample={plural(reviews, 'review')}
         n={reviews}
         note={
           `Per reviewer role and model: reviews that asked for changes, and blocking findings ` +
-          `confirmed by a fix. ` +
-          (top.length === pairs.size
-            ? `All ${String(pairs.size)} reviewer role and model pairs`
-            : `The ${String(top.length)} of ${String(pairs.size)} role and model pairs with most reviews`)
+          `confirmed by a fix` +
+          (pairs.size === 0
+            ? ''
+            : pairs.size === 1
+              ? '. The one reviewer role and model pair'
+              : top.length === pairs.size
+                ? `. All ${String(pairs.size)} reviewer role and model pairs`
+                : `. The ${String(top.length)} of ${String(pairs.size)} role and model pairs with most reviews`)
         }
         {...rowsChart(
           top.map(([label, p]) => ({
@@ -437,7 +442,7 @@ function Charts({ data }: { data: Data }) {
               },
               {
                 value: p.catches,
-                text: `${count(p.catches)} confirmed ${p.catches === 1 ? 'catch' : 'catches'}`,
+                text: plural(p.catches, 'confirmed catch', 'confirmed catches'),
               },
             ],
           })),
@@ -446,7 +451,7 @@ function Charts({ data }: { data: Data }) {
       <Chart
         title="Verification: runs, failures, flaky runs"
         period={weekly}
-        sample={`${count(runs.n)} of ${count(runs.of)} runs failed, ${count(flaky)} flagged flaky`}
+        sample={`${count(runs.n)} of ${plural(runs.of, 'run')} failed, ${count(flaky)} flagged flaky`}
         n={runs.of}
         note="The failure rate of verification runs, by the week their job finished. Under each week: failed runs / runs, then runs flagged as intermittent"
         {...weeklyChart(

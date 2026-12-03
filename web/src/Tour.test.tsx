@@ -575,6 +575,8 @@ describe('Tour: Results so far (ticket 0349)', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       expect(main.textContent).toContain(`${WEEKLY}. 0 of 0 jobs.`);
       expect(main.textContent).toContain('All recorded jobs. 0 tickets.');
+      expect(main.textContent).toContain('All recorded reviews. 0 reviews.');
+      expect(main.textContent).not.toContain('All 0');
       expect(main.textContent).not.toMatch(/NaN|undefined|null/);
     },
   );
