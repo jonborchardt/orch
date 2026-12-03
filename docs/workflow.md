@@ -978,7 +978,7 @@ new merge needs all of:
 result is `blocked` `reopen-refused` and nothing is integrated. Otherwise `integrateBase` merges the
 base into the branch while the job is still completed (a clean merge commit, never a rebase). Only
 once that merge commit exists is the job reopened from `completed` to `pr`/`pending`
-(`job.reopened` with the reason, `fromHead`, `mergeHead`, and `baseSha`; `completedAt` cleared);
+(`job.reopened` with the reason, `fromHead`, `mergeHead`, `baseSha`, and `kind`; `completedAt` cleared);
 a merge with material edits then reworks to `build` as an integration in `pr` does. The controller
 (`orch do`, `orch start`) then runs `/factory <job>` for `pr` like any delivery, and a later merge
 happens only at the new `ciHead`. A conflict is not reopened: it re-lands (or is `blocked`
@@ -986,8 +986,13 @@ happens only at the new `ciHead`. A conflict is not reopened: it re-lands (or is
 verified head and died before the reopen, the next call finds the base already in the branch and
 reopens at the recorded commit instead of merging again. Any other `up-to-date` integration (origin and GitHub
 disagree) is `error` and safe to repeat; a missing worktree, a dirty tree, or a Git failure is
-`reopen-refused`. A job is reopened at most twice (`MAX_BASE_REOPENS`); a third moved base is
-`base-moving`, a step only a person takes. The reopen is a storage rule of its own, not an
+`reopen-refused`. Each reopen has a kind, recorded as `kind` on `job.reopened`: `expected` when
+every first-parent commit the base gained over `ciHead` is a verified orch merge of the same
+repository (GitHub's compare of `ciHead...base`, read only when the base moved), else `external`
+(an older event without `kind` counts as external). A job is reopened at most twice for external
+moves (`MAX_BASE_REOPENS`) and at most six times for expected ones (`MAX_EXPECTED_BASE_REOPENS`);
+one more move of a kind whose budget is spent is `base-moving`, a step only a person takes
+(decision 2026-12-02-expected-base-moves-have-their-own-budget). The reopen is a storage rule of its own, not an
 `orch job transition` action, and refuses a job not completed by CI, superseded, or without an
 open PR. The base can still move between the compare read and `gh pr merge`
 (`--match-head-commit` pins only the head); orch does not close that window, and there is no merge
@@ -1038,8 +1043,8 @@ could not answer, or the list is shorter than the PR's `changedFiles`; local Git
 only the dashboard's Merge, a human's click, proceeds; decision
 2026-11-22-workflow-changes-need-a-human-merge),
 `not-authorized`, `conflict` (only where re-landing was not asked for: the dashboard's Merge),
-`second-conflict`, `reland-refused`, `base-moving` (the base moved again after two reopens; a
-person merges), `reopen-refused` (a moved base, but the job could not be reopened: another job holds
+`second-conflict`, `reland-refused`, `base-moving` (the base moved again after two external or
+six expected reopens, the reason names which; a person merges), `reopen-refused` (a moved base, but the job could not be reopened: another job holds
 the ticket, or the base could not be integrated), `github-refused`. The result also carries `jobId`,
 `ticketId`, `prUrl`, `base`, `prHead`, `verifiedHead`, `mergeCommit`, `verified`, `ticket`, and
 `relandJob`.
