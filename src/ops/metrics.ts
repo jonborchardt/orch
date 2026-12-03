@@ -66,6 +66,13 @@ export interface RunRow {
   endedAt: string | null;
   /** End minus start, clipped to the window; null for an open run. */
   activeMs: number | null;
+  /**
+   * The overlap of the run's measured span with its session's children (`runner.session` events
+   * matched by `controllerSession`); null for an open run or one without a session id.
+   */
+  childMs: number | null;
+  /** `activeMs - childMs`, floored at 0; null when `childMs` is. */
+  noChildMs: number | null;
   code: string | null;
 }
 
@@ -83,6 +90,18 @@ export interface Sessions {
   activeMs: number | null;
   ends: { count: number; byCode: Record<string, number>; byReason: Record<string, number> } | null;
   rows: RunRow[] | null;
+  /**
+   * Child and no-child time summed over the `runs.n` closed runs with a session id (of `runs.of`
+   * closed runs), with the active time they share; `events`: `runner.session` events in the set,
+   * `n` with a `controllerSession`. The sums are null when `runs.n` is 0.
+   */
+  child: {
+    ms: number | null;
+    noChildMs: number | null;
+    activeMs: number | null;
+    runs: { n: number; of: number };
+    events: { n: number; of: number };
+  } | null;
 }
 
 export const LOAD_BUCKETS = ['<0.5', '0.5-0.8', '>=0.8'] as const;
@@ -146,6 +165,8 @@ export interface Metrics {
   /** A point-in-time count: `since` does not apply. Derived from events when `filters.until` is set. */
   unfinished: { total: number; byStage: Record<string, number> };
   sessions: Sessions;
+  /** Median and P90 of `childWaitMs` over the `runner.session` events in the set (docs/metrics.md). */
+  childWait: Dist;
   /**
    * Distinct tickets of completed cohort jobs with a verified ticket merge; `covered` were merged
    * at or after `sessions.coverageFrom`, and only they are in the rate.
@@ -302,7 +323,8 @@ function sessionsOf(
   filter: Pick<MetricsFilter, 'build' | 'maxInFlight'>,
   lo: number,
   hi: number,
-): Omit<Sessions, 'filtersIgnored' | 'unresolved'> {
+  children: ReadonlyMap<string, readonly Event[]>,
+): Omit<Sessions, 'filtersIgnored' | 'unresolved' | 'child'> {
   const { build, maxInFlight } = filter;
   const narrowed = build !== undefined || maxInFlight !== undefined;
   const ofRun = (open: SessionLogEntry) =>
@@ -337,6 +359,11 @@ function sessionsOf(
       const start = Date.parse(r.open.at);
       const end = r.end === null ? null : Date.parse(r.end.at);
       if (!ofRun(r.open) || start >= hi || (end !== null && end < lo)) continue;
+      const activeMs = end === null ? null : Math.max(0, Math.min(end, hi) - Math.max(start, lo));
+      const childMs =
+        end === null || r.open.session === null
+          ? null
+          : childTime(children.get(r.open.session) ?? [], Math.max(start, lo), Math.min(end, hi));
       rows.push({
         slot: key ?? null,
         session: r.open.session,
@@ -345,7 +372,9 @@ function sessionsOf(
         build: r.open.build,
         startedAt: r.open.at,
         endedAt: r.end?.at ?? null,
-        activeMs: end === null ? null : Math.max(0, Math.min(end, hi) - Math.max(start, lo)),
+        activeMs,
+        childMs,
+        noChildMs: childMs === null || activeMs === null ? null : Math.max(0, activeMs - childMs),
         code: r.end?.code ?? null,
       });
     }
@@ -368,6 +397,44 @@ function sessionsOf(
     ends: { count: inWindow.length, byCode, byReason },
     rows,
   };
+}
+
+/** The resolved session values with their child totals over the covered closed runs. */
+function sessionsWithChildren(
+  filtersIgnored: Sessions['filtersIgnored'],
+  s: Omit<Sessions, 'filtersIgnored' | 'unresolved' | 'child'>,
+  childSet: readonly Event[],
+): Sessions {
+  const closed = (s.rows ?? []).filter((r) => r.activeMs !== null);
+  const covered = closed.filter((r) => r.childMs !== null);
+  const total = (f: (r: RunRow) => number | null) =>
+    covered.length === 0 ? null : sum(covered.map((r) => f(r) ?? 0));
+  return {
+    filtersIgnored,
+    unresolved: [],
+    ...s,
+    child: {
+      ms: total((r) => r.childMs),
+      noChildMs: total((r) => r.noChildMs),
+      activeMs: total((r) => r.activeMs),
+      runs: { n: covered.length, of: closed.length },
+      events: {
+        n: childSet.filter((e) => typeof e.payload['controllerSession'] === 'string').length,
+        of: childSet.length,
+      },
+    },
+  };
+}
+
+/** The overlap of each child's `[createdAt - seconds, createdAt]` with `[from, to]`, summed. */
+function childTime(events: readonly Event[], from: number, to: number): number {
+  let ms = 0;
+  for (const e of events) {
+    const s = e.payload['seconds'];
+    if (typeof s !== 'number') continue;
+    ms += Math.max(0, Math.min(at(e), to) - Math.max(at(e) - s * 1000, from));
+  }
+  return ms;
 }
 
 /** Why a controller-run job was not unattended; empty when it was. */
@@ -573,6 +640,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     jobs = jobs.filter(repoFilter(jobs, filter.repo));
     slots = repoSlots([...allTickets(db), ...all], [...new Set(jobs.map((j) => j.repo))].sort());
   }
+  const inRepo = new Set(jobs.map((j) => j.id));
   if (filter.mode !== undefined) jobs = jobs.filter((j) => j.mode === filter.mode);
   if (filter.type !== undefined) {
     const types = new Map(allTickets(db).map((t) => [t.id, t.type]));
@@ -727,6 +795,24 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     b.rate = b.failed / b.runs;
   }
 
+  // Children: every `runner.session` event, matched to runs by session id whatever its repository;
+  // the set (coverage, child wait) is the window's events on `--repo` jobs, by build and setting.
+  const children = new Map<string, Event[]>();
+  const childSet: Event[] = [];
+  for (const e of eventsOfType(db, 'runner.session')) {
+    const id = e.payload['controllerSession'];
+    if (typeof id === 'string') children.set(id, children.get(id) ?? []).get(id)?.push(e);
+    const commit = e.payload['buildCommit'];
+    if (
+      inRepo.has(e.jobId) &&
+      (since === null || at(e) >= since) &&
+      (until === null || at(e) < until) &&
+      (build === undefined || (typeof commit === 'string' && commit.startsWith(build))) &&
+      (max === undefined || (e.payload['maxJobsInFlight'] ?? 1) === max)
+    ) {
+      childSet.push(e);
+    }
+  }
   const filtersIgnored = (['type', 'mode'] as const).filter((k) => filter[k] !== undefined);
   const sessions: Sessions =
     slots.unresolved.length > 0
@@ -739,12 +825,20 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
           activeMs: null,
           ends: null,
           rows: null,
+          child: null,
         }
-      : {
+      : sessionsWithChildren(
           filtersIgnored,
-          unresolved: [],
-          ...sessionsOf(store.paths, slots.inScope, filter, since ?? -Infinity, until ?? Infinity),
-        };
+          sessionsOf(
+            store.paths,
+            slots.inScope,
+            filter,
+            since ?? -Infinity,
+            until ?? Infinity,
+            children,
+          ),
+          childSet,
+        );
 
   // Delivered tickets: each one's first verified ticket merge among completed cohort jobs.
   const mergedAt = new Map<number, number>();
@@ -828,6 +922,11 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       byStage,
     },
     sessions,
+    childWait: dist(
+      childSet.map((e) =>
+        typeof e.payload['childWaitMs'] === 'number' ? e.payload['childWaitMs'] : null,
+      ),
+    ),
     delivered: {
       tickets: mergedAt.size,
       covered: deliveredCovered,
