@@ -38,7 +38,10 @@ describe('gradeReadiness', () => {
     expect(g).toMatchObject({ letter: 'D', met: 1 });
     expect(g.advice).toHaveLength(3);
     expect(g.advice[0]).toMatch(/status check.*unknown/);
-    expect(g.advice[1]).toMatch(/up to date.*merge queue/);
+    expect(g.advice[1]).toMatch(/up to date before merging/);
+    // orch cannot merge through a queue, so the advice never recommends one (decision
+    // 2026-12-03-no-merge-queue-support).
+    expect(g.advice[1]).not.toMatch(/merge queue/);
     expect(g.advice[1]).not.toMatch(/unknown/);
     expect(g.advice[2]).toMatch(/Protect the base branch.*unknown/);
     // The policy advice names the rule it applies.
