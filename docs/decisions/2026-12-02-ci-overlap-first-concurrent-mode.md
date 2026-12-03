@@ -25,7 +25,8 @@ child, and a bound on every wait and budget. See
 
 ## Baseline
 
-Read on 2026-12-02 from the live store, read-only. Period: from the first controller session log
+Read on 2026-12-02 Pacific time (UTC-8) from the live store, read-only; the period's end below is
+19:00 that day local. Period: from the first controller session log
 entry (2026-11-29T17:51:18Z, where coverage of active hours starts) to 2026-12-03T03:00:00Z. Two
 repositories have controller-run jobs in the period. Every finished job of the period in both was
 controller-run (20 of 20, 24 of 24).
@@ -63,6 +64,10 @@ not report it, so it is derived from the same records, and nothing is estimated:
     and e.createdAt >= '2026-11-29T17:51:18' and e.createdAt < '2026-12-03T03:00:00'
   group by 1, 2;
   ```
+
+  The bounds are the same UTC instants as the flags above, written without the `Z`: `createdAt` is
+  text with milliseconds (`...18.123Z`) and is compared as text, where a bound ending in `Z` would
+  sort after the events of its own second.
 
 Summed over the closed runs: orch 152,933 s active, 120,939 s with a child, 31,994 s without
 (8.89 h); mortal-doctrine 135,436 s active, 106,072 s with a child, 29,364 s without (8.16 h).

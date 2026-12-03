@@ -11,8 +11,9 @@ operation stays the default. Names of functions are those in `src/ops/run.ts` an
 
 ## The mode
 
-With `maxJobsInFlight: 2` for a repository in the user's own `factory.json` (absent or 1 is
-today's behaviour; no other value is accepted):
+With `maxJobsInFlight: 2` for a repository in the user's `<config>/factory.json` (the file
+`orch factory config` prints), never the repository's `factory.json` (absent or 1 is today's
+behaviour; no other value is accepted):
 
 - While job A waits for its CI verdict with no Claude child, the controller may take the next
   ticket and run job B's child.
@@ -38,7 +39,7 @@ row and the session's facts (ticket 0289).
    passing verdict completes it and it needs no child again unless CI fails.
 5. No child is alive, and the controller is not waiting out a limit, an outage, or a checkout.
 6. No stop request is present (`orch stop next` or `orch stop`), and the environment check passes
-   (no rebuilt `orch`, a valid `factory.json`).
+   (no rebuilt `orch`, a valid user `<config>/factory.json`).
 
 The ticket admitted is whatever the queue's existing selection gives: a retake, a stranded
 in-progress ticket, or the first ready one. A ticket that depends on the one in flight is not
