@@ -200,12 +200,7 @@ export function parseConfig(raw: unknown): FactoryConfig {
     throw new ValidationError('factory.json must be a JSON object');
   }
   const obj = raw as Record<string, unknown>;
-  const config: FactoryConfig = {
-    ...DEFAULT_CONFIG,
-    models: {},
-    repoAllowedTools: {},
-    maxJobsInFlight: {},
-  };
+  const config: FactoryConfig = { ...DEFAULT_CONFIG, models: {}, repoAllowedTools: {} };
   for (const [key, value] of Object.entries(obj)) {
     switch (key) {
       case 'models': {

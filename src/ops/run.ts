@@ -343,6 +343,8 @@ interface Run {
    * fails validation, as the run-wide stop it is; null when neither.
    */
   environment(): Blocked | null;
+  /** The same check without recording it in `halted`. */
+  environmentBlock(): Blocked | null;
   /** The run-wide stop the last `environment` check found; it ends the session unfinished. */
   halted: Blocked | null;
   /** The tickets in flight, as the loop drives them (`Entry`). */
@@ -1868,10 +1870,7 @@ function admitting(run: Run): boolean {
       },
     },
     get environmentOk() {
-      const halted = run.halted;
-      const ok = run.environment() === null;
-      run.halted = halted;
-      return ok;
+      return run.environmentBlock() === null;
     },
   };
   return admits(facts);
@@ -2175,11 +2174,13 @@ async function drive(
         await pause(Math.min(left, run.pollMs));
       }
     },
-    environment: () => {
+    environmentBlock: () => {
       const rebuilt = builtAt !== null && build() !== builtAt;
       const reason = rebuilt ? REBUILT_REASON : configProblem(store);
-      run.halted =
-        reason === null ? null : { code: rebuilt ? 'orch-rebuilt' : 'bad-config', reason };
+      return reason === null ? null : { code: rebuilt ? 'orch-rebuilt' : 'bad-config', reason };
+    },
+    environment: () => {
+      run.halted = run.environmentBlock();
       return run.halted;
     },
     halted: null,
