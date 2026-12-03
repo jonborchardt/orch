@@ -62,8 +62,29 @@ describe('the retake rule', () => {
       true,
     );
     const na = { outcome: 'needs-human', code: 'not-authorized' };
-    expect(taken(facts(na))).toBe(false);
-    expect(taken(facts({ ...na, mergeAuthorized: true }))).toBe(true);
+    const waiting = job({ stage: 'completed', status: 'completed' });
+    expect(taken(facts({ ...na, job: waiting }))).toBe(false);
+    expect(taken(facts({ ...na, job: waiting, mergeAuthorized: true }))).toBe(true);
+  });
+
+  it('not-authorized: once a dashboard Merge reopened its job for a moved base (ticket 0347)', () => {
+    const na = { outcome: 'needs-human', code: 'not-authorized' };
+    expect(retake(facts({ ...na, job: job({ stage: 'pr', status: 'pending' }) }))).toEqual({
+      retake: true,
+      reason: 'a Merge on the dashboard reopened its job for a moved base',
+    });
+    expect(retake(facts({ ...na, job: job({ stage: 'completed', status: 'completed' }) }))).toEqual(
+      {
+        retake: false,
+        reason: 'its PR waits for a person to merge it',
+      },
+    );
+    // Held by a live lease, cancelled, or with no job: still passed over.
+    expect(taken(facts({ ...na, job: job({ stage: 'pr', ...live }) }))).toBe(false);
+    expect(taken(facts({ ...na, job: job({ stage: 'pr', status: 'cancelled' }) }))).toBe(false);
+    expect(taken(facts({ ...na, job: null }))).toBe(false);
+    // A session file written before ticket 0347 may still carry a skipped ticket.
+    expect(taken(facts({ outcome: SKIPPED, attempts: 0, job: job({ stage: 'pr' }) }))).toBe(false);
   });
 
   it('ci-pending: once another ticket ended after it, or the wait elapsed', () => {

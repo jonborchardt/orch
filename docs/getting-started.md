@@ -123,10 +123,10 @@ orch ui --open         # http://127.0.0.1:4777/
 ```
 
 **Run the first ticket by hand, and merge it yourself.** There is an unattended command,
-`orch do <ticket-id>`, which runs one ticket from start to merge. It refuses to start a job for a
-repository where merging is not enabled yet ("merging without a human click is not enabled ... so
-the ticket is not started"), and merging should stay off until you have watched one job
-(section 5). So the first ticket runs in a session you can watch and talk to.
+`orch do <ticket-id>`, which runs one ticket from start to merge. Where merging is not enabled yet
+it runs the ticket to a ready PR and stops there for your Merge on the dashboard, and merging
+should stay off until you have watched one job (section 5). The first ticket still runs best in a
+session you can watch and talk to.
 
 Open an interactive Claude Code session in the repository (`claude` in a terminal there, or the
 VS Code extension) and ask it, with your ticket's id:
@@ -191,7 +191,8 @@ orch stop next     # from another terminal: finish the current ticket, start no 
 ```
 
 Both run in the foreground, in a terminal you leave open; nothing keeps running after the
-command exits. `orch start` passes over tickets of repositories that are not opted in.
+command exits. In a repository without the merge opt-in, `orch start` and `orch do` run a ticket
+to a ready PR with CI passing and leave the merge to you (Merge on the dashboard).
 `orch status` shows what the controller is doing. What happens at every step:
 [operations.md](operations.md#a-walkthrough).
 

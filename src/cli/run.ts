@@ -70,9 +70,10 @@ runs alone.
                   running (--force: that PID is another program now). With several interrupted
                   sessions, --repo <path> names the one
 
-A ticket is started only when merging is enabled for its repository
-(orch factory config merge enable --repo <path>); tickets of other repositories are reported and
-passed over. Only a merge of the CI-verified head that closes the ticket counts as done.
+The merge opt-in (orch factory config merge enable --repo <path>) decides only whether orch
+merges: without it the controller runs the ticket to a ready PR with CI passing and stops at
+needs-human / not-authorized, leaving the merge to a person's Merge on the dashboard. Only a merge
+of the CI-verified head that closes the ticket counts as done.
 Exit status: 0 unless a ticket ended blocked, refused, or waiting for a person.
 `;
 

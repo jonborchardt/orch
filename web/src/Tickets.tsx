@@ -139,8 +139,8 @@ function ReadyLine({
       ) : (
         <>
           Highest-priority ready ticket: <Link href={ticketHref(first)}>{ticketKey(first)}</Link>{' '}
-          {byId.get(first)?.title} ({String(ready.length)} ready). The controller passes over a
-          repository without the merge opt-in.
+          {byId.get(first)?.title} ({String(ready.length)} ready). A repository without the merge
+          opt-in stops at a ready PR for your Merge.
         </>
       )}
     </Typography>
