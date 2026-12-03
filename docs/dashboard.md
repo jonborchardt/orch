@@ -103,12 +103,28 @@ getting started, workflow, dashboard, and decisions on GitHub's `main`, each in 
 `rel="noreferrer noopener"`; nothing is fetched for them. Above them, a **Tour** link opens
 `#/tour`.
 
-**Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: eight
+**Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: nine
 sections, one per screen, moved with Previous and Next or the left and right arrow keys, with
 three static diagrams (architecture, stage flow, roles). It is reached from the link on Home, not
-from a Sections tab, and always opens on its first section. It is static: it reads nothing from
-`/api` and names no repository, job, ticket, or person, so the Factory status box and the
-Installed build warning are not rendered on it and the runner poll rests. Help stays.
+from a Sections tab, and always opens on its first section. It names no repository, job, ticket,
+or person, so the Factory status box and the Installed build warning are not rendered on it and
+the runner poll rests. Help stays. Eight sections are static and read nothing from `/api`.
+
+The seventh, **Results so far** (`web/src/Results.tsx`), draws five charts of aggregates, read
+once when the section is first shown and never polled: `GET /api/metrics` (`metrics` in
+`src/ops/metrics.ts`, what `orch metrics --json` prints; optional `since` and `until` instants
+select jobs finished in `[since, until)`, and an unparsable instant or `since >= until` is a 400)
+once for the whole history and once for each of the last eight UTC weeks (Monday start), plus
+`/api/runs` and `/api/agents`. The charts: the share of finished controller-run jobs merged with no
+person involved, per week (`unattended`); merged tickets by time to merge with the median and
+nearest-rank P90 (`elapsedMs` of `/api/runs` `tickets`, the summed spans of a ticket's jobs, not
+`orch metrics`' creation to merge); each stage's share of stage time (`stages[].totalMs`);
+objections and confirmed catches per reviewer role and model (`byModel.reviewers`, summed over
+the same-as-author and fell-back split, the five pairs with most reviews); and the verification
+failure rate per week with the flagged flaky runs (`verification`). Every chart states its period
+and sample size; below five samples it reads "Not enough data yet", and a week below five is drawn
+as an empty gap, never a rate. Each chart is an SVG image whose description holds every figure
+drawn.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in

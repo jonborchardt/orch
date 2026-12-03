@@ -1,15 +1,18 @@
 /**
  * Tour (ticket 0348, `#/tour`): a guided walkthrough of orch for an audience, one section per
- * screen. It explains and never operates: static text and three static diagrams, nothing read
- * from `/api`, and nothing that names a repository, job, ticket, or person. The roles, gates,
- * and non-goals are prose (web/ cannot import `src/core`): `docs/workflow.md` and
- * `docs/decisions/2026-11-24-positioning-and-non-goals.md` are the sources to keep it true to.
+ * screen. It explains and never operates: static text and three static diagrams, and nothing
+ * that names a repository, job, ticket, or person. One section, "Results so far" (`Results.tsx`,
+ * ticket 0349), draws aggregate charts read from `/api` when it is first shown; everything else
+ * reads nothing. The roles, gates, and non-goals are prose (web/ cannot import `src/core`):
+ * `docs/workflow.md` and `docs/decisions/2026-11-24-positioning-and-non-goals.md` are the sources
+ * to keep it true to.
  */
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import type { StepId } from '../../src/server/types.ts';
 import { STAGES } from './Help.tsx';
+import { Results, RESULTS_TITLE } from './Results.tsx';
 
 /** A diagram: an image named by its `<title>` and described, in full, by its `<desc>`. */
 function Diagram({
@@ -427,6 +430,8 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
       </Points>
     ),
   },
+  // Its body is `Results`, which the page keeps mounted so that it reads only once.
+  { title: RESULTS_TITLE, body: null },
   {
     title: 'What it deliberately does not do',
     body: (
@@ -558,6 +563,7 @@ export function TourPage() {
           {section.title}
         </Typography>
         {section.body}
+        <Results shown={section.title === RESULTS_TITLE} />
       </Box>
     </Box>
   );
