@@ -218,15 +218,7 @@ describe('controller commands through the CLI', () => {
     const e = { ...shim.env, [CLAUDE_SHIM_ENV]: env[CLAUDE_SHIM_ENV], CLAUDE_SHIM_LOG: log };
     expect(orch(home, repo.clone, ['ticket', 'add', 'Export CSV'], e).code).toBe(0);
 
-    // Not opted in: refused, nothing started.
-    const refused = orch(home, outside, ['do', '1', '--json'], e);
-    expect(refused.code).toBe(1);
-    expect(json<{ tickets: { outcome: string }[] }>(refused).tickets[0]?.outcome).toBe('refused');
-    expect(calls()).toHaveLength(0);
-
-    expect(
-      orch(home, outside, ['factory', 'config', 'merge', 'enable', '--repo', repo.clone], e).code,
-    ).toBe(0);
+    // Not opted in to merges: the ticket still runs (ticket 0347); the opt-in gates only the merge.
     const r = orch(home, outside, ['do', '1', '--json'], { ...e, CLAUDE_SHIM_DO: 'exit 0' });
     const summary = json<{
       stopped: boolean;
