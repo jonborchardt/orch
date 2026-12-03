@@ -801,7 +801,11 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   const childSet: Event[] = [];
   for (const e of eventsOfType(db, 'runner.session')) {
     const id = e.payload['controllerSession'];
-    if (typeof id === 'string') children.set(id, children.get(id) ?? []).get(id)?.push(e);
+    if (typeof id === 'string')
+      children
+        .set(id, children.get(id) ?? [])
+        .get(id)
+        ?.push(e);
     const commit = e.payload['buildCommit'];
     if (
       inRepo.has(e.jobId) &&
