@@ -324,7 +324,8 @@ function sessionsOf(
   lo: number,
   hi: number,
   children: ReadonlyMap<string, readonly Event[]>,
-): Omit<Sessions, 'filtersIgnored' | 'unresolved' | 'child'> {
+  childSet: readonly Event[],
+): Omit<Sessions, 'filtersIgnored' | 'unresolved'> {
   const { build, maxInFlight } = filter;
   const narrowed = build !== undefined || maxInFlight !== undefined;
   const ofRun = (open: SessionLogEntry) =>
@@ -389,6 +390,11 @@ function sessionsOf(
   const covered = Number.isFinite(first);
   // Each run without a session id is its own session; the rest are one per slot and id.
   const named = rows.flatMap((r) => (r.session === null ? [] : [`${r.slot ?? ''}\0${r.session}`]));
+  // Child totals over the closed runs whose child time is known.
+  const closed = rows.filter((r) => r.activeMs !== null);
+  const known = closed.filter((r) => r.childMs !== null);
+  const total = (f: (r: RunRow) => number | null) =>
+    known.length === 0 ? null : sum(known.map((r) => f(r) ?? 0));
   return {
     coverageFrom: covered ? new Date(first).toISOString() : null,
     count: rows.length - named.length + new Set(named).size,
@@ -396,28 +402,11 @@ function sessionsOf(
     activeMs: covered ? rows.reduce((a, r) => a + (r.activeMs ?? 0), 0) : null,
     ends: { count: inWindow.length, byCode, byReason },
     rows,
-  };
-}
-
-/** The resolved session values with their child totals over the covered closed runs. */
-function sessionsWithChildren(
-  filtersIgnored: Sessions['filtersIgnored'],
-  s: Omit<Sessions, 'filtersIgnored' | 'unresolved' | 'child'>,
-  childSet: readonly Event[],
-): Sessions {
-  const closed = (s.rows ?? []).filter((r) => r.activeMs !== null);
-  const covered = closed.filter((r) => r.childMs !== null);
-  const total = (f: (r: RunRow) => number | null) =>
-    covered.length === 0 ? null : sum(covered.map((r) => f(r) ?? 0));
-  return {
-    filtersIgnored,
-    unresolved: [],
-    ...s,
     child: {
       ms: total((r) => r.childMs),
       noChildMs: total((r) => r.noChildMs),
       activeMs: total((r) => r.activeMs),
-      runs: { n: covered.length, of: closed.length },
+      runs: { n: known.length, of: closed.length },
       events: {
         n: childSet.filter((e) => typeof e.payload['controllerSession'] === 'string').length,
         of: childSet.length,
@@ -801,11 +790,11 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   const childSet: Event[] = [];
   for (const e of eventsOfType(db, 'runner.session')) {
     const id = e.payload['controllerSession'];
-    if (typeof id === 'string')
-      children
-        .set(id, children.get(id) ?? [])
-        .get(id)
-        ?.push(e);
+    if (typeof id === 'string') {
+      const l = children.get(id) ?? [];
+      l.push(e);
+      children.set(id, l);
+    }
     const commit = e.payload['buildCommit'];
     if (
       inRepo.has(e.jobId) &&
@@ -831,18 +820,19 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
           rows: null,
           child: null,
         }
-      : sessionsWithChildren(
+      : {
           filtersIgnored,
-          sessionsOf(
+          unresolved: [],
+          ...sessionsOf(
             store.paths,
             slots.inScope,
             filter,
             since ?? -Infinity,
             until ?? Infinity,
             children,
+            childSet,
           ),
-          childSet,
-        );
+        };
 
   // Delivered tickets: each one's first verified ticket merge among completed cohort jobs.
   const mergedAt = new Map<number, number>();
