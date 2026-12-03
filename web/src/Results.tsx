@@ -352,7 +352,7 @@ function Charts({ data }: { data: Data }) {
   const flaky = sum(verification.map((x) => x.flaky));
 
   const times = (data.runs.tickets ?? []).flatMap((t) => t.elapsedMs ?? []);
-  const mid = middle(times);
+  const mid = times.length < MIN_SAMPLE ? null : middle(times);
 
   const stages = data.all.stages ?? [];
   const stageMs = sum(stages.map((s) => s.totalMs ?? 0));
@@ -395,9 +395,7 @@ function Charts({ data }: { data: Data }) {
         n={times.length}
         note={
           `Merged tickets by the summed time of their jobs, each from creation to finish` +
-          (mid === null || times.length < MIN_SAMPLE
-            ? ''
-            : `. Median ${elapsed(mid.median)}, P90 ${elapsed(mid.p90)}`)
+          (mid === null ? '' : `. Median ${elapsed(mid.median)}, P90 ${elapsed(mid.p90)}`)
         }
         {...histogram(times)}
       />
