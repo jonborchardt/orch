@@ -10,7 +10,7 @@ export interface ReadinessFacts {
   policyTest: boolean | null;
   /** GitHub requires at least one status check on the base branch. */
   requiredChecks: boolean | null;
-  /** GitHub requires branches to be up to date before merging (an existing merge queue rule also counts, though orch cannot merge through one). */
+  /** GitHub requires branches to be up to date before merging (an existing merge queue rule also counts). */
   upToDate: boolean | null;
   /** The base branch is protected, or a ruleset applies to it. */
   protection: boolean | null;

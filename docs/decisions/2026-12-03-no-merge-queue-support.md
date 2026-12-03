@@ -10,7 +10,9 @@ and `gh pr merge` is GitHub's "require branches to be up to date before merging"
 is unchanged: `branchRuleFacts` in `src/integrations/github.ts` still counts a `merge_queue`
 ruleset rule as `upToDate`, and `mergedTreeVerdict` in `src/core/workflow.ts` still answers
 `prevented` for it, because a queue that is already there does prevent the race. No
-implementation ticket is filed.
+implementation ticket is filed. The earlier wording ("or enable a merge queue" in the readiness
+advice, the `orch init --check` help, and the README) was imprecise: it sent people to a feature
+orch's merge cannot complete, and it is corrected in this change.
 
 **Availability (read 2026-12-03).** The merge queue is not available for either repository.
 
@@ -38,8 +40,7 @@ implementation ticket is filed.
 
 So neither repository has a merge queue rule, neither can have one while a user account owns it,
 and `mortal-doctrine` already has the strict up-to-date rule. `orch`'s `main` has no branch
-protection or ruleset at all on this date, so its merges record `detected`, not `prevented`;
-turning the strict rule on there is a settings change for its owner, not part of this decision.
+protection or ruleset on this date, so its merges record `detected`, not `prevented`.
 
 **What support would change.** Three things, none of them small:
 
@@ -68,13 +69,6 @@ before it lands. orch's controller works one ticket at a time, two with the CI o
 already integrates a moved base and re-verifies (`integrateBase`, the `base-moved` step of
 `mergeJob`), so that cost is one extra CI run now and then, not a pile-up. Against that, support
 costs a new wait, a new failure mode, and a CI change in every target repository.
-
-**The wording was imprecise.** The readiness advice said "Require branches to be up to date
-before merging, or enable a merge queue, on the base branch", and the `orch init --check` help
-and README repeated the alternative. That sent people to a feature orch's merge cannot complete
-and that these repositories cannot turn on. `ADVICE.upToDate` in `src/core/readiness.ts`, the
-`--check` help in `src/cli/init.ts`, and the two README paragraphs now recommend only the
-up-to-date rule; the README still says an existing queue rule counts as up to date.
 
 **Revisit when** a repository orch works moves to an organization and its merges start to queue
 up behind one another's base updates. The work is the three changes above.
