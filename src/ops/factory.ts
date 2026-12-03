@@ -9,7 +9,12 @@ import { join } from 'node:path';
 
 import { CI_MAX_SESSION_POLLS, waitSeconds } from '../core/ci.ts';
 import { ValidationError } from '../core/errors.ts';
-import { type Flake, integrateFirst, integrateFirstAdvice } from '../core/flake.ts';
+import {
+  type FailedTest,
+  type Flake,
+  integrateFirst,
+  integrateFirstAdvice,
+} from '../core/flake.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { COVERAGE_HEADING, coverageLine, type SensitiveReport } from '../core/sensitive.ts';
@@ -64,6 +69,7 @@ import { getTicket, waitingOn } from '../storage/tickets.ts';
 import { latestRun, listIntegrations } from '../storage/verification.ts';
 import { isPreReview } from './gates.ts';
 import { issue as ghIssue, isObservation, rerunsFor } from './github.ts';
+import { trackedTickets } from './flaky-tickets.ts';
 import { jobRepository } from './repo.ts';
 import { controllerTakesCi } from './runner-state.ts';
 import { type TicketJobRequest, ticketJobRequest } from './tickets.ts';
@@ -144,8 +150,11 @@ export interface Plan {
   verification: VerificationStatus | null;
   /** Sensitive paths in the job's diff, disabled tests, and policy drift; null without a diff. */
   sensitive: SensitiveReport | null;
-  /** Newest likely-flaky verification failure; null for finished jobs or after a newer pass. A label only. */
-  flake: Flake | null;
+  /**
+   * Newest likely-flaky verification failure; null for finished jobs or after a newer pass. A label
+   * only. Each test carries the open or in-progress ticket that tracks it (`trackedTickets`).
+   */
+  flake: (Omit<Flake, 'tests'> & { tests: (FailedTest & { ticket: number | null })[] }) | null;
   /** Most recent base integration attempt, if any. */
   integration: Integration | null;
   /** Rendered UI touched (decides whether UI reviewers run). */
@@ -514,7 +523,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
     checkoutDirty: existsSync(job.repoPath) ? (tryDirty(job.repoPath) ?? null) : null,
     verification,
     sensitive,
-    flake: currentFlakes(store).get(id) ?? null,
+    flake: trackedFlake(store, job.repo, currentFlakes(store).get(id) ?? null),
     integration,
     ui,
     agents: [],
@@ -1151,4 +1160,11 @@ export function checkReadonly(
     );
   }
   return { ok: true, fingerprint: actual };
+}
+
+/** The flag with each test's tracking ticket. */
+function trackedFlake(store: Store, repo: string, flake: Flake | null): Plan['flake'] {
+  if (!flake) return null;
+  const ids = trackedTickets(store, repo, flake.tests);
+  return { ...flake, tests: flake.tests.map((t, i) => ({ ...t, ticket: ids[i] ?? null })) };
 }

@@ -73,7 +73,36 @@ Every ticket records who filed it, once, at creation; no command edits it. `orig
   exits 3 and files nothing.
 - `person`: `orch ticket add` without a job, and every ticket the dashboard files (it ignores any
   origin fields a request sends).
-- `orch`: the follow-up `orch ticket split` writes.
+- `orch`: the follow-up `orch ticket split` writes, and the `bug` ticket orch files for a
+  recurring unreliable test (below).
+
+### Unreliable tests orch files
+
+After every finished `orch verify` run, failed or passed, orch looks at that run's sightings: the
+tests a failed run failed on, or the tests this job's earlier failed runs on a passed run's tree
+and policy failed on. A test qualifies when the history (`orch verify history`) over the last 7
+days classes it `intermittent` and it failed in at least 3 jobs. The rule is `flakyDecision` in
+`src/core/flaky-tickets.ts`, applied by `src/ops/flaky-tickets.ts`; decision
+[2026-12-03-orch-files-recurring-flaky-tests](decisions/2026-12-03-orch-files-recurring-flaky-tests.md).
+
+- The ticket is titled `Unreliable test: <file> > <name>`, and the repository's tickets are
+  matched to it with `findDuplicates`. An open or in-progress match (the lowest id) gets a
+  `ticket.note` naming the run, job and log; nothing new is filed. Else the most recently closed
+  `done` match decides: a sighting after its close (and, when its merged job recorded a merge
+  commit, on a head containing it) files a new ticket that names it and is linked `related`;
+  otherwise nothing. Only `dropped` or `duplicate` matches file nothing.
+- Priority: P1 when a job that failed on the test was escalated (`job.blocked`) at or after that
+  failure, else P2. An open ticket below P1 is raised to P1 on a P1 sighting; never lowered.
+- A new ticket is a `bug` in area `tests`, origin `orch`, with `originJob` the run's job,
+  `originTicket` that job's ticket, and `originCommit` the run's head. Its body and its
+  `ticket.created` event carry the run id; the body lists every failing run of the test in the
+  window (run, time, job, log). The agent rules below do not apply.
+- At most 5 such tickets per repository in the last 24 hours (a split's follow-up, which has no
+  `originJob`, does not count). A qualifying test that is not filed (cap, only dropped or
+  duplicate matches, not after the fix) leaves a `flaky.not-filed` event on the run's job. A
+  filing error leaves `flaky.filing-failed` and never changes the run's result.
+- An agent's later `orch ticket add` for the test is refused in favour of the tracked ticket (the
+  rule in Duplicates), and `orch factory next` shows its key on the `Flaky` line.
 
 Tickets filed before the field existed have no origin (`null`, shown as `unknown`), and no filter
 matches them. `list` (and `order`, `ready`, `blocked`, `next`) take `--origin person|agent|orch`,

@@ -67,7 +67,14 @@ import { git, tryGit } from '../git/run.ts';
 import { changesBetween, restoreHead, revertToBase } from '../git/worktree.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
-import { type Auth, authorize, getJob, listJobs, renewLease } from '../storage/jobs.ts';
+import {
+  type Auth,
+  authorize,
+  getJob,
+  listJobs,
+  recordEvent,
+  renewLease,
+} from '../storage/jobs.ts';
 import type { Job, RegressionRun, VerificationCheck, VerificationRun } from '../storage/schema.ts';
 import { getTicket } from '../storage/tickets.ts';
 import {
@@ -88,6 +95,7 @@ import {
   type RunDetail,
   startRun,
 } from '../storage/verification.ts';
+import { fileFlakyTickets } from './flaky-tickets.ts';
 import { startLoad } from './load.ts';
 import { repoFilter } from './tickets.ts';
 import { requireClean, type Tree, worktreeOf } from './tree.ts';
@@ -574,6 +582,7 @@ function runPolicy(
       : null;
   const refused =
     finished.status === 'passed' ? regressionRefusal(store, job, eff, wt.head, tree) : null;
+  fileFlakes(store, job, auth, finished);
   const first = checks.find((c) => c.required && c.status !== 'passed' && c.status !== 'pending');
   const behind = wt.behind ?? 0;
   const next =
@@ -598,6 +607,25 @@ function runPolicy(
     reused: false,
     regression,
   };
+}
+
+/**
+ * orch's tickets for recurring unreliable tests (`fileFlakyTickets`): a side effect that never
+ * changes the run's result. An error is recorded on the job, and only when that can be written.
+ */
+function fileFlakes(store: Store, job: Job, auth: Auth, finished: VerificationRun): void {
+  try {
+    fileFlakyTickets(store, job, auth, finished);
+  } catch (e) {
+    try {
+      recordEvent(store, job.id, { token: auth.token }, 'flaky.filing-failed', {
+        run: finished.id,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    } catch {
+      /* the run's evidence is already recorded; nothing else to do */
+    }
+  }
 }
 
 /**
@@ -862,12 +890,12 @@ export interface TestHistory {
 /** A failing test of one run, with its class over the window. */
 export type RunFailure = Pick<TestHistory, 'check' | 'file' | 'name' | 'class'>;
 
-const testKey = (r: { repo: string; check: string; file: string; name: string }): string =>
+export const testKey = (r: { repo: string; check: string; file: string; name: string }): string =>
   JSON.stringify([r.repo, r.check, r.file, r.name]);
 
 // ponytail: reads every failure and run row on each call; filter in SQL when the tables grow.
 /** Every recorded failure, and each test's history over the last `days`. */
-function histories(store: Store, days: number, nowMs: number) {
+export function histories(store: Store, days: number, nowMs: number) {
   const rows = allFailures(store.db);
   const treeKey = (r: { tree: string; configFingerprint: string }): string =>
     `${r.tree} ${r.configFingerprint}`;

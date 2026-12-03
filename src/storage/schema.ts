@@ -61,8 +61,9 @@ export const tickets = sqliteTable(
     body: text().notNull(),
     /**
      * Who filed it (core/tickets.ts TICKET_ORIGINS); null for a ticket older than the column.
-     * Written once at creation, never edited. The other four are set only for `agent`: the job
-     * it was filed from, that job's ticket, the job worktree's HEAD then, and the role when known.
+     * Written once at creation, never edited. The other four are set for `agent` (the job it was
+     * filed from, that job's ticket, the job worktree's HEAD then, and the role when known) and,
+     * without a role, for `orch`'s unreliable-test filings (the run's job, its ticket, its head).
      */
     origin: text().$type<TicketOrigin>(),
     originJob: text(),

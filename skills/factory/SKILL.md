@@ -175,6 +175,10 @@ agent's duplicate is refused (exit 1) naming the existing ticket: `orch ticket n
 `orch job wait <job> --on <key>` when this job needs it fixed first, or `--not-duplicate-of <key>`
 after reading it.
 
+Do not file a ticket for an unreliable test orch already tracks: orch files `Unreliable test:
+<file> > <name>` itself, and `orch factory next` shows its key on the `Flaky` line. Add what you
+found to that ticket with `orch ticket note <key>`, or run `orch job wait <job> --on <key>`.
+
 `orch` decides when an agent's ticket may run; the add output's `filing` says what it changed. A
 `bug` or `chore` is ready at once, its priority capped at the job's ticket's and never above P2.
 A `feature` is held: filed as a `question`, recorded but not run until a person changes its type.
