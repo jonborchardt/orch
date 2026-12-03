@@ -31,8 +31,9 @@ import {
   TERMINAL_STATUSES,
 } from '../../src/core/workflow.ts';
 import { currentChoices } from '../../src/ops/actions.ts';
-import { stranded } from '../../src/ops/run.ts';
-import { runnerSlots, slotName } from '../../src/ops/runner-state.ts';
+import type { ClaudeChild, LaunchInput } from '../../src/integrations/claude-session.ts';
+import { DISCARDED_REASON, stranded } from '../../src/ops/run.ts';
+import { attemptsOf, runnerSlots, slotName } from '../../src/ops/runner-state.ts';
 import { listTickets } from '../../src/ops/tickets.ts';
 import { findArtifact } from '../../src/storage/artifacts.ts';
 import type { Store } from '../../src/storage/client.ts';
@@ -60,7 +61,10 @@ export const INVARIANTS = {
   I7: 'I7-merged-ticket-checklist-passes-approval',
   I8: 'I8-answered-escalation-is-released',
   I9: 'I9-needs-human-only-when-a-person-must-decide',
-  I10: 'I10-session-holds-at-most-one-ticket-in-flight',
+  I10: 'I10-session-holds-at-most-two-tickets-in-flight',
+  I11: 'I11-ticket-in-flight-is-not-selected-again',
+  I12: 'I12-entry-leaves-only-with-its-result',
+  I13: 'I13-one-claude-child-at-a-time',
 } as const;
 
 export interface Violation {
@@ -191,18 +195,23 @@ export function checkInvariants(store: Store): Violation[] {
   const unfinished = jobs.filter((j) => !TERMINAL_STATUSES.includes(j.status));
   const ts = now();
 
-  // I10 (ticket 0288): a controller session holds at most one ticket in flight, and a finished
-  // session none.
+  // I10 (tickets 0288, 0352): a controller session holds at most two tickets in flight, and a
+  // session that finished none; one `orch stop` discarded keeps its entries on the record (they
+  // have no result). I11, on the record alone: no ticket is in flight twice.
   for (const slot of runnerSlots(store.paths)) {
     const s = slot.session;
     if (s === null) continue;
     const held = s.inFlight.map((e) => ticketKey(e.ticketId)).join(', ');
-    if (s.inFlight.length > 1 || (s.finished !== null && s.inFlight.length > 0)) {
+    const ended = s.finished !== null && s.finished.reason !== DISCARDED_REASON;
+    if (s.inFlight.length > 2 || (ended && s.inFlight.length > 0)) {
       bad(
         INVARIANTS.I10,
         `session ${slotName(slot)}`,
         `${s.finished === null ? 'is unfinished' : 'finished'} with ${held} in flight`,
       );
+    }
+    if (new Set(s.inFlight.map((e) => e.ticketId)).size < s.inFlight.length) {
+      bad(INVARIANTS.I11, `session ${slotName(slot)}`, `holds a ticket in flight twice: ${held}`);
     }
   }
 
@@ -373,9 +382,99 @@ export function checkInvariants(store: Store): Violation[] {
   return out;
 }
 
+type Launch = (input: LaunchInput) => ClaudeChild;
+
+/**
+ * The invariants only a sequence of looks can see (ticket 0352), over every controller slot:
+ * I11, a ticket that stays in flight is not taken again (its attempts do not grow); I12, an entry
+ * leaves the list only in a write that adds its result; I13, no Claude child is launched while
+ * another is alive. A scenario looks after every operation and after every step of a controller
+ * pass (`RunOptions.onStep`), and launches every pass's children through `launch`.
+ */
+export interface SessionWatch {
+  /** Everything broken so far. */
+  found: Violation[];
+  look(): void;
+  launch(inner: Launch): Launch;
+}
+
+export function watchSessions(store: Store): SessionWatch {
+  interface Seen {
+    session: string;
+    /** Per ticket in flight: its attempts, and when its last result ended (null: none). */
+    inFlight: Map<number, { attempts: number; endedAt: string | null }>;
+  }
+  const last = new Map<string, Seen>();
+  let live = 0;
+  const watch: SessionWatch = {
+    found: [],
+    look: () => {
+      for (const slot of runnerSlots(store.paths)) {
+        const s = slot.session;
+        const key = slot.key ?? '';
+        if (s === null) {
+          last.delete(key);
+          continue;
+        }
+        const subject = `session ${slotName(slot)}`;
+        const ended = (t: number) => s.results.find((r) => r.ticketId === t)?.endedAt ?? null;
+        const before = last.get(key);
+        // A record another session replaced is a new history.
+        for (const [t, was] of before?.session === (s.id ?? s.startedAt) ? before.inFlight : []) {
+          const still = s.inFlight.some((e) => e.ticketId === t);
+          if (still && attemptsOf(s, t) > was.attempts) {
+            watch.found.push({
+              invariant: INVARIANTS.I11,
+              subject,
+              detail: `took ticket ${ticketKey(t)} again while it was in flight`,
+            });
+          }
+          if (!still && (ended(t) === null || ended(t) === was.endedAt)) {
+            watch.found.push({
+              invariant: INVARIANTS.I12,
+              subject,
+              detail: `dropped ticket ${ticketKey(t)} from the tickets in flight without a result`,
+            });
+          }
+        }
+        last.set(key, {
+          session: s.id ?? s.startedAt,
+          inFlight: new Map(
+            s.inFlight.map((e) => [
+              e.ticketId,
+              { attempts: attemptsOf(s, e.ticketId), endedAt: ended(e.ticketId) },
+            ]),
+          ),
+        });
+      }
+    },
+    launch: (inner) => (input) => {
+      if (live > 0) {
+        watch.found.push({
+          invariant: INVARIANTS.I13,
+          subject: input.name,
+          detail: 'was launched while another Claude child was alive',
+        });
+      }
+      const child = inner(input);
+      live += 1;
+      void child.done.then(
+        () => (live -= 1),
+        () => (live -= 1),
+      );
+      return child;
+    },
+  };
+  return watch;
+}
+
 /** Throw when the store breaks an invariant, naming each and the operations that led there. */
-export function assertInvariants(store: Store, steps: readonly string[]): void {
-  const found = checkInvariants(store);
+export function assertInvariants(
+  store: Store,
+  steps: readonly string[],
+  watched: readonly Violation[] = [],
+): void {
+  const found = [...checkInvariants(store), ...watched];
   if (found.length === 0) return;
   throw new Error(
     [

@@ -15,9 +15,11 @@ import { statusColor, weight } from './theme.ts';
 const RUNNER_COLOR = { running: statusColor.running, interrupted: 'warning' } as const;
 const ROW_SX = { alignItems: 'center', flexWrap: 'wrap', overflowWrap: 'anywhere' } as const;
 
-/** One controller: its state, scope, ticket and job, stop requests, and what it does next. */
+/** One controller: its state, scope, each ticket in flight with its job, stop requests, and what it does next. */
 function ControllerLine({ c }: { c: ControllerStatus }) {
-  const cur = c.current;
+  // One ticket in flight is `current`, shown as it always was; two are listed in admission order.
+  const two = c.inFlight.length > 1;
+  const entries = two ? c.inFlight : c.current ? [c.current] : [];
   return (
     <Box role="group" aria-label={`Controller for ${c.scope}`} data-controller={c.scope}>
       <Stack direction="row" spacing={1} useFlexGap sx={ROW_SX}>
@@ -30,8 +32,8 @@ function ControllerLine({ c }: { c: ControllerStatus }) {
               ? `queue of ${c.scope}`
               : c.scope}
         </Typography>
-        {cur && (
-          <Typography>
+        {entries.map((cur) => (
+          <Typography key={cur.ticket} data-ticket={cur.ticket}>
             ticket <Link href={ticketHref(Number(cur.ticket))}>{cur.ticket}</Link>
             {cur.job && (
               <>
@@ -43,10 +45,18 @@ function ControllerLine({ c }: { c: ControllerStatus }) {
             )}
             {cur.repo && ` · ${cur.repo}`}
             {cur.waiting && ` · waiting for ${cur.waiting === 'human' ? 'a person' : cur.waiting}`}
+            {two && cur.childPid !== null && ' · has the Claude session'}
           </Typography>
-        )}
+        ))}
         {c.stop.now && <Chip color="warning" label="stop requested: now" />}
-        {c.stop.next && <Chip color="warning" label="stop requested: after this ticket" />}
+        {c.stop.next && (
+          <Chip
+            color="warning"
+            label={
+              two ? 'stop requested: after these tickets' : 'stop requested: after this ticket'
+            }
+          />
+        )}
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
         {c.next}

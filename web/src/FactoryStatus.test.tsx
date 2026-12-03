@@ -153,3 +153,65 @@ it('renders nothing before the first answer; a failure warns with its text, then
   expect(within(must()).queryByRole('status')).toBeNull();
   expect(must()).toHaveTextContent('Updated just now');
 });
+
+it('lists both tickets and jobs of a controller with two in flight (ticket 0352)', async () => {
+  const entry = (ticket: string, over: Record<string, unknown>) => ({
+    ticket,
+    pick: 'ready' as const,
+    job: `job-0000000${ticket.slice(-1)}`,
+    repo: 'github.com/acme/alpha',
+    stage: 'build' as const,
+    status: 'running' as const,
+    waiting: 'agent' as const,
+    childPid: null,
+    childAlive: false,
+    ...over,
+  });
+  const waitsForCi = entry('0409', { stage: 'ci', waiting: 'ci' });
+  const hasChild = entry('0412', { childPid: 77, childAlive: true });
+  const sentence =
+    'Run ticket 0412 through the factory; read CI for ticket 0409 and merge it when it passes; then exit.';
+  next = () =>
+    Promise.resolve({
+      ...IDLE,
+      controllers: [
+        {
+          key: 'k1',
+          scope: 'github.com/acme/alpha',
+          state: 'running',
+          pid: 42,
+          mode: 'queue',
+          repo: null,
+          startedAt: '2026-11-26T09:00:00.000Z',
+          stop: { next: true, now: false },
+          current: hasChild,
+          inFlight: [waitsForCi, hasChild],
+          wait: null,
+          next: sentence,
+        },
+      ],
+    });
+  render(<Header />);
+  await advance(0);
+  const r = must();
+  const rows = [...r.querySelectorAll('[data-ticket]')];
+  // Admission order, each with its ticket and job links and what it waits for.
+  expect(rows.map((x) => x.getAttribute('data-ticket'))).toEqual(['0409', '0412']);
+  expect(rows[0]).toHaveTextContent('ticket 0409 · job-00000009 at ci (running)');
+  expect(rows[0]).toHaveTextContent('waiting for ci');
+  expect(rows[0]).not.toHaveTextContent('has the Claude session');
+  expect(rows[1]).toHaveTextContent('ticket 0412 · job-00000002 at build (running)');
+  expect(rows[1]).toHaveTextContent('waiting for agent · has the Claude session');
+  for (const [ticket, job] of [
+    ['0409', 'job-00000009'],
+    ['0412', 'job-00000002'],
+  ] as const) {
+    expect(within(r).getByRole('link', { name: ticket })).toHaveAttribute(
+      'href',
+      `#/tickets/${String(Number(ticket))}`,
+    );
+    expect(within(r).getByRole('link', { name: job })).toHaveAttribute('href', `#/jobs/${job}`);
+  }
+  expect(r).toHaveTextContent('stop requested: after these tickets');
+  expect(r).toHaveTextContent(sentence);
+});

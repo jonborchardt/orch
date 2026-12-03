@@ -133,7 +133,8 @@ async function apply(w: World, step: Step, check?: Check): Promise<Applied> {
     return broke === null ? { kind: 'ok' } : { kind: 'failed', invariant: broke, message: broke };
   } catch (err) {
     if (err instanceof OrchError) return { kind: 'refused', why: err.message };
-    const broken = [...new Set(checkInvariants(w.store).map((v) => v.invariant))].sort();
+    const found = [...checkInvariants(w.store), ...w.s.watch.found];
+    const broken = [...new Set(found.map((v) => v.invariant))].sort();
     // `scenario()` appends every call it numbered, refused ones too; the caller prints the steps.
     const [message = ''] = String(err).split(HISTORY);
     return { kind: 'failed', invariant: broken.join('+') || 'crash', message };
@@ -165,6 +166,8 @@ const HEAD = 'a'.repeat(40);
 const MAX_TICKETS = 3;
 /** Controller passes of each kind per walk. */
 const MAX_PASSES = 1;
+/** `orch resume` passes per walk that offers them. */
+const MAX_RESUMES = 2;
 const BODIES = ['', '- [ ] one\n- [ ] two\n', '- [x] one\n'];
 const PRIORITIES = ['P1', 'P2', 'P3'];
 const CHOICES = [
@@ -275,8 +278,21 @@ const OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unknown[] 
   },
 };
 
+/**
+ * What a walk offers besides, when asked to (`WalkOptions.two`, ticket 0352): a session record
+ * with two tickets in flight, and `orch resume`, `orch stop`, and `orch stop next` on whatever
+ * session is open. Apart from `OFFERS`, so the walks of the seeds on record stay what they were.
+ */
+const TWO_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unknown[] | null }>> = {
+  twoEntries: { w: 6, args: (f) => withT(f, () => [t(f)]) },
+  resumePass: { w: 6, args: (f) => [{ child: pick(f, CHILD_KINDS) }] },
+  stop: { w: 3, args: (f) => [pick(f, ['now', 'next'])] },
+};
+
 /** The operations a walk can offer; the contract test holds every declared operation to it. */
-export const POOL = Object.keys(OFFERS) as OpName[];
+export const POOL = [...Object.keys(OFFERS), ...Object.keys(TWO_OFFERS)] as OpName[];
+/** What is done to a session with two tickets in flight (ticket 0352, docs/ci-overlap.md). */
+export const TWO_IN_FLIGHT = ['resume', 'stop', 'stop-next'] as const;
 
 /** An entry's harness operations, or why it has none yet and the ticket that adds them. */
 export type Covered = { ops: readonly OpName[] } | { exempt: string; ticket: string };
@@ -329,6 +345,12 @@ export const COVERAGE = {
     'merge-no-answer': PASSES,
     'github-refused': exempt('GitHub must refuse, and no operation scripts its answers'),
   },
+  /** `TWO_IN_FLIGHT` above: each on a record `twoEntries` wrote. */
+  twoInFlight: {
+    resume: { ops: ['twoEntries', 'resumePass'] },
+    stop: { ops: ['twoEntries', 'stop'] },
+    'stop-next': { ops: ['twoEntries', 'stop', 'resumePass'] },
+  },
 } satisfies Record<string, Record<string, Covered>>;
 
 /** What the declaration gets wrong for `entries`, one line each; empty when it holds. */
@@ -353,7 +375,10 @@ export function coverageProblems(
   }
   return out;
 }
-const WEIGHTED = POOL.flatMap((op) => Array<OpName>(OFFERS[op]?.w ?? 0).fill(op));
+const weighted = (offers: typeof OFFERS) =>
+  (Object.keys(offers) as OpName[]).flatMap((op) => Array<OpName>(offers[op]?.w ?? 0).fill(op));
+const WEIGHTED = weighted(OFFERS);
+const WEIGHTED_TWO = [...WEIGHTED, ...weighted(TWO_OFFERS)];
 
 const manualStart = ({ op, args }: Step) => op === 'lifecycle' && args[1] === 'start';
 /**
@@ -373,6 +398,8 @@ export interface WalkOptions {
   check?: Check;
   /** false: offer the candidates `KNOWN_DEFECTS` withholds. */
   steer?: boolean;
+  /** true: offer the two-in-flight operations as well (`TWO_OFFERS`). */
+  two?: boolean;
 }
 
 export interface Walk {
@@ -398,14 +425,15 @@ export async function walk(seed: number, w: World, o: WalkOptions = {}): Promise
       tickets: ticketIds(w.store).length,
       jobs: jobIds(w.store),
     };
-    const op = pick(f, WEIGHTED);
-    const args = OFFERS[op]?.args(f) ?? null;
+    const op = pick(f, o.two ? WEIGHTED_TWO : WEIGHTED);
+    const args = (OFFERS[op] ?? TWO_OFFERS[op])?.args(f) ?? null;
     if (args === null || args.some((a) => a === null || (Array.isArray(a) && a.includes(null))))
       continue;
     const step = { op, args };
     // A pass dispatches into a real worktree, seconds each: the walk's budget allows a few.
     const pass = op === 'controllerPass' || op === 'queuePass';
     if (pass && steps.filter((x) => x.op === op).length >= MAX_PASSES) continue;
+    if (op === 'resumePass' && steps.filter((x) => x.op === op).length >= MAX_RESUMES) continue;
     if (known.some((withheld) => withheld(step, f))) continue;
     const r = await apply(w, step, o.check);
     if (r.kind === 'ok' || r.kind === 'failed') steps.push(step);

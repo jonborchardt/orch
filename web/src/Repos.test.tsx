@@ -60,6 +60,7 @@ const controller = (over: Partial<ControllerStatus>): ControllerStatus => ({
   startedAt: '2026-11-28T09:00:00.000Z',
   stop: { next: false, now: false },
   current: null,
+  inFlight: [],
   wait: null,
   next: 'n',
   ...over,

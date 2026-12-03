@@ -11,6 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ticketKey } from '../../src/core/tickets.ts';
 import { now } from '../../src/core/workflow.ts';
 import { currentChoices } from '../../src/ops/actions.ts';
+import { DISCARDED_REASON } from '../../src/ops/run.ts';
 import { type RunnerSession, writeSession } from '../../src/ops/runner-state.ts';
 import { appendEvent } from '../../src/storage/events.ts';
 import { getJob, releaseJob, resumeJob } from '../../src/storage/jobs.ts';
@@ -277,7 +278,7 @@ describe('checkInvariants', () => {
     expect(broken().sort()).toEqual([base, clean, once].map((id) => [INVARIANTS.I9, id]).sort());
   });
 
-  it('I10: a session holds at most one ticket in flight, and a finished one none', () => {
+  it('I10: a session holds at most two tickets in flight, and a finished one none', () => {
     const at = now();
     const session: RunnerSession = {
       pid: 2 ** 31 - 1,
@@ -296,9 +297,15 @@ describe('checkInvariants', () => {
     expect(broken()).toEqual([]);
     const two = [...session.inFlight, { ticketId: 2, pick: 'ready' as const, jobId: null }];
     writeSession(store.paths, { ...session, inFlight: two });
+    expect(broken()).toEqual([]);
+    const three = [...two, { ticketId: 3, pick: 'ready' as const, jobId: null }];
+    writeSession(store.paths, { ...session, inFlight: three });
     expect(broken()).toEqual([[INVARIANTS.I10, 'session every repository']]);
     writeSession(store.paths, { ...session, finished: { at, reason: 'done' } });
     expect(broken()).toEqual([[INVARIANTS.I10, 'session every repository']]);
+    // A session `orch stop` discarded keeps its entries: they never got a result.
+    writeSession(store.paths, { ...session, finished: { at, reason: DISCARDED_REASON } });
+    expect(broken()).toEqual([]);
     writeSession(store.paths, { ...session, inFlight: [], finished: { at, reason: 'done' } });
     expect(broken()).toEqual([]);
   });

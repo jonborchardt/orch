@@ -4,9 +4,12 @@ The design of the first concurrent mode within a repository (ticket 0286, decisi
 [2026-12-02-ci-overlap-first-concurrent-mode](decisions/2026-12-02-ci-overlap-first-concurrent-mode.md),
 which holds the baseline and how a gain is judged).
 
-**Status: designed; steps 1 (0288, the `inFlight` list) and 2 (0350, the step loop) are built.** `orch` works one ticket at a
-time per repository, as `README.md` and `CLAUDE.md` say. Nothing below is behaviour until ticket 0289 lands, and after it single-job
-operation stays the default. Names of functions are those in `src/ops/run.ts` and
+**Status: designed; steps 1 (0288, the `inFlight` list), 2 (0350, the step loop), and 3 (0352, a
+session whose record holds two entries: the switching rule, stop, resume, status, and crash
+recovery) are built.** `orch` works one ticket at a time per repository, as `README.md` and
+`CLAUDE.md` say: nothing admits a second ticket and no setting exists, so two entries exist only
+in a record a test writes. Nothing below is reachable until ticket 0289 lands, and after it
+single-job operation stays the default. Names of functions are those in `src/ops/run.ts` and
 `src/ops/runner-state.ts` today.
 
 ## The mode
@@ -92,11 +95,16 @@ due again.
 
 - A **step** of a job with no child is one `reconcileCi` read or one `mergeJob` call, made as the
   job's owner and released afterwards, as `observeCi` does today for passed-over jobs. Then the
-  job is due again after the same interval as today. (Built with one difference: the lease of a
-  `ci` visit is taken at its first read and released when the visit ends, in `endVisit`, as
-  before ticket 0350. Releasing it after every read is left to ticket 0352.)
-- The loop steps every job that is due, gives the child slot by the switching rule, and admits by
-  the admission rule. While a child runs, and during any `waitOut`, each poll steps the other job.
+  job is due again after the same interval as today. (Built with one difference, decided in
+  ticket 0352: only a session whose record holds two entries claims and releases per read, so a
+  job with no child is unheld between steps; the read budget and failure counts of the visit stay
+  with the entry. A session with one entry keeps the visit-long lease it always had, taken at the
+  visit's first read and released in `endVisit`, so its claims and releases are unchanged. A visit
+  under way when a session drops to one entry stays per read; the next visit is visit-long. A
+  read that meets another session's lease ends the entry as `ownership`, never a takeover.)
+- The loop steps every job that is due, gives the child slot by the switching rule (`nextChild`
+  in `src/core/child-slot.ts`, asked only in `runLoop`, which awaits each child to its exit), and
+  admits by the admission rule. While a child runs, and during any `waitOut`, each poll steps the other job.
 - `run.ts` still performs no stage: it calls `dispatchJob`, `resumeFactoryJob`, `reconcileCi`, and
   `mergeJob`, and re-reads the job row at every step.
 

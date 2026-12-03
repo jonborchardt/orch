@@ -778,7 +778,9 @@ server validates.
   `{ controllers: ControllerStatus[], last, build, waiting, parked }`: `controllers` has one entry per
   open controller slot (one per repository, or the whole-queue one), live ones first, then by
   `startedAt`, each with `scope` (the repository as shown), `state` (`running` or
-  `interrupted`), `pid`, `mode`, `repo`, `startedAt`, `stop`, `current`, and `next`; `last` is
+  `interrupted`), `pid`, `mode`, `repo`, `startedAt`, `stop`, `current`, `inFlight` (every ticket
+  in flight in admission order, each shaped like `current`; one today, and `current` is then that
+  one; with two, `current` is the one with the Claude child or next to get it), and `next`; `last` is
   the session that ended last over every slot, with its `scope`; `build` appears once; `waiting`
   is the union over every slot's session, once per job; `parked` is the same tickets whose job
   waits on other tickets now (`orch status` prints a `waiting on` line for each, no `needs you`). With no open slot `controllers` is `[]`
@@ -786,7 +788,8 @@ server validates.
   `running` or `interrupted`; its mode (one ticket for `orch do`, or the queue of one repository
   or of every repository); the ticket key, job, stage, status, and repository in flight (links to
   ticket and job; only what `/api/runner` returns, so no ticket title); what it
-  waits for (`agent`, `ci`, `merge`, or a person); a requested stop (`now`, or after this ticket);
+  waits for (`agent`, `ci`, `merge`, or a person), once per ticket in flight when the record holds
+  two, saying which has the Claude session; a requested stop (`now`, or after this ticket);
   what happens next, in one sentence; and how the last finished session ended, with its reason and
   its done-of-attempted counts. There is no control here; the controller is started, stopped, and
   resumed from the CLI only. The strip does not list Claude sessions: each child's outcome is a
