@@ -208,8 +208,9 @@ orch factory config merge enable --repo ~/code/my-app   # let orch merge this re
 
 The readiness grade counts four facts: the policy has a required check that runs tests (its id or
 arguments contain `test` or `check`), and, read with `gh` when origin is on github.com, the base
-branch requires status checks, requires branches to be up to date (or uses a merge queue), and is
-protected. A = 4, B = 3, C = 2, D = 0 or 1; a fact GitHub would not answer is unknown and never
+branch requires status checks, requires branches to be up to date, and is
+protected. (A merge queue rule already on the branch counts as up to date, but orch cannot merge
+through a queue, so do not enable one for it.) A = 4, B = 3, C = 2, D = 0 or 1; a fact GitHub would not answer is unknown and never
 counts. `orch factory config merge` and the dashboard's Merge dialog show the same grade. It is
 advice only: it never changes an exit code, a gate, or a merge.
 
@@ -414,7 +415,8 @@ pins only the head), and orch does not close that window. It detects it after th
 confirms a merge, orch compares the merge commit's tree with the verified head's tree, and a
 mismatch (or a commit it cannot read) is recorded as an unverified merge, the ticket stays open, and
 the controller reports `unverified-merge`. GitHub's "require branches to be up to date" rule, or a
-merge queue rule, prevents it; the merge records which applied (`assurance`: `prevented` or
+merge queue rule, prevents it (orch does not merge through a queue: decision
+[2026-12-03-no-merge-queue-support](docs/decisions/2026-12-03-no-merge-queue-support.md)); the merge records which applied (`assurance`: `prevented` or
 `detected`). GitHub's free plan hides a private repository's required
 checks (HTTP 403), so every reported check must pass there. Ownership is advisory on the
 filesystem: a write outside the worktree is not counted as progress, but it is not prevented.

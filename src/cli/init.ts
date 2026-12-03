@@ -26,7 +26,7 @@ export const INIT_HELP = `Usage: orch init [--repo <path>] --command "<id>=<exec
                        executables on PATH? Exit 1 unless ready. Also prints a readiness
                        grade, A to D, counting four facts: a policy check that runs tests, and,
                        when origin is on github.com (read with gh), required status checks,
-                       up-to-date branches (or a merge queue), and protection on the base
+                       up-to-date branches, and protection on the base
                        branch. The grade is advice: it never changes the exit code.
                        Inside a Git repository it also prints "allowed", the --allowedTools a
                        factory session here gets (runnerClaudeArgs or the defaults, plus
