@@ -4,17 +4,18 @@
  * child slot. Each test kills the controller at one point, then runs `orch resume`. The kill is
  * an error thrown from a hook the controller calls there (its sleep, its log); a thrown error
  * unwinds a per-read claim, which a dead process would not, so that test claims the job again as
- * the dead controller before it resumes (as tests/crash-merge.test.ts does).
+ * the dead controller before it resumes (as tests/crash-merge.test.ts does). Tests (d) and (e)
+ * let the controller admit the second ticket itself (`maxJobsInFlight` at 2, ticket 0289).
  * Uses tests/two-fixture.ts.
  */
 import { describe, expect, it } from 'vitest';
 
 import { leaseExpired } from '../src/core/ownership.ts';
 import { now } from '../src/core/workflow.ts';
-import { RUNNER_SESSION, type RunOptions, stopSession } from '../src/ops/run.ts';
-import { showTicket } from '../src/ops/tickets.ts';
+import { RUNNER_SESSION, type RunOptions, startSession, stopSession } from '../src/ops/run.ts';
+import { addTicket, showTicket } from '../src/ops/tickets.ts';
 import { claimJob } from '../src/storage/jobs.ts';
-import { store } from './ci-fixture.ts';
+import { clone, store } from './ci-fixture.ts';
 import {
   children,
   dispatched,
@@ -26,7 +27,9 @@ import {
   killed,
   leases,
   merges,
+  overlap,
   passing,
+  QUICK,
   resume,
   session,
 } from './two-fixture.ts';
@@ -153,5 +156,50 @@ describe('a controller with two tickets in flight, killed and resumed', () => {
     const s = await resumed(t);
     expect(merges()).toHaveLength(1);
     expect(s.tickets.find((r) => r.ticketId === a.ticketId)).toMatchObject({ outcome: 'done' });
+  });
+
+  /**
+   * A queue run at 2 with A in ci and B ready, killed at B's line `crashAt` names; then resumed to
+   * the end of both, with stop next: no entry lost and one job per ticket.
+   */
+  async function admittedAndKilled(crashAt: (line: string, keyB: string) => boolean) {
+    const a = inCi();
+    const b = addTicket(store, { title: 'Admitted, then killed', repo: clone }).id;
+    const keyB = showTicket(store, b).ticket.key;
+    overlap(2);
+    const c = children(() => ({ hang: true }));
+    const log = (l: string) => (crashAt(l, keyB) ? crash() : undefined);
+    await expect(
+      startSession(store, { mode: 'queue', repo: clone }, { launch: c.launch, ...QUICK, log }),
+    ).rejects.toThrow(CRASH);
+    expect(c.calls).toEqual([]);
+    const record = killed();
+    expect(record.inFlight.map((e) => e.ticketId)).toEqual([a.ticketId, b]);
+    // A's visit-long lease went back at admission: it is unheld.
+    expect(job(a.jobId)).toMatchObject({ stage: 'ci', ownerSession: null });
+
+    passing(a.sha);
+    stopSession(store, 'next', 0);
+    const again = children();
+    const s = await resume(again);
+    expect(again.overlaps).toBe(0);
+    expect(jobsOf(a.ticketId).map((j) => j.id)).toEqual([a.jobId]);
+    expect(jobsOf(b)).toHaveLength(1);
+    expect(new Set(again.calls)).toEqual(new Set([jobsOf(b)[0]?.id]));
+    expect(s.tickets.find((r) => r.ticketId === a.ticketId)).toMatchObject({ outcome: 'done' });
+    expect(s.tickets.find((r) => r.ticketId === b)).toMatchObject({ code: 'no-progress' });
+    expect(merges()).toHaveLength(1);
+    return record;
+  }
+
+  it('(d) killed right after admission, before dispatch: resume dispatches it once (AC10)', async () => {
+    const record = await admittedAndKilled((l, keyB) => l.startsWith(`ticket ${keyB} [`));
+    expect(record.inFlight[1]?.jobId).toBeNull();
+  });
+
+  it('(e) killed right after the second job was dispatched: resume finds that job (AC10)', async () => {
+    const record = await admittedAndKilled((l) => l.endsWith(': dispatched'));
+    // The job id was not saved yet; the ticket's unfinished job is found, never a second one.
+    expect(record.inFlight[1]?.jobId).toBeNull();
   });
 });

@@ -558,6 +558,11 @@ export interface SessionLogEntry {
   mode: RunnerSession['mode'];
   scope: string | null;
   ticket: number | null;
+  /**
+   * The run's `maxJobsInFlight` (ticket 0289): the setting for a repository-scoped queue session,
+   * 1 otherwise. An entry without it (written before, or by a discard) counts as 1.
+   */
+  maxJobsInFlight?: number;
   /** `end` only, from here on; the counts are the session's totals so far, not this run's. */
   reason?: string;
   code?: string;
@@ -626,6 +631,7 @@ export function appendSessionLog(
     session: RunnerSession;
     build: string | null;
     end?: { code: string; reason: string } | undefined;
+    maxJobsInFlight?: number | undefined;
   },
   log: (line: string) => void = (line) => process.stderr.write(line + '\n'),
 ): void {
@@ -657,6 +663,7 @@ export function appendSessionLog(
       mode: session.mode,
       scope: session.scope ?? null,
       ticket: session.ticket,
+      ...(entry.maxJobsInFlight === undefined ? {} : { maxJobsInFlight: entry.maxJobsInFlight }),
       ...(end === undefined ? {} : { reason: end.reason, code: end.code, ...counts }),
     });
     const file = runnerPaths(paths, key).log;

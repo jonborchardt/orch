@@ -179,6 +179,38 @@ cd ~/code/my-app && orch start repo
 
 The same loop, restricted to the tickets of the repository containing the current directory.
 
+#### CI overlap
+
+A repository's controller can take the next ticket while a job waits for its CI verdict (ticket
+0289, [design](ci-overlap.md), decision
+[2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md)). It is **opt-in, per
+repository, and 1 is the default**. Set it in your own `<config>/factory.json`. It is never read
+from a repository, and there is no command that sets it:
+
+```json
+{ "maxJobsInFlight": { "github.com/acme/my-app": 2 } }
+```
+
+The value is 1 or 2 per repository identity; anything else makes the file invalid. At 2, only
+`orch start --repo` / `orch start repo` for that repository admits a second ticket. A whole-queue
+`orch start` and `orch do` keep one job in flight whatever the setting. A second ticket is admitted
+only when the one job in flight is in `ci`, running, with a PR, and its last CI read said to wait
+for a pending verdict (not `base-failing`, not a failed GitHub read). The job must also be past
+its pre-review pass, with no child alive, no wait under way, no `orch stop` or `orch stop next`
+pending, and a clean environment check. The ticket comes from the queue's usual order, so a ticket
+that depends on the one in flight is not ready and is never admitted. There is still one Claude
+session at a time. The first job is read and merged through `mergeJob` while the second one's
+session runs. The setting is read when the run starts or resumes. Lowering it to 1 stops further
+admission; it does not end a ticket already in flight.
+
+**The first use on a repository is a watched run**, the go or no-go test in
+[ci-overlap.md](ci-overlap.md#go-or-no-go). Run `orch start --repo` with the setting at 2 and a
+person present, until a ticket was delivered while another was in flight, and use `orch stop`,
+`orch stop next`, and `orch resume` once each with two jobs in flight. If two children were ever
+alive at once, a merge is unverified, an entry was lost, or a job needed a repair by hand, set it
+back to 1 and file a bug. Each run's setting is in the session log and on `runner.*` events, and
+`orch metrics --max-in-flight 1|2` compares the two.
+
 ### 6. `orch do <ticket-id>`: one ticket
 
 ```sh
@@ -207,8 +239,8 @@ and job in flight with stage, status, and repository, what it waits on (`agent`,
 controller waits (a limit, a slow checkout, or the empty queue: what for, and until when), any
 pending stop request, one
 sentence saying what happens next, and how the last finished session ended (its reason and the
-done-of-attempted count). A session whose record holds two tickets in flight (reachable only once
-ticket 0289 lands; `docs/ci-overlap.md`) prints the ticket, job, and waiting lines once per
+done-of-attempted count). A session whose record holds two tickets in flight (CI overlap, above;
+`docs/ci-overlap.md`) prints the ticket, job, and waiting lines once per
 ticket, in the order they were taken, and `--json` lists them in `inFlight`. Everything except the controller's own record is read from the job
 row. The dashboard's Tickets section shows the same, read-only, from `GET /api/runner`.
 
@@ -219,7 +251,8 @@ orch stop next
 ```
 
 Leaves a request (`<data>/runner.stop-next`) that the controller reads at the ticket boundary: the
-current ticket runs to its outcome, re-land included, and no further ticket is started. Against
+current ticket runs to its outcome, re-land included, and no further ticket is started (with CI
+overlap, both tickets in flight run to their outcome and nothing more is admitted). Against
 an interrupted session it is kept, so `orch resume` finishes the ticket in flight and exits.
 
 ### 9. `orch stop`: stop now
@@ -289,7 +322,8 @@ blank description is refused (exit 2) and nothing is created. `orch factory star
 creates the job for a ticket and marks the ticket in progress in the same transaction.
 
 Run a single job in the interactive session: it shows progress and you can type to it. A headless
-`claude -p` session cannot be messaged; for unattended work use the controller (`orch start`, `orch do <ticket>`), one ticket at a time.
+`claude -p` session cannot be messaged; for unattended work use the controller (`orch start`, `orch do <ticket>`), one ticket at a time
+(two for a repository with CI overlap on).
 Either way, `orch factory next` shows the session outside events on its next call (base moved, PR
 merged, cancelled) and any message left with `orch job notice post <id> --message "<text>"`, until
 the session acknowledges it ([workflow.md](workflow.md#session-notices)).
@@ -703,9 +737,11 @@ failures understandable:
 
 - **No permanent daemon.** `orch start` is a foreground command and everything ends with it.
   Nothing can keep an agent working unnoticed after you close the terminal.
-- **One ticket at a time per repository.** Serial work on one base branch needs no merge queue
-  and causes few conflicts. One controller per repository may run at once, since repositories
-  share no head; verifications still run one at a time on one machine.
+- **One ticket at a time per repository, two at most with CI overlap.** Serial work on one base
+  branch needs no merge queue and causes few conflicts. The opt-in CI overlap (above) admits a
+  second ticket only while the first waits for CI, with one Claude session at a time and merges
+  still serial through `mergeJob`. One controller per repository may run at once, since
+  repositories share no head; verifications still run one at a time on one machine.
 - **No unlimited retries.** Every automatic recovery has a budget (above). An endless loop becomes
   a ticket that waits for a person, with the reason recorded.
 - **No bypass of required CI or merge verification.** No flag skips a gate; the merge is pinned

@@ -4,13 +4,13 @@ The design of the first concurrent mode within a repository (ticket 0286, decisi
 [2026-12-02-ci-overlap-first-concurrent-mode](decisions/2026-12-02-ci-overlap-first-concurrent-mode.md),
 which holds the baseline and how a gain is judged).
 
-**Status: designed; steps 1 (0288, the `inFlight` list), 2 (0350, the step loop), and 3 (0352, a
-session whose record holds two entries: the switching rule, stop, resume, status, and crash
-recovery) are built.** `orch` works one ticket at a time per repository, as `README.md` and
-`CLAUDE.md` say: nothing admits a second ticket and no setting exists, so two entries exist only
-in a record a test writes. Nothing below is reachable until ticket 0289 lands, and after it
-single-job operation stays the default. Names of functions are those in `src/ops/run.ts` and
-`src/ops/runner-state.ts` today.
+**Status: built** (steps 1 to 5: 0288, 0350, 0352, 0287, 0351, and 0289, which adds the setting
+and admission; decision
+[2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md)). The mode is opt-in per
+repository and single-job operation stays the default; the first use on a repository is the
+watched run under "Go or no-go". Steps 6 and 7 (0290, 0291) are not built. Names of functions are
+those in `src/ops/run.ts` and `src/ops/runner-state.ts` today; the admission rule is `admits` in
+`src/core/admission.ts`.
 
 ## The mode
 

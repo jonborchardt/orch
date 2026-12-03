@@ -85,6 +85,12 @@ export interface FactoryConfig {
   extraAllowedTools: string[];
   /** Tool rules added only for the repository with that identity (`github.com/owner/name`). */
   repoAllowedTools: Record<string, string[]>;
+  /**
+   * Jobs a repository-scoped `orch start` may have in flight, by repository identity: 2 admits a
+   * second ticket while the first waits for CI (`admits` in `core/admission.ts`, decision
+   * 2026-12-03-ci-overlap-mode). A missing identity is 1. Only from the user's file.
+   */
+  maxJobsInFlight: Record<string, 1 | 2>;
 }
 
 /**
@@ -112,6 +118,7 @@ export const DEFAULT_CONFIG: FactoryConfig = {
   runnerClaudeArgs: [...DEFAULT_RUNNER_CLAUDE_ARGS],
   extraAllowedTools: [],
   repoAllowedTools: {},
+  maxJobsInFlight: {},
 };
 
 /** Tool rules: non-empty strings that never start with "-", so a rule cannot become a flag. */
@@ -275,6 +282,19 @@ export function parseConfig(raw: unknown): FactoryConfig {
         for (const [repo, rules] of Object.entries(value as Record<string, unknown>)) {
           config.repoAllowedTools[repo] = toolRules(rules, `repoAllowedTools.${repo}`);
         }
+        break;
+      }
+      case 'maxJobsInFlight': {
+        const entries =
+          typeof value === 'object' && value !== null && !Array.isArray(value)
+            ? Object.entries(value as Record<string, unknown>)
+            : null;
+        if (!entries?.every(([id, n]) => id !== '' && (n === 1 || n === 2))) {
+          throw new ValidationError(
+            'factory.json: "maxJobsInFlight" must be an object of repository identity -> 1 or 2',
+          );
+        }
+        config.maxJobsInFlight = Object.fromEntries(entries) as Record<string, 1 | 2>;
         break;
       }
       default:

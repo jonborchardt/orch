@@ -16,7 +16,7 @@ import { oneOf } from './args.ts';
 
 export const METRICS_HELP = `Usage: orch metrics [--repo <path|identity|name>] [--since <date>] [--until <date>]
                     [--type ${TICKET_TYPES.join('|')}] [--mode ${JOB_MODES.join('|')}]
-                    [--build <commit prefix>] [--json]
+                    [--build <commit prefix>] [--max-in-flight 1|2] [--json]
 
 Factory-level measurements computed from what orch already records. Read-only. Every metric's
 definition, source, and denominator is in docs/metrics.md.
@@ -29,6 +29,9 @@ definition, source, and denominator is in docs/metrics.md.
   --mode    Only jobs of this mode
   --build   Only controller runs of builds whose commit starts with this prefix, and only jobs
             a controller of such a build ran
+  --max-in-flight
+            Only controller runs whose maxJobsInFlight was this, and only jobs such a run gave
+            a Claude session; a run or job recorded before the setting existed counts as 1
 
 Controller sessions come from each controller slot's session log. --type and --mode do not
 apply to them (a run has no ticket type or job mode), so under either the delivered rate puts a
@@ -51,6 +54,11 @@ function instant(value: string | undefined, flag: string): string | undefined {
   return new Date(value).toISOString();
 }
 
+function maxInFlight(value: string | undefined): 1 | 2 | undefined {
+  const v = oneOf(value, ['1', '2'], '--max-in-flight');
+  return v === undefined ? undefined : v === '1' ? 1 : 2;
+}
+
 export function runMetrics(
   store: Store,
   args: string[],
@@ -61,6 +69,7 @@ export function runMetrics(
     type?: string;
     mode?: string;
     build?: string;
+    'max-in-flight'?: string;
   },
 ): Metrics {
   if (args.length > 0)
@@ -78,6 +87,7 @@ export function runMetrics(
     type: oneOf(o.type, TICKET_TYPES, '--type'),
     mode: oneOf(o.mode, JOB_MODES, '--mode'),
     build: o.build,
+    maxInFlight: maxInFlight(o['max-in-flight']),
   });
 }
 
@@ -177,7 +187,7 @@ function formatCorrectives(m: Metrics): string[] {
 
 export function formatMetrics(m: Metrics): string {
   const f = m.filters;
-  const filters = Object.entries(f).flatMap(([k, v]) => (v == null ? [] : [`${k}=${v}`]));
+  const filters = Object.entries(f).flatMap(([k, v]) => (v == null ? [] : [`${k}=${String(v)}`]));
   const v = m.verification;
   const rate = m.unattended.rate === null ? 'n/a' : `${(m.unattended.rate * 100).toFixed(1)}%`;
   return [

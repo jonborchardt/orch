@@ -10,6 +10,7 @@ orch metrics                                  # the whole history
 orch metrics --since 2026-11-21 --until 2026-11-28
 orch metrics --repo orch --type bug --mode full --json
 orch metrics --build 8cdae79                  # controller runs of that build, and their jobs
+orch metrics --max-in-flight 2                # runs with CI overlap on, and the jobs they ran
 ```
 
 The read model is `metrics()` in `src/ops/metrics.ts`; `src/cli/metrics.ts` parses and prints.
@@ -151,7 +152,7 @@ Nothing earlier is back-filled or estimated: a value whose field was not recorde
 
 ### Filters on these values
 
-- `--repo`, `--since`/`--until`, and `--build` apply to everything. `--repo` is resolved to job
+- `--repo`, `--since`/`--until`, `--build`, and `--max-in-flight` apply to everything. `--repo` is resolved to job
   identities as above; each identity maps to a controller slot as the dashboard's Repos row does
   (`repoSlots` in `src/ops/repo.ts`). A run counts for the repository when its slot is that slot or
   the unscoped (whole-queue) one, so whole-queue hours count for every repository and a
@@ -160,6 +161,10 @@ Nothing earlier is back-filled or estimated: a value whose field was not recorde
 - `--build <prefix>` keeps runs whose `build` starts with the prefix (sessions and ends follow their
   runs; an end that closes no run follows the session's last run), and jobs with a
   `runner.session` event whose `buildCommit` starts with it.
+- `--max-in-flight 1|2` keeps runs whose opening session log entry has that `maxJobsInFlight`
+  (ticket 0289; ends follow their runs as for `--build`), and jobs with a `runner.session` event
+  that has it. An entry or payload without the field counts as 1: records from before the
+  setting, and every `runner.*` payload of a run at 1. Any other value exits 2.
 - `--type` and `--mode` narrow only the cohort values (delivered tickets, costs, interventions,
   build split, verification wait, failure by load). A run has no ticket type or job mode, so the
   session values ignore them, and `sessions.filtersIgnored` and the text say so. Under either, the

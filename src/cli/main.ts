@@ -232,6 +232,7 @@ export async function main(argv: string[]): Promise<number> {
         until: str,
         mode: str,
         build: str,
+        'max-in-flight': str,
         // verify history
         test: str,
         days: str,

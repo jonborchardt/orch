@@ -91,3 +91,5 @@ POSIX group kill and real GitHub remain untested ([../runner-validation.md](../r
 Claude installed as a `.cmd` shim is refused, because the prompt
 cannot be passed through `cmd.exe` safely. The child-alive check knows only a PID and the boot
 time; a reused PID reads as alive until `--force`.
+
+**Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).

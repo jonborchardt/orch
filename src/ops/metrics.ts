@@ -38,6 +38,11 @@ export interface MetricsFilter {
   mode?: JobMode | undefined;
   /** A build-commit prefix: controller runs of that build, and jobs a controller of it ran. */
   build?: string | undefined;
+  /**
+   * Controller runs whose `maxJobsInFlight` was this, and jobs such a run gave a Claude session; a
+   * record without the field counts as 1 (ticket 0289).
+   */
+  maxInFlight?: 1 | 2 | undefined;
 }
 
 /** A time cost: `count` items; `ms` sums the `n` samples measured out of `of` (null for none). */
@@ -294,11 +299,15 @@ export const failedRun = (row: VerificationRun): boolean => row.status === 'fail
 function sessionsOf(
   paths: RuntimePaths,
   inScope: (key: string | undefined) => boolean,
-  build: string | undefined,
+  filter: Pick<MetricsFilter, 'build' | 'maxInFlight'>,
   lo: number,
   hi: number,
 ): Omit<Sessions, 'filtersIgnored' | 'unresolved'> {
-  const ofBuild = (b: string | null) => build === undefined || (b ?? '').startsWith(build);
+  const { build, maxInFlight } = filter;
+  const narrowed = build !== undefined || maxInFlight !== undefined;
+  const ofRun = (open: SessionLogEntry) =>
+    (build === undefined || (open.build ?? '').startsWith(build)) &&
+    (maxInFlight === undefined || (open.maxJobsInFlight ?? 1) === maxInFlight);
   let first = Infinity;
   const rows: RunRow[] = [];
   const ends: SessionLogEntry[] = [];
@@ -314,20 +323,20 @@ function sessionsOf(
         open = e;
       } else if (open !== null) {
         runs.push({ open, end: e });
-        if (ofBuild(open.build)) ends.push(e);
+        if (ofRun(open)) ends.push(e);
         last = open;
         open = null;
       } else {
         // An end with no run open (a discard after an interrupted run) follows the session's last run.
         const run = last !== null && last.session === e.session ? last : null;
-        if (build === undefined || (run !== null && ofBuild(run.build))) ends.push(e);
+        if (!narrowed || (run !== null && ofRun(run))) ends.push(e);
       }
     }
     if (open !== null) runs.push({ open, end: null });
     for (const r of runs) {
       const start = Date.parse(r.open.at);
       const end = r.end === null ? null : Date.parse(r.end.at);
-      if (!ofBuild(r.open.build) || start >= hi || (end !== null && end < lo)) continue;
+      if (!ofRun(r.open) || start >= hi || (end !== null && end < lo)) continue;
       rows.push({
         slot: key ?? null,
         session: r.open.session,
@@ -586,6 +595,14 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       ),
     );
   }
+  const max = filter.maxInFlight;
+  if (max !== undefined) {
+    jobs = jobs.filter((j) =>
+      eventsOf(j).some(
+        (e) => e.type === 'runner.session' && (e.payload['maxJobsInFlight'] ?? 1) === max,
+      ),
+    );
+  }
   // A finished job with no recorded finish time (NaN) belongs to the whole history only.
   const cohort = jobs.filter((j) => {
     const t = finishedAt(j, eventsOf(j));
@@ -726,7 +743,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       : {
           filtersIgnored,
           unresolved: [],
-          ...sessionsOf(store.paths, slots.inScope, build, since ?? -Infinity, until ?? Infinity),
+          ...sessionsOf(store.paths, slots.inScope, filter, since ?? -Infinity, until ?? Infinity),
         };
 
   // Delivered tickets: each one's first verified ticket merge among completed cohort jobs.
@@ -761,6 +778,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       type: filter.type ?? null,
       mode: filter.mode ?? null,
       build: filter.build ?? null,
+      maxInFlight: filter.maxInFlight ?? null,
     },
     jobs: {
       finished: cohort.length,

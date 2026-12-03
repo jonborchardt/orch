@@ -5,6 +5,9 @@
  * state names the operations that led to it. No rule lives here: what an operation may do is
  * production's to refuse.
  */
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
 import { eq } from 'drizzle-orm';
 
 import { jobArtifactDir } from '../../src/core/paths.ts';
@@ -17,7 +20,7 @@ import {
   type Stage,
 } from '../../src/core/workflow.ts';
 import { type ActionInput, dashboardAction, type DashboardAction } from '../../src/ops/actions.ts';
-import { resumeFactoryJob } from '../../src/ops/factory.ts';
+import { configPath, resumeFactoryJob } from '../../src/ops/factory.ts';
 import { ValidationError } from '../../src/core/errors.ts';
 import { TERMINAL_STATUSES } from '../../src/core/workflow.ts';
 import { runnerScope } from '../../src/ops/repo.ts';
@@ -221,6 +224,26 @@ const OPS = {
   queuePass: (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) =>
     startSession(c.store, { mode: 'queue', repo: c.repo }, pass(c, launch, opts)),
 
+  /**
+   * One queue pass with the user's `maxJobsInFlight` at 2 for the repository (ticket 0289): the
+   * controller may admit a second ticket while its one job waits for CI. The user's file is put
+   * back as it was afterwards, so every other pass runs at 1.
+   */
+  overlapPass: async (c: Ctx, launch: NonNullable<RunOptions['launch']>) => {
+    const file = configPath(c.store);
+    const before = existsSync(file) ? readFileSync(file, 'utf8') : null;
+    const raw = before === null ? {} : (JSON.parse(before) as object);
+    const maxJobsInFlight = { [runnerScope(c.repo).name]: 2 };
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ ...raw, maxJobsInFlight }));
+    try {
+      return await startSession(c.store, { mode: 'queue', repo: c.repo }, pass(c, launch));
+    } finally {
+      if (before === null) rmSync(file);
+      else writeFileSync(file, before);
+    }
+  },
+
   /** `orch stop` (`now`) or `orch stop next` from a terminal; it never waits for the controller. */
   stop: (c: Ctx, which: 'now' | 'next') => stopSession(c.store, which, 0),
   /** `orch resume` of the interrupted session, with a scripted Claude child and no waits. */
@@ -229,7 +252,7 @@ const OPS = {
   /**
    * The record a killed controller of the repository's queue leaves with tickets `a` and `b` in
    * flight, each with its unfinished job if it has one (ticket 0352). A file write, not a
-   * production call: nothing admits a second ticket until ticket 0289. Refused while any session
+   * production call (`overlapPass` is the one that admits a second ticket). Refused while any session
    * is open, as a start would be.
    */
   twoEntries: (c: Ctx, a: number, b: number) => {
@@ -282,8 +305,8 @@ export const MULTI_OPS: readonly OpName[] = [
   'factoryResume',
   'queuePass',
 ];
-/** The operations ticket 0352 added: two.test.ts uses each, sequences.test.ts none. */
-export const TWO_OPS: readonly OpName[] = ['twoEntries'];
+/** The operations tickets 0352 and 0289 added: two.test.ts uses each, sequences.test.ts none. */
+export const TWO_OPS: readonly OpName[] = ['twoEntries', 'overlapPass'];
 /** Every operation a scenario in this test file has called (Vitest loads this module per file). */
 export const usedOps = new Set<string>();
 

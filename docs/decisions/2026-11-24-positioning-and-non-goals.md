@@ -35,3 +35,5 @@ Non-goals, which a ticket or reviewer can cite to decline a feature:
 **Why.** Per [landscape.md](../landscape.md), other tools are already stronger at breadth (more
 agents, hosts, or people), so a feature that adds breadth without proof competes where `orch` is
 weak, and one that weakens a gate gives up the position itself.
+
+**Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).

@@ -1,5 +1,5 @@
 /**
- * Nothing admits a second ticket (ticket 0352; the setting is ticket 0289): a queue run whose
+ * With `maxJobsInFlight` absent (1), nothing admits a second ticket (tickets 0352, 0289): a queue run whose
  * one job waits in `ci` takes nothing else, however ready the next ticket is, and its `ci` visit
  * keeps the one lease it always had. Uses tests/two-fixture.ts for the job, with one entry.
  */

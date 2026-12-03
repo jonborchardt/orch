@@ -125,8 +125,12 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   2026-11-27-controller-waits-for-slow-git,
   [2026-12-01-controller-waits-for-self-clearing-work](docs/decisions/2026-12-01-controller-waits-for-self-clearing-work.md)).
 - Only the factory controller starts a Claude process, and only through `launchClaude` in
-  `src/integrations/claude-session.ts`: one headless `/factory <job>` child at a time, for the
-  ticket it is working on (decision 2026-11-21-foreground-factory-runner). There is at most one
+  `src/integrations/claude-session.ts`: one headless `/factory <job>` child at a time, for a
+  ticket it is working on (decision 2026-11-21-foreground-factory-runner). A repository-scoped
+  `orch start` works one ticket at a time unless the user's `maxJobsInFlight` for that repository
+  is 2: then the pure rule `admits` in `src/core/admission.ts` alone may admit a second ticket
+  while the first waits for CI, still with one child (decision
+  [2026-12-03-ci-overlap-mode](docs/decisions/2026-12-03-ci-overlap-mode.md)). There is at most one
   controller per repository, each in its own slot of `src/ops/runner-state.ts`, and a controller
   for the whole queue runs alone (decision 2026-11-25-one-controller-per-repository).
   `runnerScope` and `scopesOverlap` in `src/ops/repo.ts` are the only place that decides a
@@ -138,8 +142,9 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   a job it records on that job as `runner.session` and `runner.stopped` events (decision
   2026-11-21-runner-evidence-on-the-job), from the one exit of a ticket (`out` in `src/ops/run.ts`), only on a job it holds
   or nobody holds; they are evidence, and nothing may decide from them. Do not detach
-  it, start it from the dashboard or another command, message a session, run two tickets at once
-  within one controller or two controllers on one repository, or signal a PID read from a file.
+  it, start it from the dashboard or another command, message a session, run two Claude children
+  or more than two tickets at once, admit a second ticket except through `admits`, run two
+  controllers on one repository, or signal a PID read from a file.
   The one way a controller process starts another is `handOff` in `src/ops/run.ts`: after an
   `orch-rebuilt` halt has released the slot, it runs the installed build's `orch resume` for that
   slot as one foreground child (`runForeground` in `src/core/exec.ts`), waits, and exits with its
