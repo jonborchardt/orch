@@ -534,7 +534,7 @@ export function controllerContinues(
  * Whether a live controller takes the job's `ci` stage: some slot's unfinished session is on this
  * job, has started a child for it, and that slot's live lock holder is the session's controller.
  * Read-only; `planJob` asks this so the child releases at the first pending observation and the
- * controller's `pollCi` waits for CI without spending a Claude turn.
+ * controller's loop (`step` in run.ts) waits for CI without spending a Claude turn.
  */
 export function controllerTakesCi(paths: RuntimePaths, job: { id: string }): boolean {
   return runnerSlots(paths).some(

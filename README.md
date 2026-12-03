@@ -136,7 +136,7 @@ flowchart TD
     O -->|"stopped by orch stop"| Z["Exit; orch resume continues"]
 ```
 
-What the code guarantees (`drive` and `runQueue` in `src/ops/run.ts`):
+What the code guarantees (`drive` and `runLoop` in `src/ops/run.ts`):
 
 - one controller per repository, enforced by a lock per repository; a second one for the same
   repository is refused, and a controller for the whole queue (`orch start`) runs alone;

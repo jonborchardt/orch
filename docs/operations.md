@@ -337,7 +337,7 @@ token needed for a finished job); the branch is kept.
 | crash, reboot    | never                       | may survive the controller                   | its lease lapses                    | `orch status` says `interrupted`; `orch resume` |
 
 `orch resume` never trusts what was in flight: it reads the ticket's jobs, the job row, and
-GitHub again, so continuing is the same as calling `runTicket` once more. Only the stage that was
+GitHub again, so continuing is the same as taking the ticket once more (`runLoop`). Only the stage that was
 interrupted is redone, from its registered artifacts.
 
 ### A Claude process that may have survived
