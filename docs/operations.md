@@ -166,7 +166,8 @@ job still waiting in needs-human leads with what is needed and one line per choi
 in the JSON);
 **Passed over**, each skipped ticket and other unfinished result, with why (and, when a run over
 every repository suspended one, **Suspended repositories** with the code and reason; `suspended`
-in the JSON); and the cost of each
+in the JSON; and, under CI overlap, **Taken out of order** with each ready ticket taken ahead of
+earlier ones that share an area with a ticket in flight; `outOfOrder` in the JSON); and the cost of each
 merged ticket's result job only (after a re-land, the re-land job): the summed `runner.session`
 seconds and recorded token counts, or "not recorded". Nothing estimates it, and nothing decides
 from it.

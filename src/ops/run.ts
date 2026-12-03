@@ -19,7 +19,13 @@ import {
   UsageError,
   ValidationError,
 } from '../core/errors.ts';
-import { type AdmissionFacts, admits } from '../core/admission.ts';
+import {
+  type AdmissionFacts,
+  admits,
+  type OutOfOrder,
+  outOfOrderLine,
+  preferIndependent,
+} from '../core/admission.ts';
 import { nextChild, type SlotEntry } from '../core/child-slot.ts';
 import { apiUnreachable, claudeLimit, limitUntil } from '../core/claude-limit.ts';
 import { runForeground } from '../core/exec.ts';
@@ -250,6 +256,8 @@ export interface RunSummary {
   elapsedSeconds: number;
   tickets: TicketResult[];
   skipped: RunnerSession['skipped'];
+  /** Ready tickets taken ahead of earlier ones beside a ticket in flight (`preferIndependent`). */
+  outOfOrder?: OutOfOrder[] | undefined;
   /** The `done` tickets with the evidence of their result job: display only, nothing decides from it. */
   merged: MergedTicket[];
   /** Tickets whose job still waits in needs-human, with its choices: display only, like `merged`. */
@@ -1689,8 +1697,12 @@ export function queueNext(store: Store, session: RunnerSession) {
   const resume = orderTickets(inProgress.map((t) => ({ ...t, status: 'open' as const }))).find(
     (t) => open(t) && stranded(store, t.activeJob),
   );
-  const next = resume ?? listTickets(store, { view: 'ready', ...scope }).tickets.find(open);
-  return { passed, resume, next };
+  if (resume !== undefined) return { passed, resume, next: resume, outOfOrder: null };
+  // Beside a ticket in flight, independent work first (`preferIndependent`); it only reorders.
+  const ready = listTickets(store, { view: 'ready', ...scope }).tickets.filter(open);
+  const inFlight = session.inFlight.map((e) => showTicket(store, e.ticketId).ticket);
+  const preferred = preferIndependent(ready, inFlight);
+  return { passed, resume, next: preferred?.chosen, outOfOrder: preferred?.note ?? null };
 }
 
 /**
@@ -1820,8 +1832,13 @@ async function takeNext(
     await take(run, again.ticketId, 'resume', 'again');
     return null;
   }
-  const { passed, resume, next } = queueNext(store, session);
+  const { passed, resume, next, outOfOrder } = queueNext(store, session);
   if (next === undefined) return passed;
+  if (outOfOrder !== null) {
+    run.log(`ticket ${outOfOrderLine(outOfOrder)}`);
+    // Saved by `take`, with the ticket it is about.
+    session.outOfOrder = [...(session.outOfOrder ?? []), outOfOrder];
+  }
   run.log(
     resume === undefined
       ? `ticket ${next.key}: new from ready${as}`
@@ -2028,6 +2045,7 @@ function summarize(
     elapsedSeconds: Math.round((Date.now() - Date.parse(session.startedAt)) / 1000),
     tickets: session.results,
     skipped: session.skipped,
+    outOfOrder: session.outOfOrder ?? [],
     merged: session.results
       .filter(
         (r): r is TicketResult & { jobId: string } => r.outcome === 'done' && r.jobId !== null,

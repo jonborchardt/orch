@@ -36,6 +36,7 @@ import {
   judgeAt,
 } from '../core/roles.ts';
 import { SESSION_EVENT, type SessionRef } from '../core/session.ts';
+import type { OtherMerge, OverlapRecord } from '../core/overlap.ts';
 import type { Authority } from '../core/verification.ts';
 import {
   type Action,
@@ -494,21 +495,27 @@ export function baseReopens(db: Db, id: string): Record<BaseMoveKind, number> {
   return counts;
 }
 
-/** The merge commits of verified `pr.merged` evidence (`ok` and `verified`) of the jobs of `repo`. */
-export function verifiedMergeCommits(db: Db, repo: string): Set<string> {
+/** The verified `pr.merged` evidence (`ok` and `verified`) of the jobs of `repo`, oldest first. */
+export function verifiedMerges(db: Db, repo: string): OtherMerge[] {
   const rows = db
-    .select({ payload: events.payload })
+    .select({ jobId: events.jobId, payload: events.payload, at: events.createdAt })
     .from(events)
     .innerJoin(jobs, eq(events.jobId, jobs.id))
     .where(and(eq(jobs.repo, repo), eq(events.type, 'pr.merged')))
+    .orderBy(events.id)
     .all();
-  return new Set(
-    rows.flatMap(({ payload: p }) =>
-      p['ok'] === true && p['verified'] === true && typeof p['mergeCommit'] === 'string'
-        ? [p['mergeCommit']]
-        : [],
-    ),
-  );
+  return rows.flatMap(({ jobId, payload: p, at }) => {
+    const commit = p['mergeCommit'];
+    const ticketId = typeof p['ticketId'] === 'number' ? p['ticketId'] : null;
+    return p['ok'] === true && p['verified'] === true && typeof commit === 'string'
+      ? [{ jobId, ticketId, mergeCommit: commit, at }]
+      : [];
+  });
+}
+
+/** The merge commits of the verified merges of the jobs of `repo` (`verifiedMerges`). */
+export function verifiedMergeCommits(db: Db, repo: string): Set<string> {
+  return new Set(verifiedMerges(db, repo).map((m) => m.mergeCommit));
 }
 
 /**
@@ -1013,7 +1020,14 @@ export interface MergeRecord {
  * part. The first evidence for a merge commit is final: a repeat settles the ticket from it, never
  * from a fresh comparison.
  */
-function planMerge(tx: Db, job: Job, fresh: ConfirmedMerge, ts: string, write: boolean) {
+function planMerge(
+  tx: Db,
+  job: Job,
+  fresh: ConfirmedMerge,
+  ts: string,
+  write: boolean,
+  overlap: OverlapRecord | null = null,
+) {
   if (!job.prUrl) throw new ValidationError('No PR recorded for this job.');
   const prior = recordedMerge(tx, job.id, fresh.mergeCommit);
   const m = prior ?? fresh;
@@ -1040,6 +1054,8 @@ function planMerge(tx: Db, job: Job, fresh: ConfirmedMerge, ts: string, write: b
             ticketId: job.ticketId,
           },
         },
+        // What merging under other jobs cost this one (core/overlap.ts): once, with the evidence.
+        ...(overlap === null ? [] : [{ type: 'job.overlap', payload: { ...overlap } }]),
       ];
   const ticket =
     job.ticketId === null
@@ -1069,13 +1085,19 @@ export function pendingMerge(db: Db, id: string, m: ConfirmedMerge): MergeRecord
 /**
  * Record a merge GitHub confirmed, in one transaction: `prState: merged`, the evidence event
  * (`pr.merged` with the merged head, the merge commit, the verified head, and the base), and the
- * job's ticket (`settleTicketForMerge`). Repeating it for the same merge commit appends nothing;
+ * job's ticket (`settleTicketForMerge`), and `overlap` as a `job.overlap` event when given. Repeating it for the same merge commit appends nothing;
  * a ticket that could not be closed earlier is closed once what kept it open is gone. Never
  * changes stage, status, or the CI verdict.
  */
-export function recordMerge(store: Store, id: string, auth: Auth, m: ConfirmedMerge): MergeRecord {
+export function recordMerge(
+  store: Store,
+  id: string,
+  auth: Auth,
+  m: ConfirmedMerge,
+  overlap: OverlapRecord | null = null,
+): MergeRecord {
   return mutateReturning(store, id, auth, (job, tx, ts) => {
-    const { events, record } = planMerge(tx, job, m, ts, true);
+    const { events, record } = planMerge(tx, job, m, ts, true, overlap);
     return { patch: { prState: 'merged' }, events, value: record };
   });
 }

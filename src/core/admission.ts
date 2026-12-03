@@ -4,6 +4,7 @@
  * its one job waits for a CI verdict. Pure: every fact is read by the caller (`runLoop` in
  * `src/ops/run.ts`), which then takes a ticket through the queue's existing selection only.
  */
+import { ticketKey } from './tickets.ts';
 
 export interface AdmissionFacts {
   /** `maxJobsInFlight` for the run's repository, read once when the run started or resumed. */
@@ -52,3 +53,56 @@ export function admits(f: AdmissionFacts): boolean {
     f.environmentOk
   );
 }
+
+/** What the preference reads of a ticket: its area and its `related` links, as the ticket states them. */
+export interface AreaTicket {
+  id: number;
+  area: string;
+  related: readonly number[];
+}
+
+/** A take that was not the first candidate: the tickets it went ahead of, and why they were passed. */
+export interface OutOfOrder {
+  ticketId: number;
+  ahead: number[];
+  reason: string;
+}
+
+/** Why `t` counts as the same area as a ticket in flight; null when it is independent of all. */
+function sameArea(t: AreaTicket, inFlight: readonly AreaTicket[]): string | null {
+  for (const f of inFlight) {
+    if (f.area === t.area) return `area ${t.area} is in flight (${ticketKey(f.id)})`;
+    if (t.related.includes(f.id) || f.related.includes(t.id)) {
+      return `related to ${ticketKey(f.id)}, which is in flight`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Which ready ticket to take while others are in flight (ticket 0290, docs/ci-overlap.md
+ * "Admission"): in queue order, the first whose area differs from every in-flight ticket's and
+ * that no `related` link (either direction) joins to one; the first anyway when none differs, so
+ * nothing is refused or delayed. With nothing in flight it is the first, as before. `note` is set
+ * only when the choice is not the first candidate. Null for no candidates.
+ */
+export function preferIndependent<T extends AreaTicket>(
+  candidates: readonly T[],
+  inFlight: readonly AreaTicket[],
+): { chosen: T; note: OutOfOrder | null } | null {
+  const [first] = candidates;
+  if (first === undefined) return null;
+  const at = candidates.findIndex((t) => sameArea(t, inFlight) === null);
+  const chosen = candidates[at];
+  if (at <= 0 || chosen === undefined) return { chosen: first, note: null };
+  const passed = candidates.slice(0, at);
+  const reasons = [...new Set(passed.map((t) => sameArea(t, inFlight) ?? ''))];
+  return {
+    chosen,
+    note: { ticketId: chosen.id, ahead: passed.map((t) => t.id), reason: reasons.join('; ') },
+  };
+}
+
+/** An out-of-order take as the log and the session summary print it. */
+export const outOfOrderLine = (o: OutOfOrder): string =>
+  `${ticketKey(o.ticketId)} went ahead of ${o.ahead.map(ticketKey).join(', ')}: ${o.reason}`;

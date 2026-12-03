@@ -189,6 +189,33 @@ describe('the end-of-session report', () => {
     expect(formatSummary(s([]))).not.toContain('Attempt bound');
   });
 
+  it('lists the tickets taken out of order, and no section without one (ticket 0290)', () => {
+    const s = (outOfOrder?: RunSummary['outOfOrder']): RunSummary => ({
+      reason: 'no ready ticket is left',
+      stopped: false,
+      interrupted: false,
+      attempted: 0,
+      completed: 0,
+      blocked: 0,
+      relands: 0,
+      elapsedSeconds: 1,
+      tickets: [],
+      skipped: [],
+      outOfOrder,
+      merged: [],
+      waiting: [],
+      spent: [],
+      suspended: [],
+    });
+    const took = { ticketId: 412, ahead: [410], reason: 'area cli is in flight (0405)' };
+    expect(formatSummary(s([took]))).toContain(
+      'Taken out of order (1)\n0412 went ahead of 0410: area cli is in flight (0405)',
+    );
+    // None, and a summary from before the field.
+    expect(formatSummary(s([]))).not.toContain('Taken out of order');
+    expect(formatSummary(s())).not.toContain('Taken out of order');
+  });
+
   it('names a suspended repository with its code and reason (ticket 0264)', () => {
     const s = (suspended: RunSummary['suspended']): RunSummary => ({
       reason: 'no ready ticket is left that can be started (1 passed over)',

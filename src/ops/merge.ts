@@ -65,6 +65,7 @@ import { dispatchJob } from './dispatch.ts';
 import { configPath, loadConfig } from './factory.ts';
 import { gradedReadiness } from './init.ts';
 import { ghCwd, observePr, writeReceipt } from './github.ts';
+import { overlapOf } from './overlap.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { jobRepository, requireIdentityAt } from './repo.ts';
 import { dropWorktree, integrateBase, type IntegrateResult } from './worktree.ts';
@@ -616,7 +617,13 @@ function act(
   const url = job.prUrl ?? '';
   if (pr === null) throw new Error('unreachable: a step that writes has a PR');
   const record = (now: GhPr, m: ConfirmedMerge, outcome: 'merged' | 'already_merged') => {
-    const { merge, ticket, recorded } = recordMerge(store, job.id, auth, m);
+    const { merge, ticket, recorded } = recordMerge(
+      store,
+      job.id,
+      auth,
+      m,
+      overlapOf(store, job, m),
+    );
     if (recorded) writeReceipt(store, getJob(store.db, job.id), ghCwd(job)); // best effort
     if (recorded && merge.verified) inferCauses(store, job, merge, token); // best effort
     const after = merge.verified ? cleanUp(store, job, token) : '';
