@@ -60,7 +60,13 @@ import type { Artifact, Job, Review, Ticket } from '../storage/schema.ts';
 import { getTicket, listTicketEvents } from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
 
-import { effectivePolicy, sensitiveReport, verificationStatus } from './verify.ts';
+import {
+  effectivePolicy,
+  latestValidRun,
+  sensitiveReport,
+  testCountItems,
+  verificationStatus,
+} from './verify.ts';
 import { requireClean, type Tree, worktreeOf } from './tree.ts';
 
 /** Artifacts that describe the code and therefore need a committed, clean worktree. */
@@ -99,7 +105,11 @@ function requireCoverageAccounted(store: Store, job: Job, info: Tree): void {
   const artifact = findArtifact(store.db, job.id, rel);
   // Without the artifact (or an APPROVE decision) transitionJob refuses the completion on its own.
   if (!artifact || (job.stage === 'approve' && artifact.marker !== 'approve')) return;
-  const items = sensitiveReport(info, effectivePolicy(job, info)).coverage;
+  const eff = effectivePolicy(job, info);
+  const items = [
+    ...sensitiveReport(info, eff).coverage,
+    ...testCountItems(store, job, latestValidRun(store, job, info), eff.mergeBase, info.path),
+  ];
   if (items.length === 0) return;
   const text = readFileSync(join(jobArtifactDir(job.id, store.paths), ...rel.split('/')), 'utf8');
   const missing = coverageReasons(items, text)

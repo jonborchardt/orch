@@ -95,6 +95,80 @@ export function parseFailures(log: string): FailedTest[] {
   return out;
 }
 
+export interface TestCounts {
+  passed: number;
+  failed: number;
+  skipped: number;
+}
+
+const VITEST_LABEL = /^(Test Files|Errors|Type Errors|Start at)\s/;
+const PW_COUNT = /^(\d+) (passed|failed|flaky|skipped|did not run|interrupted)(?: \(.*\))?$/;
+const PW_OWNERS = new Set(['failed', 'flaky', 'interrupted']);
+
+function vitestCounts(lines: readonly string[]): TestCounts | null {
+  for (let i = lines.length - 2; i >= 0; i--) {
+    const t = (lines[i] ?? '').trim();
+    if (VITEST_LABEL.test(t)) continue;
+    const m = /^Tests\s+(.*?)\s*\(\d+\)$/.exec(t);
+    if (!m) return null;
+    const c = { passed: 0, failed: 0, skipped: 0 };
+    for (const part of (m[1] ?? '').split('|')) {
+      const p = /^(\d+) (passed|failed|skipped|todo)$/.exec(part.trim());
+      if (!p) return null;
+      const kind = p[2] === 'todo' ? 'skipped' : (p[2] as keyof TestCounts);
+      c[kind] += Number(p[1]);
+    }
+    return c;
+  }
+  return null;
+}
+
+function playwrightCounts(lines: readonly string[]): TestCounts | null {
+  const c = { passed: 0, failed: 0, skipped: 0 };
+  let found = 0;
+  let entries = 0; // indented test entries below the count line being looked for
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i] ?? '';
+    const t = line.trim();
+    const m = PW_COUNT.exec(t);
+    if (m) {
+      const kind = m[2] ?? '';
+      if (entries > 0 && !PW_OWNERS.has(kind)) return null;
+      entries = 0;
+      found += 1;
+      const n = Number(m[1]);
+      if (kind === 'passed' || kind === 'flaky') c.passed += n;
+      else if (kind === 'failed') c.failed += n;
+      else c.skipped += n;
+    } else if (/^\s/.test(line) && playwrightFailure(t)) entries += 1;
+    else break;
+  }
+  return found > 0 ? c : null;
+}
+
+/**
+ * Tests passed, failed, and skipped, when `log` ends with a Vitest or Playwright list/line
+ * summary (decision 2026-12-03-test-counts-per-check); null otherwise. Only trailing blank lines
+ * and Playwright's HTML report hint may follow the summary: any other line after it (a later
+ * script step, a second runner, an `npm error` trailer) gives null.
+ */
+export function parseTestSummary(log: string): TestCounts | null {
+  const lines = stripVTControlCharacters(log.replace(/\r\n/g, '\n'))
+    .replace(CONTROL, '')
+    .split('\n');
+  while (lines.length > 0) {
+    const t = (lines.at(-1) ?? '').trim();
+    const hint =
+      t.startsWith('To open last HTML report run:') || /^npx playwright show-report(\s|$)/.test(t);
+    if (t !== '' && !hint) break;
+    lines.pop();
+  }
+  if (lines.length === 0) return null;
+  return /^Duration\s/.test((lines.at(-1) ?? '').trim())
+    ? vitestCounts(lines)
+    : playwrightCounts(lines);
+}
+
 /**
  * `file` under `cwd`, as a worktree-root-relative POSIX path; null when it is absolute or leaves
  * the worktree, which the caller must treat as "changed" (when unsure, no flag).

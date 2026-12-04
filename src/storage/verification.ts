@@ -127,6 +127,9 @@ export interface CheckResult {
   outputSha256: string | null;
   truncated: boolean;
   error: string | null;
+  testsPassed?: number | null;
+  testsFailed?: number | null;
+  testsSkipped?: number | null;
 }
 
 export function recordCheck(
@@ -279,6 +282,33 @@ export function listChecks(db: Db, runId: number): VerificationCheck[] {
     .where(eq(verificationChecks.runId, runId))
     .orderBy(verificationChecks.id)
     .all();
+}
+
+/**
+ * Passed runs of any job in `repo` under policy `fingerprint`, newest first, at most `limit`, with
+ * their checks: the candidates for a job's base run (ops/verify.ts filters them by ancestry).
+ */
+export function baseRunCandidates(
+  db: Db,
+  repo: string,
+  fingerprint: string,
+  limit: number,
+): RunDetail[] {
+  return db
+    .select({ run: verificationRuns })
+    .from(verificationRuns)
+    .innerJoin(jobs, eq(jobs.id, verificationRuns.jobId))
+    .where(
+      and(
+        eq(jobs.repo, repo),
+        eq(verificationRuns.status, 'passed'),
+        eq(verificationRuns.configFingerprint, fingerprint),
+      ),
+    )
+    .orderBy(desc(verificationRuns.id))
+    .limit(limit)
+    .all()
+    .map(({ run }) => ({ run, checks: listChecks(db, run.id) }));
 }
 
 export function runDetail(db: Db, runId: number): RunDetail | undefined {
