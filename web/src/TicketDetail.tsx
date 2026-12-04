@@ -365,6 +365,7 @@ export function TicketDetail({
   const linkRowId = useId();
   const holdHelpId = useId();
   const causeHelpId = useId();
+  const causeTitleId = useId();
 
   const back = (
     <Link href="#/tickets" underline="hover">
@@ -809,7 +810,7 @@ export function TicketDetail({
         )}
       </Section>
 
-      {detail.corrects.length > 0 && (
+      {detail.corrects.length + detail.correctedBy.length > 0 && (
         <Section title="Causes">
           {detail.corrects.some((c) => c.status === 'inferred') && (
             <Typography id={causeHelpId} variant="body2" color="text.secondary">
@@ -817,60 +818,109 @@ export function TicketDetail({
               changed. Confirm or reject it.
             </Typography>
           )}
-          <Table
-            aria-label="Jobs this ticket corrects"
-            aria-describedby={
-              detail.corrects.some((c) => c.status === 'inferred') ? causeHelpId : undefined
-            }
-          >
-            <TableHead>
-              <TableRow>
-                <TableCell>Job</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Basis</TableCell>
-                <TableCell>Action</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {detail.corrects.map((c) => (
-                // Focusable from code only: where focus lands when the clicked button goes.
-                <TableRow key={c.jobId} tabIndex={-1}>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    <Link href={`#/jobs/${c.jobId}`}>{c.jobId}</Link>
-                  </TableCell>
-                  <TableCell>{c.status}</TableCell>
-                  <TableCell>{c.basis}</TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    {(['confirmed', 'rejected'] as const)
-                      .filter((status) => status !== c.status)
-                      .map((status) => {
-                        const label = status === 'confirmed' ? 'Confirm' : 'Reject';
-                        return (
-                          <Button
-                            key={status}
-                            size="small"
-                            disabled={busy}
-                            aria-label={`${label} cause on ${c.jobId}`}
-                            onClick={(e) => {
-                              const button = e.currentTarget;
-                              const row = button.closest('tr');
-                              void act({ action: 'cause-set', job: c.jobId, status }).then((ok) => {
-                                // The button is about to go: focus stays in its row instead of
-                                // falling to the page. A refusal, or focus the user moved, is left.
-                                const at = document.activeElement;
-                                if (ok && (at === button || at === document.body)) row?.focus();
-                              });
-                            }}
-                          >
-                            {label}
-                          </Button>
-                        );
-                      })}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          {detail.corrects.length > 0 && (
+            <>
+              <Typography id={`${causeTitleId}-corrects`} variant="subtitle2" component="h3">
+                Jobs this ticket corrects
+              </Typography>
+              <Table
+                aria-labelledby={`${causeTitleId}-corrects`}
+                aria-describedby={
+                  detail.corrects.some((c) => c.status === 'inferred') ? causeHelpId : undefined
+                }
+              >
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Job</TableCell>
+                    <TableCell>Ticket</TableCell>
+                    <TableCell>Status</TableCell>
+                    <TableCell>Basis</TableCell>
+                    <TableCell>Action</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {detail.corrects.map((c) => (
+                    // Focusable from code only: where focus lands when the clicked button goes.
+                    <TableRow key={c.jobId} tabIndex={-1}>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        <Link href={`#/jobs/${c.jobId}`}>{c.jobId}</Link>
+                      </TableCell>
+                      <TableCell>
+                        {c.correctedTicket !== null && (
+                          <Link href={ticketHref(c.correctedTicket)}>
+                            {ticketKey(c.correctedTicket)}
+                          </Link>
+                        )}
+                      </TableCell>
+                      <TableCell>{c.status}</TableCell>
+                      <TableCell>{c.basis}</TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        {(['confirmed', 'rejected'] as const)
+                          .filter((status) => status !== c.status)
+                          .map((status) => {
+                            const label = status === 'confirmed' ? 'Confirm' : 'Reject';
+                            return (
+                              <Button
+                                key={status}
+                                size="small"
+                                disabled={busy}
+                                aria-label={`${label} cause on ${c.jobId}`}
+                                onClick={(e) => {
+                                  const button = e.currentTarget;
+                                  const row = button.closest('tr');
+                                  void act({ action: 'cause-set', job: c.jobId, status }).then(
+                                    (ok) => {
+                                      // The button is about to go: focus stays in its row instead of
+                                      // falling to the page. A refusal, or focus the user moved, is left.
+                                      const at = document.activeElement;
+                                      if (ok && (at === button || at === document.body))
+                                        row?.focus();
+                                    },
+                                  );
+                                }}
+                              >
+                                {label}
+                              </Button>
+                            );
+                          })}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </>
+          )}
+          {detail.correctedBy.length > 0 && (
+            <>
+              <Typography id={`${causeTitleId}-by`} variant="subtitle2" component="h3">
+                Jobs of this ticket corrected by
+              </Typography>
+              <Table aria-labelledby={`${causeTitleId}-by`}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Job</TableCell>
+                    <TableCell>Ticket</TableCell>
+                    <TableCell>Status</TableCell>
+                    <TableCell>Basis</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {detail.correctedBy.map((c) => (
+                    <TableRow key={`${String(c.ticketId)}-${c.jobId}`}>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        <Link href={`#/jobs/${c.jobId}`}>{c.jobId}</Link>
+                      </TableCell>
+                      <TableCell>
+                        <Link href={ticketHref(c.ticketId)}>{ticketKey(c.ticketId)}</Link>
+                      </TableCell>
+                      <TableCell>{c.status}</TableCell>
+                      <TableCell>{c.basis}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </>
+          )}
         </Section>
       )}
 
