@@ -17,12 +17,14 @@ import {
   type CiOutcome,
   ciStatusOf,
   evaluateChecks,
+  mayRetrigger,
+  missingRuns,
   RERUNNABLE,
   waitSeconds,
 } from '../core/ci.ts';
-import { ValidationError } from '../core/errors.ts';
+import { ToolError, ValidationError } from '../core/errors.ts';
 import { jobArtifactDir } from '../core/paths.ts';
-import type { CiStatus, PrState } from '../core/workflow.ts';
+import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
 import { describeRepo } from '../git/repo.ts';
 import { git } from '../git/run.ts';
 import {
@@ -38,9 +40,11 @@ import {
   listChecksFor,
   listPrsForBranch,
   markPrReady,
+  newestMergedHead,
   prWorkflowState,
   requiredChecksFor,
   rerunFailedJobs,
+  setPrOpen,
   summarizeChecks,
   viewIssue,
   viewPr,
@@ -288,9 +292,10 @@ export interface CiReconcileResult {
   current: boolean;
   /**
    * `base-failing`: every culprit check fails on the base tip too; the job waits in ci for a
-   * green base, nothing is spent and no person is needed.
+   * green base, nothing is spent and no person is needed. `dropped`: the head has no checks though
+   * the repository has PR-triggered CI, and the one automatic re-trigger did not help or failed.
    */
-  outcome: CiEvaluation['outcome'] | 'outdated' | 'closed' | 'merged' | 'base-failing';
+  outcome: CiEvaluation['outcome'] | 'outdated' | 'closed' | 'merged' | 'base-failing' | 'dropped';
   ciStatus: CiStatus;
   evaluation: CiEvaluation;
   failures: CiFailure[];
@@ -323,7 +328,7 @@ export interface CiReconcileResult {
 const brief = (c: CiCheck) => ({ name: c.name, status: c.status, conclusion: c.conclusion });
 
 /** Outcomes about the PR or the base, not the head's checks: the rollup records the checks. */
-const NOT_A_VERDICT = new Set<string>(['closed', 'outdated', 'merged', 'base-failing']);
+const NOT_A_VERDICT = new Set<string>(['closed', 'outdated', 'merged', 'base-failing', 'dropped']);
 const isVerdict = (o: string): o is CiOutcome => !NOT_A_VERDICT.has(o);
 
 export interface BaseRead {
@@ -369,6 +374,126 @@ export function rerunsFor(events: readonly Event[], head: string | null): Reruns
     replaced: new Set(accepted.flatMap((e) => e.payload['checkRunIds'] as number[])),
     observedSince: last ? events.filter((e) => e.id > last.id && isObservation(e, head)).length : 0,
   };
+}
+
+/** What a needs-human job offers after a dropped CI event; the first re-triggers and resumes at ci. */
+const DROPPED_CHOICES: Choice[] = [
+  { kind: 'retrigger-ci', label: 'Re-trigger CI' },
+  { kind: 'cancel', label: 'Cancel' },
+];
+
+/** `ci.retriggered` events of `head` among `events` (oldest first), and what followed the last ok one. */
+function retriggersFor(
+  events: readonly Event[],
+  head: string,
+): { recorded: number; observedSince: number | null } {
+  const all = events.filter((e) => e.type === 'ci.retriggered' && e.payload['head'] === head);
+  const last = all.filter((e) => e.payload['ok'] === true).at(-1);
+  return {
+    recorded: all.length,
+    observedSince: last
+      ? events.filter((e) => e.id > last.id && isObservation(e, head)).length
+      : null,
+  };
+}
+
+/**
+ * Checks of the commits that show whether the repository runs CI on pull requests: the base tip
+ * GitHub reports, and, only when that has none, the head of the newest PR merged into the base.
+ * A lookup GitHub did not answer is an empty list.
+ */
+function referenceChecks(
+  nameWithOwner: string,
+  base: string,
+  cwd: string,
+): { baseTip: CiCheck[]; mergedPr: CiCheck[] } {
+  const read = (sha: () => string | null): CiCheck[] => {
+    try {
+      const at = sha();
+      return at === null ? [] : listChecksFor(nameWithOwner, at, cwd);
+    } catch (err) {
+      if (err instanceof ToolError) return [];
+      throw err;
+    }
+  };
+  const baseTip = read(() => branchTip(nameWithOwner, base, cwd));
+  return {
+    baseTip,
+    mergedPr: baseTip.length > 0 ? [] : read(() => newestMergedHead(base, cwd)),
+  };
+}
+
+/**
+ * Close and reopen the PR so GitHub sends `pull_request: reopened` for the unchanged `head`, then
+ * read it again: `error` is null when it is open at `head`, else why the re-trigger does not
+ * count; `closed` when the reopen failed and left the PR closed. Never pushes, never deletes the
+ * branch.
+ */
+function closeAndReopen(
+  url: string,
+  head: string,
+  cwd: string,
+): { error: string | null; closed: boolean } {
+  const closed = setPrOpen(url, false, cwd);
+  if (closed !== null) return { error: `gh pr close failed: ${closed}`, closed: false };
+  const reopened = setPrOpen(url, true, cwd);
+  if (reopened !== null) {
+    return { error: `gh pr reopen failed (the PR is closed now): ${reopened}`, closed: true };
+  }
+  let error: string | null;
+  try {
+    const now = viewPr(url, cwd).headSha;
+    error =
+      now === head
+        ? null
+        : `the PR head is ${now?.slice(0, 7) ?? 'unknown'} after reopening, not ${head.slice(0, 7)}`;
+  } catch (err) {
+    if (!(err instanceof ToolError)) throw err;
+    error = `the PR could not be read after reopening: ${err.message}`;
+  }
+  return { error, closed: false };
+}
+
+const recordRetrigger = (
+  store: Store,
+  id: string,
+  auth: Auth,
+  head: string,
+  error: string | null,
+  source: ActionSource | 'auto',
+): Job =>
+  recordEvent(store, id, auth, 'ci.retriggered', { head, ok: error === null, error, source });
+
+/**
+ * Re-trigger the workflows of the job's PR for its observed head (`ciHead`): close and reopen it,
+ * and record `ci.retriggered` with the head, whether it counted, the error, and who asked;
+ * returns that error, null when the re-trigger counted, and `closed` when the failed reopen left
+ * the PR closed (then recorded as the job's `prState`). Refuses, before any write, a PR GitHub
+ * does not report open at that head. `reconcileCi` runs the same steps once per head on its own;
+ * the dashboard's `retrigger-ci` comes here (decision 2026-12-04-retrigger-dropped-ci-event).
+ */
+export function retriggerCi(
+  store: Store,
+  id: string,
+  auth: Auth,
+  source: ActionSource,
+): { error: string | null; closed: boolean } {
+  const job = authorize(store, id, auth);
+  const head = job.ciHead;
+  if (!job.prUrl || !head) throw new ValidationError(`Job ${id} has no observed PR head.`);
+  const cwd = ghCwd(job);
+  const pr = viewPr(job.prUrl, cwd);
+  if (pr.state !== 'OPEN' || pr.headSha !== head) {
+    throw new ValidationError(
+      `GitHub reports ${job.prUrl} ${pr.state} at ${pr.headSha?.slice(0, 7) ?? 'unknown'}, not ` +
+        `OPEN at ${head.slice(0, 7)}; nothing was re-triggered.`,
+    );
+  }
+  const { error, closed } = closeAndReopen(job.prUrl, head, cwd);
+  recordRetrigger(store, id, auth, head, error, source);
+  // As `reconcileCi` does: `cannotRetriggerCi` then refuses a second try on the closed PR.
+  if (closed) recordPrState(store, id, auth, { event: 'pr.observed', state: 'closed', head });
+  return { error, closed };
 }
 
 /** Ask GitHub to re-run the failed jobs of every workflow run behind `checks`. */
@@ -431,7 +556,9 @@ function collectDiagnostics(
  * green it reworks to integrate it, or re-runs a second time (`CI_RERUN_LIMIT`). Otherwise failing
  * required checks collect diagnostics and send the job back to build through `rework`, which is
  * bounded by `maxCiRepairs` and escalates when exhausted; checks that did not run get a second
- * re-run, then escalate, as do a PR with no checks at all; neither counts as a repair. Pending
+ * re-run, then escalate, as do a PR with no checks at all; neither counts as a repair. A head
+ * with no checks in a repository that has PR-triggered CI (`missingRuns`) is first re-triggered
+ * once (close and reopen, `ci.retriggered`) with a fresh grace window, then escalates `dropped`. Pending
  * checks record only the observation with the seconds to wait: the caller sleeps and calls again, or resumes later.
  */
 export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileResult {
@@ -458,19 +585,30 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
   const polls = pollsFor(store, id, head) + 1;
   const configured = requiredChecksFor(repo.nameWithOwner, job.baseBranch, tree.path);
   const checks = listChecksFor(repo.nameWithOwner, head, tree.path);
-  const evaluation = evaluateChecks(checks, configured, polls);
+  const events = listEvents(store.db, id, 1000);
+  // A successful re-trigger opens a fresh grace window; `polls` stays the head's total.
+  const retriggers = retriggersFor(events, head);
+  const evaluation = evaluateChecks(
+    checks,
+    configured,
+    retriggers.observedSince === null ? polls : retriggers.observedSince + 1,
+  );
 
   let outcome: CiReconcileResult['outcome'] = evaluation.outcome;
   let action: CiReconcileResult['action'] = 'wait';
   let reason = evaluation.reason;
   let failures: CiFailure[] = [];
   const tok = { token: auth.token };
-  const events = listEvents(store.db, id, 1000);
   const reruns = rerunsFor(events, head);
   type Rerun = { runs: number[]; checks: CiCheck[]; error: string | null } | null;
   let rerun = null as Rerun; // set by `rerunNow`, which the compiler cannot follow
   let base: BaseRead | null = null;
   let integrate = false;
+  /**
+   * Set when this call closed and reopened the PR: the error (null when it counted), and whether
+   * it left the PR closed.
+   */
+  let retrigger: { error: string | null; closed: boolean } | null = null;
   const after =
     reruns.requested > 0
       ? ` (after ${String(reruns.requested)} re-run${reruns.requested > 1 ? 's' : ''})`
@@ -604,7 +742,39 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
         reason = second;
       }
     }
-    if (integrate) {
+    // No check at all for the head: no CI here, or an event GitHub dropped (re-triggered once)?
+    if (outcome === 'none' && checks.length === 0) {
+      const ref = referenceChecks(repo.nameWithOwner, job.baseBranch, tree.path);
+      if (missingRuns(checks, ref.baseTip, ref.mergedPr) === 'dropped') {
+        const seen =
+          `GitHub created no run for this commit (${head.slice(0, 7)}) though ` +
+          (ref.baseTip.length > 0
+            ? `${job.baseBranch} has checks`
+            : `the newest PR merged into ${job.baseBranch} has checks`);
+        if (mayRetrigger(retriggers.recorded)) {
+          retrigger = closeAndReopen(pr.url, head, tree.path);
+        }
+        if (retrigger?.error === null) {
+          outcome = 'pending';
+          reason = `${seen}; the PR was closed and reopened to re-trigger it (once per head), waiting for the run`;
+        } else {
+          outcome = 'dropped';
+          reason =
+            `${seen}; ` +
+            (retrigger
+              ? `the automatic re-trigger failed: ${retrigger.error}.`
+              : 'a close and reopen of the PR did not create one.') +
+            // A PR the failed reopen left closed cannot be re-triggered from the dashboard.
+            (retrigger?.closed
+              ? ' The PR is closed: reopen it on GitHub, then resume --to ci.'
+              : ' Re-trigger and retry from the dashboard (Re-trigger CI), or close and reopen ' +
+                'the PR by hand, then resume --to ci.');
+        }
+      }
+    }
+    if (outcome === 'dropped') {
+      action = 'escalate';
+    } else if (integrate) {
       action = 'rework';
     } else if (outcome === 'failing') {
       failures = collectDiagnostics(
@@ -639,7 +809,8 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
   recordCi(store, id, {
     ...tok,
     ciStatus,
-    prState,
+    // What the failed reopen left behind, so `cannotRetriggerCi` refuses the dashboard action.
+    prState: retrigger?.closed ? 'closed' : prState,
     head,
     detail: {
       mergeable: pr.mergeable,
@@ -654,6 +825,8 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
       reason,
     },
   });
+  // After the observation, so the fresh grace window starts with the next one.
+  if (retrigger) recordRetrigger(store, id, tok, head, retrigger.error, 'auto');
   if (rerun) {
     recordEvent(store, id, tok, 'ci.rerun', {
       head,
@@ -674,7 +847,11 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
     // Integrating a base that stopped failing a shared check spends no repair (`integration`).
     updated = transitionJob(store, id, 'rework', { ...tok, reason, integration: integrate });
   } else if (action === 'escalate') {
-    updated = transitionJob(store, id, 'escalate', { ...tok, reason });
+    updated = transitionJob(store, id, 'escalate', {
+      ...tok,
+      reason,
+      ...(outcome === 'dropped' && !retrigger?.closed ? { choices: DROPPED_CHOICES } : {}),
+    });
   } else if (action === 'complete') {
     // The read and the completion are one operation: no stored verdict is ever reused.
     // A draft still needs its ready write, so the lease is held for it; that write releases it.

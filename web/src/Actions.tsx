@@ -30,6 +30,7 @@ const LABEL: Record<DashboardAction, string> = {
   'request-rework': 'Request rework',
   'accept-policy': 'Accept the verification policy from the worktree',
   'accept-delivery': 'Accept delivery without a CI verdict (human close-out)',
+  'retrigger-ci': 'Re-trigger CI for the PR head',
   cancel: 'Cancel job',
   archive: 'Archive job (hide it from the default board views)',
   unarchive: 'Unarchive job',
@@ -72,6 +73,8 @@ function effect(a: DashboardAction, d: JobDetailView, to: string): string {
       return "Adopts factory.json at the worktree's HEAD as this job's verification policy. Earlier verification runs become stale; the next orch verify uses the accepted checks. A job waiting in needs-human goes back to the stage it was escalated from (except spec) as pending; no session starts.";
     case 'accept-delivery':
       return 'Completes the job without a CI verdict, with your reason recorded as the human close-out; nothing is merged or marked ready.';
+    case 'retrigger-ci':
+      return `Closes and reopens the PR so GitHub runs its workflows for ${d.ci.head?.slice(0, 7) ?? 'the same commit'} again; nothing is pushed and the head does not change, and anyone watching the PR is notified. The job then waits in ci as pending; if GitHub refuses, it stays in needs-human. No session starts.`;
     case 'cancel':
       return 'Ends the job as cancelled: it cannot be resumed. Its worktree and branch are kept.';
     case 'merge':
@@ -191,6 +194,7 @@ export function Actions({
     ['request-review', 'Request review round', 'outlined', undefined],
     ['accept-policy', 'Accept verification policy', 'outlined', 'warning'],
     ['accept-delivery', 'Accept delivery', 'outlined', 'warning'],
+    ['retrigger-ci', 'Re-trigger CI', 'outlined', undefined],
     ['cancel', 'Cancel job', 'outlined', 'error'],
     ['remove-worktree', 'Remove worktree', 'outlined', undefined],
     ['archive', 'Archive', 'outlined', undefined],

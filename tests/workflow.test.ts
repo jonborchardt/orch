@@ -1579,6 +1579,9 @@ describe('needs-human choices (escalate --choice)', () => {
     expect(parseChoices(['resume:ci=Retry: a=b'])).toEqual([
       { kind: 'resume', to: 'ci', label: 'Retry: a=b' },
     ]);
+    expect(parseChoices(['retrigger-ci=Re-trigger CI'])).toEqual([
+      { kind: 'retrigger-ci', label: 'Re-trigger CI' },
+    ]);
   });
 
   it.each([
@@ -1589,6 +1592,7 @@ describe('needs-human choices (escalate --choice)', () => {
     ['resume:completed', ['resume:completed=Done']],
     ['resume to an unknown stage', ['resume:deploy=Deploy']],
     ['a stage on another kind', ['cancel:build=Drop']],
+    ['a stage on retrigger-ci', ['retrigger-ci:ci=Again']],
     ['a blank label', ['cancel=   ']],
     ['a duplicate label', ['cancel=Same', 'rework=Same']],
     ['an over-long label', [`cancel=${'x'.repeat(121)}`]],
