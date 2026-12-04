@@ -149,7 +149,10 @@ let db: {
   /** Merge receipts the server computed, by ticket. */
   receipts: Record<number, { jobId: string; markdown: string }>;
   /** The causes a ticket recorded (`corrects`), by ticket. */
-  causes: Record<number, { jobId: string; status: string; basis: string }[]>;
+  causes: Record<
+    number,
+    { jobId: string; status: string; basis: string; correctedTicket?: number }[]
+  >;
   /** What the server says is left of a merged ticket, by ticket; served only while in progress. */
   finish: Record<number, TicketFinish>;
   history: TicketEvent[];
@@ -251,8 +254,17 @@ function mockFetch() {
         assets: [],
         assetDir: '/assets',
         receipt: db.receipts[t.id] ?? null,
-        corrects: db.causes[t.id] ?? [],
-        correctedBy: [],
+        corrects: (db.causes[t.id] ?? []).map((c) => ({
+          ticketId: t.id,
+          correctedTicket: null,
+          ...c,
+        })),
+        // The same rows, read from the corrected ticket's side.
+        correctedBy: Object.entries(db.causes).flatMap(([by, list]) =>
+          list
+            .filter((c) => c.correctedTicket === t.id)
+            .map((c) => ({ ticketId: Number(by), ...c })),
+        ),
         finish: t.status === 'in-progress' && !t.activeJob ? (db.finish[t.id] ?? null) : null,
       });
     }
@@ -1043,6 +1055,88 @@ describe('ticket detail', () => {
       expect(screen.getByTestId('ticket-header')).toHaveTextContent('Add export');
     });
     expect(screen.queryByRole('region', { name: 'Causes' })).toBeNull();
+  });
+
+  it('shows causes in both directions, a rejected one included (ticket 0308)', async () => {
+    // Ticket 1 corrects a job of ticket 2 and a job with no ticket; ticket 2 corrects a job of 1.
+    db.causes[1] = [
+      { jobId: 'job-0000000b', status: 'rejected', basis: 'blame: 3 lines', correctedTicket: 2 },
+      { jobId: 'job-0000000c', status: 'confirmed', basis: 'by hand' },
+    ];
+    db.causes[2] = [
+      { jobId: 'job-0000000a', status: 'rejected', basis: 'review of 1', correctedTicket: 1 },
+    ];
+    mount('#/tickets/1');
+    const causes = within(await screen.findByRole('region', { name: 'Causes' }));
+    expect(causes.getAllByRole('table')).toHaveLength(2);
+
+    const corrects = within(causes.getByRole('table', { name: 'Jobs this ticket corrects' }));
+    const row = within(corrects.getByRole('row', { name: /job-0000000b/ }));
+    expect(row.getByRole('link', { name: 'job-0000000b' })).toHaveAttribute(
+      'href',
+      '#/jobs/job-0000000b',
+    );
+    expect(row.getByRole('link', { name: '0002' })).toHaveAttribute('href', '#/tickets/2');
+    expect(row.getByText('rejected')).toBeInTheDocument();
+    expect(row.getByText('blame: 3 lines')).toBeInTheDocument();
+    // A corrected job with no ticket: its job link and status, no ticket link, no "null".
+    const bare = corrects.getByRole('row', { name: /job-0000000c/ });
+    expect(within(bare).getAllByRole('link')).toHaveLength(1);
+    expect(bare).toHaveTextContent('confirmed');
+    expect(bare).not.toHaveTextContent('null');
+
+    const by = within(causes.getByRole('table', { name: 'Jobs of this ticket corrected by' }));
+    const byRow = within(by.getByRole('row', { name: /job-0000000a/ }));
+    expect(byRow.getByRole('link', { name: 'job-0000000a' })).toHaveAttribute(
+      'href',
+      '#/jobs/job-0000000a',
+    );
+    expect(byRow.getByRole('link', { name: '0002' })).toHaveAttribute('href', '#/tickets/2');
+    expect(byRow.getByText('rejected')).toBeInTheDocument();
+    expect(byRow.getByText('review of 1')).toBeInTheDocument();
+    // Read-only: the correcting ticket's page is where its cause is confirmed or rejected.
+    expect(by.queryByRole('button')).toBeNull();
+    expect(by.queryByRole('columnheader', { name: 'Action' })).toBeNull();
+
+    // Only one direction: no table or heading for the other.
+    db.causes[1] = [];
+    go('#/tickets/2');
+    await waitFor(() => {
+      expect(screen.getByTestId('ticket-header')).toHaveTextContent('Add export');
+    });
+    const two = within(screen.getByRole('region', { name: 'Causes' }));
+    expect(two.getByRole('table')).toHaveAccessibleName('Jobs this ticket corrects');
+    expect(two.queryByText('Jobs of this ticket corrected by')).toBeNull();
+    go('#/tickets/1');
+    await waitFor(() => {
+      expect(screen.getByTestId('ticket-header')).toHaveTextContent('Fix the race');
+    });
+    const one = within(screen.getByRole('region', { name: 'Causes' }));
+    expect(one.getByRole('table')).toHaveAccessibleName('Jobs of this ticket corrected by');
+    expect(one.queryByText('Jobs this ticket corrects')).toBeNull();
+  });
+
+  it('explains an inferred cause recorded against this ticket, without actions (ticket 0308)', async () => {
+    db.causes[2] = [
+      { jobId: 'job-0000000a', status: 'inferred', basis: 'blame: 4 lines', correctedTicket: 1 },
+    ];
+    mount('#/tickets/1');
+    const causes = within(await screen.findByRole('region', { name: 'Causes' }));
+    const table = causes.getByRole('table', { name: 'Jobs of this ticket corrected by' });
+    expect(within(table).getByRole('row', { name: /job-0000000a/ })).toHaveTextContent('inferred');
+    // The help names where the cause is decided: this side offers no Confirm or Reject.
+    const help = causes.getByText(/blame candidate, not proof/);
+    expect(help).toHaveTextContent(/That ticket's page confirms or rejects it/);
+    expect(help).not.toHaveTextContent('Confirm or reject it');
+    expect(table).toHaveAccessibleDescription(/That ticket's page confirms or rejects it/);
+    expect(causes.queryByRole('button')).toBeNull();
+  });
+
+  it('shows no Causes section for a ticket with no cause in either direction', async () => {
+    mount('#/tickets/1');
+    expect(await screen.findByRole('region', { name: 'Jobs' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Causes' })).toBeNull();
+    expect(screen.queryByText(/corrects|corrected by/)).toBeNull();
   });
 
   it('says so when the ticket does not exist', async () => {
