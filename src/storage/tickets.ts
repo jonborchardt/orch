@@ -899,7 +899,7 @@ export function settleTicketForMerge(
   if (reason === null) {
     const unverified = m.verified ? '' : `; not verified: ${m.reason ?? 'the head differs'}`;
     const found = {
-      prNumber: Number(/\/pull\/(\d+)/.exec(m.prUrl)?.[1] ?? NaN) || null,
+      prNumber: Number(/\/pull\/(\d+)/.exec(m.prUrl)?.[1]) || null,
       verified: m.verified,
       verifiedHead: m.job.ciHead,
       note: `Refresh PR found ${m.prUrl} merged on GitHub by a person (job ${m.job.id})${unverified}`,

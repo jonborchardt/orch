@@ -756,8 +756,6 @@ export interface RefreshResult {
   message: string;
   pr: GhPr;
   prState: PrState | undefined;
-  /** The recorded merge, for `recorded`. */
-  merge: MergeResult | null;
 }
 
 /**
@@ -773,7 +771,7 @@ export function refreshAs(store: Store, id: string, auth: Held): RefreshResult {
   if (step.step === 'observe') {
     const { state } = observePr(store, id, pr, auth);
     const message = `GitHub reports ${url} as ${state ?? pr.state}.`;
-    return { outcome: 'observed', message, pr, prState: state, merge: null };
+    return { outcome: 'observed', message, pr, prState: state };
   }
   if (pr.mergeCommit === null) {
     return {
@@ -781,7 +779,6 @@ export function refreshAs(store: Store, id: string, auth: Held): RefreshResult {
       message: `GitHub reports ${url} MERGED but no merge commit yet; nothing was recorded, refresh again.`,
       pr,
       prState: 'merged',
-      merge: null,
     };
   }
   const m = confirmed(store, job, pr, pr.mergeCommit, step);
@@ -796,7 +793,6 @@ export function refreshAs(store: Store, id: string, auth: Held): RefreshResult {
     message: `Found merged on GitHub: ${merge.reason}${close}`,
     pr,
     prState: 'merged',
-    merge,
   };
 }
 
