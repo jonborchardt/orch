@@ -17,8 +17,7 @@ for a cost the data cannot show ([Inference](../verification-lock-report.md#infe
 **Why not option 2 (no Claude child during a heavy check).** Runs that overlapped another live
 Claude child failed 31 of 102 against 5 of 74, almost all in mortal-doctrine's `test-e2e`, but
 the buildable form ("do not launch a child while a heavy check runs") could not have reached
-those runs, which all had the child alive at the start
-([Inference](../verification-lock-report.md#inference)).
+them ([Inference](../verification-lock-report.md#inference)).
 
 **No follow-up ticket.** Option 1 changes nothing, so nothing is to be built. The mortal-doctrine
 failures are a property of that repository's `test-e2e` under load; its CI workflow already runs
@@ -36,9 +35,8 @@ Any one of these, over a window of at least 100 verification runs with wait and 
 - Over all repositories (`orch metrics --json` with no `--repo`, since the lock is one per
   installation): `verificationWait.p90Ms` above 300000 (5 minutes), or `buildSplit.waitMs` above
   5% of `executionMs + waitMs + agentMs`: the lock then costs enough to weigh option 3. A single
-  repository's row does not count; in this report orch's own P90 is already 303395 while the
-  all-repositories P90 is 63474
-  ([Lock wait](../verification-lock-report.md#lock-wait) says why).
+  repository's row does not count ([Lock wait](../verification-lock-report.md#lock-wait) says
+  why).
 - `orch metrics --repo <r>` "Failure by load" with at least 30 runs at `>=0.8` in each of two
   repositories, and in both a `>=0.8` failure rate at least twice the `<0.5` rate: the load
   association is then not one repository's.
@@ -47,5 +45,3 @@ Any one of these, over a window of at least 100 verification runs with wait and 
   and failing at least twice as often as the runs with no other child at start or end (start and
   end `<= 1`): the buildable form of option 2 would then reach the runs that fail. In this report
   the figures are 6 runs, 6 of 74 (8.1%), failing 2 of 6 against 3 of 68.
-- Reused runs become recorded, or two in-flight tickets per repository (`--max-in-flight 2`)
-  become common, and either moves the all-repositories figures past the first threshold.

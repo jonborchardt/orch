@@ -57,7 +57,7 @@ mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the wh
 
 ## Definitions
 
-- **Verification run:** a `verification_runs` row of a cohort job ([metrics.md](metrics.md#units)).
+- **Verification run:** as in [metrics.md](metrics.md#units), of a cohort job.
 - **Wait:** `waitedMs` on `verification.started`, the time from `requestedAt` to taking the lock
   (decision 2026-11-29-verification-wait-and-load). **Waiters:** `waiters` on the same event,
   other processes' live queue entries when the lock was taken.
@@ -90,8 +90,8 @@ mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the wh
   `load.start.claudeChildren <= 1` and `load.end.claudeChildren <= 1`, the rest of the `<= 1`
   runs. Start and end counts cannot show a child that started and ended inside a run, or one
   replaced by another.
-- **Bucket edges:** `busy` `<0.5`, `0.5-0.8` (0.5 inclusive, 0.8 exclusive), `>=0.8`, as in
-  `orch metrics`. "Under load" below means `busy >= 0.5` unless a row says otherwise.
+- **Bucket edges:** Failure by load in [metrics.md](metrics.md#table) (`0.5-0.8` includes 0.5,
+  excludes 0.8). "Under load" below means `busy >= 0.5` unless a row says otherwise.
 
 ## Measured
 
@@ -111,9 +111,8 @@ waiter starved.
 Against the decision's first reopen threshold (P90 above 300000 ms): the `all` row (63474) and
 mortal-doctrine (39290) are below it; orch (303395) is above it. The threshold is set on the
 `all` row only, because there is one lock per installation and a run waits behind whichever
-repository holds it. orch's P90 sits in a short tail: 13 of its 85 runs waited, and nearest-rank
-P90 is its 77th of 85, inside those 13; its wait is still 0.84% of its build time (below). That
-does not reopen the decision.
+repository holds it. orch's P90 falls inside the 13 of its 85 runs that waited at all, and its
+wait is still 0.84% of its build time (below). That does not reopen the decision.
 
 | scope           | execution | wait     | agent   | wait share | execution share | coverage         |
 | --------------- | --------- | -------- | ------- | ---------- | --------------- | ---------------- |
