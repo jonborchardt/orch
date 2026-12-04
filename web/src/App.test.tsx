@@ -1251,6 +1251,46 @@ describe('Job detail', () => {
     });
   });
 
+  it('offers Re-trigger CI for a dropped CI event and confirms what it does', async () => {
+    const f = mockFetch();
+    data.detail = detail({
+      actions: ['approve', 'answer', 'request-rework', 'retrigger-ci', 'cancel'],
+      choices: [
+        {
+          kind: 'retrigger-ci',
+          label: 'Re-trigger CI',
+          action: 'retrigger-ci',
+          available: true,
+          effect:
+            'the PR is closed and reopened so GitHub runs its checks for the same commit, and the job goes back to ci',
+        },
+        {
+          kind: 'cancel',
+          label: 'Cancel',
+          action: 'cancel',
+          available: true,
+          effect: 'the job ends for good; its branch and worktree are kept',
+        },
+      ],
+      needed: 'CI cannot go on without a decision: pick "Re-trigger CI" or "Cancel".',
+    });
+    window.location.hash = '#/jobs/job-00000003';
+    mount();
+    const block = await screen.findByTestId('choices');
+    fireEvent.click(within(block).getByRole('button', { name: 'Re-trigger CI' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Re-trigger CI' });
+    expect(within(dialog).getByTestId('action-effect')).toHaveTextContent(
+      'Closes and reopens the PR so GitHub runs its workflows',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    });
+    const calls = f.mock.calls as [RequestInfo | URL, RequestInit | undefined][];
+    const posted = calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(posted?.[1]?.body as string)).toMatchObject({ action: 'answer', choice: 0 });
+  });
+
   it('shows the effect of a resume choice and renders no Choices block without choices', async () => {
     mockFetch();
     data.detail = detail({

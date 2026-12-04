@@ -101,6 +101,7 @@ function ciBlocker(
     outdated: 'PR head moved outside the job',
     merged: 'PR merged by a human, but delivery was refused',
     none: 'GitHub reports no checks for the PR head',
+    dropped: 'GitHub created no run for the PR head',
     infrastructure: 'Required checks did not reach a verdict',
   };
   const outcome = lastOutcome(observed);
@@ -357,6 +358,14 @@ export function ciSummary(
     return {
       line: `PR head moved outside the job; last verdict ${ci.status} ${at}.`,
       guidance: 'Resume at PR to re-push the approved HEAD, or at CI to re-read checks.',
+    };
+  }
+  if (ci.outcome === 'dropped') {
+    return {
+      line: `GitHub created no run ${at}, though this repository runs CI on pull requests.`,
+      guidance:
+        'GitHub dropped the event. Re-trigger CI (closes and reopens the PR, same commit, then ' +
+        'resumes at CI), or close and reopen the PR by hand and Resume at CI.',
     };
   }
   if (ci.status === 'none') {

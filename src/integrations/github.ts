@@ -1,6 +1,7 @@
 /**
  * GitHub access through the `gh` CLI, invoked with argument arrays. Never force-pushes; the PR
- * mutations are creating a draft, marking it ready, and `mergePr`, which only `mergeJob` in
+ * mutations are creating a draft, marking it ready, closing and reopening it to re-trigger its
+ * workflows (`setPrOpen`), and `mergePr`, which only `mergeJob` in
  * ops/merge.ts calls (decision 2026-11-20-orch-job-merge). Set ORCH_GH_SHIM to a
  * JavaScript file to replace `gh` with `node <shim> <args>` in tests.
  */
@@ -423,6 +424,31 @@ export function rerunFailedJobs(nameWithOwner: string, runId: number, cwd: strin
 export function markPrReady(url: string, cwd: string): string | null {
   const r = ghResult(['pr', 'ready', url], cwd);
   return r.status === 0 ? null : (r.stderr || r.stdout).trim() || `exit ${String(r.status)}`;
+}
+
+/**
+ * `gh pr close <url>` or `gh pr reopen <url>`: null on success, else gh's message. Together they
+ * make GitHub send `pull_request: reopened` for an unchanged head; the branch is never deleted
+ * (decision 2026-12-04-retrigger-dropped-ci-event). Only `retriggerCi` in ops/github.ts calls it.
+ */
+export function setPrOpen(url: string, open: boolean, cwd: string): string | null {
+  const r = ghResult(['pr', open ? 'reopen' : 'close', url], cwd);
+  return r.status === 0 ? null : (r.stderr || r.stdout).trim() || `exit ${String(r.status)}`;
+}
+
+/** Head commit of the newest PR merged into `base`, or null when there is none or gh failed. */
+export function newestMergedHead(base: string, cwd: string): string | null {
+  try {
+    const raw = ghJson<{ headRefOid?: unknown }[] | null>(
+      ['pr', 'list', '--state', 'merged', '--base', base, '--limit', '1', '--json', 'headRefOid'],
+      cwd,
+    );
+    const sha = raw?.[0]?.headRefOid;
+    return typeof sha === 'string' && sha !== '' ? sha : null;
+  } catch (err) {
+    if (err instanceof ToolError) return null;
+    throw err;
+  }
 }
 
 /** `gh pr edit <url> --body-file <file>`: null on success, else gh's message. */

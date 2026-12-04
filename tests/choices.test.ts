@@ -26,7 +26,7 @@ import { jobs } from '../src/storage/schema.ts';
 import { createTicket } from '../src/storage/tickets.ts';
 import { makeRepo, type TempStore, tempStore } from './helpers.ts';
 
-const CONTINUING = ['resume', 'rework', 'review', 'accept-policy'];
+const CONTINUING = ['resume', 'rework', 'review', 'accept-policy', 'retrigger-ci'];
 
 describe('defaultChoices', () => {
   const full = (returnStage: Stage, reason: string | null) =>
@@ -130,6 +130,14 @@ describe('withDefaultChoice', () => {
       { kind: 'cancel', label: 'Drop' },
     ]);
     expect(withDefaultChoice(undefined, defaults)).toEqual(defaults);
+    // A recorded re-trigger continues the job: no "Retry ci" goes in front of it.
+    const dropped: Choice[] = [
+      { kind: 'retrigger-ci', label: 'Re-trigger CI' },
+      { kind: 'cancel', label: 'Cancel' },
+    ];
+    expect(withDefaultChoice(dropped, defaultChoices({ returnStage: 'ci' }, 'why'))).toEqual(
+      dropped,
+    );
   });
 });
 

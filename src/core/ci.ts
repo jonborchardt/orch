@@ -261,3 +261,26 @@ export function ciStatusOf(outcome: CiOutcome): CiStatus {
       return 'failing';
   }
 }
+
+/**
+ * Why a head has no checks at all after the grace polls, or null when it has some: `dropped` when
+ * the repository shows PR-triggered CI (the base tip, else the head of the newest PR merged into
+ * the base, has a check), so GitHub lost this head's event; `no-ci` when neither does. A reference
+ * list the caller could not read is passed empty: no answer is not evidence.
+ */
+export function missingRuns(
+  head: readonly CiCheck[],
+  baseTip: readonly CiCheck[],
+  mergedPr: readonly CiCheck[],
+): 'dropped' | 'no-ci' | null {
+  if (head.length > 0) return null;
+  return baseTip.length > 0 || mergedPr.length > 0 ? 'dropped' : 'no-ci';
+}
+
+/**
+ * Whether `orch gh ci` may re-trigger a head's workflows itself, given every `ci.retriggered`
+ * recorded for that head (whatever its source or result): once, never again.
+ */
+export function mayRetrigger(recorded: number): boolean {
+  return recorded === 0;
+}

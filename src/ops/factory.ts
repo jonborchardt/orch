@@ -915,7 +915,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
           `Reconcile CI for the PR head through orch gh ci; it records GitHub's verdict for the exact commit and ` +
           `acts on it (passing: ${preReview ? 'moves the job to review, the PR stays a draft (pre-review pass)' : 'completes the job'}; ` +
           `failing: re-run once, then wait while the base fails the same checks, else rework to build with saved logs; ` +
-          `cannot run: re-run twice, then escalate; no checks: escalate). Pending checks are only an observation: sleep plan.ci.waitSeconds ` +
+          `cannot run: re-run twice, then escalate; no checks: escalate, after one close and reopen of the PR when the repository runs CI on pull requests). Pending checks are only an observation: sleep plan.ci.waitSeconds ` +
           `(${String(plan.ci.waitSeconds)} s now) and run it again; the CLI never polls by itself. ${budget}` +
           (job.ciHead && !ciCurrent
             ? ` The last observation was for ${job.ciHead.slice(0, 7)}, not HEAD ${worktree.head?.slice(0, 7) ?? '?'}.`
