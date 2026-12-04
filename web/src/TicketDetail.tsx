@@ -392,6 +392,8 @@ export function TicketDetail({
   const key = ticketKey(t.id);
   const state = ticketState(t, jobs.get(t.id));
   const titleOf = (n: number) => tickets.find((x) => x.id === n)?.title;
+  const inferredOf = detail.corrects.some((c) => c.status === 'inferred');
+  const inferredBy = detail.correctedBy.some((c) => c.status === 'inferred');
 
   /** One action against the revision on screen; a refusal is shown and the ticket re-read. */
   const act = (body: { action: string } & Record<string, unknown>, revision = t.revision) => {
@@ -817,7 +819,7 @@ export function TicketDetail({
               <Typography id={`${causeTitleId}-corrects`} variant="subtitle2" component="h3">
                 Jobs this ticket corrects
               </Typography>
-              {detail.corrects.some((c) => c.status === 'inferred') && (
+              {inferredOf && (
                 <Typography id={causeHelpId} variant="body2" color="text.secondary">
                   An inferred cause is a blame candidate, not proof: the job last touched lines this
                   fix changed. Confirm or reject it.
@@ -825,9 +827,7 @@ export function TicketDetail({
               )}
               <Table
                 aria-labelledby={`${causeTitleId}-corrects`}
-                aria-describedby={
-                  detail.corrects.some((c) => c.status === 'inferred') ? causeHelpId : undefined
-                }
+                aria-describedby={inferredOf ? causeHelpId : undefined}
               >
                 <TableHead>
                   <TableRow>
@@ -900,7 +900,7 @@ export function TicketDetail({
               >
                 Jobs of this ticket corrected by
               </Typography>
-              {detail.correctedBy.some((c) => c.status === 'inferred') && (
+              {inferredBy && (
                 <Typography id={`${causeHelpId}-by`} variant="body2" color="text.secondary">
                   An inferred cause is a blame candidate, not proof: the job last touched lines the
                   correcting ticket&apos;s fix changed. That ticket&apos;s page confirms or rejects
@@ -909,11 +909,7 @@ export function TicketDetail({
               )}
               <Table
                 aria-labelledby={`${causeTitleId}-by`}
-                aria-describedby={
-                  detail.correctedBy.some((c) => c.status === 'inferred')
-                    ? `${causeHelpId}-by`
-                    : undefined
-                }
+                aria-describedby={inferredBy ? `${causeHelpId}-by` : undefined}
               >
                 <TableHead>
                   <TableRow>
