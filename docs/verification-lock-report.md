@@ -69,11 +69,9 @@ mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the wh
   failed run stops at its first failed check. **Failed check:** the last check of the run's
   `checks` list (on `verification.started`) that has a saved log in
   `jobs/<id>/artifacts/verification/<run>/`. A check **ran** in a run when the run passed, or
-  when it is at or before the failed check. This is derived; per-check rows
-  (`verification_checks`) are not listed by any command, and the read-only backup that would
-  expose them (`orch backup create`) refused on 2026-12-04 because a registered artifact of
-  another job had changed. Every failed run in the population had its logs, so no failed check
-  is unknown.
+  when it is at or before the failed check. Per-check results are not listed by any command, so
+  they are derived from the saved logs. Every failed run in the population had its logs, so no
+  failed check is unknown.
 - **Flaky:** a run with a `verification.flaky` event. Its two rules ([workflow.md](workflow.md)):
   `unchanged-file` (every failing test the first failed check's log names is in a file the job
   did not change) and `passed-on-rerun` (a later run at the same tree and policy passed). A flag
@@ -129,17 +127,12 @@ flaky counts and every per-repository row are the appendix script.
 | `otherControllers 0`      | 3 of 64 (2)         | 2 of 52 (1)          | 1 of 12 (1)                     |
 | `otherControllers >= 1`   | 33 of 112 (31)      | 1 of 33 (0)          | 32 of 79 (31)                   |
 
-No run recorded more than 2 Claude children or more than 1 other controller. Of the 102 runs that
-overlapped another child, 96 already had it alive at the start.
+No run recorded more than 2 Claude children or more than 1 other controller.
 
 ### Overlap with a live Claude child
 
 Runs that overlapped another live Claude child failed **31 of 102** (30.4%); runs that did not
-failed **5 of 74** (6.8%). Per repository: orch 1 of 29 against 2 of 56; mortal-doctrine 30 of 73
-against 3 of 18. This is an association over these sample sizes, not a cause: overlap happened
-when two controllers ran at once, which in this period mostly means a mortal-doctrine run
-(73 of its 91 loaded runs overlapped, against 29 of orch's 85), and mortal-doctrine fails more at
-every load.
+failed **5 of 74** (6.8%). This is an association over these sample sizes, not a cause.
 
 ### By check
 
@@ -214,8 +207,10 @@ Labelled inference, drawn from the measured values above.
   run; 96 had it alive at the start. The stronger form, "verification waits until no other child
   is alive", would turn flaky failures into lock wait behind agent work (a `build` visit's median
   is 26.3 min, `stages` in `orch metrics`), a trade the data cannot price.
-- **The confounders are large.** Two repositories, four days, a `>= 0.8` bucket of 20 runs of
-  which 19 are mortal-doctrine's, and overlap that happened only while two controllers ran. The
+- **The confounders are large.** Two repositories, a short period (see Limits), a `>= 0.8` bucket
+  of 20 runs of which 19 are mortal-doctrine's, and overlap that happened only while two
+  controllers ran, which mostly means a mortal-doctrine run (73 of its 91 loaded runs overlapped,
+  against 29 of orch's 85). The
   failure rate rises with load inside mortal-doctrine, but repository, check, and period all move
   together.
 

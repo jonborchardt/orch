@@ -11,23 +11,16 @@ unchanged.
 per installation, as now. No exclusive window (option 2) and no class of checks that may overlap
 (option 3).
 
-**Why not option 3 (let a class of checks overlap).** The lock costs almost nothing: the median
-wait is 0 s and the P90 63.5 s (177 of 244), the wait is 0.50% of build time (28.9 min against
-11.40 h of execution and 85.33 h of agent time, 81 of 116 build visits), the longest wait was
-8.3 min, and no run ever had a second waiter. Overlap could buy back at most those 28.9 minutes,
-and the cost of run-over-run overlap is exactly what the lock keeps the data from showing.
+**Why not option 3 (let a class of checks overlap).** The lock costs almost nothing: median wait
+0 s, P90 63.5 s (177 of 244), 0.50% of build time (81 of 116 build visits). Overlap could buy
+back at most 28.9 minutes, at a cost the data cannot show (see the report's Inference).
 
 **Why not option 2 (no Claude child during a heavy check).** Runs that overlapped another live
-Claude child failed 31 of 102 against 5 of 74, and runs at `busy >= 0.8` failed 10 of 20 against
-23 of 148 below 0.5. That is an association, not a cause, and it sits almost entirely in one
-repository and one check: mortal-doctrine's `test-e2e` (33 of the 42 failed runs; 19 of the 20
-`>= 0.8` runs are mortal-doctrine's; orch failed 1 of 29 with another child and 0 of 4 under
-load). A controller cannot pause or signal a running child, so the buildable form of the window is
-"do not launch a child while a heavy check runs", and only 6 of the 102 overlapping runs had the
-other child start during the run. The other form, verification waiting until no other child is
-alive, would trade flaky failures for lock wait behind agent work (a build visit's median is
-26.3 min), which the data cannot price. Four days of data with two repositories is too little to
-justify either.
+Claude child failed 31 of 102 against 5 of 74, an association that sits almost entirely in
+mortal-doctrine's `test-e2e`. A controller cannot pause or signal a running child, so the
+buildable form is "do not launch a child while a heavy check runs", and only 6 of the 102
+overlapping runs had the other child start during the run (see the report's Inference and
+Limits).
 
 **No follow-up ticket.** Option 1 changes nothing, so nothing is to be built. The mortal-doctrine
 failures are a property of that repository's `test-e2e` under load; its CI workflow already runs
