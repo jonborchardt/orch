@@ -37,15 +37,18 @@ useJobRepo(
 
 const sha = () => gitIn(clone, 'rev-parse', 'HEAD');
 
-/** A job on `ticket` with its PR open on GitHub, completed on a passing verdict unless `over` says otherwise. */
-function finished(ticket?: number, over: Partial<Job> = {}): Job {
+/**
+ * A job on ticket `ticketId` with its PR open on GitHub, completed on a passing verdict unless
+ * `over` says otherwise.
+ */
+function finished(ticketId?: number, over: Partial<Job> = {}): Job {
   const job = createJob(store, {
     title: 'Add CSV export',
     description: 'Request',
     repo: REPO,
     repoPath: clone,
     baseBranch: 'main',
-    ticketId: ticket,
+    ticketId,
   });
   return withPr(job, { stage: 'completed', status: 'completed', ...over });
 }

@@ -50,10 +50,11 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   by `recordMerge`: a verified one from `mergeJob`, or one a person made on GitHub that a refresh
   found on a finished job (`refreshPr` in `src/ops/merge.ts`, behind Refresh PR and
   `orch gh pr status --record`; decision
-  [2026-12-04-refresh-pr-records-a-merge](docs/decisions/2026-12-04-refresh-pr-records-a-merge.md)). The skill `.claude/skills/log-todo` calls `orch` only; `orch install`
-  links it globally along with `skills/factory`. `orch do <ticket>` is the one autonomous way to
-  run a ticket; the manual path is `/factory <job>` in a session, then `orch do <ticket>` or
-  `orch job merge` (decision 2026-11-23-manual-and-autonomous-ticket-runs).
+  [2026-12-04-refresh-pr-records-a-merge](docs/decisions/2026-12-04-refresh-pr-records-a-merge.md)).
+  The skill `.claude/skills/log-todo` calls `orch` only; `orch install` links it globally along
+  with `skills/factory`. `orch do <ticket>` is the one autonomous way to run a ticket; the manual
+  path is `/factory <job>` in a session, then `orch do <ticket>` or `orch job merge` (decision
+  2026-11-23-manual-and-autonomous-ticket-runs).
 - Merging is one operation: `mergeJob` in `src/ops/merge.ts`, the only caller of `mergePr`, behind
   both `orch job merge` and the dashboard's Merge (decision 2026-11-20-orch-job-merge). Its rule
   is the pure `mergeDecision` in `core/workflow.ts`, fed GitHub's fresh answer; add a merge

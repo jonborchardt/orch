@@ -346,15 +346,19 @@ function narrow(c: Column): object | undefined {
 function PhaseCell({ row, onChanged }: { row: BoardRow; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!row.pr.refreshable) return <PrPhaseChip phase={row.pr.phase} />;
+  // What the refresh did (unticked boxes, an unverified head): kept after the reload, when the
+  // chip of a recorded merge is no longer a button.
+  const [message, setMessage] = useState<string | null>(null);
   const refresh = async () => {
     setBusy(true);
     setError(null);
+    setMessage(null);
     try {
-      await postAction(
+      const r = await postAction(
         row.id,
         finished(row) ? { action: 'refresh-pr', force: true } : { action: 'refresh-pr' },
       );
+      setMessage(r.message);
       onChanged();
     } catch (err) {
       setError(err instanceof ApiFailure ? `${err.type}: ${err.message}` : String(err));
@@ -364,13 +368,29 @@ function PhaseCell({ row, onChanged }: { row: BoardRow; onChanged: () => void })
   };
   return (
     <>
-      <PrPhaseChip
-        phase={row.pr.phase}
-        disabled={busy}
-        onClick={() => {
-          void refresh();
-        }}
-      />
+      {row.pr.refreshable ? (
+        <PrPhaseChip
+          phase={row.pr.phase}
+          disabled={busy}
+          onClick={() => {
+            void refresh();
+          }}
+        />
+      ) : (
+        <PrPhaseChip phase={row.pr.phase} />
+      )}
+      {message && (
+        <Typography
+          component="div"
+          variant="caption"
+          color="text.secondary"
+          role="status"
+          data-testid="refresh-result"
+          sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+        >
+          {message}
+        </Typography>
+      )}
       {error && (
         <Typography
           component="div"

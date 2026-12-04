@@ -221,7 +221,10 @@ describe('refresh PR', () => {
     const other = '0'.repeat(40);
     shim.write({ bare: undefined });
     editPr({ state: 'MERGED', headRefOid: other, mergeCommit: { oid: 'c'.repeat(40) } });
-    dashboardAction(store, e.id, { action: 'refresh-pr' });
+    // The message names the next step: the ticket is not closed under an unfinished job.
+    expect(dashboardAction(store, e.id, { action: 'refresh-pr' }).message).toMatch(
+      /as merged\. The job awaits a decision: Accept delivery completes it, then Refresh PR closes the ticket\./,
+    );
     expect(job(e)).toMatchObject({ prState: 'merged', stage: 'needs-human' });
     expect(events(e, 'pr.merged')).toEqual([]);
     expect(showTicket(store, ticketId).ticket.status).toBe('in-progress');

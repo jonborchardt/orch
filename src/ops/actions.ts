@@ -37,8 +37,8 @@ import { policyFingerprint } from '../core/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
 import {
   getJob,
-  mergeRecordedFor,
   listJobs,
+  mergeRecordedFor,
   postNotice as storeNotice,
   setArchived,
   supersedeJob,
@@ -56,9 +56,9 @@ import {
   completionFor,
   mergeJob,
   type MergeResult,
+  refreshPr,
   relandJob,
   setMergeForRepository,
-  refreshPr,
   ticketText,
 } from './merge.ts';
 import { worktreeOf } from './tree.ts';

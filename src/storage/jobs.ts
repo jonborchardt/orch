@@ -83,8 +83,8 @@ import {
   addWaitDependencies,
   claimTicketForJob,
   getTicket,
-  releaseTicketForCancel,
   type MergeSource,
+  releaseTicketForCancel,
   settleTicketForMerge,
   type TicketMergeOutcome,
 } from './tickets.ts';
@@ -1087,9 +1087,10 @@ export function pendingMerge(db: Db, id: string, m: ConfirmedMerge): MergeRecord
 /**
  * Record a merge GitHub confirmed, in one transaction: `prState: merged`, the evidence event
  * (`pr.merged` with the merged head, the merge commit, the verified head, and the base), and the
- * job's ticket (`settleTicketForMerge`), and `overlap` as a `job.overlap` event when given. Repeating it for the same merge commit appends nothing;
- * a ticket that could not be closed earlier is closed once what kept it open is gone. Never
- * changes stage, status, or the CI verdict. `source` marks a merge a refresh found (`MergeSource`).
+ * job's ticket (`settleTicketForMerge`), and `overlap` as a `job.overlap` event when given.
+ * Repeating it for the same merge commit appends nothing; a ticket that could not be closed
+ * earlier is closed once what kept it open is gone. Never changes stage, status, or the CI
+ * verdict. `source` marks a merge a refresh found (`MergeSource`).
  */
 export function recordMerge(
   store: Store,

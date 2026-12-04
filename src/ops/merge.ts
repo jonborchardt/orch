@@ -749,7 +749,7 @@ export function mergeJob(
 export interface RefreshResult {
   /**
    * `observed`: only `prState` was recorded (`pr.observed`). `recorded`: GitHub reports the PR
-   * merged and the merge is recorded as `mergeJob` records one, the ticket settled with it.
+   * merged; the merge was recorded the way `mergeJob` records one, and the ticket was settled.
    * `pending`: GitHub says MERGED but names no merge commit yet; nothing was written.
    */
   outcome: 'observed' | 'recorded' | 'pending';
@@ -770,7 +770,12 @@ export function refreshAs(store: Store, id: string, auth: Held): RefreshResult {
   const step = refreshDecision(job, pr, completionFor(store, job));
   if (step.step === 'observe') {
     const { state } = observePr(store, id, pr, auth);
-    const message = `GitHub reports ${url} as ${state ?? pr.state}.`;
+    // An unfinished job's ticket is never closed under it (decision 6): name the two clicks.
+    const next =
+      state === 'merged' && job.stage === 'needs-human'
+        ? ' The job awaits a decision: Accept delivery completes it, then Refresh PR closes the ticket.'
+        : '';
+    const message = `GitHub reports ${url} as ${state ?? pr.state}.${next}`;
     return { outcome: 'observed', message, pr, prState: state };
   }
   if (pr.mergeCommit === null) {

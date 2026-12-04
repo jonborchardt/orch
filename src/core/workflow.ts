@@ -1282,6 +1282,8 @@ function notOwnPr(
   return null;
 }
 
+const short = (sha: string | null) => sha?.slice(0, 7) ?? '?';
+
 /** The head the job's own passing CI verdict completed it on; null without one. */
 function verdictHead(job: Pick<Job, 'ciStatus' | 'ciHead'>, completion: Completion): string | null {
   return completion === 'ci' && job.ciStatus === 'passing' ? job.ciHead : null;
@@ -1292,7 +1294,6 @@ function mergedHead(
   pr: LivePr,
   evidence: string | null,
 ): { verified: boolean; reason: string | null } {
-  const short = (sha: string | null) => sha?.slice(0, 7) ?? '?';
   const verified = evidence !== null && pr.headSha === evidence;
   return {
     verified,
@@ -1323,7 +1324,6 @@ export function mergeDecision(
     code,
     reason,
   });
-  const short = (sha: string | null) => sha?.slice(0, 7) ?? '?';
   const foreign = notOwnPr(job, pr);
   if (foreign !== null) return blocked(foreign.code, foreign.reason);
   if (job.stage !== 'completed') {
@@ -1448,7 +1448,6 @@ export function mergedTreeVerdict(
   mergedCommit: CommitTree | null,
   upToDate: boolean | null,
 ): MergedTree & { verified: boolean; reason: string | null } {
-  const short = (sha: string | null) => sha?.slice(0, 7) ?? '?';
   const facts: MergedTree = {
     baseSha: mergedCommit?.parents[0] ?? null,
     verifiedTree: verifiedCommit?.tree ?? null,

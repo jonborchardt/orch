@@ -35,7 +35,7 @@ const LABEL: Record<DashboardAction, string> = {
   archive: 'Archive job (hide it from the default board views)',
   unarchive: 'Unarchive job',
   merge: 'Merge the PR',
-  'refresh-pr': 'Refresh the PR from GitHub (a merge made there is recorded and closes the ticket)',
+  'refresh-pr': 'Refresh the PR from GitHub',
   'remove-worktree': 'Remove the worktree (the branch is kept)',
   'fix-conflicts': 'Fix merge conflicts with the base',
   answer: 'Answer the question',
@@ -102,8 +102,9 @@ function effect(a: DashboardAction, d: JobDetailView, to: string): string {
     }
     case 'edit-spec':
       return 'Validates the text and replaces the registered spec.md, as orch job artifact add --replace does. The job stays in needs-human; pick the resume-to-spec choice afterwards so the spec challenger reviews the edit.';
-    // An answer is described by the action its choice maps to.
     case 'refresh-pr':
+      return "Re-reads the PR from GitHub; it never merges. A merge a person made there is recorded and closes the ticket unless an unchecked box or the job's state holds it.";
+    // An answer is described by the action its choice maps to.
     case 'answer':
       return '';
   }
@@ -371,11 +372,13 @@ export function Actions({
                   Merge
                 </Button>,
               )}
-            {allowed.has('refresh-pr') && (
-              <Button variant="outlined" onClick={refresh} disabled={busy}>
-                Refresh PR
-              </Button>
-            )}
+            {allowed.has('refresh-pr') &&
+              tip(
+                'refresh-pr',
+                <Button variant="outlined" onClick={refresh} disabled={busy}>
+                  Refresh PR
+                </Button>,
+              )}
             {buttons.map(
               ([a, label, variant, color]) =>
                 allowed.has(a) &&

@@ -62,8 +62,8 @@ import type { Store } from '../storage/client.ts';
 import { eventsByJob, eventsOfTypes, latestEventsByJob, listEvents } from '../storage/events.ts';
 import {
   getJob,
-  mergeRecordedFor,
   listJobs,
+  mergeRecordedFor,
   listReviews,
   predecessorsOf,
   reviewsByJob,

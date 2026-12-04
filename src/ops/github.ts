@@ -65,6 +65,8 @@ import {
 } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
 import { completeCi, deliverableRefusal, deliveryGate } from './gates.ts';
+// A cycle with merge.ts (which imports this module): both sides use the other only inside
+// function bodies, and `prStatus`'s completed-job branch must record as Refresh PR does.
 import { refreshAs, type RefreshResult } from './merge.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
 import { type Tree, worktreeOf } from './tree.ts';
@@ -279,12 +281,13 @@ export function prStatus(store: Store, id: string, auth: Partial<Auth> = {}): Pr
 /** A refresh as `orch gh pr status` reports it. */
 export function refreshed(store: Store, id: string, r: RefreshResult): PrStatusResult {
   return {
+    // First, so text output leads with what the refresh did.
+    message: r.message,
     job: getJob(store.db, id),
     pr: r.pr,
     ciStatus: summarizeChecks(r.pr.checks),
     prState: r.prState,
     recorded: r.outcome !== 'pending',
-    message: r.message,
   };
 }
 
