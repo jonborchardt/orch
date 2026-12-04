@@ -89,6 +89,24 @@ const pass = (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOption
   },
 });
 
+/** The user's config file, to change for one pass: `write` a patch over it, `restore` it as it was. */
+const userConfig = (c: Ctx) => {
+  const file = configPath(c.store);
+  const before = existsSync(file) ? readFileSync(file, 'utf8') : null;
+  const raw = before === null ? {} : (JSON.parse(before) as object);
+  return {
+    write: (patch: object) => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify({ ...raw, ...patch }));
+    },
+    restore: () => {
+      if (before === null) rmSync(file, { force: true });
+      else writeFileSync(file, before);
+    },
+  };
+};
+const queue = (c: Ctx) => ({ mode: 'queue' as const, repo: c.repo });
+
 const OPS = {
   // Tickets, as `orch ticket` and the dashboard change them.
   addTicket: (c: Ctx, title: string, fields: Record<string, unknown> = {}) =>
@@ -222,7 +240,7 @@ const OPS = {
     startSession(c.store, { mode: 'ticket', ticket }, pass(c, launch)),
   /** One controller pass over the repository's queue (`orch start --repo`); `opts` replace the quick ones. */
   queuePass: (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) =>
-    startSession(c.store, { mode: 'queue', repo: c.repo }, pass(c, launch, opts)),
+    startSession(c.store, queue(c), pass(c, launch, opts)),
 
   /**
    * One queue pass with the user's `maxJobsInFlight` at 2 for the repository (ticket 0289): the
@@ -230,17 +248,70 @@ const OPS = {
    * back as it was afterwards, so every other pass runs at 1.
    */
   overlapPass: async (c: Ctx, launch: NonNullable<RunOptions['launch']>) => {
-    const file = configPath(c.store);
-    const before = existsSync(file) ? readFileSync(file, 'utf8') : null;
-    const raw = before === null ? {} : (JSON.parse(before) as object);
-    const maxJobsInFlight = { [runnerScope(c.repo).name]: 2 };
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify({ ...raw, maxJobsInFlight }));
+    const config = userConfig(c);
+    config.write({ maxJobsInFlight: { [runnerScope(c.repo).name]: 2 } });
     try {
-      return await startSession(c.store, { mode: 'queue', repo: c.repo }, pass(c, launch));
+      return await startSession(c.store, queue(c), pass(c, launch));
     } finally {
-      if (before === null) rmSync(file);
-      else writeFileSync(file, before);
+      config.restore();
+    }
+  },
+
+  // Queue passes that meet a condition the controller ends on (ticket 0317). Each is an ordinary
+  // pass when the condition never bites: no child reports a limit, nothing is launched or merged.
+  /**
+   * A queue pass that waits for no limit (`limitWaits` bound 0): a child whose exit reports a
+   * usage limit or an unreachable API ends it `usage-limit` / `api-unreachable` at once.
+   */
+  limitPass: (c: Ctx, launch: NonNullable<RunOptions['launch']>) =>
+    startSession(c.store, queue(c), pass(c, launch, { limitWaits: { boundSeconds: 0 } })),
+  /**
+   * A queue pass during which `orch` is rebuilt: the build identity changes after the start and
+   * the queue's first look at it, so the check before the first launch ends it `orch-rebuilt`.
+   * A stand-in for `buildStamp`, as in tests/run-environment.test.ts.
+   */
+  rebuiltPass: (c: Ctx, launch: NonNullable<RunOptions['launch']>) => {
+    let reads = 0;
+    const build = () => (++reads > 2 ? 'v2' : 'v1');
+    return startSession(c.store, queue(c), pass(c, launch, { build }));
+  },
+  /**
+   * A queue pass during which the user's config stops validating: it is broken when the first
+   * child is launched (a start with a bad file halts before any ticket), which ends the pass
+   * `bad-config`. The file is put back as it was afterwards.
+   */
+  badConfigPass: async (c: Ctx, launch: NonNullable<RunOptions['launch']>) => {
+    const config = userConfig(c);
+    const breaking: typeof launch = (input) => {
+      config.write({ models: { 'spec-writer': 'gpt-9' } });
+      return launch(input);
+    };
+    try {
+      return await startSession(c.store, queue(c), pass(c, breaking));
+    } finally {
+      config.restore();
+    }
+  },
+  /**
+   * A queue pass while GitHub refuses every merge with a rule violation (the `gh` shim's `fail`
+   * and `failMessage`, in the state file `ORCH_GH_SHIM_STATE` names): a job that reaches its merge
+   * ends `github-refused`. Both fields are put back as they were afterwards.
+   */
+  refusedMergePass: async (c: Ctx, launch: NonNullable<RunOptions['launch']>) => {
+    const file = process.env['ORCH_GH_SHIM_STATE'] ?? '';
+    const read = () => JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    const write = (patch: Record<string, unknown>) => {
+      writeFileSync(file, JSON.stringify({ ...read(), ...patch }));
+    };
+    const { fail, failMessage } = read();
+    write({
+      fail: 'pr merge',
+      failMessage: 'GraphQL: Repository rule violations found (mergePullRequest)',
+    });
+    try {
+      return await startSession(c.store, queue(c), pass(c, launch));
+    } finally {
+      write({ fail, failMessage });
     }
   },
 
@@ -307,6 +378,13 @@ export const MULTI_OPS: readonly OpName[] = [
 ];
 /** The operations tickets 0352 and 0289 added: two.test.ts uses each, sequences.test.ts none. */
 export const TWO_OPS: readonly OpName[] = ['twoEntries', 'overlapPass'];
+/** The operations ticket 0317 added: endings.test.ts uses each, sequences.test.ts none. */
+export const ENDING_OPS: readonly OpName[] = [
+  'limitPass',
+  'rebuiltPass',
+  'badConfigPass',
+  'refusedMergePass',
+];
 /** Every operation a scenario in this test file has called (Vitest loads this module per file). */
 export const usedOps = new Set<string>();
 

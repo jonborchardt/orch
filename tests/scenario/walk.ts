@@ -6,6 +6,9 @@
  * generator offers a candidate and records it only when production accepted it. A replay skips
  * nothing: a refused step or a missing referent makes the whole sequence invalid.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { LIFECYCLE_ACTIONS } from '../../src/core/tickets.ts';
 import { OrchError } from '../../src/core/errors.ts';
 import {
@@ -58,13 +61,25 @@ const jobIds = (store: Store) => listJobs(store.db).map((j) => j.id);
  * The Claude child of a controller pass; none moves the job. `idle` exits cleanly, `failed` could
  * not be started, and `stopped` runs until it is killed while `orch stop --now` arrives.
  */
-type ChildKind = 'idle' | 'failed' | 'stopped';
+/**
+ * The children only a walk asked for the endings gets (`ENDING_OFFERS`): each exits 1 reporting a
+ * usage limit or an unreachable API, as tests/run-limit-wait.test.ts scripts them.
+ */
+export const LIMIT_STDERR = {
+  limited: '5-hour limit reached \u2219 resets 3pm\n',
+  unreachable: 'API Error: 529 overloaded\n',
+};
+type LimitKind = keyof typeof LIMIT_STDERR;
+type ChildKind = 'idle' | 'failed' | 'stopped' | LimitKind;
 /** Mostly a child that exits without moving the job. */
 const CHILD_KINDS: ChildKind[] = [...Array<ChildKind>(6).fill('idle'), 'failed', 'stopped'];
 const child = (store: Store, kind: ChildKind) => (): ClaudeChild => {
   const exit: ChildExit = { code: 0, signal: null, error: null };
   let kill = (): void => undefined;
   let done = Promise.resolve(kind === 'failed' ? { ...exit, error: 'spawn claude ENOENT' } : exit);
+  if (kind === 'limited' || kind === 'unreachable') {
+    done = Promise.resolve({ ...exit, code: 1, stderrTail: LIMIT_STDERR[kind] });
+  }
   if (kind === 'stopped') {
     done = new Promise<ChildExit>((end) => {
       kill = () => {
@@ -298,11 +313,28 @@ const ADMIT_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unkn
   overlapPass: { w: 2, args: (f) => [{ child: pick(f, CHILD_KINDS) }] },
 };
 
+/**
+ * What a walk offers besides, when asked to (`WalkOptions.endings`, ticket 0317): the queue
+ * passes that meet a condition the controller ends on. Apart, so the seeds on record keep their
+ * walks; a session one of them halted is continued by `TWO_OFFERS`' `resumePass` and `stop`.
+ */
+const ENDING_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unknown[] | null }>> =
+  {
+    limitPass: {
+      w: 4,
+      args: (f) => [{ child: pick(f, Object.keys(LIMIT_STDERR) as LimitKind[]) }],
+    },
+    rebuiltPass: { w: 4, args: (f) => [{ child: pick(f, CHILD_KINDS) }] },
+    badConfigPass: { w: 4, args: (f) => [{ child: pick(f, CHILD_KINDS) }] },
+    refusedMergePass: { w: 4, args: (f) => [{ child: pick(f, CHILD_KINDS) }] },
+  };
+
 /** The operations a walk can offer; the contract test holds every declared operation to it. */
 export const POOL = [
   ...Object.keys(OFFERS),
   ...Object.keys(TWO_OFFERS),
   ...Object.keys(ADMIT_OFFERS),
+  ...Object.keys(ENDING_OFFERS),
 ] as OpName[];
 /**
  * What is done to a session with two tickets in flight (ticket 0352, docs/ci-overlap.md), and
@@ -310,14 +342,15 @@ export const POOL = [
  */
 export const TWO_IN_FLIGHT = ['resume', 'stop', 'stop-next', 'admit'] as const;
 
-/** An entry's harness operations, or why it has none yet and the ticket that adds them. */
-export type Covered = { ops: readonly OpName[] } | { exempt: string; ticket: string };
+/**
+ * An entry's harness operations; or why it has none yet and the ticket that adds them; or why it
+ * stays outside the harness and the test file (from the repository root) that covers it instead.
+ */
+export type Covered =
+  | { ops: readonly OpName[] }
+  | { exempt: string; ticket: string }
+  | { outside: string; test: string };
 const PASSES = { ops: ['controllerPass', 'queuePass'] } as const;
-const exempt = (why: string): Covered => ({ exempt: why, ticket: '0317' });
-const ENVIRONMENT = exempt('the environment decides it, and no operation changes the environment');
-const WAIT_BOUND = exempt(
-  'reached only past the 12-hour wait bound, which a pass polls at 1 ms: it needs a pass with its own bounds',
-);
 /**
  * Where each stage action and controller outcome is in the vocabulary. A change that adds an
  * entry to one of the three lists adds its operation here and to `OFFERS`
@@ -340,26 +373,36 @@ export const COVERAGE = {
     'needs-human': PASSES,
     blocked: PASSES,
     refused: PASSES,
-    claimed: exempt('another process creates the job mid-dispatch, and a walk is one process'),
+    claimed: {
+      outside:
+        "another process must create the job between the controller's read of the ticket's jobs " +
+        'and its dispatch, and no operation or option runs in between: only a mocked dispatch does',
+      test: 'tests/run.test.ts',
+    },
     stopped: PASSES,
   },
   /** `RUN_ENDING_CODES` in core/workflow.ts. */
   runEndingCodes: {
-    'usage-limit': WAIT_BOUND,
-    'api-unreachable': WAIT_BOUND,
-    'orch-rebuilt': ENVIRONMENT,
-    'bad-config': ENVIRONMENT,
+    'usage-limit': { ops: ['limitPass'] },
+    'api-unreachable': { ops: ['limitPass'] },
+    'orch-rebuilt': { ops: ['rebuiltPass'] },
+    'bad-config': { ops: ['badConfigPass'] },
   },
   /** `REPO_ENDING_CODES` in core/workflow.ts. */
   repoEndingCodes: {
     'github-unreadable': PASSES,
-    'checkout-timeout': ENVIRONMENT,
+    'checkout-timeout': {
+      outside:
+        "Git must not answer within the dispatch's 30-second budget, and the lookup is not an " +
+        'option of a pass: only a mocked git/repo.ts times out without the real wait',
+      test: 'tests/run-checkout-wait.test.ts',
+    },
   },
   /** `TICKET_ENDING_CODES` in core/workflow.ts. */
   ticketEndingCodes: {
     'claude-failed': PASSES,
     'merge-no-answer': PASSES,
-    'github-refused': exempt('GitHub must refuse, and no operation scripts its answers'),
+    'github-refused': { ops: ['refusedMergePass'] },
   },
   /** `TWO_IN_FLIGHT` above: each on a record `twoEntries` wrote. */
   twoInFlight: {
@@ -388,6 +431,13 @@ export function coverageProblems(
         if (!OP_NAMES.includes(op)) out.push(`${entry}: ${op} is not an operation`);
         else if (!POOL.includes(op)) out.push(`${entry}: ${op} is never offered by a walk`);
       }
+    } else if ('outside' in d) {
+      const file = join(import.meta.dirname, '..', '..', d.test);
+      if (!d.outside.trim()) out.push(`${entry}: staying outside the harness needs a reason`);
+      if (!existsSync(file)) out.push(`${entry}: ${d.test} does not exist`);
+      else if (!readFileSync(file, 'utf8').includes(entry)) {
+        out.push(`${entry}: ${d.test} does not mention it`);
+      }
     } else if (!d.exempt.trim() || !/^\d{4}$/.test(d.ticket)) {
       out.push(`${entry}: an exemption needs a reason and a ticket key`);
     }
@@ -399,6 +449,7 @@ const weighted = (offers: typeof OFFERS) =>
 const WEIGHTED = weighted(OFFERS);
 const WEIGHTED_TWO = [...WEIGHTED, ...weighted(TWO_OFFERS)];
 const WEIGHTED_ADMIT = [...WEIGHTED_TWO, ...weighted(ADMIT_OFFERS)];
+const WEIGHTED_ENDINGS = weighted(ENDING_OFFERS);
 
 /**
  * Defects already filed, by ticket key: the candidates a walk withholds so that it finds the next
@@ -416,6 +467,8 @@ export interface WalkOptions {
   two?: boolean;
   /** true: offer the CI-overlap queue pass as well (`ADMIT_OFFERS`). */
   admit?: boolean;
+  /** true: offer the passes that meet a run-ending condition as well (`ENDING_OFFERS`). */
+  endings?: boolean;
 }
 
 export interface Walk {
@@ -441,13 +494,16 @@ export async function walk(seed: number, w: World, o: WalkOptions = {}): Promise
       tickets: ticketIds(w.store).length,
       jobs: jobIds(w.store),
     };
-    const op = pick(f, o.admit ? WEIGHTED_ADMIT : o.two ? WEIGHTED_TWO : WEIGHTED);
-    const args = (OFFERS[op] ?? TWO_OFFERS[op] ?? ADMIT_OFFERS[op])?.args(f) ?? null;
+    const base = o.admit ? WEIGHTED_ADMIT : o.two ? WEIGHTED_TWO : WEIGHTED;
+    const op = pick(f, o.endings ? [...base, ...WEIGHTED_ENDINGS] : base);
+    const offer = OFFERS[op] ?? TWO_OFFERS[op] ?? ADMIT_OFFERS[op] ?? ENDING_OFFERS[op];
+    const args = offer?.args(f) ?? null;
     if (args === null || args.some((a) => a === null || (Array.isArray(a) && a.includes(null))))
       continue;
     const step = { op, args };
     // A pass dispatches into a real worktree, seconds each: the walk's budget allows a few.
-    const pass = op === 'controllerPass' || op === 'queuePass' || op === 'overlapPass';
+    const pass =
+      op === 'controllerPass' || op === 'queuePass' || op === 'overlapPass' || op in ENDING_OFFERS;
     if (pass && steps.filter((x) => x.op === op).length >= MAX_PASSES) continue;
     if (op === 'resumePass' && steps.filter((x) => x.op === op).length >= MAX_RESUMES) continue;
     if (known.some((withheld) => withheld(step, f))) continue;

@@ -1,7 +1,8 @@
 /**
  * The harness-membership rule (ticket 0261, CLAUDE.md `## Tests`): every stage action and every
  * controller outcome names the vocabulary operations that produce it, each one a walk can offer,
- * or is exempt with a reason and a ticket. Checked over the runtime lists, so a new entry fails
+ * or is exempt with a reason and a ticket, or stays outside with a reason and the test file that
+ * covers it. Checked over the runtime lists, so a new entry fails
  * here until `COVERAGE` in ./walk.ts names it.
  */
 import { describe, expect, it } from 'vitest';
@@ -54,6 +55,21 @@ describe('harness membership', () => {
       'both: both declared and exempt',
       'unexplained: an exemption needs a reason and a ticket key',
       'unticketed: an exemption needs a reason and a ticket key',
+    ]);
+  });
+
+  it('reports by name an outside entry with no reason, no such file, and a file that never names it', () => {
+    const test = 'tests/run.test.ts';
+    const declared = {
+      claimed: { outside: 'needs a second process', test },
+      blocked: { outside: ' ', test },
+      'no-file': { outside: 'needs a second process', test: 'tests/no-such.test.ts' },
+      'never-named-anywhere': { outside: 'needs a second process', test },
+    };
+    expect(coverageProblems(Object.keys(declared), declared)).toEqual([
+      'blocked: staying outside the harness needs a reason',
+      'no-file: tests/no-such.test.ts does not exist',
+      'never-named-anywhere: tests/run.test.ts does not mention it',
     ]);
   });
 

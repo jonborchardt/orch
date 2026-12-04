@@ -230,6 +230,15 @@ them and takes the same `ORCH_SCENARIO_SWEEP`. The session watch (`watchSessions
 `invariants.ts`) looks after every operation and every controller step: no ticket in flight taken
 again (I11), no entry gone without its result (I12), no second Claude child alive (I13).
 
+The queue passes that meet a condition the controller ends on (`limitPass`, `rebuiltPass`,
+`badConfigPass`, `refusedMergePass`; ticket 0317) are offered only to a walk asked for them
+(`{ endings: true }`, `ENDING_OFFERS`), with `{ two: true }` so that `resumePass` and `stop` can
+continue the session one of them halted; `tests/scenario/endings.test.ts` walks its own seeds and
+takes the same `ORCH_SCENARIO_SWEEP`. Two outcomes stay outside the harness, declared in `COVERAGE`
+with the reason and the test file that covers each: `claimed` (`tests/run.test.ts`) and
+`checkout-timeout` (`tests/run-checkout-wait.test.ts`) need a mocked production module, which no
+operation can supply.
+
 The per-ticket stop codes that are literals in `src/ops/run.ts` (`ci-pending`, `no-progress`, ...)
 are in no exported list, so the contract test (`tests/scenario/contract.test.ts`) does not see
 them.
