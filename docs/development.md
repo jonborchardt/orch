@@ -220,7 +220,8 @@ A failing seed prints its seed, the broken invariant, and the reduced sequence. 
 3. A sequence that no CLI or dashboard user could perform is the generator's mistake (`OFFERS` in
    `walk.ts`), and an invariant that misreads a sound state is the invariant's: fix those here.
 4. When the defect is fixed, its seed starts passing and the expected failure fails: remove the
-   `KNOWN_DEFECTS` entry and move the seed to `FIXED_SEEDS`.
+   `KNOWN_DEFECTS` entry and move the seed to `FIXED_SEEDS` (or, while another filed defect still
+   withholds the same candidate, to a test that walks it with `{ steer: false }`).
 
 The operations on a session with two tickets in flight (`twoEntries`, and `resumePass` and `stop`
 on it; ticket 0352) are offered only to a walk asked for them (`{ two: true }`, `TWO_OFFERS`), so

@@ -406,9 +406,7 @@ const manualStart = ({ op, args }: Step) => op === 'lifecycle' && args[1] === 's
  * one instead (`steer: false` offers them again; walk.test.ts keeps one such seed per ticket).
  */
 export const KNOWN_DEFECTS: Record<string, (step: Step, f: Facts) => boolean> = {
-  // A ticket started by hand without a job stays in progress when a dependency blocks it.
-  '0315': manualStart,
-  // The same command after the ticket's job was cancelled: its last job is never replaced.
+  // A manual start after the ticket's job was cancelled: its last job is never replaced.
   '0316': manualStart,
 };
 

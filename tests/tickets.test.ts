@@ -487,6 +487,57 @@ describe('create, read, edit', () => {
 });
 
 describe('lifecycle', () => {
+  it('start refuses a ticket with an unfinished dependency or a question, writing nothing (0315)', () => {
+    const dep = add('Dep');
+    const t = add('Blocked', { dependsOn: String(dep.id) });
+    const refusal = (id: number) => {
+      try {
+        ticketAction(store, id, { action: 'start' });
+      } catch (err) {
+        return err as Error;
+      }
+      throw new Error('start was accepted');
+    };
+    const before = getTicket(store.db, t.id);
+    const refused = refusal(t.id);
+    expect(refused).toBeInstanceOf(WorkflowError);
+    expect(refused.message).toContain(`Ticket 000${String(t.id)} cannot be started`);
+    expect(refused.message).toContain(`depends on 000${String(dep.id)}, which is open`);
+    expect(getTicket(store.db, t.id)).toEqual(before);
+    expect(before.status).toBe('open');
+    expect(ticketHistory(store, t.id).map((e) => e.type)).not.toContain('ticket.started');
+
+    ticketAction(store, dep.id, { action: 'drop' });
+    expect(refusal(t.id).message).toContain('(dropped: remove the dependency or reopen it)');
+    ticketAction(store, dep.id, { action: 'reopen' });
+    ticketAction(store, dep.id, { action: 'done' });
+    expect(ticketAction(store, t.id, { action: 'start' }).status).toBe('in-progress');
+
+    const removed = add('Dependency removed', { dependsOn: String(add('Other').id) });
+    expect(refusal(removed.id)).toBeInstanceOf(WorkflowError);
+    ticketAction(store, removed.id, { action: 'dep-remove', target: removed.dependsOn[0] });
+    expect(ticketAction(store, removed.id, { action: 'start' }).status).toBe('in-progress');
+
+    const question = add('Which way?', { type: 'question' });
+    expect(refusal(question.id)).toBeInstanceOf(WorkflowError);
+    expect(refusal(question.id).message).toContain('a question is a decision to make');
+    expect(getTicket(store.db, question.id).status).toBe('open');
+  });
+
+  it('start still marks an open ticket whose job is unfinished (reopened under it)', () => {
+    const t = add('Reopened under its job');
+    createJob(store, {
+      title: 'J',
+      description: 'd',
+      repo: 'github.com/acme/alpha',
+      repoPath: alpha,
+      baseBranch: 'main',
+      ticketId: t.id,
+    });
+    ticketAction(store, t.id, { action: 'reopen' });
+    expect(ticketAction(store, t.id, { action: 'start' }).status).toBe('in-progress');
+  });
+
   it('walks the status machine and records each step', () => {
     const t = add('T');
     expect(ticketAction(store, t.id, { action: 'start', note: 'by hand' }).status).toBe(

@@ -110,7 +110,9 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               the tickets in between; refused past one of its dependencies
   note <id> <text>            Append a dated note to the history
   start <id> [--note <n>]     open -> in-progress, without a job (for a job, use
-                              orch factory start --ticket <id> or orch factory dispatch --ticket <id>)
+                              orch factory start --ticket <id> or orch factory dispatch --ticket <id>);
+                              refused while it has an unfinished dependency or is a question
+                              (blocked later, it waits until the reason is gone)
   done <id> [--tick-all] [--note <n>]
                               Close as done (refused while a job is still working on it);
                               --tick-all ticks every unticked box in the same write

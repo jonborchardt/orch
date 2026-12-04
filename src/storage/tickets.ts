@@ -11,6 +11,7 @@ import {
   type Area,
   AREA_NAME,
   type BlockFacts,
+  type BlockReason,
   blockReasons,
   type CauseCategory,
   type CauseStatus,
@@ -470,7 +471,8 @@ export interface LifecycleInput extends TicketWrite {
 /**
  * Move a ticket through its status machine. A ticket is not closed while a job is still working
  * on it (finish or cancel the job first), and never by a job finishing: closing is this explicit
- * call.
+ * call. `start` refuses a ticket with an unfinished dependency or a question, as the claim does
+ * (decision 2026-12-04-ticket-start-refuses-a-blocked-ticket).
  */
 export function ticketLifecycle(
   store: Store,
@@ -481,6 +483,8 @@ export function ticketLifecycle(
   return mutateTicket(store, id, input, (ticket, tx) => {
     const to = ticketTransition(ticket.status, action);
     const patch: Partial<Ticket> = { status: to, duplicateOf: null };
+    // An unfinished job does not refuse: a ticket reopened under its job may be marked again.
+    if (action === 'start') refuseBlocked(tx, ticket, 'changed', (r) => r.kind !== 'active-job');
     if (input.tickAll) {
       if (action !== 'done') throw new ValidationError('tickAll goes with done only.');
       patch.body = tickBoxes(ticket.body, 'all');
@@ -728,6 +732,26 @@ export function blockFacts(db: Db, ticket: LinkedTicket | Ticket): Omit<BlockFac
 }
 
 /**
+ * Throw when the scheduler rules block `ticket` for a reason that `counts`. The repository is
+ * never judged here: it is the caller's (ops/tickets.ts).
+ */
+function refuseBlocked(
+  tx: Db,
+  ticket: LinkedTicket | Ticket,
+  nothingWas: 'created' | 'changed',
+  counts: (r: BlockReason) => boolean = () => true,
+): void {
+  const reasons = blockReasons(ticket, { ...blockFacts(tx, ticket), repoProblem: null }).filter(
+    counts,
+  );
+  if (reasons.length) {
+    throw new WorkflowError(
+      `Ticket ${ticketKey(ticket.id)} cannot be started: ${reasons.map((r) => r.detail).join('; ')}. Nothing was ${nothingWas}.`,
+    );
+  }
+}
+
+/**
  * Inside the transaction that inserts job `jobId`: check the ticket may be worked on (open or
  * already in progress, not a question, every dependency done, no other unfinished job), mark it
  * in progress, and record the association. Throws, so the job insert rolls back with it.
@@ -746,12 +770,7 @@ export function claimTicketForJob(
       `Ticket ${key} is ${ticket.status}; only an open or in-progress ticket gets a job.`,
     );
   }
-  const reasons = blockReasons(ticket, { ...blockFacts(tx, ticket), repoProblem: null });
-  if (reasons.length) {
-    throw new WorkflowError(
-      `Ticket ${key} cannot be started: ${reasons.map((r) => r.detail).join('; ')}. Nothing was created.`,
-    );
-  }
+  refuseBlocked(tx, ticket, 'created');
   const events: TicketEventInput[] = [];
   const patch: Partial<Ticket> = {};
   if (ticket.status === 'open') {

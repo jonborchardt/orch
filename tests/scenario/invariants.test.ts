@@ -105,6 +105,10 @@ describe('checkInvariants', () => {
     s.lifecycle(started, 'start');
     expect(broken()).toEqual([]);
 
+    // Blocked after the start (0315): it waits as an open blocked ticket does.
+    s.depAdd(started, s.addTicket('Arrives later'));
+    expect(broken()).toEqual([]);
+
     const cancelled = s.addTicket('Cancelled under it');
     const id = s.createJob(cancelled);
     s.claim(id);
