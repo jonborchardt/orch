@@ -356,11 +356,15 @@ function runBaseline(root: string, sha: string, policy: VerificationPolicy): Bas
   }
 }
 
-/** The policy at `ref`, or null when it cannot be read. */
-function trustedPolicy(root: string, ref: string | null): VerificationPolicy | null {
+/** The policy at `ref` and the commit it was read from, or null when it cannot be read. */
+function trustedPolicy(
+  root: string,
+  ref: string | null,
+): { sha: string; policy: VerificationPolicy } | null {
   if (!ref) return null;
   try {
-    return policyAt(root, git(root, 'rev-parse', `${ref}^{commit}`));
+    const sha = git(root, 'rev-parse', `${ref}^{commit}`);
+    return { sha, policy: policyAt(root, sha) };
   } catch {
     return null;
   }
@@ -404,14 +408,14 @@ export function gradedReadiness(
     ...r,
     grade: gradeReadiness({ policyTest, ...github }, { uncovered, repo: identity, file }),
     allowedTools: allowedToolsOf(args),
-    regression: trusted ? (trusted.regression ? 'on' : 'off') : null,
+    regression: trusted ? (trusted.policy.regression ? 'on' : 'off') : null,
     assurance: mergeAssurance(github.upToDate),
-    ciOnly: trusted ? CI_ONLY[authorityOf(trusted)] : null,
+    ciOnly: trusted ? CI_ONLY[authorityOf(trusted.policy)] : null,
     baseline: null,
   };
   // Only a ready repository runs anything, so the baseline is always the policy a job would trust.
   if (!run || !r.ready || !r.baseRef || !trusted) return out;
-  out.baseline = runBaseline(r.root, git(r.root, 'rev-parse', `${r.baseRef}^{commit}`), trusted);
+  out.baseline = runBaseline(r.root, trusted.sha, trusted.policy);
   const failed = out.baseline.filter((c) => c.required && c.status !== 'passed');
   if (failed.length > 0) {
     out.status = 'baseline-failed';
