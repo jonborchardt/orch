@@ -46,8 +46,8 @@ runs alone.
                   The same, only for the repository containing <path>. Run one per repository,
                   in two terminals, to work two repositories at once
   do <ticket-id>  One ticket, to its outcome: start its job, or continue the unfinished one, or
-                  merge the completed one. A cancelled job is never replaced. Refused while a
-                  controller covers the ticket's repository
+                  merge the completed one. Refused while a controller covers the ticket's
+                  repository
   do <ticket-id> --fast
                   The same, but a job it creates is a fast job: one agent builds, then PR, CI,
                   merge; no spec, simplify, review, or approval. For small, low-risk tickets you

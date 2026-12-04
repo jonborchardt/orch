@@ -400,15 +400,11 @@ const WEIGHTED = weighted(OFFERS);
 const WEIGHTED_TWO = [...WEIGHTED, ...weighted(TWO_OFFERS)];
 const WEIGHTED_ADMIT = [...WEIGHTED_TWO, ...weighted(ADMIT_OFFERS)];
 
-const manualStart = ({ op, args }: Step) => op === 'lifecycle' && args[1] === 'start';
 /**
  * Defects already filed, by ticket key: the candidates a walk withholds so that it finds the next
  * one instead (`steer: false` offers them again; walk.test.ts keeps one such seed per ticket).
  */
-export const KNOWN_DEFECTS: Record<string, (step: Step, f: Facts) => boolean> = {
-  // A manual start after the ticket's job was cancelled: its last job is never replaced.
-  '0316': manualStart,
-};
+export const KNOWN_DEFECTS: Record<string, (step: Step, f: Facts) => boolean> = {};
 
 export interface WalkOptions {
   /** Accepted steps to walk; 40 by default. */

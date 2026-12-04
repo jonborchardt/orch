@@ -100,7 +100,7 @@ describe('checkInvariants', () => {
     expect(broken()).toEqual([[INVARIANTS.I3, id]]);
   });
 
-  it('I4: an in-progress ticket without an unfinished job is one orch do can take', () => {
+  it('an in-progress ticket without an unfinished job breaks nothing (I4 retired, 0316)', () => {
     const started = s.addTicket('Started by hand');
     s.lifecycle(started, 'start');
     expect(broken()).toEqual([]);
@@ -114,8 +114,9 @@ describe('checkInvariants', () => {
     s.claim(id);
     s.cancel(id, 'no');
     expect(broken()).toEqual([]);
+    // Started again by hand: `orch do` gives it a new job.
     setTicket(cancelled, { status: 'in-progress' });
-    expect(broken()).toEqual([[INVARIANTS.I4, subject(cancelled)]]);
+    expect(broken()).toEqual([]);
   });
 
   it('I5: a lease is whole or absent, and a ticket has one unfinished job', () => {
