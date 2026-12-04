@@ -726,7 +726,6 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
       }
     }
     // No check at all for the head: no CI here, or an event GitHub dropped (re-triggered once)?
-    let dropped: string | null = null;
     if (outcome === 'none' && checks.length === 0) {
       const ref = referenceChecks(repo.nameWithOwner, job.baseBranch, tree.path);
       if (missingRuns(checks, ref.baseTip, ref.mergedPr) === 'dropped') {
@@ -743,7 +742,7 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
           reason = `${seen}; the PR was closed and reopened to re-trigger it (once per head), waiting for the run`;
         } else {
           outcome = 'dropped';
-          dropped =
+          reason =
             `${seen}; ` +
             (retrigger
               ? `the automatic re-trigger failed: ${retrigger.error}.`
@@ -753,9 +752,8 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
         }
       }
     }
-    if (dropped !== null) {
+    if (outcome === 'dropped') {
       action = 'escalate';
-      reason = dropped;
     } else if (integrate) {
       action = 'rework';
     } else if (outcome === 'failing') {
