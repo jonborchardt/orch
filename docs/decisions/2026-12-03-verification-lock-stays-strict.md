@@ -18,9 +18,10 @@ back at most 28.9 minutes, at a cost the data cannot show (see the report's Infe
 **Why not option 2 (no Claude child during a heavy check).** Runs that overlapped another live
 Claude child failed 31 of 102 against 5 of 74, an association that sits almost entirely in
 mortal-doctrine's `test-e2e`. A controller cannot pause or signal a running child, so the
-buildable form is "do not launch a child while a heavy check runs", and only 6 of the 102
-overlapping runs had the other child start during the run (see the report's Inference and
-Limits).
+buildable form is "do not launch a child while a heavy check runs". All 102 overlapping runs
+already had the other child alive at the start, beyond that form's reach; a second child started
+mid-run in only 6 other runs (6 of the 74 that started without one; 2 of the 6 failed). See the
+report's Inference and Limits.
 
 **No follow-up ticket.** Option 1 changes nothing, so nothing is to be built. The mortal-doctrine
 failures are a property of that repository's `test-e2e` under load; its CI workflow already runs
@@ -40,9 +41,10 @@ Any one of these, over a window of at least 100 verification runs with wait and 
 - `orch metrics --repo <r>` "Failure by load" with at least 30 runs at `>=0.8` in each of two
   repositories, and in both a `>=0.8` failure rate at least twice the `<0.5` rate: the load
   association is then not one repository's.
-- From the report's appendix script: runs whose Claude children rose during the run are at least
-  20% of the runs with `claudeChildren >= 2`, with at least 30 such runs failing at least twice
-  as often as runs with `claudeChildren <= 1`: the buildable form of option 2 would then reach the
-  runs that fail.
+- From the report's appendix script: at least 30 runs whose Claude children rose during the run
+  (start `<= 1`, end `>= 2`), making up at least 20% of the runs with start `claudeChildren <= 1`,
+  and failing at least twice as often as the runs with no other child at start or end (start and
+  end `<= 1`): the buildable form of option 2 would then reach the runs that fail. In this report
+  the figures are 6 runs, 6 of 74 (8.1%), failing 2 of 6 against 3 of 68.
 - Reused runs become recorded, or two in-flight tickets per repository (`--max-in-flight 2`)
   become common, and either moves the wait figures above past the first threshold.

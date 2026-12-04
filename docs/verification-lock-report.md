@@ -1,5 +1,12 @@
 # Verification lock report (ticket 0283)
 
+**Period.** From the first recorded wait and load figures (decision
+[2026-11-29-verification-wait-and-load](decisions/2026-11-29-verification-wait-and-load.md)): the
+first `verification.started` with `waitedMs` at 2026-11-29T17:59:00Z and the first
+`verification.completed` with `load` at 2026-11-29T18:05:45Z, to the cut-off
+**2026-12-04T00:00:00Z** (UTC). The last run in the population completed at 2026-12-03T23:11:52Z.
+That is about four days and six hours of instrumented data.
+
 A one-time snapshot, not a living page. It answers, from recorded data only, whether the
 machine-wide verification lock (decision
 [2026-11-16-verify-runs-one-at-a-time](decisions/2026-11-16-verify-runs-one-at-a-time.md)) should
@@ -7,14 +14,7 @@ stay strict one-at-a-time and whether agent work can safely overlap a verificati
 decision it supports is
 [2026-12-03-verification-lock-stays-strict](decisions/2026-12-03-verification-lock-stays-strict.md).
 
-## Data period, sources, and counts
-
-**Period.** From the first recorded wait and load figures (decision
-[2026-11-29-verification-wait-and-load](decisions/2026-11-29-verification-wait-and-load.md)): the
-first `verification.started` with `waitedMs` at 2026-11-29T17:59:00Z and the first
-`verification.completed` with `load` at 2026-11-29T18:05:45Z, to the cut-off
-**2026-12-04T00:00:00Z** (UTC). The last run in the population completed at 2026-12-03T23:11:52Z.
-That is about four days and six hours of instrumented data.
+## Sources and counts
 
 **Threshold.** The ticket asks for "at least two weeks or 100 verification runs". The 100-run
 threshold is met (177 runs with `waitedMs`, 176 with `load`); two weeks is not (four days).
@@ -75,7 +75,9 @@ mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the wh
 - **Flaky:** a run with a `verification.flaky` event. Its two rules ([workflow.md](workflow.md)):
   `unchanged-file` (every failing test the first failed check's log names is in a file the job
   did not change) and `passed-on-rerun` (a later run at the same tree and policy passed). A flag
-  is a label; it never changes a run's status. **Flake rate:** flagged runs / runs.
+  is a label; it never changes a run's status. **Flagged count:** the flagged runs in a row,
+  given in parentheses next to the row's failed count; the row's flake rate is that count over
+  the row's runs (for example 20 of 148, 13.5%, at `busy < 0.5`).
 - **Load at start:** `load.start` on `verification.completed`, sampled under the lock before the
   first check: `busy` (fraction of all 12 logical CPUs busy over one ~1 s sample), `claudeChildren`
   (controller-launched Claude children alive, over every controller slot), `otherControllers`
@@ -83,7 +85,11 @@ mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the wh
 - **Overlapped a live Claude child:** `load.start.claudeChildren >= 2`. Every cohort job was
   controller-run, so the child that is running the job's own `orch verify` is one of the counted
   children; 1 means only that one, and no run recorded 0. **Child rose during the run:**
-  `load.start.claudeChildren <= 1` and `load.end.claudeChildren >= 2`.
+  `load.start.claudeChildren <= 1` and `load.end.claudeChildren >= 2`, so these runs are a subset
+  of the `<= 1` runs, never of the overlapped ones. **No other child at start or end:**
+  `load.start.claudeChildren <= 1` and `load.end.claudeChildren <= 1`, the rest of the `<= 1`
+  runs. Start and end counts cannot show a child that started and ended inside a run, or one
+  replaced by another.
 - **Bucket edges:** `busy` `<0.5`, `0.5-0.8` (0.5 inclusive, 0.8 exclusive), `>=0.8`, as in
   `orch metrics`. "Under load" below means `busy >= 0.5` unless a row says otherwise.
 
@@ -124,6 +130,7 @@ flaky counts and every per-repository row are the appendix script.
 | `claudeChildren <= 1`     | 5 of 74 (4)         | 2 of 56 (1)          | 3 of 18 (3)                     |
 | `claudeChildren >= 2`     | 31 of 102 (29)      | 1 of 29 (0)          | 30 of 73 (29)                   |
 | child rose during the run | 2 of 6 (2)          | 0 of 1 (0)           | 2 of 5 (2)                      |
+| no other child, start/end | 3 of 68 (2)         | 2 of 55 (1)          | 1 of 13 (1)                     |
 | `otherControllers 0`      | 3 of 64 (2)         | 2 of 52 (1)          | 1 of 12 (1)                     |
 | `otherControllers >= 1`   | 33 of 112 (31)      | 1 of 33 (0)          | 32 of 79 (31)                   |
 
@@ -203,10 +210,14 @@ Labelled inference, drawn from the measured values above.
   shows it.
 - **An exclusive window would rarely apply as it could be built.** A controller cannot pause or
   signal a running child, so the buildable form of option 2 is "do not launch a child while a
-  heavy check runs". Only 6 of the 102 overlapping runs had the other child start during the
-  run; 96 had it alive at the start. The stronger form, "verification waits until no other child
-  is alive", would turn flaky failures into lock wait behind agent work (a `build` visit's median
-  is 26.3 min, `stages` in `orch metrics`), a trade the data cannot price.
+  heavy check runs". All 102 overlapping runs already had the other child alive at the start, so
+  that form could not have reached them; a second child started during the run in only 6 of the
+  74 runs that started without one (2 of those 6 failed, against 3 of the 68 runs with no other
+  child at start or end). That is 6 of the 108 runs that met another child at all. Whether a
+  child was launched mid-run inside the 102 is not measured. The stronger form, "verification
+  waits until no other child is alive", would turn flaky failures into lock wait behind agent
+  work (a `build` visit's median is 26.3 min: `stages[stage=build].perVisit.medianMs` 1575577 of
+  `orch metrics --since 2026-11-29 --until 2026-12-04 --json`), a trade the data cannot price.
 - **The confounders are large.** Two repositories, a short period (see Limits), a `>= 0.8` bucket
   of 20 runs of which 19 are mortal-doctrine's, and overlap that happened only while two
   controllers ran, which mostly means a mortal-doctrine run (73 of its 91 loaded runs overlapped,
@@ -315,6 +326,10 @@ for (const repo of [...new Set(runs.map((r) => r.repo))]) {
   count(
     'claudeChildren rose during the run',
     rs.filter((r) => r.load.claudeChildren <= 1 && r.endChildren >= 2),
+  );
+  count(
+    'no other child at start or end',
+    rs.filter((r) => r.load.claudeChildren <= 1 && r.endChildren <= 1),
   );
   count(
     'otherControllers 0',
