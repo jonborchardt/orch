@@ -219,7 +219,9 @@ const rate = (x: number | null, n: number, of: number) =>
   x === null ? UNAVAILABLE : `${pct(x)} (${String(n)} of ${String(of)})`;
 /** A duration, with its coverage when some samples were not recorded. */
 const covered = (ms: number | null, d: { n: number; of: number }) =>
-  duration(ms) + (d.n < d.of ? ` (${String(d.n)} of ${String(d.of)})` : '');
+  ms === null
+    ? UNAVAILABLE
+    : duration(ms) + (d.n < d.of ? ` (${String(d.n)} of ${String(d.of)})` : '');
 
 const HEADLINE_ROWS: [string, keyof RunsHeadline['definitions'], (h: RunsHeadline) => string][] = [
   [
@@ -273,7 +275,11 @@ function Headline({ headline }: { headline: RunsHeadline }) {
             <TableRow key={label}>
               <TableCell component="th" scope="row">
                 <Tooltip title={headline.definitions[key]} describeChild>
-                  <Box component="span" tabIndex={0} sx={{ cursor: 'help' }}>
+                  <Box
+                    component="span"
+                    tabIndex={0}
+                    sx={{ cursor: 'help', textDecoration: 'underline dotted' }}
+                  >
                     {label}
                   </Box>
                 </Tooltip>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { ThemeProvider } from '@mui/material';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { RunsHeadline, RunsView } from '../../src/server/types.ts';
@@ -133,6 +133,30 @@ it("shows a metric's definition from the response when its label is hovered", as
   await mount();
   fireEvent.mouseOver(screen.getByText('Repeat build rate'));
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Repeat build definition.');
+});
+
+it('reads exactly Unavailable for a null duration whose samples were not all recorded', async () => {
+  headline = {
+    ...EMPTY,
+    timeToMerge: { medianMs: null, p90Ms: null, n: 0, of: 1 },
+    verificationWait: { medianMs: null, p90Ms: null, n: 0, of: 3 },
+  };
+  const value = await mount();
+  expect(value('Time to merge (median)')).toBe('Unavailable');
+  expect(value('Time to merge (P90)')).toBe('Unavailable');
+  expect(value('Verification wait (median)')).toBe('Unavailable');
+  expect(value('Verification wait (P90)')).toBe('Unavailable');
+});
+
+it("shows a metric's definition when its label takes keyboard focus", async () => {
+  await mount();
+  const label = screen.getByText('Unattended rate');
+  expect(label).toHaveAttribute('tabindex', '0');
+  act(() => {
+    label.focus();
+  });
+  expect(label).toHaveFocus();
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Unattended definition.');
 });
 
 it('refetches with the chosen repository and period', async () => {

@@ -190,8 +190,8 @@ all recorded shows "n of m" after it, and a value with nothing to measure reads 
 Each label's tooltip, on hover or focus, is its definition from the response, the same sentence as
 in [metrics.md](metrics.md#headline-metrics-dashboard).
 
-Below the headline, the older tables are unchanged.
-**Runs** (`GET /api/runs`, `runs` in `src/server/api.ts`) aggregates every job in every repository,
+Below the headline, the older tables are unchanged. The view (`GET /api/runs`, `runs` in
+`src/server/api.ts`) aggregates every job in every repository,
 archived ones included, from rows already stored; nothing is estimated, and a value that cannot be
 measured is null and reads "Unavailable". `total` is every job; `completed` and `cancelled` count
 those statuses; `active` counts `pending`, `running`, `blocked`, `interrupted`, and `failed`.
