@@ -436,19 +436,14 @@ export function setPrOpen(url: string, open: boolean, cwd: string): string | nul
   return r.status === 0 ? null : (r.stderr || r.stdout).trim() || `exit ${String(r.status)}`;
 }
 
-/** Head commit of the newest PR merged into `base`, or null when there is none or gh failed. */
+/** Head commit of the newest PR merged into `base`, or null when there is none. */
 export function newestMergedHead(base: string, cwd: string): string | null {
-  try {
-    const raw = ghJson<{ headRefOid?: unknown }[] | null>(
-      ['pr', 'list', '--state', 'merged', '--base', base, '--limit', '1', '--json', 'headRefOid'],
-      cwd,
-    );
-    const sha = raw?.[0]?.headRefOid;
-    return typeof sha === 'string' && sha !== '' ? sha : null;
-  } catch (err) {
-    if (err instanceof ToolError) return null;
-    throw err;
-  }
+  const raw = ghJson<{ headRefOid?: unknown }[] | null>(
+    ['pr', 'list', '--state', 'merged', '--base', base, '--limit', '1', '--json', 'headRefOid'],
+    cwd,
+  );
+  const sha = raw?.[0]?.headRefOid;
+  return typeof sha === 'string' && sha !== '' ? sha : null;
 }
 
 /** `gh pr edit <url> --body-file <file>`: null on success, else gh's message. */

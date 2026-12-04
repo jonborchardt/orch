@@ -838,10 +838,10 @@ function runAction(
       const refused = cannotRetriggerCi(current);
       if (refused) throw new ValidationError(`Cannot re-trigger CI: ${refused}.`);
       // Close and reopen the PR at its observed head; only a re-trigger that counted resumes.
-      const r = retriggerCi(store, id, { token }, 'dashboard');
-      if (r.error !== null) {
+      const error = retriggerCi(store, id, { token }, 'dashboard');
+      if (error !== null) {
         throw new ValidationError(
-          `CI was not re-triggered: ${r.error}. The job still waits in needs-human.`,
+          `CI was not re-triggered: ${error}. The job still waits in needs-human.`,
         );
       }
       transitionJob(store, id, 'resume', { token, to: 'ci', reason, ...by });
