@@ -196,9 +196,9 @@ The value is 1 or 2 per repository identity; anything else makes the file invali
 `orch start --repo` / `orch start repo` for that repository admits a second ticket. A whole-queue
 `orch start` and `orch do` keep one job in flight whatever the setting. A second ticket is admitted
 only when the one job in flight is in `ci`, running, with a PR, and its last CI read said to wait
-for a pending verdict (not `base-failing`, not a failed GitHub read). The job must also be past
-its pre-review pass, with no child alive, no wait under way, no `orch stop` or `orch stop next`
-pending, and a clean environment check. The ticket comes from the queue's usual order, so a ticket
+for a pending verdict (not `base-failing`, not a failed GitHub read), in its pre-review pass or
+its final one. There must also be no child alive, no wait under way, no `orch stop` or
+`orch stop next` pending, and a clean environment check. The ticket comes from the queue's usual order, so a ticket
 that depends on the one in flight is not ready and is never admitted. There is still one Claude
 session at a time. The first job is read and merged through `mergeJob` while the second one's
 session runs. The setting is read when the run starts or resumes. Lowering it to 1 stops further

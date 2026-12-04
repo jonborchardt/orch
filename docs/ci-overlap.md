@@ -8,7 +8,9 @@ which holds the baseline and how a gain is judged).
 and admission, decision
 [2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md), and 0290, which adds the
 preference and the overlap record, decision
-[2026-12-03-admit-independent-work-first](decisions/2026-12-03-admit-independent-work-first.md)).
+[2026-12-03-admit-independent-work-first](decisions/2026-12-03-admit-independent-work-first.md);
+ticket 0353 then let a pre-review CI pass admit, decision
+[2026-12-04-pre-review-pass-admits](decisions/2026-12-04-pre-review-pass-admits.md)).
 The mode is opt-in per repository and single-job operation stays the default; the first use on a
 repository is the watched run under "Go or no-go". Step 7 (0291) is not built. Names of functions are
 those in `src/ops/run.ts` and `src/ops/runner-state.ts` today; the admission rule is `admits` in
@@ -40,10 +42,8 @@ row and the session's facts (ticket 0289).
 2. Exactly one job is in flight.
 3. That job is in `ci`, running, with a PR, and its last CI read said to wait for a pending
    verdict. A `base-failing` read does not count.
-4. That job is not in its pre-review pass (`isPreReview` in `src/ops/gates.ts` is false), so a
-   passing verdict completes it and it needs no child again unless CI fails.
-5. No child is alive, and the controller is not waiting out a limit, an outage, or a checkout.
-6. No stop request is present (`orch stop next` or `orch stop`), and the environment check passes
+4. No child is alive, and the controller is not waiting out a limit, an outage, or a checkout.
+5. No stop request is present (`orch stop next` or `orch stop`), and the environment check passes
    (no rebuilt `orch`, a valid user `<config>/factory.json`).
 
 The ticket admitted comes from the queue's selection: a retake, else a stranded in-progress
@@ -64,9 +64,13 @@ the files both changed, whether its base merge was clean, material, or a conflic
 stage was repeated. `orch metrics` reports the overlap rate and that rework by concurrency
 setting ([metrics.md](metrics.md#overlap)).
 
-Condition 4 is a choice from the baseline. Under `verification.authority: "ci"` a job visits `ci`
-before review and again at delivery. Admitting during the first visit would make A wait for the
-child slot on every passing verdict. The first mode leaves that visit serial.
+A pre-review pass admits on the same terms as a final one (ticket 0353, decision
+[2026-12-04-pre-review-pass-admits](decisions/2026-12-04-pre-review-pass-admits.md)). Under
+`verification.authority: "ci"` a job visits `ci` before review and again at delivery, and nearly
+all of its CI waiting is in the first visit: the final pass usually meets a verdict that is
+already in. The mode as first built left the first visit serial, so it rarely admitted. The cost
+of admitting there is that A's passing verdict sends it to `review`, where it needs a child and
+waits for B's current session to end (the switching rule below, unchanged).
 
 ### Switching rule
 
@@ -89,8 +93,9 @@ What A waits for, by case:
 | ends in needs-human, a person-only merge, or a spent budget      | A's ticket gets its result as today (`needs-human`, `blocked`) and leaves the list. Nothing waits.   |
 | is still pending after `CI_MAX_POLLS` reads                      | A is passed over as `ci-pending`, as today, and the existing retake rule takes it again.             |
 
-The pre-review row cannot arise for A through admission (condition 4). It arises for B (B reaches
-its pre-review pass while A's repair session runs) and after a resume, and the rule is the same.
+The pre-review row arises for A through admission (a pre-review pass admits, ticket 0353), for B
+(B reaches its pre-review pass while A's session runs), and after a resume. The rule is the same
+in each.
 
 **Bound.** Each time a job needs a child it waits for at most one session of the other job: the
 one running when the need arose. With two jobs in flight and the rule above, the slot cannot go

@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import type { ChildExit, ClaudeChild, LaunchInput } from '../src/integrations/claude-session.ts';
 import { dispatchJob } from '../src/ops/dispatch.ts';
-import { configPath } from '../src/ops/factory.ts';
+import { configPath, resumeFactoryJob } from '../src/ops/factory.ts';
 import { setMergeAuthorization } from '../src/ops/merge.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import { resumeSession, type RunOptions, RUNNER_SESSION } from '../src/ops/run.ts';
@@ -21,7 +21,17 @@ import { listEvents } from '../src/storage/events.ts';
 import { getJob, releaseJob } from '../src/storage/jobs.ts';
 import { ticketJobs } from '../src/storage/tickets.ts';
 import { checks, clone, run, shim, store } from './ci-fixture.ts';
-import { type Ctx, deliverPr, fastBuild, go, head, startFast } from './drive.ts';
+import {
+  type Ctx,
+  deliverPr,
+  fastBuild,
+  go,
+  head,
+  SESSION,
+  startFast,
+  toReview,
+  useCiAuthority,
+} from './drive.ts';
 
 export const DEAD_PID = 2 ** 31 - 1;
 
@@ -70,6 +80,32 @@ export function inCi(title = 'Waits for CI'): { ticketId: number; jobId: string;
   pending(sha);
   releaseJob(store, c.id, { token: c.token });
   return { ticketId, jobId: c.id, sha };
+}
+
+/**
+ * Ticket A under `verification.authority: "ci"` (ticket 0353): a full job built and simplified,
+ * waiting in its pre-review `ci` with a draft PR and no approval, its checks pending, nobody
+ * holding it.
+ */
+export function inPreReviewCi(title = 'Waits for pre-review CI'): {
+  ticketId: number;
+  jobId: string;
+  sha: string;
+} {
+  setMergeAuthorization(store, clone, true);
+  useCiAuthority(clone);
+  const ticketId = addTicket(store, { title, repo: clone }).id;
+  const { id } = dispatchJob(store, { ticket: ticketId, session: SESSION, cwd: clone }).job;
+  const r = resumeFactoryJob(store, id, { source: 'cli', session: SESSION });
+  const c: Ctx = { id, token: r.token, dir: r.plan.artifactDir, wt: r.job.worktreePath ?? '' };
+  toReview(store, c);
+  go(store, c, 'start');
+  deliverPr(store, c);
+  go(store, c, 'start');
+  const sha = head(c.wt);
+  pending(sha);
+  releaseJob(store, id, { token: c.token });
+  return { ticketId, jobId: id, sha };
 }
 
 /** Ticket B: its job dispatched and held by nobody; it needs a Claude session. */
