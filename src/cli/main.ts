@@ -249,6 +249,7 @@ export async function main(argv: string[]): Promise<number> {
         command: { type: 'string', multiple: true },
         'from-package-json': bool,
         check: bool,
+        run: bool,
         // install
         'dry-run': bool,
         'claude-dir': str,

@@ -1366,6 +1366,11 @@ export function mergeDecision(
  */
 export type MergeAssurance = 'prevented' | 'detected';
 
+/** The one rule for `MergeAssurance`, from the base branch's up-to-date requirement (null: unread). */
+export function mergeAssurance(upToDate: boolean | null): MergeAssurance {
+  return upToDate === true ? 'prevented' : 'detected';
+}
+
 /** A commit as GitHub reports it: its tree and its parents, first parent first. */
 export interface CommitTree {
   tree: string;
@@ -1403,7 +1408,7 @@ export function mergedTreeVerdict(
     verifiedTree: verifiedCommit?.tree ?? null,
     mergedTree: mergedCommit?.tree ?? null,
     treeMatches: verifiedCommit && mergedCommit ? verifiedCommit.tree === mergedCommit.tree : null,
-    assurance: upToDate === true ? 'prevented' : 'detected',
+    assurance: mergeAssurance(upToDate),
   };
   const next = `run the base's checks on ${mergeCommit}, or revert it`;
   const reason = !head.verified

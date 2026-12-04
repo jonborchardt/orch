@@ -1,7 +1,9 @@
 /**
  * `orch init`: prepare a repository for the factory by writing a reviewed `factory.json`, and
- * `orch init --check`: report whether the policy the factory will trust is in place. Neither runs
- * a verification command; the trusted baseline stays what `ops/verify.ts` reads from Git.
+ * `orch init --check`: report whether the policy the factory will trust is in place. Writing and
+ * `--check` execute nothing; the one exception is `--check --run`, which runs the trusted policy
+ * once at the base ref in a temporary worktree (decision 2026-12-03-init-check-run-baseline). It
+ * is never verification evidence; that stays what `ops/verify.ts` records.
  */
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +14,8 @@ import { findProjectRoot, runtimePaths } from '../core/paths.ts';
 import { gradeReadiness, type ReadinessGrade, runsTests } from '../core/readiness.ts';
 import { allowedToolsOf, runnerArgsFor, uncoveredExecutables } from '../core/roles.ts';
 import {
+  authorityOf,
+  type CheckStatus,
   formatPolicy,
   parsePolicy,
   parsePolicyText,
@@ -21,10 +25,12 @@ import {
 } from '../core/verification.ts';
 import { baseRef, describeRepo } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
+import { mergeAssurance, type MergeAssurance } from '../core/workflow.ts';
+import { pruneWorktrees, removeWorktree } from '../git/worktree.ts';
 import { branchRuleFacts } from '../integrations/github.ts';
 import { loadConfigFile } from './factory.ts';
 import { jobRepository } from './repo.ts';
-import { policyAt } from './verify.ts';
+import { policyAt, runCheck } from './verify.ts';
 
 /** package.json scripts worth proposing, in order. `check` stands in for the three it usually runs. */
 const SCRIPTS = ['check', 'test', 'lint', 'typecheck', 'build'];
@@ -164,6 +170,7 @@ export type ReadinessStatus =
   | 'unpushed'
   | 'unconfigured'
   | 'missing-tools'
+  | 'baseline-failed'
   | 'ready';
 
 export interface Readiness {
@@ -285,11 +292,78 @@ export function checkReadiness(cwd: string, repo?: string, branch?: string): Rea
   };
 }
 
+export interface BaselineCheck {
+  id: string;
+  required: boolean;
+  status: CheckStatus;
+  durationMs: number;
+  /** Absolute path of the check's log, under `runtimePaths().logs`. */
+  log: string;
+}
+
+/** What `--check` says about the CI-only part of the policy, from its `authority`. */
+const CI_ONLY = {
+  local: 'none',
+  ci: 'the full test suite runs only in GitHub CI (authority "ci"); the policy checks are the local fast checks',
+} as const;
+
 export interface GradedReadiness extends Readiness {
   /** Readiness grade: advice, never a gate. Null outside a Git repository. */
   grade: ReadinessGrade | null;
   /** The `--allowedTools` a factory session here gets (`runnerArgsFor`). Null outside Git. */
   allowedTools: string[] | null;
+  /** The trusted policy has a `verification.regression` command. Null without a trusted policy. */
+  regression: 'on' | 'off' | null;
+  /** What a merge here can rely on (`mergeAssurance`, as the merge receipt). Null outside Git. */
+  assurance: MergeAssurance | null;
+  /** Checks that run only in CI, from the trusted policy's authority. Null without one. */
+  ciOnly: string | null;
+  /** `--run` only, and only when otherwise ready: each check's baseline result, in policy order. */
+  baseline: BaselineCheck[] | null;
+}
+
+/**
+ * Run `policy` once at `sha` in a detached temporary worktree under `runtimePaths().tmp`, each
+ * check through `runCheck` (the runner `orch verify` uses), logs under `runtimePaths().logs`. The
+ * worktree is removed whatever happens; the repository's working tree, index, and refs are untouched.
+ */
+function runBaseline(root: string, sha: string, policy: VerificationPolicy): BaselineCheck[] {
+  const stamp = `${new Date().toISOString().replace(/[:.]/g, '-')}-${String(process.pid)}`;
+  const paths = runtimePaths();
+  const wt = join(paths.tmp, `init-baseline-${stamp}`);
+  const logs = join(paths.logs, 'init-baseline', stamp);
+  pruneWorktrees(root);
+  git(root, 'worktree', 'add', '--detach', '--quiet', wt, sha);
+  try {
+    return policy.commands.map((spec) => {
+      const log = join(logs, `${spec.id}.log`);
+      const r = runCheck(spec, wt, log);
+      return {
+        id: spec.id,
+        required: spec.required,
+        status: r.status,
+        durationMs: r.durationMs,
+        log,
+      };
+    });
+  } finally {
+    try {
+      removeWorktree(root, wt, true);
+    } catch {
+      rmSync(wt, { recursive: true, force: true });
+    }
+    pruneWorktrees(root);
+  }
+}
+
+/** The policy at `ref`, or null when it cannot be read. */
+function trustedPolicy(root: string, ref: string | null): VerificationPolicy | null {
+  if (!ref) return null;
+  try {
+    return policyAt(root, git(root, 'rev-parse', `${ref}^{commit}`));
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -297,9 +371,15 @@ export interface GradedReadiness extends Readiness {
  * GitHub is asked, read-only, only when origin is github.com/<owner>/<name>; otherwise its facts
  * stay null and `gh` never runs. Nothing gates on the result.
  */
-export function gradedReadiness(cwd: string, repo?: string, branch?: string): GradedReadiness {
+export function gradedReadiness(
+  cwd: string,
+  repo?: string,
+  branch?: string,
+  run = false,
+): GradedReadiness {
   const r = checkReadiness(cwd, repo, branch);
-  if (!r.root) return { ...r, grade: null, allowedTools: null };
+  const none = { regression: null, assurance: null, ciOnly: null, baseline: null };
+  if (!r.root) return { ...r, grade: null, allowedTools: null, ...none };
   const info = describeRepo(r.root);
   const base = branch ?? info.currentBranch;
   // Permissions come only from the user's config, keyed by the identity a job here records.
@@ -319,9 +399,28 @@ export function gradedReadiness(cwd: string, repo?: string, branch?: string): Gr
     nameWithOwner && base !== 'HEAD'
       ? branchRuleFacts(nameWithOwner, base, r.root)
       : { requiredChecks: null, upToDate: null, protection: null };
-  return {
+  const trusted = trustedPolicy(r.root, r.baseRef);
+  const out: GradedReadiness = {
     ...r,
     grade: gradeReadiness({ policyTest, ...github }, { uncovered, repo: identity, file }),
     allowedTools: allowedToolsOf(args),
+    regression: trusted ? (trusted.regression ? 'on' : 'off') : null,
+    assurance: mergeAssurance(github.upToDate),
+    ciOnly: trusted ? CI_ONLY[authorityOf(trusted)] : null,
+    baseline: null,
   };
+  // Only a ready repository runs anything, so the baseline is always the policy a job would trust.
+  if (!run || !r.ready || !r.baseRef || !trusted) return out;
+  out.baseline = runBaseline(r.root, git(r.root, 'rev-parse', `${r.baseRef}^{commit}`), trusted);
+  const failed = out.baseline.filter((c) => c.required && c.status !== 'passed');
+  if (failed.length > 0) {
+    out.status = 'baseline-failed';
+    out.ready = false;
+    out.detail = `The policy at ${r.baseRef} fails on the base branch itself: ${failed
+      .map((c) => `${c.id} ${c.status}, log ${c.log}`)
+      .join('; ')}.`;
+    out.next =
+      'Read the log, fix the base branch or the policy (commit and push), and run orch init --check --run again.';
+  }
+  return out;
 }

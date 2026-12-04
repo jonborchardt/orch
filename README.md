@@ -203,6 +203,7 @@ orch init --from-package-json      # proposes npm run check / build from package
 cat factory.json                   # executables on PATH, argument arrays, no shell strings
 git add factory.json && git commit -m "Add factory verification policy" && git push
 orch init --check                  # READY, or exactly what is missing; plus a readiness grade A-D
+orch init --check --run            # also run the policy once on the base branch as a baseline
 orch factory config merge enable --repo ~/code/my-app   # let orch merge this repository's verified PRs (shows the grade)
 ```
 

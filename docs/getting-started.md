@@ -90,6 +90,38 @@ orch init --check
 also prints a readiness grade from A to D
 ([what it counts](../README.md#configure-a-repository)). The grade is advice; it blocks nothing.
 
+It also states three limits on what the factory can prove here:
+
+```text
+regression off
+assurance detected
+ci-only   none
+```
+
+- `regression`: `on` when the policy has a `verification.regression` command, so a bug ticket
+  must come with a test that fails on the base and passes on the fix; `off` otherwise.
+- `assurance`: `prevented` when the base branch requires branches to be up to date, so GitHub
+  cannot merge a tree nobody checked; `detected` otherwise: the merged tree is compared with the
+  verified one after the merge, and a mismatch is reported, not prevented.
+- `ci-only`: the checks that run only in CI. Under `"authority": "ci"` that is the full test
+  suite; otherwise `none`.
+
+Add `--run` to execute the committed policy once against the base branch, in a temporary
+worktree that is removed afterwards, before any job depends on it. Each check prints its result,
+duration, and log:
+
+```sh
+orch init --check --run
+```
+
+```text
+run       check passed 41230ms  <data>/logs/init-baseline/<time>/check.log
+```
+
+A required check that already fails on the base branch prints `BASELINE-FAILED` with its log
+path and exits 1: fix the base first, or every job will fail the same way. `--run` executes
+nothing when the repository is not otherwise ready, and nothing it does is recorded as evidence.
+
 Two GitHub settings on the base branch make merging safe, and they are what moves the grade to
 A. Set them under Settings, Branches (or Rulesets) for the base branch:
 
