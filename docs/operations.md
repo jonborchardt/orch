@@ -356,7 +356,8 @@ commands fail, and the skill forces only when the previous session has clearly d
 the worktree if it is gone, re-verifies every registered artifact, and continues from the plan.
 
 **Merging and cleaning up.** A human merges on GitHub, or clicks Merge in the dashboard, which
-merges exactly the verified head; Refresh PR records a merge done on GitHub. `orch job merge <id>`
+merges exactly the verified head; Refresh PR (or `orch gh pr status <id> --record`) records a merge done on GitHub and closes the
+job's ticket, with no further step. `orch job merge <id>`
 runs the same checked merge without a click, only for a repository you opted in, confirms the
 result with GitHub, records the merge commit, and closes the job's ticket when no checklist item is
 left unchecked ([workflow.md](workflow.md#merging)). A PR a human merges while CI is still running

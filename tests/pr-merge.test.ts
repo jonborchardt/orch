@@ -1,7 +1,8 @@
 /**
  * The dashboard's human Merge and Refresh PR: merge only the verified head of a PR orch marked
- * ready, after GitHub confirms it; refresh records only the PR's state. Nothing changes stage,
- * status, or the CI verdict, and nothing merges unless asked.
+ * ready, after GitHub confirms it; refresh records the PR's state, and on a finished job a merge a
+ * person made on GitHub (tests/refresh-merged.test.ts). Nothing changes stage, status, or the CI
+ * verdict, and nothing merges unless asked.
  */
 import { existsSync } from 'node:fs';
 
@@ -13,7 +14,8 @@ import { prStatus } from '../src/ops/github.ts';
 import { detail } from '../src/server/api.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { claimJob, recordCi, transitionJob } from '../src/storage/jobs.ts';
-import { type Ctx, head, start, toCi } from './drive.ts';
+import { addTicket, showTicket, ticketHistory } from '../src/ops/tickets.ts';
+import { type Ctx, deliverPr, fastBuild, go, head, start, startFast, toCi } from './drive.ts';
 import { checks, clone, ghCalls, job, reconcile, run, shim, store } from './ci-fixture.ts';
 import { SHIM_BASE_SHA, TREE_MATCHES } from './helpers.ts';
 
@@ -152,7 +154,7 @@ describe('dashboard merge', () => {
 });
 
 describe('refresh PR', () => {
-  it('records only the PR state on a completed job, from pr status or the dashboard', () => {
+  it('records the PR state on a completed job, and a merge made on GitHub as merge evidence', () => {
     const { c, sha } = completed();
     const completedAt = job(c).completedAt;
     // orch gh pr status --token on a completed job keeps the verdict (fix 5a).
@@ -161,8 +163,14 @@ describe('refresh PR', () => {
     const s = prStatus(store, c.id, { token });
     expect(s.recorded).toBe(true);
     expect(job(c)).toMatchObject({ prState: 'closed', ciHead: sha, ciStatus: 'passing' });
-    // Merged on GitHub by hand: Refresh PR records it.
-    editPr({ state: 'MERGED' });
+    // GitHub's mergeable answer is recorded too (it backs Fix merge conflicts).
+    expect(events(c, 'pr.observed').at(-1)).toEqual({
+      state: 'closed',
+      head: sha,
+      mergeable: 'MERGEABLE',
+    });
+    // Merged on GitHub by hand: Refresh PR records the merge, not only the state.
+    editPr({ state: 'MERGED', mergeCommit: { oid: 'c'.repeat(40) } });
     expect(detail(store, c.id).actions).toContain('refresh-pr');
     refresh(c);
     expect(job(c)).toMatchObject({
@@ -171,12 +179,10 @@ describe('refresh PR', () => {
       ciStatus: 'passing',
       completedAt,
     });
-    // GitHub's mergeable answer is recorded too (it backs Fix merge conflicts).
-    expect(events(c, 'pr.observed').at(-1)).toEqual({
-      state: 'merged',
-      head: sha,
-      mergeable: 'MERGEABLE',
-    });
+    expect(events(c, 'pr.merged')).toMatchObject([
+      { ok: true, head: sha, verified: true, source: 'refresh-pr' },
+    ]);
+    expect(events(c, 'pr.observed')).toHaveLength(1);
     expect(detail(store, c.id).actions).not.toContain('refresh-pr');
     expect(ghCalls('merge')).toHaveLength(0);
   });
@@ -198,5 +204,41 @@ describe('refresh PR', () => {
     dashboardAction(store, e.id, { action: 'refresh-pr' });
     expect(job(e)).toMatchObject({ prState: 'merged', stage: 'needs-human', ciStatus: 'pending' });
     expect(detail(store, e.id).actions).toContain('accept-delivery');
+  });
+
+  it('a merge at another head found in needs-human: Accept delivery, then one Refresh PR', () => {
+    const ticketId = addTicket(store, { title: 'Export CSV', repo: clone }).id;
+    const e = startFast(store, clone, ticketId);
+    fastBuild(store, e);
+    go(store, e, 'start');
+    deliverPr(store, e);
+    go(store, e, 'start');
+    const sha = head(e.wt);
+    checks(sha, [run('test', null, 'queued')]);
+    expect(reconcile(e)).toMatchObject({ action: 'wait' });
+    transitionJob(store, e.id, 'escalate', { token: e.token, reason: 'a human looks at it' });
+    // Someone pushed on top and merged on GitHub.
+    const other = '0'.repeat(40);
+    shim.write({ bare: undefined });
+    editPr({ state: 'MERGED', headRefOid: other, mergeCommit: { oid: 'c'.repeat(40) } });
+    dashboardAction(store, e.id, { action: 'refresh-pr' });
+    expect(job(e)).toMatchObject({ prState: 'merged', stage: 'needs-human' });
+    expect(events(e, 'pr.merged')).toEqual([]);
+    expect(showTicket(store, ticketId).ticket.status).toBe('in-progress');
+    dashboardAction(store, e.id, { action: 'accept-delivery', reason: 'merged by hand' });
+    expect(job(e).stage).toBe('completed');
+    expect(detail(store, e.id).actions).toContain('refresh-pr');
+    dashboardAction(store, e.id, { action: 'refresh-pr', force: true });
+    expect(job(e)).toMatchObject({ stage: 'completed', status: 'completed', prState: 'merged' });
+    const marked = { verified: false, source: 'refresh-pr', head: other };
+    expect(events(e, 'pr.merged')).toMatchObject([marked]);
+    const t = showTicket(store, ticketId);
+    expect(t.ticket.status).toBe('done');
+    expect(
+      ticketHistory(store, ticketId)
+        .filter((x) => x.type === 'ticket.completed')
+        .map((x) => x.payload),
+    ).toMatchObject([marked]);
+    expect(ghCalls('merge')).toHaveLength(0);
   });
 });

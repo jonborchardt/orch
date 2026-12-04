@@ -35,7 +35,7 @@ const LABEL: Record<DashboardAction, string> = {
   archive: 'Archive job (hide it from the default board views)',
   unarchive: 'Unarchive job',
   merge: 'Merge the PR',
-  'refresh-pr': 'Refresh the PR state from GitHub',
+  'refresh-pr': 'Refresh the PR from GitHub (a merge made there is recorded and closes the ticket)',
   'remove-worktree': 'Remove the worktree (the branch is kept)',
   'fix-conflicts': 'Fix merge conflicts with the base',
   answer: 'Answer the question',
@@ -279,7 +279,8 @@ export function Actions({
     setChoice(i);
   };
 
-  // Refresh PR only reads GitHub and records the PR state: no confirm. Finished jobs force, like Archive.
+  // Refresh PR only reads GitHub and records what it says (a merge made there included); it never
+  // merges: no confirm. Finished jobs force, like Archive.
   const refresh = () => {
     void send(finished ? { action: 'refresh-pr', force: true } : { action: 'refresh-pr' });
   };

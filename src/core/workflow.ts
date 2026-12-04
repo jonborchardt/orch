@@ -1256,6 +1256,54 @@ export function touchesWorkflows(paths: readonly string[]): boolean {
   });
 }
 
+/** Why `pr` is not the job's own PR (repository, base, head branch, not a fork); null when it is. */
+function notOwnPr(
+  job: Pick<Job, 'repo' | 'baseBranch' | 'branch'>,
+  pr: LivePr,
+): { code: MergeBlock; reason: string } | null {
+  if (pr.repo !== job.repo) {
+    return {
+      code: 'wrong-repository',
+      reason: `${pr.url} belongs to ${pr.repo}, not the job's ${job.repo}`,
+    };
+  }
+  if (pr.baseRefName !== job.baseBranch) {
+    return {
+      code: 'wrong-base',
+      reason: `${pr.url} targets ${pr.baseRefName}, not the job's base ${job.baseBranch}`,
+    };
+  }
+  if (pr.isCrossRepository || pr.headRefName !== job.branch) {
+    return {
+      code: 'wrong-head-branch',
+      reason: `${pr.url} is from ${pr.isCrossRepository ? 'a fork, ' : ''}${pr.headRefName}, not the job's branch ${job.branch ?? '(none)'}`,
+    };
+  }
+  return null;
+}
+
+/** The head the job's own passing CI verdict completed it on; null without one. */
+function verdictHead(job: Pick<Job, 'ciStatus' | 'ciHead'>, completion: Completion): string | null {
+  return completion === 'ci' && job.ciStatus === 'passing' ? job.ciHead : null;
+}
+
+/** Whether a PR GitHub reports merged was merged at the verified head `evidence`, and why not. */
+function mergedHead(
+  pr: LivePr,
+  evidence: string | null,
+): { verified: boolean; reason: string | null } {
+  const short = (sha: string | null) => sha?.slice(0, 7) ?? '?';
+  const verified = evidence !== null && pr.headSha === evidence;
+  return {
+    verified,
+    reason: verified
+      ? null
+      : evidence === null
+        ? 'the PR is merged, but the job has no passing CI verdict of its own to compare with'
+        : `the PR was merged at ${short(pr.headSha)}, not the verified ${short(evidence)}`,
+  };
+}
+
 /**
  * The one rule for merging a job's PR, from the job row and GitHub's fresh answer; nothing stored
  * about the PR is trusted. Identity comes first, so nothing is recorded or merged for a PR that is
@@ -1276,43 +1324,13 @@ export function mergeDecision(
     reason,
   });
   const short = (sha: string | null) => sha?.slice(0, 7) ?? '?';
-  if (pr.repo !== job.repo) {
-    return blocked(
-      'wrong-repository',
-      `${pr.url} belongs to ${pr.repo}, not the job's ${job.repo}`,
-    );
-  }
-  if (pr.baseRefName !== job.baseBranch) {
-    return blocked(
-      'wrong-base',
-      `${pr.url} targets ${pr.baseRefName}, not the job's base ${job.baseBranch}`,
-    );
-  }
-  if (pr.isCrossRepository || pr.headRefName !== job.branch) {
-    return blocked(
-      'wrong-head-branch',
-      `${pr.url} is from ${pr.isCrossRepository ? 'a fork, ' : ''}${pr.headRefName}, not the job's branch ${job.branch ?? '(none)'}`,
-    );
-  }
+  const foreign = notOwnPr(job, pr);
+  if (foreign !== null) return blocked(foreign.code, foreign.reason);
   if (job.stage !== 'completed') {
     return blocked('not-completed', `the job is in ${job.stage}; only a completed job is merged`);
   }
-  const evidence =
-    facts.completion === 'ci' && job.ciStatus === 'passing' && job.ciHead !== null
-      ? job.ciHead
-      : null;
-  if (pr.state === 'MERGED') {
-    const verified = evidence !== null && pr.headSha === evidence;
-    return {
-      step: 'record',
-      verified,
-      reason: verified
-        ? null
-        : evidence === null
-          ? 'the PR is merged, but the job has no passing CI verdict of its own to compare with'
-          : `the PR was merged at ${short(pr.headSha)}, not the verified ${short(evidence)}`,
-    };
-  }
+  const evidence = verdictHead(job, facts.completion);
+  if (pr.state === 'MERGED') return { step: 'record', ...mergedHead(pr, evidence) };
   if (facts.completion !== 'ci') {
     return blocked(
       'wrong-completion',
@@ -1490,18 +1508,48 @@ export function reopenForBase(
 }
 
 /**
- * Why the dashboard may not re-read the PR from GitHub, or null when it may: a recorded, unmerged
- * PR on a finished job or one waiting in needs-human (a running ci job reads it with orch gh ci).
+ * Why Refresh PR may not re-read the PR from GitHub, or null when it may: a PR with no merge
+ * recorded, on a finished job or one waiting in needs-human (a running ci job reads it with
+ * orch gh ci). `mergeRecorded`: the job has merge evidence (a successful `pr.merged` event);
+ * `prState: merged` without it is still refreshed, so the merge gets its record
+ * (decision 2026-12-04-refresh-pr-records-a-merge).
  */
 export function cannotRefreshPr(
-  job: Pick<JobState, 'stage' | 'status' | 'prUrl' | 'prState'>,
+  job: Pick<JobState, 'stage' | 'status' | 'prUrl'>,
+  mergeRecorded: boolean,
 ): string | null {
   if (!job.prUrl) return 'no PR is recorded';
-  if (job.prState === 'merged') return 'the PR is already merged';
+  if (mergeRecorded) return 'the PR is already merged';
   if (!TERMINAL_STATUSES.includes(job.status) && job.stage !== 'needs-human') {
     return 'only a finished job or one waiting in needs-human is refreshed from here';
   }
   return null;
+}
+
+/** What a refresh does with GitHub's fresh answer about the job's PR. */
+export type RefreshStep =
+  | { step: 'observe' }
+  /** Record the merge a person made on GitHub; `verified` as `mergeDecision`'s `record` step. */
+  | { step: 'record'; verified: boolean; reason: string | null };
+
+/**
+ * The one rule for a refresh (Refresh PR, `orch gh pr status --record`): record a merge only when
+ * GitHub says MERGED, the job is finished (completed or cancelled), and the PR is the job's own, as
+ * `mergeDecision` checks; anything else is only observed. Never a merge: there is no such step.
+ */
+export function refreshDecision(
+  job: Pick<Job, 'status' | 'repo' | 'baseBranch' | 'branch' | 'ciStatus' | 'ciHead'>,
+  pr: LivePr,
+  completion: Completion,
+): RefreshStep {
+  if (
+    pr.state !== 'MERGED' ||
+    !TERMINAL_STATUSES.includes(job.status) ||
+    notOwnPr(job, pr) !== null
+  ) {
+    return { step: 'observe' };
+  }
+  return { step: 'record', ...mergedHead(pr, verdictHead(job, completion)) };
 }
 
 function acceptDelivery(job: JobState, ctx: TransitionContext): TransitionResult {

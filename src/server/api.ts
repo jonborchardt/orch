@@ -62,6 +62,7 @@ import type { Store } from '../storage/client.ts';
 import { eventsByJob, eventsOfTypes, latestEventsByJob, listEvents } from '../storage/events.ts';
 import {
   getJob,
+  mergeRecordedFor,
   listJobs,
   listReviews,
   predecessorsOf,
@@ -140,6 +141,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
   const reviewsOf = reviewsByJob(store.db, ids);
   const artifactsOf = artifactsByJob(store.db, ids);
   const eventsOf = latestEventsByJob(store.db, ids, BLOCKER_EVENTS);
+  const mergeRecorded = mergeRecordedFor(store.db, ids);
   const flakes = currentFlakes(store);
   const runsOf = latestRunsByJob(store.db, ids);
   // Supersession stays within one repository, so the filtered list already holds both ends.
@@ -196,7 +198,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
         url: httpUrl(job.prUrl),
         state: job.prState,
         phase: prPhase(job, ci.completion),
-        refreshable: cannotRefreshPr(job) === null,
+        refreshable: cannotRefreshPr(job, mergeRecorded.has(job.id)) === null,
       },
       supersededBy: job.supersededBy,
       ticketId: job.ticketId,
@@ -1080,6 +1082,7 @@ export function detail(store: Store, id: string): JobDetailView {
     ci.completion,
     conflicts,
     currentChoices(store, job) !== null,
+    mergeRecordedFor(store.db, [id]).has(id),
   );
   const human = needsHuman(store, job, actions);
   // Uncapped: on a long job the push falls out of the timeline window (ticket 0079).

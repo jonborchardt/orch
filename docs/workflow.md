@@ -383,7 +383,7 @@ status, or CI field, and is never retried: a failure is reported and a human run
 Then, the same way, it rewrites the PR body once as the registered `pr.md` plus a `## Merge receipt`
 built read-only from recorded evidence (`src/ops/receipt.ts`; result `receipt: updated | failed`).
 The PR state can be updated later (ready → merged, `orch gh pr status`) without changing the
-workflow. `closed` means GitHub reported the PR closed
+job's stage, status, or CI verdict. `closed` means GitHub reported the PR closed
 without merging; it is recorded from `orch gh pr status` or `orch gh ci`, never inferred from the
 job, and a job whose PR is `closed` can neither complete nor be accepted with `resume --to
 completed`.
@@ -923,6 +923,7 @@ orch gh issue <#N|N|url> [--repo <path>]
 orch gh push <id>                       # git push --set-upstream origin <job branch>; never force
 orch gh pr create <id> --body-file <md> [--title <t>]   # draft PR, or the existing open one
 orch gh pr status <id>                  # state, draft/ready/merged/closed, CI rollup; recorded with --token
+orch gh pr status <id> --record [--session <name>] [--force]   # Refresh PR from the CLI: records a merge made on GitHub, closes the ticket
 orch gh ci <id> --token <t>             # ci stage: GitHub's verdict for the exact PR head, acted on (see above)
 ```
 
@@ -939,9 +940,21 @@ PR ready only after `orch gh ci` completes the job; a recorded draft PR is not a
 Merging a completed job is `mergeJob` ([Merging](#merging)), not the factory session: a dashboard
 Merge click, or `orch job merge` and the controller where the repository is opted in to
 `mergeRepos`. After completion, `prState` (`draft`, `ready`, `merged`, `closed`) changes
-only from GitHub's answer: `orch gh pr status <id> --token` and the dashboard's Refresh PR record
-`prState` alone (event `pr.observed`) and keep the completed verdict's `ciHead` and `ciStatus`; a
-merge is never inferred.
+only from GitHub's answer: the dashboard's Refresh PR, `orch gh pr status <id> --record` (the same
+operation under a short lease of its own, no token needed), and `orch gh pr status <id> --token`
+re-read the PR and keep the completed verdict's `ciHead` and `ciStatus` (`refreshPr` and
+`refreshAs` in `src/ops/merge.ts`; the pure rule is `refreshDecision` in `src/core/workflow.ts`).
+An open or closed PR is recorded as `prState` (event `pr.observed`). A PR GitHub reports merged,
+on a finished job (completed or cancelled) and only when it is the job's own PR, is recorded as a
+merge through `recordMerge`, exactly as `mergeJob` records one, with `source: refresh-pr` on the
+`pr.merged` event: a person merged it on GitHub. That record closes the job's ticket unless the
+job was superseded, another job is working on the ticket, or a checklist item is unchecked; a
+merge at another head than the verified one still closes it and is recorded `verified: false`
+with both heads. A refresh never merges, never marks a PR ready, and needs no merge opt-in. On a
+job waiting in `needs-human` only `prState` is recorded: Accept delivery finishes the job, and a
+Refresh PR after it records the merge and closes the ticket. Once a merge is recorded a further
+refresh is refused. `--record` is refused on a running job and with `--token` (decision
+[2026-12-04-refresh-pr-records-a-merge](decisions/2026-12-04-refresh-pr-records-a-merge.md)).
 `orch gh ci` reads check runs and statuses with `gh api` for the head SHA (not the PR rollup), the
 base branch's protection and rulesets for the required list, and Actions job logs for failures.
 
