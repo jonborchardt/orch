@@ -458,7 +458,8 @@ archived ids and the skipped ones with why (for example `finish unknown`).
 
 **Job detail** (`#/jobs/<id>`) has twelve tabs, in this order (`TABS` in `web/src/tabs.ts`):
 Overview, Spec, Build, Reviews, Findings, Decision, Artifacts, Events, Session (the Claude Code
-transcripts), Git, Verification, and PR. The Overview reads top-down as a summary: the request,
+transcripts), Git, Verification, and PR. The Overview reads top-down as a summary: the request, the tickets
+the job filed (`filedTickets`, each a link; nothing when there are none),
 then three outcome lines, then Progress and the Timeline, then the agent's plan. **Reviews** is
 `Round N of M` with the current round's rollup chip (the board's `reviewRollup`, from that round
 only), the rework count (the timeline's `back` entries), and the newest consolidated round's
@@ -852,7 +853,8 @@ server validates.
   current position back and sends nothing. A refusal (out of range, past a dependency, stale
   revision) shows in the banner. **Show** picks `current` (the default: tickets in progress, then the
   open ones in queue order), `ready`, `blocked`, `in-progress`, `done`, `dropped`, `duplicate`,
-  or `all`; Repository, Priority, Area, and Type narrow it, and Search matches the key (`0085`),
+  or `all`; Repository, Priority, Area, Type, and Origin (`person`, `agent`, `orch`; a ticket with
+  no recorded origin shows only under Any) narrow it, and Search matches the key (`0085`),
   the id (`#85`), and the title. The filters are
   kept while a ticket or a job is open. Priority is a select in the row: changing it is an `edit`
   with the ticket's revision, after which the queue is read again, so the order shown is always
@@ -873,7 +875,9 @@ NNNN; no person needed`), or `awaiting CI` while that job is in the ci stage. Wi
   with `orch ticket add` from inside it.
 
 **Ticket detail** (`#/tickets/<id>`) shows the title, id, state, repository, status, priority,
-type, area, effort, and, when blocked, the reasons. A ticket whose PR merged while boxes stayed
+type, area, effort, where it came from when the row records an origin (`filed by agent`, with
+the role, the job as a link, and the short commit; or `person` or `orch`), and, when blocked, the
+reasons. A ticket whose PR merged while boxes stayed
 unticked (`finish` in `GET /api/tickets/<id>`, never a rule of the page) shows a **Needs a
 person** section: the unticked boxes, quoted, the merged job's Known gaps from its `build.md`,
 and four buttons, each opening a confirm that says what it will do. **Move to a follow-up and

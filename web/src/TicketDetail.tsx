@@ -607,6 +607,24 @@ export function TicketDetail({
               <Link href={ticketHref(t.duplicateOf)}>{ticketKey(t.duplicateOf)}</Link>
             </>
           )}
+          {t.origin !== null && (
+            <span data-testid="ticket-origin">
+              {' · filed by '}
+              {t.origin}
+              {t.origin === 'agent' && (
+                <>
+                  {t.originRole !== null && ` ${t.originRole}`}
+                  {t.originJob !== null && (
+                    <>
+                      {' in '}
+                      <Link href={`#/jobs/${t.originJob}`}>{t.originJob}</Link>
+                    </>
+                  )}
+                  {t.originCommit !== null && ` at ${t.originCommit.slice(0, 7)}`}
+                </>
+              )}
+            </span>
+          )}
         </Typography>
       </Box>
 

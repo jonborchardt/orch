@@ -41,6 +41,7 @@ import {
 import { STATE, effortHours, localTime, repoLabels, shortDateTime } from './format.ts';
 import {
   EFFORTS,
+  ORIGINS,
   PRIORITIES,
   TYPES,
   jobsByTicket,
@@ -69,6 +70,7 @@ export interface TicketFilters {
   priority: string;
   area: string;
   type: string;
+  origin: string;
   text: string;
 }
 export const NO_FILTERS: TicketFilters = {
@@ -77,6 +79,7 @@ export const NO_FILTERS: TicketFilters = {
   priority: '',
   area: '',
   type: '',
+  origin: '',
   text: '',
 };
 
@@ -102,6 +105,7 @@ function matches(t: TicketSummary, f: TicketFilters): boolean {
     (!f.priority || t.priority === f.priority) &&
     (!f.area || t.area === f.area) &&
     (!f.type || t.type === f.type) &&
+    (!f.origin || t.origin === f.origin) &&
     (!q || `${ticketKey(t.id)} #${String(t.id)} ${t.title}`.toLowerCase().includes(q))
   );
 }
@@ -472,6 +476,13 @@ export function TicketsPage({
           all="Any"
         />
         <Pick label="Type" value={filters.type} onChange={set('type')} options={TYPES} all="Any" />
+        <Pick
+          label="Origin"
+          value={filters.origin}
+          onChange={set('origin')}
+          options={ORIGINS}
+          all="Any"
+        />
         <Button
           variant="outlined"
           sx={{ ml: 'auto' }}
