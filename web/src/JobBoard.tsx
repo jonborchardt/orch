@@ -385,7 +385,6 @@ function PhaseCell({ row, onChanged }: { row: BoardRow; onChanged: () => void })
           variant="caption"
           color="text.secondary"
           role="status"
-          data-testid="refresh-result"
           sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
         >
           {message}
