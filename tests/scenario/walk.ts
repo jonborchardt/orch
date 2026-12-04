@@ -410,7 +410,8 @@ export const COVERAGE = {
     stop: { ops: ['twoEntries', 'stop'] },
     'stop-next': { ops: ['twoEntries', 'stop', 'resumePass'] },
     // I10 to I13 hold after every step of it: at most two entries, one child at a time, no
-    // ticket in flight taken again, no entry lost.
+    // ticket in flight taken again, no entry lost. admit-prereview.test.ts admits beside a
+    // ci-authority job in its pre-review ci pass (ticket 0353).
     admit: { ops: ['overlapPass'] },
   },
 } satisfies Record<string, Record<string, Covered>>;

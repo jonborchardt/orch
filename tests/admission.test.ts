@@ -14,7 +14,6 @@ const OK: AdmissionFacts = {
   inFlight: 1,
   job: { stage: 'ci', status: 'running', prUrl: 'https://github.com/o/r/pull/1' },
   lastCi: 'wait',
-  preReview: false,
   childAlive: false,
   waiting: false,
   stop: { next: false, now: false },
@@ -29,7 +28,6 @@ describe('CI-overlap admission (ticket 0289)', () => {
   it.each<[string, Partial<AdmissionFacts>]>([
     ['the setting is 1', { setting: 1 }],
     ['the session is not repository-scoped (whole queue, orch do)', { repoQueue: false }],
-    ['the job is in its pre-review pass', { preReview: true }],
     ['the last read was base-failing', { lastCi: 'base-failing' }],
     ['the last read could not read GitHub', { lastCi: 'unreadable' }],
     ['no read was made yet', { lastCi: null }],
@@ -47,15 +45,11 @@ describe('CI-overlap admission (ticket 0289)', () => {
     expect(admits({ ...OK, ...change })).toBe(false);
   });
 
-  it('reads the costly facts only once every cheaper one holds', () => {
+  it('reads the costly fact only once every cheaper one holds', () => {
     let reads = 0;
     const lazy = (base: Partial<AdmissionFacts>): AdmissionFacts => ({
       ...OK,
       ...base,
-      get preReview() {
-        reads += 1;
-        return false;
-      },
       get environmentOk() {
         reads += 1;
         return true;
@@ -65,7 +59,7 @@ describe('CI-overlap admission (ticket 0289)', () => {
     expect(admits(lazy({ lastCi: 'base-failing' }))).toBe(false);
     expect(reads).toBe(0);
     expect(admits(lazy({}))).toBe(true);
-    expect(reads).toBe(2);
+    expect(reads).toBe(1);
   });
 });
 

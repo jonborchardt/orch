@@ -20,8 +20,6 @@ export interface AdmissionFacts {
    * fails the same checks, or a GitHub read that failed; null before a read or outside a visit.
    */
   lastCi: 'wait' | 'base-failing' | 'unreadable' | null;
-  /** The job is in its pre-review CI pass (`isPreReview`); a failure to tell counts as true. */
-  preReview: boolean;
   childAlive: boolean;
   /** A limit, outage, checkout, or empty-queue wait is under way. */
   waiting: boolean;
@@ -32,8 +30,10 @@ export interface AdmissionFacts {
 
 /**
  * Whether a second ticket may be admitted. The conditions are checked in order and stop at the
- * first that fails, so a caller may pass the costly facts (`preReview`, `environmentOk`) as
- * getters that are read only when every cheaper one holds.
+ * first that fails, so a caller may pass the costly fact (`environmentOk`) as a getter that is
+ * read only when every cheaper one holds. Which CI pass the job is in does not matter: a
+ * pre-review pass admits like a final one (ticket 0353, decision
+ * 2026-12-04-pre-review-pass-admits).
  */
 export function admits(f: AdmissionFacts): boolean {
   return (
@@ -49,7 +49,6 @@ export function admits(f: AdmissionFacts): boolean {
     !f.waiting &&
     !f.stop.next &&
     !f.stop.now &&
-    !f.preReview &&
     f.environmentOk
   );
 }
