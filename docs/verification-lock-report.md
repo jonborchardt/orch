@@ -72,10 +72,9 @@ mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the wh
   when it is at or before the failed check. Per-check results are not listed by any command, so
   they are derived from the saved logs. Every failed run in the population had its logs, so no
   failed check is unknown.
-- **Flaky:** a run with a `verification.flaky` event. Its two rules ([workflow.md](workflow.md)):
-  `unchanged-file` (every failing test the first failed check's log names is in a file the job
-  did not change) and `passed-on-rerun` (a later run at the same tree and policy passed). A flag
-  is a label; it never changes a run's status. **Flagged count:** the flagged runs in a row,
+- **Flaky:** a run with a `verification.flaky` event, by either of its two rules,
+  `unchanged-file` and `passed-on-rerun`, defined in [workflow.md](workflow.md). A flag is a
+  label; it never changes a run's status. **Flagged count:** the flagged runs in a row,
   given in parentheses next to the row's failed count; the row's flake rate is that count over
   the row's runs (for example 20 of 148, 13.5%, at `busy < 0.5`).
 - **Load at start:** `load.start` on `verification.completed`, sampled under the lock before the
@@ -134,12 +133,9 @@ flaky counts and every per-repository row are the appendix script.
 | `otherControllers 0`      | 3 of 64 (2)         | 2 of 52 (1)          | 1 of 12 (1)                     |
 | `otherControllers >= 1`   | 33 of 112 (31)      | 1 of 33 (0)          | 32 of 79 (31)                   |
 
-No run recorded more than 2 Claude children or more than 1 other controller.
-
-### Overlap with a live Claude child
-
-Runs that overlapped another live Claude child failed **31 of 102** (30.4%); runs that did not
-failed **5 of 74** (6.8%). This is an association over these sample sizes, not a cause.
+No run recorded more than 2 Claude children or more than 1 other controller. Runs that overlapped
+another live Claude child failed **31 of 102** (30.4%); runs that did not failed **5 of 74**
+(6.8%). This is an association over these sample sizes, not a cause.
 
 ### By check
 
@@ -227,15 +223,14 @@ Labelled inference, drawn from the measured values above.
 
 ## Limits
 
-- Four days and six hours of instrumented data, not two weeks.
-- Small high-load buckets: 8 runs at `0.5-0.8` and 20 at `>= 0.8`; orch has 4 runs at
-  `busy >= 0.5`.
-- Per-repository confounding: mortal-doctrine fails more at every load (20 of 67 at
-  `busy < 0.5` against orch's 3 of 81) and holds 19 of the 20 `>= 0.8` runs.
-- Reused runs are not recorded.
-- Load at start is one ~1 s CPU sample.
-- Per-check failures are derived from saved logs, and mortal-doctrine stopped running on
-  2026-12-01.
+- Four days of data, not two weeks ([Period](#verification-lock-report-ticket-0283)).
+- Small high-load buckets ([by load](#failure-and-flake-rate-by-load-at-start)).
+- Per-repository confounding: mortal-doctrine fails more at every load
+  ([by load](#failure-and-flake-rate-by-load-at-start), [Inference](#inference)).
+- Reused runs are not recorded ([Not measured](#not-measured)).
+- Load at start is one ~1 s CPU sample ([Not measured](#not-measured)).
+- Per-check failures are derived from saved logs ([Definitions](#definitions)), and
+  mortal-doctrine stopped running on 2026-12-01 ([Sources](#sources-and-counts)).
 
 ## Appendix: per-run script
 
