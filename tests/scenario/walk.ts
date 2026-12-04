@@ -65,7 +65,7 @@ const jobIds = (store: Store) => listJobs(store.db).map((j) => j.id);
  * The children only a walk asked for the endings gets (`ENDING_OFFERS`): each exits 1 reporting a
  * usage limit or an unreachable API, as tests/run-limit-wait.test.ts scripts them.
  */
-const LIMIT_STDERR = {
+export const LIMIT_STDERR = {
   limited: '5-hour limit reached \u2219 resets 3pm\n',
   unreachable: 'API Error: 529 overloaded\n',
 };

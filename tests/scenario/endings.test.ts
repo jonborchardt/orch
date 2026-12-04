@@ -15,7 +15,7 @@ import type { RunSummary } from '../../src/ops/run.ts';
 import { type TempStore, tempStore } from '../helpers.ts';
 import { clone, done, exiting, launcher, shim, store } from '../run-fixture.ts';
 import { ENDING_OPS, scenario, usedOps } from './ops.ts';
-import { type Check, checkSeed, type World } from './walk.ts';
+import { type Check, checkSeed, LIMIT_STDERR, type World } from './walk.ts';
 
 /** Seeds whose walks, offered the ending passes, end a pass on one of their codes. */
 const ENDING_SEEDS = [3, 16];
@@ -41,8 +41,8 @@ const RESUMABLE = { next: 'orch resume' };
 
 describe('run-ending conditions: sequences', () => {
   it.each([
-    ['usage-limit', '5-hour limit reached \u2219 resets 3pm\n'],
-    ['api-unreachable', 'API Error: 529 overloaded\n'],
+    ['usage-limit', LIMIT_STDERR.limited],
+    ['api-unreachable', LIMIT_STDERR.unreachable],
   ])('a child that reports it ends a pass with no wait %s', async (code, stderrTail) => {
     const s = here();
     s.addTicket('Runs out');
@@ -74,13 +74,14 @@ describe('run-ending conditions: sequences', () => {
   it('a merge GitHub refuses ends the ticket github-refused, and the shim is put back', async () => {
     const s = here();
     s.addTicket('Refused');
-    const { fail, failMessage } = shim.read();
+    const before = shim.read();
 
     expect((await s.refusedMergePass(launcher(done).launch)).tickets).toEqual(
       blocked('github-refused'),
     );
-    expect(shim.read()).toMatchObject({ prs: [{ state: 'OPEN' }] });
-    expect([shim.read().fail, shim.read().failMessage]).toEqual([fail, failMessage]);
+    const after = shim.read();
+    expect(after).toMatchObject({ prs: [{ state: 'OPEN' }] });
+    expect([after.fail, after.failMessage]).toEqual([before.fail, before.failMessage]);
     expect(ENDING_OPS.filter((op) => !usedOps.has(op))).toEqual([]);
   });
 });
