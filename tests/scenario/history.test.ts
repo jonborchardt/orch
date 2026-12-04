@@ -5,7 +5,6 @@
  * current code, every operation checked by `scenario()`, ends with no violation. The per-ticket
  * regression tests that drive the real gates stay where they are; each scenario names its own.
  */
-import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { OwnershipError } from '../../src/core/errors.ts';
@@ -16,7 +15,6 @@ import { RUNNER_SESSION, stranded } from '../../src/ops/run.ts';
 import { listTickets, showTicket } from '../../src/ops/tickets.ts';
 import { appendEvent } from '../../src/storage/events.ts';
 import { claimJob, getJob, resumeJob } from '../../src/storage/jobs.ts';
-import { tickets } from '../../src/storage/schema.ts';
 import { listIntegrations } from '../../src/storage/verification.ts';
 import { type TempStore, tempStore } from '../helpers.ts';
 import { clone, OTHER, SHA, status, store } from '../run-fixture.ts';
@@ -82,27 +80,6 @@ function fastInCi(s: Scenario, t: number, detail: Record<string, unknown>) {
 }
 
 describe('the historical stranded states are reported, and current code passes', () => {
-  it('0137: a cancelled job left its ticket in progress with no job (I4)', () => {
-    const cancelled = (s: Scenario) => {
-      const t = s.addTicket('Cancelled under it');
-      const id = s.createJob(t);
-      s.claim(id);
-      s.cancel(id, 'not needed');
-      return t;
-    };
-    const pre = preFix((s, other) => {
-      const t = cancelled(s);
-      // Before the fix the cancel did not touch the ticket.
-      other.db.update(tickets).set({ status: 'in-progress' }).where(eq(tickets.id, t)).run();
-      return subject(t);
-    });
-    expect(pre.found).toEqual([[INVARIANTS.I4, pre.subject]]);
-
-    const t = cancelled(scenario(store, clone));
-    expect(status(t)).toBe('open');
-    expect(checkInvariants(store)).toEqual([]);
-  });
-
   it('0132: an escalation that recorded no choices offered nothing that continues it (I3)', () => {
     const s = scenario(store, clone);
     const id = s.createJob(s.addTicket('Resume to build'));

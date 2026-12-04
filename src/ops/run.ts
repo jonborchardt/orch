@@ -1197,7 +1197,7 @@ function endFailed(run: Run, e: Entry, jobId: string, err: unknown): void {
 /**
  * The first thing done for a ticket taken: dispatch its job or pick up the one it has.
  * Idempotent: it looks at the ticket's jobs first, so taking a ticket again never creates a
- * second job for work already under way and never replaces a cancelled job.
+ * second job for work already under way. A cancelled job is replaced by a new one.
  */
 async function begin(run: Run, e: Entry): Promise<void> {
   const { store, session } = run;
@@ -1213,24 +1213,14 @@ async function begin(run: Run, e: Entry): Promise<void> {
     return;
   }
 
-  // The unfinished job if there is one; else, for a ticket still in progress, its last job. An
-  // open ticket (never started, reopened by a person or by cancelling its job) gets a new job
-  // whatever its history.
+  // The unfinished job if there is one; else, for a ticket still in progress, its last job
+  // unless that job was cancelled. An open ticket (never started, reopened by a person or by
+  // cancelling its job) and an in-progress ticket whose last job was cancelled get a new job.
   const jobs = ticketJobs(store.db, ticketId);
+  const last = ticket.status === 'in-progress' ? jobs.at(-1) : undefined;
   let job =
     jobs.find((j) => !TERMINAL_STATUSES.includes(j.status)) ??
-    (ticket.status === 'in-progress' ? jobs.at(-1) : undefined);
-  if (job?.status === 'cancelled') {
-    out(
-      run,
-      e,
-      'blocked',
-      `job ${job.id} was cancelled; a cancelled job is not replaced automatically`,
-      job.id,
-      `orch ticket reopen ${key} queues the ticket for a new job`,
-    );
-    return;
-  }
+    (last?.status === 'cancelled' ? undefined : last);
   // `orch do --fast` decides the mode of a job created for its own ticket, and nothing else.
   const fast = session.fast === true && session.ticket === ticketId;
   if (job === undefined) {
