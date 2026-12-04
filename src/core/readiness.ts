@@ -50,7 +50,7 @@ const ADVICE: Record<ReadinessFact, string> = {
 
 const FACTS = Object.keys(ADVICE) as ReadinessFact[];
 
-function gapAdvice(gap: PermissionGap): string {
+export function gapAdvice(gap: PermissionGap): string {
   const setting = JSON.stringify({
     repoAllowedTools: { [gap.repo]: gap.uncovered.map((e) => `Bash(${e} *)`) },
   });

@@ -48,7 +48,7 @@ Two things must be true before the controller starts a ticket's job:
 
 ```sh
 cd ~/code/my-app
-orch init --from-package-json      # propose factory.json from package.json scripts
+orch init --from-package-json      # package.json scripts via npm, pnpm, or yarn (by lockfile); plain `orch init` prints a proposal for Cargo, Go, Python too
 git add factory.json && git commit -m "Add factory verification policy" && git push
 orch init --check                  # READY, or exactly what is missing
 orch factory config merge enable --repo ~/code/my-app

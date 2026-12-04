@@ -19,9 +19,16 @@ export const INIT_HELP = `Usage: orch init [--repo <path>] --command "<id>=<exec
   checks you name, then tells you how to review and commit it. Nothing is executed or committed;
   only --check --run executes anything.
   --command            One check: an id, "=", an executable on PATH, and its arguments.
-  --from-package-json  Use npm run <script> for the conventional scripts package.json defines
-                       (check, else test/lint/typecheck, plus build). Suggestions are only
-                       written with this flag.
+  --from-package-json  Use <package manager> run <script> for the conventional scripts
+                       package.json defines (check, else test/lint/typecheck, plus build). The
+                       package manager is detected from the lockfile at the root: pnpm-lock.yaml,
+                       then yarn.lock, else npm. pnpm and yarn get a frozen-lockfile install
+                       step first (yarn: --immutable when .yarnrc.yml exists). Suggestions are
+                       only written with this flag.
+  Without either flag nothing is written and the proposal to review is printed. For Cargo.toml,
+  go.mod, or pyproject.toml it is printed as the exact orch init --command line to run; no flag
+  writes it for you. An executable agent sessions may not run yet (pnpm, yarn, cargo, go,
+  python) is named with the exact repoAllowedTools setting for your <config>/factory.json.
   --force              Replace an existing factory.json (refused otherwise).
   --check              Read-only: is factory.json present, valid, committed on the branch a job
                        would start from (pushed when origin/<branch> exists), and are its
