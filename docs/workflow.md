@@ -522,7 +522,7 @@ that applies:
 | an unfinished job                                    | continues that job                                                                               |
 | status `open`, no unfinished job                     | creates a job (`dispatchJob --ticket`, fast under `orch do --fast`), if merging is enabled there |
 | status `in-progress`, last job completed             | merges it (`mergeJob`), which also records a merge already made                                  |
-| status `in-progress`, last job cancelled             | stops (a ticket stranded before cancelling reopened it): `orch ticket reopen` queues it          |
+| status `in-progress`, last job cancelled             | creates a new job, as for an open ticket                                                         |
 | a blocked dependency, a question, a missing checkout | refuses with the ticket's own block reasons                                                      |
 
 `orch do <ticket> --fast` is kept in the session record, so `orch resume` keeps it; it applies

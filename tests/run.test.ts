@@ -38,6 +38,7 @@ import { runnerScope } from '../src/ops/repo.ts';
 import { addTicket, ticketAction } from '../src/ops/tickets.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { claimJob, getJob, transitionJob } from '../src/storage/jobs.ts';
+import { ticketLifecycle } from '../src/storage/tickets.ts';
 import type { Job } from '../src/storage/schema.ts';
 import {
   beta,
@@ -369,6 +370,39 @@ describe('orch do: one ticket, from wherever it is', () => {
     expect(s.tickets[0]?.outcome).toBe('done');
     expect(jobsOf(id).map((j) => j.status)).toEqual(['cancelled', 'completed']);
     expect(l.calls.map((c) => c.jobId)).toEqual([jobsOf(id)[1]?.id]);
+  });
+
+  it('gives an in-progress ticket whose last job was cancelled a new job (ticket 0316)', async () => {
+    const id = ticket('Started by hand after a cancel');
+    const job = dispatchJob(store, { ticket: id, session: 'earlier', cwd: clone }).job;
+    cancelJob(store, job.id, { source: 'cli', session: 'human', reason: 'not wanted' });
+    ticketLifecycle(store, id, 'start');
+    expect(status(id)).toBe('in-progress');
+    const l = launcher(done);
+
+    const s = await one(l, id);
+
+    expect(s.tickets[0]?.outcome).toBe('done');
+    expect(jobsOf(id).map((j) => j.status)).toEqual(['cancelled', 'completed']);
+    expect(l.calls.map((c) => c.jobId)).toEqual([jobsOf(id)[1]?.id]);
+  });
+
+  it('never falls back to an earlier completed job when the last one was cancelled', async () => {
+    const id = ticket('Completed, then cancelled');
+    const first = finish(dispatchJob(store, { ticket: id, session: 'earlier', cwd: clone }).job);
+    const second = dispatchJob(store, { ticket: id, session: 'earlier', cwd: clone }).job;
+    cancelJob(store, second.id, { source: 'cli', session: 'human', reason: 'not wanted' });
+    ticketLifecycle(store, id, 'start');
+    expect(jobsOf(id).map((j) => j.status)).toEqual(['completed', 'cancelled']);
+    const l = launcher(done);
+
+    const s = await one(l, id);
+
+    expect(s.tickets[0]?.outcome).toBe('done');
+    const third = jobsOf(id)[2];
+    expect(l.calls.map((c) => c.jobId)).toEqual([third?.id]);
+    expect(merges()).toHaveLength(1);
+    expect(getJob(store.db, first.id)).toMatchObject({ status: 'completed', prState: 'ready' });
   });
 
   it('passes over, for the rest of the session, a ticket whose job was cancelled during it', async () => {

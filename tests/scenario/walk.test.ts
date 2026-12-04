@@ -28,13 +28,13 @@ import {
 } from './walk.ts';
 
 /** The seeds every `npm run check` walks: 40 steps each, at most one controller pass of each kind. */
-const FIXED_SEEDS = [8, 21, 10, 11];
+const FIXED_SEEDS = [8, 21, 10, 11, 7];
 /**
  * Seeds that found a defect, by its ticket, with what the walk reports. They walk with the
  * candidates `KNOWN_DEFECTS` withholds offered again; when one starts passing, the defect is
  * fixed: drop its `KNOWN_DEFECTS` entry and move the seed to `FIXED_SEEDS`.
  */
-const DEFECT_SEEDS = [{ ticket: '0316', seed: 7, breaks: 'was cancelled and is never replaced' }];
+const DEFECT_SEEDS: { ticket: string; seed: number; breaks: string }[] = [];
 const SWEEP = Number(process.env['ORCH_SCENARIO_SWEEP'] ?? 0);
 
 const stores: TempStore[] = [];
@@ -144,6 +144,21 @@ describe('seeds that found a filed defect', () => {
       expect(walked.failure?.message ?? '').not.toContain(breaks);
     },
   );
+});
+
+describe('ticket 0316: a ticket started by hand after its job was cancelled', () => {
+  it("the ticket's reduced sequence now passes", async () => {
+    const steps: Step[] = [
+      { op: 'addTicket', args: ['T0', { body: '', priority: 'P3' }] },
+      { op: 'addTicket', args: ['T1', { body: '', priority: 'P2' }] },
+      { op: 'createJob', args: [{ t: 1 }, 'full'] },
+      { op: 'resumeJob', args: [{ j: 0 }] },
+      { op: 'release', args: [{ j: 0 }] },
+      { op: 'dashboard', args: [{ j: 0 }, 'cancel'] },
+      { op: 'lifecycle', args: [{ t: 1 }, 'start'] },
+    ];
+    expect(await replay(steps, fresh())).toEqual({ kind: 'passed' });
+  });
 });
 
 describe('ticket 0315: a blocked ticket is not started by hand', () => {

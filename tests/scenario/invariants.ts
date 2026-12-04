@@ -47,7 +47,6 @@ export const INVARIANTS = {
   I1: 'I1-done-ticket-has-completion-evidence',
   I2: 'I2-merged-job-has-verified-merge-evidence',
   I3: 'I3-unfinished-job-has-one-next-step',
-  I4: 'I4-in-progress-ticket-is-reachable',
   I5: 'I5-one-consistent-owner',
   I6: 'I6-block-reason-is-removable',
   I7: 'I7-merged-ticket-checklist-passes-approval',
@@ -222,20 +221,7 @@ export function checkInvariants(store: Store): Violation[] {
         bad(INVARIANTS.I1, subject, `was closed by the merge of ${job}, which is not verified`);
       }
     }
-    if (t.status === 'in-progress' && t.activeJob === null) {
-      // What `orch do` does with it (`runTicket`): a new job when it never had one, else its
-      // last job, unless that was cancelled. A ticket without a job that is blocked waits as an
-      // open blocked ticket does: `start` refuses one, so the block arose later, and it is a
-      // dependency or a question, which an operation removes (`REMOVED_BY`; ticket 0315).
-      const last = ticketJobs(store.db, t.id).at(-1);
-      if (last?.status === 'cancelled') {
-        bad(
-          INVARIANTS.I4,
-          subject,
-          `is in progress, but its last job ${last.id} was cancelled and is never replaced`,
-        );
-      }
-    }
+    // In progress without a job: `begin` takes it like a jobless one, I6 checks its blocks (0316).
     const working = unfinished.filter((j) => j.ticketId === t.id).map((j) => j.id);
     if (working.length > 1) {
       bad(
