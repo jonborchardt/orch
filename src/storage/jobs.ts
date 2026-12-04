@@ -67,7 +67,13 @@ import {
 } from '../core/workflow.ts';
 import { findArtifact, listArtifacts, upsertArtifact, validateArtifact } from './artifacts.ts';
 import type { Db, Store } from './client.ts';
-import { appendEvent, eventsOfTypes, latestEventsByJob, listEvents } from './events.ts';
+import {
+  appendEvent,
+  eventsByJob,
+  eventsOfTypes,
+  latestEventsByJob,
+  listEvents,
+} from './events.ts';
 import {
   type Artifact,
   type Event,
@@ -1106,18 +1112,19 @@ export function recordMerge(
   });
 }
 
+/** A `pr.merged` event that is merge evidence: confirmed, with its merge commit. */
+const isMergeEvidence = (e: Event): boolean =>
+  e.payload['ok'] === true && typeof e.payload['mergeCommit'] === 'string';
+
 /** The newest recorded merge evidence of a job (`recordMerge`), or null. */
 export function mergeEvidence(db: Db, id: string): Record<string, unknown> | null {
-  const e = eventsOfTypes(db, id, ['pr.merged']).find(
-    (x) => x.payload['ok'] === true && typeof x.payload['mergeCommit'] === 'string',
-  );
-  return e?.payload ?? null;
+  return eventsOfTypes(db, id, ['pr.merged']).find(isMergeEvidence)?.payload ?? null;
 }
 
-/** The jobs among `ids` with recorded merge evidence (a successful `pr.merged`), in one query. */
+/** The jobs among `ids` for which `mergeEvidence` is not null, in one query. */
 export function mergeRecordedFor(db: Db, ids: readonly string[]): Set<string> {
-  const latest = latestEventsByJob(db, ids, ['pr.merged']);
-  return new Set(ids.filter((id) => latest.get(id)?.get('pr.merged')?.payload['ok'] === true));
+  const all = eventsByJob(db, ids, ['pr.merged']);
+  return new Set(ids.filter((id) => all.get(id)?.some(isMergeEvidence)));
 }
 
 /** The session recorded by a `session.attached` event, or null when the payload is unusable. */

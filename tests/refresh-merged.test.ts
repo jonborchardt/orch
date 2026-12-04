@@ -17,7 +17,13 @@ import { setMergeAuthorization } from '../src/ops/merge.ts';
 import { addTicket, showTicket, ticketAction, ticketHistory } from '../src/ops/tickets.ts';
 import { board, detail } from '../src/server/api.ts';
 import { appendEvent, listEvents } from '../src/storage/events.ts';
-import { claimJob, createJob, getJob } from '../src/storage/jobs.ts';
+import {
+  claimJob,
+  createJob,
+  getJob,
+  mergeEvidence,
+  mergeRecordedFor,
+} from '../src/storage/jobs.ts';
 import { type Job, jobs } from '../src/storage/schema.ts';
 import { type GhShim, gitIn, json, orch, type TempStore, useJobRepo } from './helpers.ts';
 
@@ -25,6 +31,7 @@ const REPO = 'github.com/acme/alpha';
 const OTHER = 'b'.repeat(40);
 const MERGE_COMMIT = 'c'.repeat(40);
 const SOURCE = 'refresh-pr';
+const NOW = new Date().toISOString();
 
 let store: TempStore;
 let clone: string;
@@ -416,6 +423,17 @@ describe('orch gh pr status --record (AC13)', () => {
 });
 
 describe('refusals', () => {
+  it('a refused pr.merged after a confirmed one leaves the merge recorded', () => {
+    const [job, bare] = [finished(), finished()];
+    appendEvent(store.db, job.id, 'pr.merged', { ok: true, mergeCommit: MERGE_COMMIT }, null, NOW);
+    appendEvent(store.db, job.id, 'pr.merged', { ok: false, reason: 'refused' }, null, NOW);
+    // Confirmed, but no merge commit: not evidence for either reader.
+    appendEvent(store.db, bare.id, 'pr.merged', { ok: true }, null, NOW);
+    expect(mergeRecordedFor(store.db, [job.id, bare.id])).toEqual(new Set([job.id]));
+    expect(mergeEvidence(store.db, job.id)).toMatchObject({ mergeCommit: MERGE_COMMIT });
+    expect(mergeEvidence(store.db, bare.id)).toBeNull();
+  });
+
   it('a job without a PR is refused as before', () => {
     const job = finished(undefined, { prUrl: null });
     expect(() => refresh(job)).toThrow(ValidationError);

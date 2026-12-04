@@ -385,7 +385,7 @@ function PhaseCell({ row, onChanged }: { row: BoardRow; onChanged: () => void })
           variant="caption"
           color="text.secondary"
           role="status"
-          sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+          sx={{ flexBasis: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere' }}
         >
           {message}
         </Typography>

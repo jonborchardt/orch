@@ -63,8 +63,8 @@ import { eventsByJob, eventsOfTypes, latestEventsByJob, listEvents } from '../st
 import {
   getJob,
   listJobs,
-  mergeRecordedFor,
   listReviews,
+  mergeRecordedFor,
   predecessorsOf,
   reviewsByJob,
   sessionOf,

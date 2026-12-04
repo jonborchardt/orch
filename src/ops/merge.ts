@@ -760,13 +760,14 @@ export interface RefreshResult {
 
 /**
  * Re-read the job's PR and record GitHub's answer as the holder of `auth`: `refreshDecision`
- * decides between an observation and the record of a merge a person made on GitHub.
+ * decides between an observation and the record of a merge a person made on GitHub. `seen` is
+ * the PR when the caller has just read it.
  */
-export function refreshAs(store: Store, id: string, auth: Held): RefreshResult {
+export function refreshAs(store: Store, id: string, auth: Held, seen?: GhPr): RefreshResult {
   const job = getJob(store.db, id);
   const url = job.prUrl;
   if (!url) throw new ValidationError(`Job ${id} has no PR recorded.`);
-  const pr = viewPr(url, ghCwd(job));
+  const pr = seen ?? viewPr(url, ghCwd(job));
   const step = refreshDecision(job, pr, completionFor(store, job));
   if (step.step === 'observe') {
     const { state } = observePr(store, id, pr, auth);
@@ -788,10 +789,10 @@ export function refreshAs(store: Store, id: string, auth: Held): RefreshResult {
   }
   const m = confirmed(store, job, pr, pr.mergeCommit, step);
   const merge = recordConfirmed(store, job, pr, m, 'already_merged', auth, 'refresh-pr');
-  const t = merge.ticket;
+  const ticket = merge.ticket;
   const close =
-    t !== null && t.remaining.length > 0
-      ? ` Close it with orch ticket done ${ticketKey(t.id)}.`
+    ticket !== null && ticket.remaining.length > 0
+      ? ` Close it with orch ticket done ${ticketKey(ticket.id)}.`
       : '';
   return {
     outcome: 'recorded',

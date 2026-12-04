@@ -900,12 +900,14 @@ export function settleTicketForMerge(
   };
   if (reason === null) {
     const unverified = m.verified ? '' : `; not verified: ${m.reason ?? 'the head differs'}`;
-    const refreshNote = {
-      prNumber: Number(/\/pull\/(\d+)/.exec(m.prUrl)?.[1]) || null,
-      verified: m.verified,
-      verifiedHead: m.job.ciHead,
-      note: `Refresh PR found ${m.prUrl} merged on GitHub by a person (job ${m.job.id})${unverified}`,
-    };
+    const refreshNote = refreshFound
+      ? {
+          prNumber: Number(/\/pull\/(\d+)/.exec(m.prUrl)?.[1]) || null,
+          verified: m.verified,
+          verifiedHead: m.job.ciHead,
+          note: `Refresh PR found ${m.prUrl} merged on GitHub by a person (job ${m.job.id})${unverified}`,
+        }
+      : {};
     const event = {
       type: 'ticket.completed',
       payload: {
@@ -913,7 +915,7 @@ export function settleTicketForMerge(
         to: 'done',
         ...evidence,
         note: `merged ${m.prUrl} (job ${m.job.id})`,
-        ...(refreshFound ? refreshNote : {}),
+        ...refreshNote,
       },
     };
     if (write) applyTicket(tx, ticket, { status: 'done', duplicateOf: null }, [event], actor, ts);

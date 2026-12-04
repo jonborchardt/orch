@@ -256,7 +256,7 @@ export function prStatus(store: Store, id: string, auth: Partial<Auth> = {}): Pr
     return refreshed(
       store,
       id,
-      refreshAs(store, id, { token: auth.token, expectRevision: auth.expectRevision }),
+      refreshAs(store, id, { token: auth.token, expectRevision: auth.expectRevision }, pr),
     );
   }
   if (auth.token && state === 'merged' && job.stage === 'ci' && job.status === 'running') {

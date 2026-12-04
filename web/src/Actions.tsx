@@ -103,7 +103,7 @@ function effect(a: DashboardAction, d: JobDetailView, to: string): string {
     case 'edit-spec':
       return 'Validates the text and replaces the registered spec.md, as orch job artifact add --replace does. The job stays in needs-human; pick the resume-to-spec choice afterwards so the spec challenger reviews the edit.';
     case 'refresh-pr':
-      return "Re-reads the PR from GitHub; it never merges. A merge a person made there is recorded and closes the ticket unless an unchecked box or the job's state holds it.";
+      return "Re-reads the PR from GitHub; it never merges. A merge a person made there is recorded and closes the ticket unless an unchecked box, another active job on the ticket, or the job's state holds it.";
     // An answer is described by the action its choice maps to.
     case 'answer':
       return '';
