@@ -197,6 +197,12 @@ describe('ci stage: a CI event GitHub dropped', () => {
     expect(ghCalls('reopen')).toHaveLength(0);
     expect(job(c).stage).toBe('needs-human');
 
+    expect(r.reason).toContain('Re-trigger and retry from the dashboard (Re-trigger CI)');
+    expect(events(c, 'job.blocked').at(-1)?.payload['choices']).toMatchObject([
+      { kind: 'retrigger-ci' },
+      { kind: 'cancel' },
+    ]);
+
     // A PR that comes back at another head does not count either.
     const d = inCi();
     grace(d);
@@ -207,6 +213,37 @@ describe('ci stage: a CI event GitHub dropped', () => {
     expect(m).toMatchObject({ outcome: 'dropped', action: 'escalate', head: d.sha });
     expect(m.reason).toContain(`the PR head is ${moved.slice(0, 7)} after reopening`);
     expect(retriggered(d)).toMatchObject([{ head: d.sha, ok: false }]);
+    expect(m.reason).toContain('Re-trigger and retry from the dashboard (Re-trigger CI)');
+  });
+
+  it('a reopen that fails leaves the PR closed: no dashboard hint, no retrigger-ci choice', () => {
+    const c = inCi();
+    checks(SHIM_BASE_SHA, [run('test', 'success')]);
+    grace(c);
+    shim.write({ fail: 'pr reopen' });
+    const r = reconcile(c);
+    shim.write({ fail: undefined });
+    expect(r).toMatchObject({ outcome: 'dropped', action: 'escalate', ciStatus: 'none' });
+    expect(r.reason).toContain('GitHub created no run for this commit');
+    expect(r.reason).toContain('gh pr reopen failed (the PR is closed now)');
+    expect(r.reason).toContain('The PR is closed: reopen it on GitHub, then resume --to ci.');
+    expect(r.reason).not.toContain('dashboard');
+    expect(writes()).toEqual([1, 1]);
+    expect(retriggered(c)).toMatchObject([{ head: c.sha, ok: false, source: 'auto' }]);
+    expect(job(c)).toMatchObject({ stage: 'needs-human', returnStage: 'ci', prState: 'closed' });
+
+    // Nothing offers the re-trigger `retriggerCi` would refuse: not the recorded choices, not
+    // the detail view's, not the action list; the action itself makes no GitHub write.
+    const kinds = (list: unknown): unknown[] =>
+      ((list ?? []) as { kind: unknown }[]).map((x) => x.kind);
+    expect(kinds(events(c, 'job.blocked').at(-1)?.payload['choices'])).not.toContain(
+      'retrigger-ci',
+    );
+    const view = detail(store, c.id);
+    expect(kinds(view.choices)).not.toContain('retrigger-ci');
+    expect(view.actions).not.toContain('retrigger-ci');
+    expect(() => dashboardAction(store, c.id, { action: 'retrigger-ci' })).toThrow(ValidationError);
+    expect(writes()).toEqual([1, 1]);
   });
 
   it('refuses the action for a job not escalated from ci, without a GitHub write', () => {

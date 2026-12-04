@@ -74,7 +74,7 @@ function effect(a: DashboardAction, d: JobDetailView, to: string): string {
     case 'accept-delivery':
       return 'Completes the job without a CI verdict, with your reason recorded as the human close-out; nothing is merged or marked ready.';
     case 'retrigger-ci':
-      return `Closes and reopens the PR so GitHub runs its workflows for ${d.ci.head?.slice(0, 7) ?? 'the same commit'} again; nothing is pushed and the head does not change. The job then waits in ci as pending; if GitHub refuses, it stays in needs-human. No session starts.`;
+      return `Closes and reopens the PR so GitHub runs its workflows for ${d.ci.head?.slice(0, 7) ?? 'the same commit'} again; nothing is pushed and the head does not change, and anyone watching the PR is notified. The job then waits in ci as pending; if GitHub refuses, it stays in needs-human. No session starts.`;
     case 'cancel':
       return 'Ends the job as cancelled: it cannot be resumed. Its worktree and branch are kept.';
     case 'merge':

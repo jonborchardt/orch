@@ -425,23 +425,33 @@ function referenceChecks(
 
 /**
  * Close and reopen the PR so GitHub sends `pull_request: reopened` for the unchanged `head`, then
- * read it again: null when it is open at `head`, else why the re-trigger does not count. Never
- * pushes, never deletes the branch.
+ * read it again: `error` is null when it is open at `head`, else why the re-trigger does not
+ * count; `closed` when the reopen failed and left the PR closed. Never pushes, never deletes the
+ * branch.
  */
-function closeAndReopen(url: string, head: string, cwd: string): string | null {
+function closeAndReopen(
+  url: string,
+  head: string,
+  cwd: string,
+): { error: string | null; closed: boolean } {
   const closed = setPrOpen(url, false, cwd);
-  if (closed !== null) return `gh pr close failed: ${closed}`;
+  if (closed !== null) return { error: `gh pr close failed: ${closed}`, closed: false };
   const reopened = setPrOpen(url, true, cwd);
-  if (reopened !== null) return `gh pr reopen failed (the PR is closed now): ${reopened}`;
+  if (reopened !== null) {
+    return { error: `gh pr reopen failed (the PR is closed now): ${reopened}`, closed: true };
+  }
+  let error: string | null;
   try {
     const now = viewPr(url, cwd).headSha;
-    return now === head
-      ? null
-      : `the PR head is ${now?.slice(0, 7) ?? 'unknown'} after reopening, not ${head.slice(0, 7)}`;
+    error =
+      now === head
+        ? null
+        : `the PR head is ${now?.slice(0, 7) ?? 'unknown'} after reopening, not ${head.slice(0, 7)}`;
   } catch (err) {
-    if (err instanceof ToolError) return `the PR could not be read after reopening: ${err.message}`;
-    throw err;
+    if (!(err instanceof ToolError)) throw err;
+    error = `the PR could not be read after reopening: ${err.message}`;
   }
+  return { error, closed: false };
 }
 
 const recordRetrigger = (
@@ -478,7 +488,7 @@ export function retriggerCi(
         `OPEN at ${head.slice(0, 7)}; nothing was re-triggered.`,
     );
   }
-  const error = closeAndReopen(job.prUrl, head, cwd);
+  const { error } = closeAndReopen(job.prUrl, head, cwd);
   return { job: recordRetrigger(store, id, auth, head, error, source), head, error };
 }
 
@@ -590,8 +600,11 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
   let rerun = null as Rerun; // set by `rerunNow`, which the compiler cannot follow
   let base: BaseRead | null = null;
   let integrate = false;
-  /** Set when this call closed and reopened the PR: the error, or null when it counted. */
-  let retrigger: { error: string | null } | null = null;
+  /**
+   * Set when this call closed and reopened the PR: the error (null when it counted), and whether
+   * it left the PR closed.
+   */
+  let retrigger: { error: string | null; closed: boolean } | null = null;
   const after =
     reruns.requested > 0
       ? ` (after ${String(reruns.requested)} re-run${reruns.requested > 1 ? 's' : ''})`
@@ -735,7 +748,7 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
             ? `${job.baseBranch} has checks`
             : `the newest PR merged into ${job.baseBranch} has checks`);
         if (mayRetrigger(retriggers.recorded)) {
-          retrigger = { error: closeAndReopen(pr.url, head, tree.path) };
+          retrigger = closeAndReopen(pr.url, head, tree.path);
         }
         if (retrigger?.error === null) {
           outcome = 'pending';
@@ -747,8 +760,11 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
             (retrigger
               ? `the automatic re-trigger failed: ${retrigger.error}.`
               : 'a close and reopen of the PR did not create one.') +
-            ' Re-trigger and retry from the dashboard (Re-trigger CI), or close and reopen the PR ' +
-            'by hand, then resume --to ci.';
+            // A PR the failed reopen left closed cannot be re-triggered from the dashboard.
+            (retrigger?.closed
+              ? ' The PR is closed: reopen it on GitHub, then resume --to ci.'
+              : ' Re-trigger and retry from the dashboard (Re-trigger CI), or close and reopen ' +
+                'the PR by hand, then resume --to ci.');
         }
       }
     }
@@ -789,7 +805,8 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
   recordCi(store, id, {
     ...tok,
     ciStatus,
-    prState,
+    // What the failed reopen left behind, so `cannotRetriggerCi` refuses the dashboard action.
+    prState: retrigger?.closed ? 'closed' : prState,
     head,
     detail: {
       mergeable: pr.mergeable,
@@ -829,7 +846,7 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
     updated = transitionJob(store, id, 'escalate', {
       ...tok,
       reason,
-      ...(outcome === 'dropped' ? { choices: DROPPED_CHOICES } : {}),
+      ...(outcome === 'dropped' && !retrigger?.closed ? { choices: DROPPED_CHOICES } : {}),
     });
   } else if (action === 'complete') {
     // The read and the completion are one operation: no stored verdict is ever reused.

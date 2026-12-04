@@ -364,8 +364,10 @@ export function ciSummary(
     return {
       line: `GitHub created no run ${at}, though this repository runs CI on pull requests.`,
       guidance:
-        'GitHub dropped the event. Re-trigger CI (closes and reopens the PR, same commit, then ' +
-        'resumes at CI), or close and reopen the PR by hand and Resume at CI.',
+        job.prState === 'closed'
+          ? 'GitHub dropped the event and the PR is closed. Reopen it on GitHub, then Resume at CI.'
+          : 'GitHub dropped the event. Re-trigger CI (closes and reopens the PR, same commit, then ' +
+            'resumes at CI), or close and reopen the PR by hand and Resume at CI.',
     };
   }
   if (ci.status === 'none') {

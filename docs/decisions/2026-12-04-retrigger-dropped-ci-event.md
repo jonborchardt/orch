@@ -26,8 +26,9 @@ The verification run, the approval, and every `ci.observed` stay bound to the sa
 
 **The cost.** Closing notifies the PR's subscribers. A workflow that lists `types` without
 `reopened` is not re-triggered: the one attempt is wasted and the job escalates `dropped`. A
-failure between the two calls leaves the PR closed; the next `orch gh ci` reports `closed`, the
-existing escalation. A repository whose only checks come from a push workflow on the base is
+reopen that fails leaves the PR closed: that escalation records `prState` `closed`, tells the
+person to reopen it on GitHub and resume at ci, and offers no `retrigger-ci` choice, which
+`retriggerCi` would refuse. A repository whose only checks come from a push workflow on the base is
 classified `dropped`: one useless re-trigger and a different reason, nothing else.
 
 **Bounds.** One automatic re-trigger per head, counted from every `ci.retriggered` event for it
