@@ -8,14 +8,16 @@ export interface InitOptions {
   'from-package-json'?: boolean;
   force?: boolean;
   check?: boolean;
+  run?: boolean;
 }
 
 export const INIT_HELP = `Usage: orch init [--repo <path>] --command "<id>=<executable> [args...]" [--command ...]
        orch init [--repo <path>] --from-package-json [--command ...]
-       orch init [--repo <path>] --check
+       orch init [--repo <path>] --check [--run]
 
   Writes factory.json at the root of the current (or --repo) Git repository with the verification
-  checks you name, then tells you how to review and commit it. Nothing is executed or committed.
+  checks you name, then tells you how to review and commit it. Nothing is executed or committed;
+  only --check --run executes anything.
   --command            One check: an id, "=", an executable on PATH, and its arguments.
   --from-package-json  Use <package manager> run <script> for the conventional scripts
                        package.json defines (check, else test/lint/typecheck, plus build). The
@@ -43,6 +45,17 @@ export const INIT_HELP = `Usage: orch init [--repo <path>] --command "<id>=<exec
                        Bash(<exe>:*) rule and no permission bypass), the gap is listed with
                        the exact repoAllowedTools setting that closes it, and the grade is
                        capped at B.
+                       It also prints three assurance limits: "regression" (on when the
+                       trusted policy has a verification.regression command), "assurance"
+                       (prevented when the base branch requires up-to-date branches, so
+                       GitHub cannot merge an unchecked tree; detected otherwise, when the
+                       merged tree is compared after the merge), and "ci-only" (the checks
+                       that run only in CI: the full test suite under "authority": "ci").
+  --run                With --check, and only when the repository is otherwise ready: run the
+                       committed policy once against the base ref in a temporary worktree
+                       (removed afterwards; the repository is not written), and print each
+                       check's result, duration, and log. A failing required check is
+                       BASELINE-FAILED, exit 1. Not recorded, and never evidence for a job.
 
 The factory trusts the factory.json committed at the merge base of a job and its base branch,
 never the copy a job edits, so the policy must be committed (and pushed) before the first job.
@@ -56,7 +69,11 @@ export function runInit(
   if (args.length > 0) {
     throw new UsageError(`Unexpected argument: ${args[0] ?? ''}\n\n${INIT_HELP}`);
   }
-  if (o.check) return gradedReadiness(cwd, o.repo);
+  if (o.run && !o.check)
+    throw new UsageError(`--run needs --check
+
+${INIT_HELP}`);
+  if (o.check) return gradedReadiness(cwd, o.repo, undefined, o.run);
   return initRepo({
     cwd,
     repo: o.repo,
@@ -74,6 +91,13 @@ export function formatInit(r: InitResult | GradedReadiness): string {
     if (r.checks.length) lines.push(`checks    ${r.checks.join(', ')}`);
     if (r.next) lines.push(`next      ${r.next}`);
     if (r.allowedTools) lines.push(`allowed   ${r.allowedTools.join(', ')}`);
+    for (const c of r.baseline ?? []) {
+      const opt = c.required ? '' : ' (optional)';
+      lines.push(`run       ${c.id}${opt} ${c.status} ${String(c.durationMs)}ms  ${c.log}`);
+    }
+    if (r.regression) lines.push(`regression ${r.regression}`);
+    if (r.assurance) lines.push(`assurance ${r.assurance}`);
+    if (r.ciOnly) lines.push(`ci-only   ${r.ciOnly}`);
     if (r.grade) {
       lines.push(`grade     ${r.grade.letter} (${String(r.grade.met)}/4)`);
       if (r.grade.uncovered.length) lines.push(`uncovered ${r.grade.uncovered.join(', ')}`);

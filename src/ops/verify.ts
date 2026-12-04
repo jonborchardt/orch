@@ -364,7 +364,12 @@ function resolveCwd(wtPath: string, rel: string): string {
   return real;
 }
 
-function runCheck(spec: VerificationCheckSpec, wtPath: string, logFile: string): CheckResult {
+/** Run one check in `wtPath` and write its log; `orch verify` and `orch init --check --run` share it. */
+export function runCheck(
+  spec: VerificationCheckSpec,
+  wtPath: string,
+  logFile: string,
+): CheckResult {
   const startedAt = now();
   const t0 = Date.now();
   let r;
