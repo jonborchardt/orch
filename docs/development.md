@@ -270,6 +270,7 @@ Global flags: `--json` (machine output; errors become `{"error":{...}}` on stder
 ```
 orch doctor                            # also reports stale or missing installed skills/agents
 orch init  [--repo <path>] --command "<id>=<exe> [args...]"... | --from-package-json [--force]
+orch init  [--repo <path>]             # writes nothing: prints the proposal (npm/pnpm/yarn by lockfile, Cargo, Go, Python) and the allowed-tools setting
 orch init  [--repo <path>] --check     # policy present, valid, committed, pushed, tools on PATH; exit 1 unless ready
 orch install [--dry-run] [--source <dir>] [--claude-dir <dir>]
 

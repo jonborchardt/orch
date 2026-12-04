@@ -10,7 +10,7 @@ import { delimiter, join, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { UsageError, ValidationError } from '../src/core/errors.ts';
-import { canonicalPath } from '../src/core/paths.ts';
+import { canonicalPath, runtimePaths } from '../src/core/paths.ts';
 import { DEFAULT_RUNNER_CLAUDE_ARGS } from '../src/core/roles.ts';
 import { parsePolicyText, policyFingerprint } from '../src/core/verification.ts';
 import { describeRepo } from '../src/git/repo.ts';
@@ -110,6 +110,110 @@ describe('orch init: writing factory.json', () => {
     expect(() => initRepo({ cwd: bare, fromPackageJson: true })).toThrow(
       /No verification commands/,
     );
+  });
+
+  describe('proposals from lockfiles and manifests (ticket 0293)', () => {
+    const configFile = () => join(runtimePaths().config, 'factory.json');
+    const refusal = (dir: string, fromPackageJson = false): string => {
+      try {
+        initRepo({ cwd: dir, fromPackageJson });
+      } catch (err) {
+        expect(err).toBeInstanceOf(UsageError);
+        expect(files(dir)).not.toContain('factory.json');
+        return (err as Error).message;
+      }
+      throw new Error('initRepo wrote a policy');
+    };
+    const pnpmRepo = (): string => {
+      const dir = repo();
+      writeFileSync(
+        join(dir, 'package.json'),
+        JSON.stringify({ scripts: { check: 'x', build: 'x' } }),
+      );
+      writeFileSync(join(dir, 'pnpm-lock.yaml'), '');
+      return dir;
+    };
+    const PNPM = [
+      'install: pnpm install --frozen-lockfile',
+      'check: pnpm run check',
+      'build: pnpm run build',
+    ];
+    afterEach(() => {
+      rmSync(configFile(), { force: true });
+    });
+
+    it('prints the pnpm proposal and the allowed-tools setting, and writes it only with --from-package-json', () => {
+      const dir = pnpmRepo();
+      const identity = describeRepo(dir).identity;
+      const setting = JSON.stringify({ repoAllowedTools: { [identity]: ['Bash(pnpm *)'] } });
+      const message = refusal(dir);
+      for (const part of [
+        PNPM.join('; '),
+        'Nothing was written',
+        'Proposal to review',
+        '--from-package-json',
+        setting,
+        configFile(),
+        'extraAllowedTools',
+      ]) {
+        expect(message).toContain(part);
+      }
+      const r = initRepo({ cwd: dir, fromPackageJson: true });
+      expect(r.checks).toEqual(PNPM);
+      const policy = parsePolicyText(readFileSync(r.path, 'utf8'));
+      expect(policy.commands.map((c) => [c.id, c.command, c.args])).toEqual([
+        ['install', 'pnpm', ['install', '--frozen-lockfile']],
+        ['check', 'pnpm', ['run', 'check']],
+        ['build', 'pnpm', ['run', 'build']],
+      ]);
+      const next = r.next.join('\n');
+      for (const part of [setting, configFile(), 'extraAllowedTools']) expect(next).toContain(part);
+    });
+
+    it.each([
+      [
+        'Cargo.toml',
+        'cargo',
+        'orch init --command "test=cargo test" --command "build=cargo build"',
+      ],
+      ['go.mod', 'go', 'orch init --command "test=go test ./..." --command "build=go build ./..."'],
+      ['pyproject.toml', 'python', 'orch init --command "test=python -m pytest"'],
+    ])(
+      '%s: prints the copyable --command line and never writes it by a flag',
+      (file, exe, line) => {
+        const dir = repo();
+        writeFileSync(join(dir, file), '');
+        const identity = describeRepo(dir).identity;
+        for (const message of [refusal(dir), refusal(dir, true)]) {
+          for (const part of [
+            line,
+            'Proposal to review',
+            'Nothing was written',
+            JSON.stringify({ repoAllowedTools: { [identity]: [`Bash(${exe} *)`] } }),
+            configFile(),
+            'extraAllowedTools',
+          ]) {
+            expect(message).toContain(part);
+          }
+          expect(message).not.toContain('--from-package-json');
+        }
+      },
+    );
+
+    it('prints no allowed-tools hint for a covered executable or an npm proposal', () => {
+      const npm = repo();
+      writeFileSync(join(npm, 'package.json'), JSON.stringify({ scripts: { test: 'x' } }));
+      expect(refusal(npm)).not.toContain('AllowedTools');
+      expect(initRepo({ cwd: npm, fromPackageJson: true }).next.join('\n')).not.toContain(
+        'AllowedTools',
+      );
+      writeFileSync(configFile(), JSON.stringify({ extraAllowedTools: ['Bash(pnpm *)'] }));
+      const dir = pnpmRepo();
+      expect(refusal(dir)).not.toContain('AllowedTools');
+      expect(initRepo({ cwd: dir, fromPackageJson: true }).next.join('\n')).not.toContain(
+        'AllowedTools',
+      );
+    });
   });
 
   it('refuses outside a Git repository', () => {

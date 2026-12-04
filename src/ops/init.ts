@@ -9,7 +9,13 @@ import { join } from 'node:path';
 import { UsageError, ValidationError } from '../core/errors.ts';
 import { whichSync } from '../core/exec.ts';
 import { findProjectRoot, runtimePaths } from '../core/paths.ts';
-import { gradeReadiness, type ReadinessGrade, runsTests } from '../core/readiness.ts';
+import {
+  PROPOSAL_FILES,
+  type Proposal,
+  type ProposedCheck,
+  proposePolicy,
+} from '../core/proposal.ts';
+import { gapAdvice, gradeReadiness, type ReadinessGrade, runsTests } from '../core/readiness.ts';
 import { allowedToolsOf, runnerArgsFor, uncoveredExecutables } from '../core/roles.ts';
 import {
   formatPolicy,
@@ -26,32 +32,18 @@ import { loadConfigFile } from './factory.ts';
 import { jobRepository } from './repo.ts';
 import { policyAt } from './verify.ts';
 
-/** package.json scripts worth proposing, in order. `check` stands in for the three it usually runs. */
-const SCRIPTS = ['check', 'test', 'lint', 'typecheck', 'build'];
-const COVERED_BY_CHECK = new Set(['test', 'lint', 'typecheck']);
+type RawCheck = ProposedCheck;
 
-interface RawCheck {
-  id: string;
-  command: string;
-  args: string[];
-}
-
-/** `npm run <script>` for each conventional script present. Empty when nothing can be inferred. */
-export function suggestFromPackageJson(root: string): RawCheck[] {
-  const file = join(root, 'package.json');
-  if (!existsSync(file)) return [];
-  let scripts: Record<string, unknown>;
+/** The proposal for the repository at `root`: the facts are read here, the rule is `proposePolicy`. */
+function proposalFor(root: string): Proposal {
+  const files = PROPOSAL_FILES.filter((name) => existsSync(join(root, name)));
+  let packageJson: string | undefined;
   try {
-    const pkg = JSON.parse(readFileSync(file, 'utf8')) as { scripts?: Record<string, unknown> };
-    scripts = pkg.scripts ?? {};
+    packageJson = readFileSync(join(root, 'package.json'), 'utf8');
   } catch {
-    return [];
+    packageJson = undefined;
   }
-  const present = SCRIPTS.filter((s) => typeof scripts[s] === 'string');
-  const picked = present.includes('check')
-    ? present.filter((s) => !COVERED_BY_CHECK.has(s))
-    : present;
-  return picked.map((s) => ({ id: s, command: 'npm', args: ['run', s] }));
+  return proposePolicy(files, packageJson);
 }
 
 /** `--command "<id>=<executable> [args...]"`; validation of each part is `parsePolicy`'s. */
@@ -88,6 +80,8 @@ export interface InitResult {
   next: string[];
 }
 
+const NODE = new Set<string>(['npm', 'pnpm', 'yarn']);
+
 export function initRepo(input: InitInput): InitResult {
   const info = describeRepo(input.repo ?? input.cwd);
   const target = join(info.root, POLICY_FILE);
@@ -97,16 +91,35 @@ export function initRepo(input: InitInput): InitResult {
       `${target} already exists. Review it (orch init --check), or pass --force to replace it.`,
     );
   }
+  const proposal = proposalFor(info.root);
+  const fromPackageJson = proposal.ecosystem !== null && NODE.has(proposal.ecosystem);
   let raw: RawCheck[] = (input.commands ?? []).map(parseCommandFlag);
-  if (input.fromPackageJson) raw = [...suggestFromPackageJson(info.root), ...raw];
+  if (input.fromPackageJson && fromPackageJson) raw = [...proposal.checks, ...raw];
+  // Read the user's config before anything is written: a config that does not parse fails here.
+  const file = join(runtimePaths().config, 'factory.json');
+  const repo = jobRepository(info.root).repo.identity;
+  const uncovered = uncoveredExecutables(
+    runnerArgsFor(loadConfigFile(file), repo),
+    (raw.length > 0 ? raw : proposal.checks).map((c) => c.command),
+  );
+  const hint = uncovered.length > 0 ? [gapAdvice({ uncovered, repo, file })] : [];
   if (raw.length === 0) {
-    const suggested = suggestFromPackageJson(info.root);
-    const offer = suggested.length
-      ? `package.json suggests: ${describe(suggested).join('; ')}. Accept them with --from-package-json, or`
-      : 'No verification commands could be inferred from this repository;';
+    const flags = proposal.checks
+      .map((c) => `--command "${c.id}=${[c.command, ...c.args].join(' ')}"`)
+      .join(' ');
+    const offer =
+      proposal.ecosystem === null
+        ? 'No verification commands could be inferred from this repository;'
+        : `Proposal to review (${proposal.ecosystem}, detected from the files at the repository root): ${describe(proposal.checks).join('; ')}. ` +
+          (fromPackageJson
+            ? 'Accept it with --from-package-json, or'
+            : `Accept it with: orch init ${flags}, or`);
     throw new UsageError(
-      `${offer} specify each check with --command "<id>=<executable> [args...]" ` +
-        '(for example --command "test=npm run test"). Nothing was written.',
+      [
+        `${offer} specify each check with --command "<id>=<executable> [args...]" ` +
+          '(for example --command "test=npm run test"). Nothing was written.',
+        ...hint,
+      ].join(' '),
     );
   }
   const policy = parsePolicy({ verification: { commands: raw } });
@@ -124,6 +137,7 @@ export function initRepo(input: InitInput): InitResult {
     next: [
       `Review ${POLICY_FILE}: each check is an executable on PATH plus an argument array, run in order from the repository root in a clean worktree; add "cwd", "required": false, or "timeoutMs" where needed.`,
       `Commit it on the branch factory jobs will start from: git add ${POLICY_FILE} && git commit -m "Add factory verification policy"${push}`,
+      ...hint,
       'Confirm readiness: orch init --check',
       'Start a job: /factory <request> in Claude Code, or orch factory start --title <t> --session <name>',
     ],
