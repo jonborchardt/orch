@@ -5594,6 +5594,40 @@ describe('job to ticket', () => {
   });
 });
 
+describe('tickets a job filed', () => {
+  it('lists each filed ticket as a link, and shows nothing when there are none', async () => {
+    data.detail = detail({
+      filedTickets: [
+        { id: 12, key: '0012', title: 'Flaky upload test', status: 'open' },
+        { id: 13, key: '0013', title: 'Stale docs', status: 'done' },
+      ],
+    });
+    mockFetch();
+    window.location.hash = '#/jobs/job-00000003';
+    const view = mount();
+    const section = await screen.findByRole('region', { name: 'Tickets filed by this job' });
+    expect(
+      within(section)
+        .getAllByRole('link')
+        .map((a) => [a.textContent, a.getAttribute('href')]),
+    ).toEqual([
+      ['0012 Flaky upload test', '#/tickets/12'],
+      ['0013 Stale docs', '#/tickets/13'],
+    ]);
+    view.unmount();
+
+    for (const over of [{ filedTickets: [] }, {}]) {
+      data.detail = detail(over);
+      const v = mount();
+      await screen.findByTestId('job-header');
+      await screen.findByTestId('overview-summary');
+      expect(screen.queryByText(/filed by this job/i)).toBeNull();
+      expect(screen.queryByRole('link', { name: /^00\d\d / })).toBeNull();
+      v.unmount();
+    }
+  });
+});
+
 describe('Fast jobs', () => {
   it('the board shows a fast chip on fast rows only', async () => {
     data.rows = [row({ id: 'job-0000000a', title: 'Quick fix', mode: 'fast' }), ...rows];
