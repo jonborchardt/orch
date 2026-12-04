@@ -24,7 +24,7 @@ import { listReviews, mergeEvidence, recordedMerge } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { listChecks, listRuns } from '../storage/verification.ts';
 import { mergedHead } from './merge-view.ts';
-import { testScan } from './verify.ts';
+import { testCountItems, testScan } from './verify.ts';
 
 export interface Receipt {
   jobId: string;
@@ -126,7 +126,16 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   const coverage =
     sensitive && scan
       ? coverageReasons(
-          coverageItems(sensitive, scan),
+          [
+            ...coverageItems(sensitive, scan),
+            ...testCountItems(
+              store,
+              job,
+              run && { run, checks: listChecks(store.db, run.id) },
+              base,
+              job.repoPath,
+            ),
+          ],
           existsSync(decision) ? readFileSync(decision, 'utf8') : '',
         )
       : null;

@@ -1266,6 +1266,10 @@ the limit for new jobs with `maxCiRepairs` in the orchestrator's `factory.json`
 (`<config>/factory.json`, read when a job is created); a running job keeps the limit it was created
 with, and a human resuming a job blocked with `max CI repair cycles reached` decides its next step.
 
+**Test counts under `ci`.** Test counts are read only from local checks. A repository under `ci`
+whose policy runs no local test check (this one) records no counts, so a drop in how many tests
+run is not covered locally; only CI and the reviewers see it.
+
 ### Bug-fix regression evidence
 
 `verification.regression` is an optional command that proves a bug job's fix:
@@ -1441,6 +1445,25 @@ with the reason `decision.md` gave. This proves the weakening was seen and accep
 reviewing agents; it does not prove the reason is good, and nothing is blocked outright. A test
 file renamed out of the test classification is not a deleted test file here (the plan's diff
 follows renames); a fast job that touches tests this way is still refused outright.
+
+**Test count items.** `orch verify` stores tests passed, failed, and skipped on a check's row when
+the check's captured stdout ends with a Vitest or Playwright list/line summary, and nulls
+otherwise. "Ends with" is the only rule: after removing escape codes and trailing blank lines (and
+Playwright's `To open last HTML report run:` / `npx playwright show-report` hint), the last lines
+must be Vitest's `Tests … (T)` line followed only by its summary labels up to `Duration …`
+(`todo` counts as skipped), or Playwright's run of count lines (`N passed (…)`, `failed`, `flaky`,
+`skipped`, `did not run`, `interrupted`, with the test entries under `failed`, `flaky`, and
+`interrupted`; `flaky` counts as passed, `did not run` and `interrupted` as skipped). Any other
+line after the summary (a later script step, a second runner) records nulls. The job's passing run
+is then compared, check by check, with its base run: the newest passed run of any job in the same
+repository under the same policy fingerprint whose head is the merge base or an ancestor of it
+(the newest 20 such runs are tried). Fewer tests run (passed + failed) adds
+`<check>: tests run dropped from <base> to <now>`; more skipped adds
+`<check>: skipped tests rose from <base> to <now>`. They join the coverage items above, with the
+same entries required at review and approve and the same receipt listing. Without a base run, a
+merge base, or counts on either side there is no item; a repository that squash-merges finds no
+base run (decision
+[2026-12-03-test-counts-per-check](decisions/2026-12-03-test-counts-per-check.md)).
 
 ## Ownership and resumability
 

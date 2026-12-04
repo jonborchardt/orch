@@ -77,6 +77,7 @@ import {
   currentFlakes,
   effectivePolicy,
   sensitiveReport,
+  testCountItems,
   verificationStatus,
   type VerificationStatus,
 } from './verify.ts';
@@ -476,6 +477,17 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
       const eff = effectivePolicy(job, tree);
       verification = verificationStatus(store, job, tree, eff);
       sensitive = sensitiveReport(tree, eff);
+      const run = verification.valid ? verification.run : null;
+      if (job.mode === 'full' && run) {
+        const counts = testCountItems(
+          store,
+          job,
+          { run, checks: run.checks },
+          eff.mergeBase,
+          tree.path,
+        );
+        sensitive = { ...sensitive, coverage: [...sensitive.coverage, ...counts] };
+      }
       preReview = isPreReview(store, job, tree);
     } catch (err) {
       planProblem = (err as Error).message;
