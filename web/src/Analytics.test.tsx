@@ -78,6 +78,22 @@ const RUNS: RunsView = {
       tokenJobs: 0,
     },
   ],
+  headline: {
+    unattended: { n: 0, of: 0, rate: null },
+    interventions: {},
+    timeToMerge: { medianMs: null, p90Ms: null, n: 0, of: 0 },
+    repeatBuildRate: { repeats: 0, visits: 0, rate: null },
+    verificationWait: { medianMs: null, p90Ms: null, n: 0, of: 0 },
+    verificationFailureRate: { failed: 0, runs: 0, rate: null },
+    definitions: {
+      unattended: '',
+      interventions: '',
+      timeToMerge: '',
+      repeatBuildRate: '',
+      verificationWait: '',
+      verificationFailureRate: '',
+    },
+  },
 };
 
 const timed = { unmeasured: 0, averageMs: null, medianMs: null, totalMs: null, tokens: null };

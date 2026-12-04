@@ -229,6 +229,23 @@ counts failed verification runs from rows, not events. `/api/runs` takes `total`
 (optional `since` and `until`, the same `[since, until)` cohort) returns `metrics()` unchanged,
 for the Tour's "Results so far" section.
 
+### Headline metrics (dashboard)
+
+The dashboard's Runs view leads with six values of `metrics()` for a chosen repository and period
+(`headline` on `GET /api/runs`, [dashboard.md](dashboard.md)). Each label's tooltip is the sentence
+below, sent in the response from `HEADLINE_DEFINITIONS` in `src/server/api.ts`;
+`tests/analytics.test.ts` fails when the two differ. The two rates that `metrics()` has only as
+counts are divided on the server and are null when the denominator is 0.
+
+| headline                  | definition                                                                                                  | value in `metrics()`                              |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Unattended rate           | Controller-run jobs the controller merged with no intervention, out of finished controller-run jobs.        | `unattended.n`, `.of`, `.rate`                    |
+| Interventions by cause    | Finished controller-run jobs per intervention cause; a job may have several.                                | `unattended.interventions`                        |
+| Time to merge             | Median and P90 of the time from a job being created to its first verified merge, over completed jobs.       | `timeToMerge`                                     |
+| Repeat build rate         | Build visits that are neither the first build of their job nor a delivery pass, out of all build visits.    | `repeats / visits` of the `build` row of `stages` |
+| Verification wait         | Median and P90 of the time a verification run waited before it started, over the runs that recorded a wait. | `verificationWait`                                |
+| Verification failure rate | Verification runs that failed, out of all verification runs.                                                | `verification.failed / verification.runs`         |
+
 ## Corrective tickets
 
 `correctives` counts corrective tickets per 100 merged jobs from recorded causes

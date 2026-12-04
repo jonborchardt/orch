@@ -67,8 +67,11 @@ export const fetchBoard = (repo?: string) =>
   getJson<BoardRow[]>(`/api/jobs${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`);
 export const fetchRepos = () => getJson<string[]>('/api/repos');
 export const fetchDetail = (id: string) => getJson<JobDetailView>(`/api/jobs/${id}`);
-export const fetchRuns = (repo?: string) =>
-  getJson<RunsView>(`/api/runs${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`);
+/** `since` (an ISO instant) narrows the headline metrics only. */
+export const fetchRuns = (repo?: string, since?: string) => {
+  const query = new URLSearchParams({ ...(repo ? { repo } : {}), ...(since ? { since } : {}) });
+  return getJson<RunsView>(`/api/runs${query.size > 0 ? `?${query.toString()}` : ''}`);
+};
 export const fetchHome = () => getJson<HomeView>('/api/home');
 export const fetchReposOverview = () => getJson<ReposOverview>('/api/repos/overview');
 export const fetchAgents = () => getJson<AgentsView>('/api/agents');

@@ -1,5 +1,5 @@
 /** Runs and Agents read models: aggregates over persisted jobs, events, and reviews. */
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { and, eq } from 'drizzle-orm';
@@ -11,11 +11,17 @@ import { MAX_ROUNDS_REASON } from '../src/core/workflow.ts';
 import { cancelJob } from '../src/ops/actions.ts';
 import { metrics } from '../src/ops/metrics.ts';
 import { jobUsage } from '../src/ops/usage.ts';
-import { median, timing } from '../src/server/api.ts';
+import { HEADLINE_DEFINITIONS, median, timing } from '../src/server/api.ts';
 import { health } from '../src/server/health.ts';
 import { type RunningServer, startServer } from '../src/server/http.ts';
 import { rangeOf } from '../src/server/token-usage.ts';
-import type { AgentsView, HealthView, Metrics, RunsView } from '../src/server/types.ts';
+import type {
+  AgentsView,
+  HealthView,
+  Metrics,
+  RunsHeadline,
+  RunsView,
+} from '../src/server/types.ts';
 import { appendEvent } from '../src/storage/events.ts';
 import { claimJob, createJob, getJob, listJobs } from '../src/storage/jobs.ts';
 import { artifacts, events, jobs, reviews, verificationRuns } from '../src/storage/schema.ts';
@@ -77,6 +83,17 @@ const NO_TRUST: RunsView['trust']['full'] = {
   tokens: null,
 };
 
+const NO_DIST = { medianMs: null, p90Ms: null, n: 0, of: 0 };
+const NO_HEADLINE: RunsHeadline = {
+  unattended: { n: 0, of: 0, rate: null },
+  interventions: {},
+  timeToMerge: NO_DIST,
+  repeatBuildRate: { repeats: 0, visits: 0, rate: null },
+  verificationWait: NO_DIST,
+  verificationFailureRate: { failed: 0, runs: 0, rate: null },
+  definitions: HEADLINE_DEFINITIONS,
+};
+
 function seedRuns() {
   seedJob({ status: 'completed', createdAt: at(0), completedAt: at(HOUR) }); // 1h
   seedJob({ status: 'completed', createdAt: at(HOUR), completedAt: at(3 * HOUR) }); // 2h
@@ -120,6 +137,7 @@ describe('GET /api/runs', () => {
       completedPerHour: 4 / 9,
       trust: { full: { ...NO_TRUST, finishedJobs: 5, escalationRate: 0 }, fast: NO_TRUST },
       tickets: [],
+      headline: { ...NO_HEADLINE, timeToMerge: { ...NO_DIST, of: 4 } },
     });
   });
 
@@ -135,7 +153,84 @@ describe('GET /api/runs', () => {
       completedPerHour: null,
       trust: { full: NO_TRUST, fast: NO_TRUST },
       tickets: [],
+      // Ticket 0269 AC2: a rate without a denominator is null.
+      headline: NO_HEADLINE,
     });
+  });
+
+  it('leads with the metrics() headline for the repository and window (ticket 0269 AC1, AC2)', async () => {
+    seedRuns();
+    const ev = (job: string, type: string, min: number, payload: Record<string, unknown> = {}) =>
+      appendEvent(store.db, job, type, payload, null, at(min * MIN));
+    // Two build visits, the second a repeat; one of four verification runs failed.
+    const a = seedJob({ status: 'completed', createdAt: at(0), completedAt: at(5 * HOUR) });
+    ev(a, 'stage.started', 1, { stage: 'build' });
+    ev(a, 'job.reworked', 2, { from: 'build' });
+    ev(a, 'stage.started', 3, { stage: 'build' });
+    ev(a, 'stage.completed', 4, { stage: 'build' });
+    const vrun = (jobId: string, status: 'failed' | 'passed') =>
+      store.db
+        .insert(verificationRuns)
+        .values({
+          jobId,
+          head: 'h',
+          tree: 't',
+          dirty: [],
+          configFingerprint: 'f',
+          policySource: 'baseline',
+          status,
+          startedAt: at(MIN),
+          completedAt: at(2 * MIN),
+        })
+        .run();
+    for (const status of ['failed', 'passed', 'passed', 'passed'] as const) vrun(a, status);
+    const BETA = 'github.com/acme/beta';
+    const b = seedJob({ status: 'completed', repo: BETA, createdAt: at(0), completedAt: at(HOUR) });
+    vrun(b, 'failed');
+
+    const of = (m: Metrics): RunsHeadline => {
+      const build = m.stages.find((s) => s.stage === 'build');
+      const [repeats, visits] = [build?.repeats ?? 0, build?.visits ?? 0];
+      const { failed, runs } = m.verification;
+      return {
+        unattended: { n: m.unattended.n, of: m.unattended.of, rate: m.unattended.rate },
+        interventions: m.unattended.interventions,
+        timeToMerge: m.timeToMerge,
+        repeatBuildRate: { repeats, visits, rate: visits === 0 ? null : repeats / visits },
+        verificationWait: m.verificationWait,
+        verificationFailureRate: { failed, runs, rate: runs === 0 ? null : failed / runs },
+        definitions: HEADLINE_DEFINITIONS,
+      };
+    };
+    const all = (await json<RunsView>('/api/runs')).headline;
+    expect(all).toEqual(of(metrics(store)));
+    expect(all.repeatBuildRate).toEqual({ repeats: 1, visits: 2, rate: 0.5 });
+    expect(all.verificationFailureRate).toEqual({ failed: 2, runs: 5, rate: 0.4 });
+
+    const alpha = (await json<RunsView>('/api/runs?repo=github.com/acme/alpha')).headline;
+    expect(alpha).toEqual(of(metrics(store, { repo: 'github.com/acme/alpha' })));
+    expect(alpha.verificationFailureRate).toEqual({ failed: 1, runs: 4, rate: 0.25 });
+
+    // The window narrows the headline only: job `a` (5h) is in it, the beta job (1h) is not.
+    const [since, until] = [at(2 * HOUR), at(9 * HOUR + 1)];
+    const windowed = await json<RunsView>(`/api/runs?since=${since}&until=${until}`);
+    expect(windowed.headline).toEqual(of(metrics(store, { since, until })));
+    expect(windowed.headline.verificationFailureRate).toEqual({ failed: 1, runs: 4, rate: 0.25 });
+    expect(windowed.headline.timeToMerge.of).toBe(3);
+    expect(windowed.completed).toBe(6);
+    const both = await json<RunsView>(`/api/runs?repo=${BETA}&since=${since}`);
+    expect(both.headline).toEqual(of(metrics(store, { repo: BETA, since })));
+    expect(both.headline.verificationFailureRate).toEqual({ failed: 0, runs: 0, rate: null });
+
+    for (const query of ['since=yesterday', 'until=2026-13-45', `since=${until}&until=${since}`]) {
+      expect((await get(`/api/runs?${query}`)).status).toBe(400);
+    }
+  });
+
+  it('sends each headline definition as docs/metrics.md words it (ticket 0269 AC3)', () => {
+    const flat = (text: string) => text.replace(/\s+/g, ' ');
+    const doc = flat(readFileSync(join(import.meta.dirname, '..', 'docs', 'metrics.md'), 'utf8'));
+    for (const text of Object.values(HEADLINE_DEFINITIONS)) expect(doc).toContain(flat(text));
   });
 
   it('reports trust and cost per merged ticket, fast against full (ticket 0084 AC1-AC3)', async () => {

@@ -176,6 +176,21 @@ its jobs (`/api/jobs?repo=`), and its runs aggregate (`GET /api/runs?repo=<ident
 rules restricted to its jobs), each with a link to the matching section. An unknown identity says
 so.
 
+**Runs** leads with the **headline metrics** of `orch metrics` (`headline` on `GET /api/runs`):
+unattended rate, interventions by cause, time to merge (median and P90), repeat build rate,
+verification wait (median and P90), and verification failure rate, all from
+`metrics(store, { repo, since, until })`. Two selects above the table filter it: **Repository**
+(`/api/repos`, or all repositories) sends `repo`, and **Period** (all history, last 7 days, last 30
+days) sends `since`, taken at each request; the route also accepts `until`, and refuses a bad
+instant with 400 as `GET /api/metrics` does. The period applies to the headline only, by when a job
+finished; the repository applies to the whole view. The two rates `metrics()` has only as counts
+(repeat build visits over build visits, failed verification runs over runs) are divided on the
+server; the client computes no value. A rate shows its counts, a duration whose samples were not
+all recorded shows "n of m" after it, and a value with nothing to measure reads "Unavailable".
+Each label's tooltip, on hover or focus, is its definition from the response, the same sentence as
+in [metrics.md](metrics.md#headline-metrics-dashboard).
+
+Below the headline, the older tables are unchanged.
 **Runs** (`GET /api/runs`, `runs` in `src/server/api.ts`) aggregates every job in every repository,
 archived ones included, from rows already stored; nothing is estimated, and a value that cannot be
 measured is null and reads "Unavailable". `total` is every job; `completed` and `cancelled` count
