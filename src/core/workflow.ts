@@ -103,6 +103,7 @@ export const CHOICE_KINDS = [
   'review',
   'accept-delivery',
   'accept-policy',
+  'retrigger-ci',
   'cancel',
 ] as const;
 export type ChoiceKind = (typeof CHOICE_KINDS)[number];
@@ -179,7 +180,13 @@ export function parseChoices(values: readonly string[] | undefined): Choice[] | 
 }
 
 /** Kinds that send the job on through the workflow (cancel and a close-out do not). */
-const CONTINUING_KINDS: readonly ChoiceKind[] = ['resume', 'rework', 'review', 'accept-policy'];
+const CONTINUING_KINDS: readonly ChoiceKind[] = [
+  'resume',
+  'rework',
+  'review',
+  'accept-policy',
+  'retrigger-ci',
+];
 /** `resume --to <stage>`, `resume to <stage>`, `resumes --to <stage>`, any case. */
 const NAMED_STAGE = /\bresumes?\s+(?:--to|to)\s+([a-z-]+)/i;
 
@@ -863,6 +870,27 @@ export function cannotAcceptDelivery(
   if (job.ciStatus !== 'none' && job.prState !== 'merged') {
     return `required checks are ${job.ciStatus ?? 'not observed'}; fix CI and resume --to ci instead`;
   }
+  return null;
+}
+
+/**
+ * Why the PR's workflows may not be re-triggered from the dashboard (close and reopen, then
+ * resume at ci), or null when they may: only a job escalated from the ci stage whose observed PR
+ * head reported no checks at all, with the PR neither closed nor merged. `reconcileCi` offers it
+ * as the `retrigger-ci` choice when GitHub dropped the head's event (decision
+ * 2026-12-04-retrigger-dropped-ci-event).
+ */
+export function cannotRetriggerCi(
+  job: Pick<JobState, 'stage' | 'returnStage' | 'prUrl' | 'ciHead' | 'ciStatus' | 'prState'>,
+): string | null {
+  if (job.stage !== 'needs-human' || job.returnStage !== 'ci') {
+    return 'only a job escalated from the ci stage can have its CI re-triggered';
+  }
+  if (!job.prUrl || !job.ciHead) return 'no PR head has been observed';
+  if (job.ciStatus !== 'none') {
+    return `GitHub reported checks for the PR head (${job.ciStatus ?? 'not observed'}); resume --to ci instead`;
+  }
+  if (job.prState === 'closed' || job.prState === 'merged') return `the PR is ${job.prState}`;
   return null;
 }
 

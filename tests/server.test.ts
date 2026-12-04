@@ -248,6 +248,7 @@ describe('seeded board and detail', () => {
       'request-review',
       'request-rework',
       'accept-delivery',
+      'retrigger-ci',
       'cancel',
     ]);
     expect(none.ci.current).toBe(null); // no worktree on disk for the fixture
@@ -1248,6 +1249,7 @@ describe('blocker and resume derivation', () => {
       ['closed', 'PR was closed without merging'],
       ['outdated', 'PR head moved outside the job'],
       ['none', 'GitHub reports no checks for the PR head'],
+      ['dropped', 'GitHub created no run for the PR head'],
       ['infrastructure', 'Required checks did not reach a verdict'],
     ] as const) {
       expect(

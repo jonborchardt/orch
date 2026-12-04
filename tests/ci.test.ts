@@ -5,7 +5,13 @@
  * other ci-*.test.ts and delivery.test.ts files (one file runs serially; several run in parallel).
  */
 import { describe, expect, it } from 'vitest';
-import { CI_GRACE_POLLS, evaluateChecks, waitSeconds } from '../src/core/ci.ts';
+import {
+  CI_GRACE_POLLS,
+  evaluateChecks,
+  mayRetrigger,
+  missingRuns,
+  waitSeconds,
+} from '../src/core/ci.ts';
 import { ValidationError } from '../src/core/errors.ts';
 import { planJob } from '../src/ops/factory.ts';
 import { ensureDraftPr, reconcileCi } from '../src/ops/github.ts';
@@ -37,6 +43,15 @@ describe('evaluateChecks (pure)', () => {
   };
   const bad = { ...ok, name: 'lint', conclusion: 'failure', jobId: 2 };
   const running = { ...ok, name: 'build', status: 'in_progress', conclusion: '' };
+
+  it('tells a dropped CI event from a repository without CI, and re-triggers once', () => {
+    // A head with any check is not this case, whatever the references say.
+    expect(missingRuns([running], [ok], [ok])).toBeNull();
+    expect(missingRuns([], [ok], [])).toBe('dropped');
+    expect(missingRuns([], [], [bad])).toBe('dropped');
+    expect(missingRuns([], [], [])).toBe('no-ci');
+    expect([0, 1, 2].map(mayRetrigger)).toEqual([true, false, false]);
+  });
 
   it('treats every reported check as required when GitHub has no configuration', () => {
     expect(evaluateChecks([ok], null, 1)).toMatchObject({

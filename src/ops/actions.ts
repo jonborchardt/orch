@@ -15,6 +15,7 @@ import {
   cannotAcceptDelivery,
   cannotMerge,
   cannotRefreshPr,
+  cannotRetriggerCi,
   type Choice,
   type ChoiceKind,
   type ChoiceTaken,
@@ -47,7 +48,7 @@ import type { Event, Job } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
 import { repoCheckout } from './repo.ts';
 import { terminalAt } from './stats.ts';
-import { ghCwd, observePr } from './github.ts';
+import { ghCwd, observePr, retriggerCi } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { addArtifact } from './gates.ts';
 import {
@@ -76,6 +77,7 @@ export const DASHBOARD_ACTIONS = [
   'request-rework',
   'accept-policy',
   'accept-delivery',
+  'retrigger-ci',
   'cancel',
   'archive',
   'unarchive',
@@ -96,6 +98,7 @@ export const CHOICE_ACTIONS: Record<ChoiceKind, DashboardAction> = {
   review: 'request-review',
   'accept-delivery': 'accept-delivery',
   'accept-policy': 'accept-policy',
+  'retrigger-ci': 'retrigger-ci',
   cancel: 'cancel',
 };
 
@@ -130,6 +133,8 @@ function choiceEffect(c: Choice): string {
       return 'the job is closed as delivered without a CI verdict; nothing is merged';
     case 'accept-policy':
       return 'the changed verification checks (factory.json) are accepted and the job continues';
+    case 'retrigger-ci':
+      return 'the PR is closed and reopened so GitHub runs its checks for the same commit (anyone watching the PR is notified), and the job goes back to ci';
     case 'cancel':
       return 'the job ends for good; its branch and worktree are kept';
   }
@@ -294,6 +299,7 @@ export function allowedActions(
   if (policyDrift) out.push('accept-policy');
   // The same rule the transition applies: never for a pending or failing CI result.
   if (cannotAcceptDelivery(job) === null) out.push('accept-delivery');
+  if (cannotRetriggerCi(job) === null) out.push('retrigger-ci');
   out.push('cancel');
   return out;
 }
@@ -787,6 +793,10 @@ function runAction(
       throw new ValidationError('Accepting delivery needs a reason; it is recorded with the job.');
     }
   }
+  if (input.action === 'retrigger-ci') {
+    const refused = cannotRetriggerCi(before);
+    if (refused) throw new ValidationError(`Cannot re-trigger CI: ${refused}.`);
+  }
   const text = input.reason?.trim();
   const reason = `dashboard: ${text !== undefined && text !== '' ? text : input.action}`;
   if (input.action === 'cancel') {
@@ -824,6 +834,20 @@ function runAction(
       ) {
         transitionJob(store, id, 'resume', { token, to: back, reason, ...by });
       }
+    } else if (input.action === 'retrigger-ci') {
+      const refused = cannotRetriggerCi(current);
+      if (refused) throw new ValidationError(`Cannot re-trigger CI: ${refused}.`);
+      // Close and reopen the PR at its observed head; only a re-trigger that counted resumes.
+      const { error, closed } = retriggerCi(store, id, { token }, 'dashboard');
+      if (error !== null) {
+        throw new ValidationError(
+          `CI was not re-triggered: ${error}. ` +
+            (closed
+              ? 'The PR is left closed: reopen it on GitHub, then Resume at CI.'
+              : 'The job still waits in needs-human.'),
+        );
+      }
+      transitionJob(store, id, 'resume', { token, to: 'ci', reason, ...by });
     } else {
       const to = target(input.action, current, input.to);
       if (current.stage !== 'needs-human') {
@@ -858,13 +882,18 @@ function runAction(
     };
   }
   const after = before.stage === 'needs-human' ? afterAction(store, job) : null;
+  const did =
+    input.action === 'retrigger-ci'
+      ? `Closed and reopened ${job.prUrl ?? 'the PR'} at ${job.ciHead?.slice(0, 7) ?? '?'} to re-trigger CI. `
+      : '';
   return {
     job: safe,
     message:
-      after === null
+      did +
+      (after === null
         ? `Recorded: job returned to ${job.stage} (pending). No session is running it; ` +
           `resume it from a Claude Code session with: ${resume}`
-        : `Recorded: job returned to ${job.stage} (pending). ${capital(after)}.`,
+        : `Recorded: job returned to ${job.stage} (pending). ${capital(after)}.`),
     resumeCommand: after === null ? resume : continueCommand(job),
   };
 }

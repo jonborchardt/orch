@@ -377,7 +377,8 @@ export function json<T = Record<string, unknown>>(r: CliResult): T {
  * (the recovery worker's probe), else HTTP 404. A PR's
  * `pulls/<n>/files` come from its `files` entries (paginated the same way; a string is printed
  * as is), and its `changedFiles`, unless set, is their count (0 without any). `gh run rerun` succeeds and is only logged; `gh pr ready`
- * takes the PR out of draft; `gh pr edit --body-file` stores the PR's `body`; `gh pr merge` sets it MERGED with `mergeOid` as its merge commit.
+ * takes the PR out of draft; `gh pr close`/`gh pr reopen` set its state; `gh pr list --base <b>` (the newest-merged lookup) answers the
+ * highest-numbered MERGED PR into that base; `gh pr edit --body-file` stores the PR's `body`; `gh pr merge` sets it MERGED with `mergeOid` as its merge commit.
  * `failAfter` fails a command after it took effect (a timeout that followed a merge).
  * `failMessage` replaces the stderr of either ("shim: simulated failure" / "shim: timed out"), and
  * `failTimes`, when set, limits them to that many failing calls: it counts down in the state, so
@@ -429,6 +430,11 @@ const withHead = (p) => {
 if (failing(state.fail)) { process.stderr.write(state.failMessage || 'shim: simulated failure'); code = 1; }
 else if (a === 'repo' && b === 'view') out(state.repo);
 else if (a === 'issue' && b === 'view') out(state.issue);
+else if (a === 'pr' && b === 'list' && args.includes('--base')) out(state.prs.filter((p) => p.state === 'MERGED' && p.baseRefName === flag('--base')).sort((x, y) => y.number - x.number).slice(0, 1).map(withHead));
+else if (a === 'pr' && (b === 'close' || b === 'reopen')) {
+  const pr = state.prs.find((p) => p.url === args[2] || String(p.number) === args[2]);
+  if (!pr) { process.stderr.write('no pull requests found'); code = 1; } else { pr.state = b === 'close' ? 'CLOSED' : 'OPEN'; if (b === 'reopen') Object.assign(pr, state.reopenPatch || {}); out(''); }
+}
 else if (a === 'pr' && b === 'list') out(state.prs.filter((p) => p.headRefName === flag('--head')).map(withHead));
 else if (a === 'pr' && b === 'view') {
   const pr = state.prs.find((p) => p.url === args[2] || String(p.number) === args[2]);
@@ -512,6 +518,8 @@ export interface ShimState {
   failMessage?: string | undefined;
   /** When set, only this many matching calls fail; it counts down, so later calls succeed. */
   failTimes?: number | undefined;
+  /** Fields `gh pr reopen` changes on the PR besides its state (a head that moved meanwhile). */
+  reopenPatch?: Record<string, unknown> | undefined;
   /** Merge commit `gh pr merge` gives the PR (default: forty `c`). */
   mergeOid?: string | undefined;
   repo: { nameWithOwner: string; url: string; defaultBranchRef: { name: string } | null };
