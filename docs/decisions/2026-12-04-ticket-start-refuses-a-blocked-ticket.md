@@ -27,12 +27,8 @@ refusing it, or `dep add`, or a type edit, because some dependent is in progress
 make one ticket's state veto another's. No cascade reopens the dependent either: the person who
 started it by hand decides.
 
-**Why not keep I4 strict and tell the two apart by event order** (the block arose after the newest
-`ticket.started`). More invariant code for the same product behaviour.
-
-**Why not the invariant alone**, telling the person through `blockedBy` on in-progress tickets. It
-changes the CLI lists and the dashboard state of every in-progress ticket. Worth a ticket if a
-later-blocked ticket proves hard to notice.
+**Why not keep I4 strict and tell the two apart by event order.** More invariant code for the same
+product behaviour.
 
 **Consequences.** A `question` cannot be marked in progress by hand: it goes from open to done.
 With the repository not judged, only dependency and question reasons could reach I4's jobless

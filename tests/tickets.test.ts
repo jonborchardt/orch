@@ -490,10 +490,9 @@ describe('lifecycle', () => {
   it('start refuses a ticket with an unfinished dependency or a question, writing nothing (0315)', () => {
     const dep = add('Dep');
     const t = add('Blocked', { dependsOn: String(dep.id) });
-    const start = (id: number) => () => ticketAction(store, id, { action: 'start' });
     const refusal = (id: number) => {
       try {
-        start(id)();
+        ticketAction(store, id, { action: 'start' });
       } catch (err) {
         return err as Error;
       }
@@ -512,12 +511,12 @@ describe('lifecycle', () => {
     expect(refusal(t.id).message).toContain('(dropped: remove the dependency or reopen it)');
     ticketAction(store, dep.id, { action: 'reopen' });
     ticketAction(store, dep.id, { action: 'done' });
-    expect(start(t.id)().status).toBe('in-progress');
+    expect(ticketAction(store, t.id, { action: 'start' }).status).toBe('in-progress');
 
     const removed = add('Dependency removed', { dependsOn: String(add('Other').id) });
-    expect(start(removed.id)).toThrow(WorkflowError);
+    expect(refusal(removed.id)).toBeInstanceOf(WorkflowError);
     ticketAction(store, removed.id, { action: 'dep-remove', target: removed.dependsOn[0] });
-    expect(start(removed.id)().status).toBe('in-progress');
+    expect(ticketAction(store, removed.id, { action: 'start' }).status).toBe('in-progress');
 
     const question = add('Which way?', { type: 'question' });
     expect(refusal(question.id)).toBeInstanceOf(WorkflowError);
