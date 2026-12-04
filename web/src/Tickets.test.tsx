@@ -609,6 +609,37 @@ describe('ticket list', () => {
     expect(ids()).toEqual(['1']);
   });
 
+  it('filters by origin, and keeps the choice across a visit to a ticket', async () => {
+    const set = (id: number, origin: TicketView['origin']) => {
+      const t = db.tickets.find((x) => x.id === id);
+      if (t) t.origin = origin;
+    };
+    set(1, 'agent');
+    set(2, 'person');
+    set(7, 'orch');
+    mount('#/tickets');
+    await table();
+    expect(
+      within(screen.getByLabelText('Origin'))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Any', 'person', 'agent', 'orch']);
+    // A row with no recorded origin shows only under Any.
+    expect(ids()).toContain('8');
+    pick('Origin', 'person');
+    expect(ids()).toEqual(['2']);
+    pick('Origin', 'orch');
+    expect(ids()).toEqual(['7']);
+    pick('Origin', 'agent');
+    expect(ids()).toEqual(['1']);
+    go('#/tickets/1');
+    await header();
+    go('#/tickets');
+    await table();
+    expect(screen.getByLabelText('Origin')).toHaveValue('agent');
+    expect(ids()).toEqual(['1']);
+  });
+
   it('changes a priority from the row with its revision, then shows the order the server gives', async () => {
     mount('#/tickets');
     await table();
@@ -911,6 +942,51 @@ describe('factory status', () => {
 });
 
 describe('ticket detail', () => {
+  it('shows where a ticket came from, and nothing when no origin is recorded', async () => {
+    const one = db.tickets.find((t) => t.id === 1);
+    if (!one) throw new Error('no ticket 1');
+    Object.assign(one, {
+      origin: 'agent',
+      originJob: 'job-x',
+      originRole: 'builder',
+      originCommit: '0123456789abcdef0123456789abcdef01234567',
+    });
+    const view = mount('#/tickets/1');
+    await header();
+    const origin = screen.getByTestId('ticket-origin');
+    expect(origin).toHaveTextContent('filed by agent builder in job-x at 0123456');
+    expect(origin).not.toHaveTextContent('01234567');
+    expect(within(origin).getByRole('link', { name: 'job-x' })).toHaveAttribute(
+      'href',
+      '#/jobs/job-x',
+    );
+    view.unmount();
+
+    // A part the row does not hold is left out.
+    Object.assign(one, { originRole: null, originCommit: null });
+    const partial = mount('#/tickets/1');
+    await header();
+    expect(screen.getByTestId('ticket-origin').textContent).toBe(' · filed by agent in job-x');
+    partial.unmount();
+
+    for (const o of ['person', 'orch'] as const) {
+      // Origin parts on a non-agent row are not shown.
+      Object.assign(one, { origin: o, originJob: 'job-x', originRole: 'builder' });
+      const v = mount('#/tickets/1');
+      await header();
+      const el = screen.getByTestId('ticket-origin');
+      expect(el.textContent).toBe(` · filed by ${o}`);
+      expect(within(el).queryByRole('link')).toBeNull();
+      v.unmount();
+    }
+
+    Object.assign(one, { origin: null, originJob: null, originRole: null });
+    mount('#/tickets/1');
+    const h = await header();
+    expect(screen.queryByTestId('ticket-origin')).toBeNull();
+    expect(h).not.toHaveTextContent(/filed by|origin|unknown|person/i);
+  });
+
   it('opens from its URL with the description, read-only checklist, links, jobs, and history', async () => {
     mount('#/tickets/1');
     const h = await header();

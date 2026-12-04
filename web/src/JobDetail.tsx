@@ -397,6 +397,25 @@ export function JobDetail({
                   .join('; ')}
               </Alert>
             )}
+            {detail.filedTickets && detail.filedTickets.length > 0 && (
+              <Box component="section" aria-labelledby="filed-tickets-heading">
+                <Typography variant="subtitle1" component="h2" id="filed-tickets-heading">
+                  Tickets filed by this job
+                </Typography>
+                <Box component="ul" sx={{ m: 0, pl: 3 }}>
+                  {detail.filedTickets.map((t) => (
+                    <li key={t.id}>
+                      <Link href={ticketHref(t.id)}>
+                        {t.key} {t.title}
+                      </Link>{' '}
+                      <Typography component="span" variant="body2" color="text.secondary">
+                        {t.status}
+                      </Typography>
+                    </li>
+                  ))}
+                </Box>
+              </Box>
+            )}
             <Stack spacing={0.5} data-testid="overview-summary">
               <ReviewsLine detail={detail} />
               <VerificationLine detail={detail} />
