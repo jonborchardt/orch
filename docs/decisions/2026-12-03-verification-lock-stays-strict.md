@@ -33,8 +33,12 @@ run counts that would not.
 
 Any one of these, over a window of at least 100 verification runs with wait and load recorded:
 
-- `orch metrics` "Verification wait" P90 above 5 minutes, or the build split's waiting for
-  verification above 5% of execution + wait + agent: the lock then costs enough to weigh option 3.
+- Over all repositories (`orch metrics --json` with no `--repo`, since the lock is one per
+  installation): `verificationWait.p90Ms` above 300000 (5 minutes), or `buildSplit.waitMs` above
+  5% of `executionMs + waitMs + agentMs`: the lock then costs enough to weigh option 3. A single
+  repository's row does not count; in this report orch's own P90 is already 303395 while the
+  all-repositories P90 is 63474
+  ([Lock wait](../verification-lock-report.md#lock-wait) says why).
 - `orch metrics --repo <r>` "Failure by load" with at least 30 runs at `>=0.8` in each of two
   repositories, and in both a `>=0.8` failure rate at least twice the `<0.5` rate: the load
   association is then not one repository's.
@@ -44,4 +48,4 @@ Any one of these, over a window of at least 100 verification runs with wait and 
   end `<= 1`): the buildable form of option 2 would then reach the runs that fail. In this report
   the figures are 6 runs, 6 of 74 (8.1%), failing 2 of 6 against 3 of 68.
 - Reused runs become recorded, or two in-flight tickets per repository (`--max-in-flight 2`)
-  become common, and either moves the wait figures above past the first threshold.
+  become common, and either moves the all-repositories figures past the first threshold.

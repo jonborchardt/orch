@@ -70,7 +70,8 @@ mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the wh
   `checks` list (on `verification.started`) that has a saved log in
   `jobs/<id>/artifacts/verification/<run>/`. A check **ran** in a run when the run passed, or
   when it is at or before the failed check. Per-check results are not listed by any command, so
-  they are derived from the saved logs. Every failed run in the population had its logs, so no
+  they are derived from the saved logs, assuming every check that ran left a log (orch writes a
+  check's log as it runs it). Every failed run in the population had a log directory, so no
   failed check is unknown.
 - **Flaky:** a run with a `verification.flaky` event, by either of its two rules,
   `unchanged-file` and `passed-on-rerun`, defined in [workflow.md](workflow.md). A flag is a
@@ -107,6 +108,13 @@ Longest wait (496577 ms and 145078 ms), runs that waited, and waiters: the appen
 the 176 completed runs with `waitedMs`. No run waited behind more than the one holder, so no
 waiter starved.
 
+Against the decision's first reopen threshold (P90 above 300000 ms): the `all` row (63474) and
+mortal-doctrine (39290) are below it; orch (303395) is above it. The threshold is set on the
+`all` row only, because there is one lock per installation and a run waits behind whichever
+repository holds it. orch's P90 sits in a short tail: 13 of its 85 runs waited, and nearest-rank
+P90 is its 77th of 85, inside those 13; its wait is still 0.84% of its build time (below). That
+does not reopen the decision.
+
 | scope           | execution | wait     | agent   | wait share | execution share | coverage         |
 | --------------- | --------- | -------- | ------- | ---------- | --------------- | ---------------- |
 | all             | 11.40 h   | 28.9 min | 85.33 h | 0.50%      | 11.73%          | 81 of 116 visits |
@@ -140,7 +148,8 @@ another live Claude child failed **31 of 102** (30.4%); runs that did not failed
 ### By check
 
 `ran` is the runs in which the check ran; each cell is failed at that check of the runs in which
-it ran, restricted to runs with that load. From the appendix script.
+it ran, restricted to runs with that load. `(flagged)` here is the flagged runs that failed at
+that check, not all flagged runs. From the appendix script.
 
 | repository      | check       | failed (flagged) | `busy < 0.5` | `busy >= 0.5` | `busy >= 0.8` | `claudeChildren >= 2` |
 | --------------- | ----------- | ---------------- | ------------ | ------------- | ------------- | --------------------- |
@@ -152,8 +161,10 @@ it ran, restricted to runs with that load. From the appendix script.
 | mortal-doctrine | `check`     | 5 of 128 (4)     | 2 of 67      | 1 of 24       | 1 of 19       | 3 of 73               |
 | mortal-doctrine | `test-e2e`  | 33 of 123 (29)   | 18 of 65     | 12 of 23      | 9 of 18       | 27 of 70              |
 
-`test-e2e` holds 33 of the 42 failed runs and 29 of the 35 flagged ones. Flags by rule over all
-runs (`verification.flaky.byRule`): `unchanged-file` 23, `passed-on-rerun` 12.
+`test-e2e` holds 33 of the 42 failed runs and 29 of the 35 flagged failed runs (the `(flagged)`
+column's total; a failed run has one failed check, so these are distinct runs). Flag events by
+rule over all runs (`verification.flaky.byRule`, a sum over rules, not a count of distinct runs):
+`unchanged-file` 23, `passed-on-rerun` 12.
 
 **Checks that never failed under load.** At `busy >= 0.5`: mortal-doctrine `install` (0 of 24;
 0 of 19 at `>= 0.8`; 0 of 73 with another child), and orch `typecheck`, `lint`, `format`,
