@@ -3312,6 +3312,34 @@ describe('PR phase, Merge, and Refresh PR', () => {
       expect(window.location.hash).toBe('#/jobs');
     });
 
+    it('shows what the refresh did on the board, also once the chip is a label again', async () => {
+      mockFetch();
+      data.rows = refreshRows();
+      const message =
+        'Found merged on GitHub: 1 unchecked checklist item(s) remain: Ship it. Close it with orch ticket done 0357.';
+      data.actionBody = { job: detail().job, message };
+      mount(60_000);
+      await screen.findByText('Finished ready');
+      // The reload after the refresh reports the merge recorded: no further refresh is offered.
+      data.rows = refreshRows().map((r) =>
+        r.id === 'job-00000021'
+          ? { ...r, pr: { url: pr, state: 'merged', phase: 'merged', refreshable: false } }
+          : r,
+      );
+      fireEvent.click(chipOf('job-00000021'));
+      const cell = boardRowOf('job-00000021');
+      await waitFor(() => {
+        expect(within(cell).getByRole('status')).toHaveTextContent(message);
+      });
+      await waitFor(() => {
+        expect(
+          within(boardRowOf('job-00000021')).queryByRole('button', { name: /merged/ }),
+        ).toBeNull();
+      });
+      expect(within(boardRowOf('job-00000021')).getByRole('status')).toHaveTextContent(message);
+      expect(within(boardRowOf('job-00000022')).queryByRole('status')).toBeNull();
+    });
+
     it('shows a refused refresh on the board and leaves the chip usable', async () => {
       const f = mockFetch();
       data.rows = refreshRows();
@@ -3735,6 +3763,10 @@ describe('PR phase, Merge, and Refresh PR', () => {
     window.location.hash = '#/jobs/job-00000003';
     mount();
     await screen.findByRole('heading', { name: 'Gamma blocked' });
+    // The control says what it does: it never merges, and what holds a ticket open.
+    expect(screen.getByRole('button', { name: 'Refresh PR' })).toHaveAccessibleDescription(
+      /never merges\. A merge a person made there is recorded and closes the ticket unless/,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Refresh PR' }));
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('as merged');

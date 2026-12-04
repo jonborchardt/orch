@@ -30,3 +30,8 @@ refused unless the user opted that repository in locally (off by default). The d
 unchanged for the person clicking it and needs no opt-in; both run the same operation, `mergeJob`
 in `src/ops/merge.ts`, which is now `mergePr`'s only caller. The conditions above still hold and
 were added to, not relaxed; the merge is recorded only after GitHub confirms it.
+
+**Update 2026-12-04.** The Refresh PR clause ("records only `prState` ... a merge is never
+inferred") is amended by `2026-12-04-refresh-pr-records-a-merge.md`: on a finished job, a PR
+GitHub reports merged is recorded as a merge and closes the job's ticket. Still nothing polls
+GitHub, and a refresh never merges.

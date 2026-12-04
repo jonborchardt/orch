@@ -72,7 +72,11 @@ export function PrPhaseChip({
       // The border and glyph carry the colour; the label stays text.primary for AA contrast.
       sx={{ color: 'text.primary' }}
       data-phase={phase}
-      title={onClick ? `${p.title} Click to refresh the PR state from GitHub.` : p.title}
+      title={
+        onClick
+          ? `${p.title} Click to refresh the PR state from GitHub; a merge found there is recorded.`
+          : p.title
+      }
       onClick={onClick}
       disabled={disabled}
     />

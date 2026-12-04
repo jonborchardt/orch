@@ -224,9 +224,9 @@ When the job is `completed`, read the pull request, then merge it one of two way
 
 - click **Merge** on the job's page in the dashboard, which merges exactly the verified commit
   and closes the ticket; or
-- merge on GitHub, then click **Refresh PR** on the job's page so the dashboard shows it, and run
-  `orch job merge <job-id>`, which records a merge GitHub already made and closes the ticket (it
-  needs no opt-in for that).
+- merge on GitHub, then click **Refresh PR** on the job's page (or the PR chip on the board, or
+  run `orch gh pr status <job-id> --record`), which records the merge GitHub already made and
+  closes the ticket (it needs no opt-in).
 
 `orch ticket show <ticket-id>` now says `done`. The dashboard offers **Remove worktree** for the
 finished job; the branch is kept.
