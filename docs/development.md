@@ -303,7 +303,7 @@ orch job repo      <id> [--repo <path>] --token <t>   # refresh the identity now
 orch job supersede <id> --by <new-id> --session <name> [--force]   # record that <new-id> replaced <id>
 
 orch worktree create|show|adopt|remove|integrate <id> [--path <dir>] [--repo <clone>] --token <t>
-orch gh repo | issue <ref> | push <id> | pr create <id> --body-file <md> | pr status <id>
+orch gh repo | issue <ref> | push <id> | pr create <id> --body-file <md> | pr status <id> [--record]
 orch gh ci <id> --token <t>            # reconcile CI for the PR head (ci stage only)
 orch verify <id> --token <t>           # run the repository's verification policy; exit 1 on failure
 orch verify show <id>                  # latest run and validity for HEAD

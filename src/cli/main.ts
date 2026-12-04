@@ -185,6 +185,7 @@ export async function main(argv: string[]): Promise<number> {
         path: str,
         all: bool,
         'body-file': str,
+        record: bool,
         // mail
         text: str,
         'text-file': str,

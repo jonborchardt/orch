@@ -67,7 +67,13 @@ import {
 } from '../core/workflow.ts';
 import { findArtifact, listArtifacts, upsertArtifact, validateArtifact } from './artifacts.ts';
 import type { Db, Store } from './client.ts';
-import { appendEvent, eventsOfTypes, latestEventsByJob, listEvents } from './events.ts';
+import {
+  appendEvent,
+  eventsByJob,
+  eventsOfTypes,
+  latestEventsByJob,
+  listEvents,
+} from './events.ts';
 import {
   type Artifact,
   type Event,
@@ -83,6 +89,7 @@ import {
   addWaitDependencies,
   claimTicketForJob,
   getTicket,
+  type MergeSource,
   releaseTicketForCancel,
   settleTicketForMerge,
   type TicketMergeOutcome,
@@ -1026,6 +1033,7 @@ function planMerge(
   ts: string,
   write: boolean,
   overlap: OverlapRecord | null = null,
+  source?: MergeSource,
 ) {
   if (!job.prUrl) throw new ValidationError('No PR recorded for this job.');
   const prior = recordedMerge(tx, job.id, fresh.mergeCommit);
@@ -1051,6 +1059,7 @@ function planMerge(
             base: job.baseBranch,
             prUrl: job.prUrl,
             ticketId: job.ticketId,
+            ...(source ? { source } : {}),
           },
         },
         // What merging under other jobs cost this one (core/overlap.ts): once, with the evidence.
@@ -1062,7 +1071,7 @@ function planMerge(
       : settleTicketForMerge(
           tx,
           job.ticketId,
-          { job, prUrl: job.prUrl, ...m },
+          { job, prUrl: job.prUrl, ...m, source },
           job.ownerSession,
           ts,
           write,
@@ -1084,9 +1093,10 @@ export function pendingMerge(db: Db, id: string, m: ConfirmedMerge): MergeRecord
 /**
  * Record a merge GitHub confirmed, in one transaction: `prState: merged`, the evidence event
  * (`pr.merged` with the merged head, the merge commit, the verified head, and the base), and the
- * job's ticket (`settleTicketForMerge`), and `overlap` as a `job.overlap` event when given. Repeating it for the same merge commit appends nothing;
- * a ticket that could not be closed earlier is closed once what kept it open is gone. Never
- * changes stage, status, or the CI verdict.
+ * job's ticket (`settleTicketForMerge`), and `overlap` as a `job.overlap` event when given.
+ * Repeating it for the same merge commit appends nothing; a ticket that could not be closed
+ * earlier is closed once what kept it open is gone. Never changes stage, status, or the CI
+ * verdict. `source` marks a merge a refresh found (`MergeSource`).
  */
 export function recordMerge(
   store: Store,
@@ -1094,19 +1104,27 @@ export function recordMerge(
   auth: Auth,
   m: ConfirmedMerge,
   overlap: OverlapRecord | null = null,
+  source?: MergeSource,
 ): MergeRecord {
   return mutateReturning(store, id, auth, (job, tx, ts) => {
-    const { events, record } = planMerge(tx, job, m, ts, true, overlap);
+    const { events, record } = planMerge(tx, job, m, ts, true, overlap, source);
     return { patch: { prState: 'merged' }, events, value: record };
   });
 }
 
+/** A `pr.merged` event that is merge evidence: confirmed, with its merge commit. */
+const isMergeEvidence = (e: Event): boolean =>
+  e.payload['ok'] === true && typeof e.payload['mergeCommit'] === 'string';
+
 /** The newest recorded merge evidence of a job (`recordMerge`), or null. */
 export function mergeEvidence(db: Db, id: string): Record<string, unknown> | null {
-  const e = eventsOfTypes(db, id, ['pr.merged']).find(
-    (x) => x.payload['ok'] === true && typeof x.payload['mergeCommit'] === 'string',
-  );
-  return e?.payload ?? null;
+  return eventsOfTypes(db, id, ['pr.merged']).find(isMergeEvidence)?.payload ?? null;
+}
+
+/** The jobs among `ids` for which `mergeEvidence` is not null, in one query. */
+export function mergeRecordedFor(db: Db, ids: readonly string[]): Set<string> {
+  const all = eventsByJob(db, ids, ['pr.merged']);
+  return new Set(ids.filter((id) => all.get(id)?.some(isMergeEvidence)));
 }
 
 /** The session recorded by a `session.attached` event, or null when the payload is unusable. */

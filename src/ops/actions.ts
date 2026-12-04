@@ -38,6 +38,7 @@ import { ticketKey } from '../core/tickets.ts';
 import {
   getJob,
   listJobs,
+  mergeRecordedFor,
   postNotice as storeNotice,
   setArchived,
   supersedeJob,
@@ -55,6 +56,7 @@ import {
   completionFor,
   mergeJob,
   type MergeResult,
+  refreshPr,
   relandJob,
   setMergeForRepository,
   ticketText,
@@ -179,7 +181,16 @@ export function needsHuman(
 ): NeedsHuman | null {
   const b = blocked(store, job);
   if (b === null) return null;
-  const allowed = actions ?? allowedActions(job, policyDrift(store, job), null, null, true);
+  const allowed =
+    actions ??
+    allowedActions(
+      job,
+      policyDrift(store, job),
+      null,
+      null,
+      true,
+      mergeRecordedFor(store.db, [job.id]).has(job.id),
+    );
   const choices = b.choices.map((c) => {
     const action = CHOICE_ACTIONS[c.kind];
     return { ...c, action, available: allowed.includes(action), effect: choiceEffect(c) };
@@ -273,10 +284,12 @@ export function allowedActions(
   conflicts: BaseConflicts | null = null,
   /** `currentChoices` found choices to answer. */
   choices = false,
+  /** The job has merge evidence (`mergeRecordedFor`): Refresh PR has nothing left to record. */
+  mergeRecorded = false,
 ): DashboardAction[] {
   const pr: DashboardAction[] = [];
   if (cannotMerge(job, completion) === null) pr.push('merge');
-  if (cannotRefreshPr(job) === null) pr.push('refresh-pr');
+  if (cannotRefreshPr(job, mergeRecorded) === null) pr.push('refresh-pr');
   const fix =
     conflicts !== null &&
     (conflicts.files.length > 0 || conflicts.github) &&
@@ -539,21 +552,17 @@ function mergeAdvice(r: MergeResult): string {
  * into the branch and reopens the job for (returned as the message).
  */
 function prAction(store: Store, before: Job, input: ActionInput): ActionResult {
-  const merge = input.action === 'merge';
-  const refused = merge
-    ? cannotMerge(before, completionFor(store, before))
-    : cannotRefreshPr(before);
-  if (refused)
-    throw new ValidationError(`Cannot ${merge ? 'merge' : 'refresh the PR'}: ${refused}.`);
-  const url = before.prUrl ?? '';
-  if (!merge) {
-    const message = withLease(store, before, DASHBOARD_SESSION, input.force, (token) => {
-      const pr = viewPr(url, ghCwd(before));
-      const { state } = observePr(store, before.id, pr, { token });
-      return `GitHub reports ${url} as ${state ?? pr.state}.`;
+  if (input.action !== 'merge') {
+    const { message } = refreshPr(store, before.id, {
+      session: DASHBOARD_SESSION,
+      force: input.force,
+      mode: 'dashboard',
     });
     return { job: withoutToken(getJob(store.db, before.id)), message };
   }
+  const refused = cannotMerge(before, completionFor(store, before));
+  if (refused) throw new ValidationError(`Cannot merge: ${refused}.`);
+  const url = before.prUrl ?? '';
   const r = mergeJob(store, before.id, {
     session: DASHBOARD_SESSION,
     force: input.force,

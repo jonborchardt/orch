@@ -28,7 +28,7 @@ import type {
   UsageView,
 } from '../src/server/types.ts';
 import { upsertArtifact } from '../src/storage/artifacts.ts';
-import { listEvents } from '../src/storage/events.ts';
+import { appendEvent, listEvents } from '../src/storage/events.ts';
 import {
   attachSession,
   claimJob,
@@ -669,6 +669,15 @@ describe('board refresh flag (ticket 0053)', () => {
       return id;
     };
     const done = { stage: 'completed', status: 'completed' } as const;
+    const merged = mk('merged', { ...done, prUrl: pr, prState: 'merged' });
+    appendEvent(
+      own.db,
+      merged,
+      'pr.merged',
+      { ok: true, mergeCommit: 'c'.repeat(40) },
+      null,
+      new Date().toISOString(),
+    );
     const cases: [string, boolean][] = [
       [mk('finished, open PR', { ...done, prUrl: pr, prState: 'ready' }), true],
       [
@@ -676,7 +685,9 @@ describe('board refresh flag (ticket 0053)', () => {
         true,
       ],
       [mk('no PR', done), false],
-      [mk('merged', { ...done, prUrl: pr, prState: 'merged' }), false],
+      // prState alone is not a recorded merge: one refresh gives it its evidence (ticket 0357).
+      [mk('merged, no evidence', { ...done, prUrl: pr, prState: 'merged' }), true],
+      [merged, false],
       [mk('in ci', { stage: 'ci', status: 'running', prUrl: pr, prState: 'draft' }), false],
     ];
     const rows = board(own);

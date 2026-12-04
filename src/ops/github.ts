@@ -65,6 +65,9 @@ import {
 } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
 import { completeCi, deliverableRefusal, deliveryGate } from './gates.ts';
+// A cycle with merge.ts (which imports this module): both sides use the other only inside
+// function bodies, and `prStatus`'s completed-job branch must record as Refresh PR does.
+import { refreshAs, type RefreshResult } from './merge.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
 import { type Tree, worktreeOf } from './tree.ts';
 import { cap } from './verify.ts';
@@ -216,6 +219,8 @@ export interface PrStatusResult {
   prState: PrState | undefined;
   /** True when the observation was written to the job (requires the owner token). */
   recorded: boolean;
+  /** What a refresh found and recorded, in words (`refreshAs`); absent for a plain read. */
+  message?: string;
 }
 
 /** Where `gh` reads a job's PR from: its worktree, else the initiating checkout. */
@@ -246,12 +251,13 @@ export function prStatus(store: Store, id: string, auth: Partial<Auth> = {}): Pr
   const ciStatus = summarizeChecks(pr.checks);
   const state = prWorkflowState(pr);
   if (auth.token && job.status === 'completed') {
-    // The completed verdict (ciHead, ciStatus) stays as recorded; only the PR's state is news.
-    const { job: updated } = observePr(store, id, pr, {
-      token: auth.token,
-      expectRevision: auth.expectRevision,
-    });
-    return { job: updated, pr, ciStatus, prState: state, recorded: true };
+    // The completed verdict (ciHead, ciStatus) stays as recorded; the PR's state is news, and a
+    // merge a person made on GitHub is recorded as Refresh PR records it.
+    return refreshed(
+      store,
+      id,
+      refreshAs(store, id, { token: auth.token, expectRevision: auth.expectRevision }, pr),
+    );
   }
   if (auth.token && state === 'merged' && job.stage === 'ci' && job.status === 'running') {
     // One completion path: the merge is reconciled exactly as orch gh ci would.
@@ -270,6 +276,19 @@ export function prStatus(store: Store, id: string, auth: Partial<Auth> = {}): Pr
     return { job: updated, pr, ciStatus, prState: state, recorded: true };
   }
   return { job, pr, ciStatus, prState: state, recorded: false };
+}
+
+/** A refresh as `orch gh pr status` reports it. */
+export function refreshed(store: Store, id: string, r: RefreshResult): PrStatusResult {
+  return {
+    // First, so text output leads with what the refresh did.
+    message: r.message,
+    job: getJob(store.db, id),
+    pr: r.pr,
+    ciStatus: summarizeChecks(r.pr.checks),
+    prState: r.prState,
+    recorded: r.outcome !== 'pending',
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

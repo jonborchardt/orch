@@ -17,6 +17,7 @@ import { MergeConflictError, ToolError, ValidationError, WorkflowError } from '.
 import {
   baseMoveKind,
   type BaseMoveKind,
+  cannotRefreshPr,
   type Completion,
   completionOf,
   type MergeAssurance,
@@ -24,6 +25,8 @@ import {
   mergeDecision,
   mergedTreeVerdict,
   type MergeStep,
+  type PrState,
+  refreshDecision,
   touchesWorkflows,
 } from '../core/workflow.ts';
 import {
@@ -42,9 +45,11 @@ import type { ReadinessGrade } from '../core/readiness.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
 import {
+  type Auth,
   baseReopens,
   type ConfirmedMerge,
   getJob,
+  mergeRecordedFor,
   pendingMerge,
   predecessorsOf,
   recordedMerge,
@@ -57,7 +62,7 @@ import {
   verifiedMergeCommits,
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
-import type { TicketMergeOutcome } from '../storage/tickets.ts';
+import type { MergeSource, TicketMergeOutcome } from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { inferCauses } from './causes.ts';
@@ -145,6 +150,8 @@ export interface MergeInput {
  * confirmed the merge, nothing is recorded yet. Nothing in `src/` passes one.
  */
 export type MergeFault = 'base-integrated' | 'reland-created' | 'github-merged';
+/** An owner's auth with its token present. */
+type Held = Auth & { token: string };
 type Fault = ((at: MergeFault) => void) | undefined;
 
 // ---------------------------------------------------------------------------------------------
@@ -480,6 +487,33 @@ function cleanUp(store: Store, job: Job, token: string): string {
   }
 }
 
+/**
+ * Record a merge GitHub confirmed (`recordMerge`) and do what follows a first record: the receipt,
+ * and for a verified merge the inferred causes and the worktree's removal.
+ */
+function recordConfirmed(
+  store: Store,
+  job: Job,
+  pr: GhPr,
+  m: ConfirmedMerge,
+  outcome: 'merged' | 'already_merged',
+  auth: Held,
+  source?: MergeSource,
+): MergeResult {
+  const { merge, ticket, recorded } = recordMerge(
+    store,
+    job.id,
+    auth,
+    m,
+    overlapOf(store, job, m),
+    source,
+  );
+  if (recorded) writeReceipt(store, getJob(store.db, job.id), ghCwd(job)); // best effort
+  if (recorded && merge.verified) inferCauses(store, job, merge, auth.token); // best effort
+  const after = merge.verified ? cleanUp(store, job, auth.token) : '';
+  return merged(job, pr, merge, outcome, ticket, after);
+}
+
 /** Replace the conflicting job with a re-land job, as the holder of `token`. */
 function reland(
   store: Store,
@@ -616,19 +650,8 @@ function act(
   const auth = { token };
   const url = job.prUrl ?? '';
   if (pr === null) throw new Error('unreachable: a step that writes has a PR');
-  const record = (now: GhPr, m: ConfirmedMerge, outcome: 'merged' | 'already_merged') => {
-    const { merge, ticket, recorded } = recordMerge(
-      store,
-      job.id,
-      auth,
-      m,
-      overlapOf(store, job, m),
-    );
-    if (recorded) writeReceipt(store, getJob(store.db, job.id), ghCwd(job)); // best effort
-    if (recorded && merge.verified) inferCauses(store, job, merge, token); // best effort
-    const after = merge.verified ? cleanUp(store, job, token) : '';
-    return merged(job, now, merge, outcome, ticket, after);
-  };
+  const record = (now: GhPr, m: ConfirmedMerge, outcome: 'merged' | 'already_merged') =>
+    recordConfirmed(store, job, now, m, outcome, auth);
 
   if (step.step === 'record') {
     if (pr.mergeCommit === null) return noCommit(job, pr);
@@ -717,4 +740,87 @@ export function mergeJob(
     if (!(err instanceof ToolError)) throw err;
     return result(before, null, { outcome: 'error', reason: err.message });
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Refresh: re-read the PR and record what GitHub says. It never merges and never marks a PR ready,
+// so it needs no merge opt-in (decision 2026-12-04-refresh-pr-records-a-merge).
+
+export interface RefreshResult {
+  /**
+   * `observed`: only `prState` was recorded (`pr.observed`). `recorded`: GitHub reports the PR
+   * merged; the merge was recorded the way `mergeJob` records one, and the ticket was settled.
+   * `pending`: GitHub says MERGED but names no merge commit yet; nothing was written.
+   */
+  outcome: 'observed' | 'recorded' | 'pending';
+  message: string;
+  pr: GhPr;
+  prState: PrState | undefined;
+}
+
+/**
+ * Re-read the job's PR and record GitHub's answer as the holder of `auth`: `refreshDecision`
+ * decides between an observation and the record of a merge a person made on GitHub. `seen` is
+ * the PR when the caller has just read it.
+ */
+export function refreshAs(store: Store, id: string, auth: Held, seen?: GhPr): RefreshResult {
+  const job = getJob(store.db, id);
+  const url = job.prUrl;
+  if (!url) throw new ValidationError(`Job ${id} has no PR recorded.`);
+  const pr = seen ?? viewPr(url, ghCwd(job));
+  const step = refreshDecision(job, pr, completionFor(store, job));
+  if (step.step === 'observe') {
+    const { state } = observePr(store, id, pr, auth);
+    // An unfinished job's ticket is never closed under it (decision 6): name the two clicks.
+    const next =
+      state === 'merged' && job.stage === 'needs-human'
+        ? ' The job awaits a decision: Accept delivery completes it, then Refresh PR closes the ticket.'
+        : '';
+    const message = `GitHub reports ${url} as ${state ?? pr.state}.${next}`;
+    return { outcome: 'observed', message, pr, prState: state };
+  }
+  if (pr.mergeCommit === null) {
+    return {
+      outcome: 'pending',
+      message: `GitHub reports ${url} MERGED but no merge commit yet; nothing was recorded, refresh again.`,
+      pr,
+      prState: 'merged',
+    };
+  }
+  const m = confirmed(store, job, pr, pr.mergeCommit, step);
+  const merge = recordConfirmed(store, job, pr, m, 'already_merged', auth, 'refresh-pr');
+  const ticket = merge.ticket;
+  const close =
+    ticket !== null && ticket.remaining.length > 0
+      ? ` Close it with orch ticket done ${ticketKey(ticket.id)}.`
+      : '';
+  return {
+    outcome: 'recorded',
+    message: `Found merged on GitHub: ${merge.reason}${close}`,
+    pr,
+    prState: 'merged',
+  };
+}
+
+/**
+ * Refresh PR, behind the dashboard's control and `orch gh pr status --record`: `refreshAs` under a
+ * short lease of its own, where `cannotRefreshPr` allows it.
+ */
+export function refreshPr(
+  store: Store,
+  id: string,
+  input: Pick<MergeInput, 'session' | 'force' | 'mode'>,
+): RefreshResult {
+  const before = getJob(store.db, id);
+  const refused = cannotRefreshPr(before, mergeRecordedFor(store.db, [id]).has(id));
+  if (refused) throw new ValidationError(`Cannot refresh the PR: ${refused}.`);
+  return withLease(
+    store,
+    before,
+    input.session,
+    input.force,
+    (token) => refreshAs(store, id, { token }),
+    input.mode ?? 'session',
+    MERGE_LEASE_MINUTES,
+  );
 }

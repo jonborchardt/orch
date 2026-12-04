@@ -277,14 +277,20 @@ number of jobs over time (a cancelled attempt, a re-land), and jobs without a ti
   (decision 2026-11-24-cancel-returns-ticket-to-open).
 - A re-land (created by `orch job merge` or the dashboard's Fix merge conflicts when the PR
   conflicts) keeps the ticket of the job it replaces.
-- A job finishing never closes its ticket: the factory completes before the PR is merged. Two
-  things close one: the explicit `orch ticket done`, and a verified merge recorded by
-  `orch job merge` or the dashboard's Merge. The merge closes the ticket in the transaction that
+- A job finishing never closes its ticket: the factory completes before the PR is merged. Three
+  things close one: the explicit `orch ticket done`, a verified merge recorded by
+  `orch job merge` or the dashboard's Merge, and a merge a person made on GitHub that Refresh PR
+  (or `orch gh pr status <job> --record`) found on a finished job. The merge closes the ticket in the transaction that
   records it (`ticket.completed` with the job, PR, head, and merge commit) only when the merged
   head is the CI-verified one, the job was not superseded, no other job is working on the ticket,
   and the body has no unchecked task item (`- [ ]`). Otherwise the status is left alone and a
   `ticket.job-merged` event says why, once; a ticket already done, dropped, or duplicate is not
-  touched. A ticket is never marked done and reopened: tick what was delivered and run
+  touched. A merge found by a refresh is marked `source: refresh-pr` on `ticket.completed` and
+  `ticket.job-merged`; its `ticket.completed` also carries `prNumber`, `verified`, `verifiedHead`,
+  and a note that Refresh PR found the PR merged on GitHub by a person, and it closes the ticket
+  even when the merged head is not the verified one (`verified: false`), since a person chose to
+  merge it (decision
+  [2026-12-04-refresh-pr-records-a-merge](decisions/2026-12-04-refresh-pr-records-a-merge.md)). A ticket is never marked done and reopened: tick what was delivered and run
   `orch job merge <job>` again, or `orch ticket done`
   ([workflow.md](workflow.md#verified-integration-and-reconciliation)).
 - A ticket left in progress that way (its newest job finished with a merged PR, boxes still

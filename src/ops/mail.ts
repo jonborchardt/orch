@@ -24,7 +24,13 @@ import {
   latestEventsByJob,
   maxEventId,
 } from '../storage/events.ts';
-import { claimMailCursor, getJob, type MailOutcome, recordMailOutcome } from '../storage/jobs.ts';
+import {
+  claimMailCursor,
+  getJob,
+  type MailOutcome,
+  mergeRecordedFor,
+  recordMailOutcome,
+} from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
 import { waitingOn } from '../storage/tickets.ts';
 import { latestRun } from '../storage/verification.ts';
@@ -81,6 +87,7 @@ function neededOf(store: Store, job: Job): Needed | null {
       ci.completion,
       null,
       true,
+      mergeRecordedFor(store.db, [job.id]).has(job.id),
     );
     const view = needsHuman(store, job, actions);
     if (view) {

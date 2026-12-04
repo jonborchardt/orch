@@ -813,9 +813,17 @@ export function releaseTicketForCancel(
   applyTicket(tx, ticket, { status: 'open' }, [event], actor, ts);
 }
 
+/**
+ * Who found a merge: absent for one `mergeJob` made or finished recording, `refresh-pr` for one a
+ * refresh found on GitHub, merged there by a person (decision
+ * 2026-12-04-refresh-pr-records-a-merge).
+ */
+export type MergeSource = 'refresh-pr';
+
 /** A job's PR that GitHub reports merged, as the ticket needs to know it. */
 export interface TicketMerge {
-  job: Pick<Job, 'id' | 'supersededBy'>;
+  job: Pick<Job, 'id' | 'supersededBy' | 'ciHead'>;
+  source?: MergeSource | undefined;
   prUrl: string;
   /** The PR head GitHub merged. */
   head: string | null;
@@ -841,8 +849,10 @@ export interface TicketMergeOutcome {
 
 /**
  * Inside the transaction that records a job's merge: close the job's ticket when the merge was
- * verified, the job was not superseded, no other job is working on the ticket, and no checklist
- * item is unchecked; otherwise leave its status alone and record once why (`ticket.job-merged`).
+ * verified (or a refresh found it: a person chose to merge, so `verified: false` is recorded on
+ * the ticket instead of keeping it open), the job was not superseded, no other job is working on
+ * the ticket, and no checklist item is unchecked; otherwise leave its status alone and record
+ * once why (`ticket.job-merged`).
  * A ticket someone already closed, dropped, or marked duplicate is never touched. Safe to repeat:
  * the same state writes nothing the second time. `write: false` only reports what would happen.
  */
@@ -870,17 +880,34 @@ export function settleTicketForMerge(
   }
   const other = activeJobOf(tx, ticketId);
   const remaining = uncheckedItems(ticket.body);
-  const reason = !m.verified
-    ? (m.reason ?? 'the merged head is not the verified one')
-    : m.job.supersededBy !== null
-      ? `job ${m.job.id} was superseded by ${m.job.supersededBy}`
-      : other !== null
-        ? `job ${other} is still working on the ticket`
-        : remaining.length > 0
-          ? `${String(remaining.length)} unchecked checklist item(s) remain: ${remaining.join('; ')}`
-          : null;
-  const evidence = { job: m.job.id, prUrl: m.prUrl, head: m.head, mergeCommit: m.mergeCommit };
+  const refreshFound = m.source === 'refresh-pr';
+  const reason =
+    !m.verified && !refreshFound
+      ? (m.reason ?? 'the merged head is not the verified one')
+      : m.job.supersededBy !== null
+        ? `job ${m.job.id} was superseded by ${m.job.supersededBy}`
+        : other !== null
+          ? `job ${other} is still working on the ticket`
+          : remaining.length > 0
+            ? `${String(remaining.length)} unchecked checklist item(s) remain: ${remaining.join('; ')}`
+            : null;
+  const evidence = {
+    job: m.job.id,
+    prUrl: m.prUrl,
+    head: m.head,
+    mergeCommit: m.mergeCommit,
+    ...(refreshFound ? { source: m.source } : {}),
+  };
   if (reason === null) {
+    const unverified = m.verified ? '' : `; not verified: ${m.reason ?? 'the head differs'}`;
+    const refreshNote = refreshFound
+      ? {
+          prNumber: Number(/\/pull\/(\d+)/.exec(m.prUrl)?.[1]) || null,
+          verified: m.verified,
+          verifiedHead: m.job.ciHead,
+          note: `Refresh PR found ${m.prUrl} merged on GitHub by a person (job ${m.job.id})${unverified}`,
+        }
+      : {};
     const event = {
       type: 'ticket.completed',
       payload: {
@@ -888,6 +915,7 @@ export function settleTicketForMerge(
         to: 'done',
         ...evidence,
         note: `merged ${m.prUrl} (job ${m.job.id})`,
+        ...refreshNote,
       },
     };
     if (write) applyTicket(tx, ticket, { status: 'done', duplicateOf: null }, [event], actor, ts);
@@ -900,7 +928,8 @@ export function settleTicketForMerge(
     .where(and(eq(ticketEvents.ticketId, ticketId), eq(ticketEvents.type, 'ticket.job-merged')))
     .all()
     .some((e) => e.payload['job'] === m.job.id && e.payload['reason'] === reason);
-  const listed = m.verified && other === null && m.job.supersededBy === null ? remaining : [];
+  const listed =
+    (m.verified || refreshFound) && other === null && m.job.supersededBy === null ? remaining : [];
   if (!said && write) {
     const payload = { ...evidence, verified: m.verified, reason, remaining: listed };
     applyTicket(tx, ticket, {}, [{ type: 'ticket.job-merged', payload }], actor, ts);
