@@ -192,6 +192,11 @@ describe('orch ticket', () => {
     expect(ok<TicketList>(outside, 'ready').tickets.map((t) => t.id)).toContain(8);
     expect(ok<TicketView>(outside, 'reopen', '7').status).toBe('open');
     expect(ok<TicketView>(outside, 'dep', 'add', '1', '2').dependsOn).toEqual([2]);
+    // 0315: a blocked ticket is not marked in progress by hand.
+    const blocked = failure(outside, 'start', '1');
+    expect(blocked).toMatchObject({ code: 1, type: 'WorkflowError' });
+    expect(blocked.message).toMatch(/Ticket 0001 cannot be started: depends on 0002, which is \w+/);
+    expect(ok<{ ticket: TicketView }>(outside, 'show', '1').ticket.status).toBe('open');
     expect(ok<TicketView>(outside, 'dep', 'remove', '1', '2').dependsOn).toEqual([]);
     expect(ok<TicketView>(outside, 'related', 'add', '1', '7').related).toEqual([7]);
     expect(ok<TicketView>(outside, 'duplicate', '3', '--of', '1')).toMatchObject({

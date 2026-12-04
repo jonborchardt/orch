@@ -13,7 +13,6 @@ import { leaseExpired } from '../../src/core/ownership.ts';
 import { jobArtifactDir } from '../../src/core/paths.ts';
 import {
   type BlockReason,
-  blockReasons,
   deferredItems,
   inapplicableItems,
   openChecklist,
@@ -40,14 +39,7 @@ import type { Store } from '../../src/storage/client.ts';
 import { eventsOfTypes } from '../../src/storage/events.ts';
 import { getJob, listJobs, listReviews, mergeEvidence } from '../../src/storage/jobs.ts';
 import type { Integration, Job } from '../../src/storage/schema.ts';
-import {
-  blockFacts,
-  getLinkedTicket,
-  getTicket,
-  listTicketEvents,
-  ticketJobs,
-  waitingOn,
-} from '../../src/storage/tickets.ts';
+import { getTicket, listTicketEvents, ticketJobs, waitingOn } from '../../src/storage/tickets.ts';
 import { listIntegrations } from '../../src/storage/verification.ts';
 import type { OpName } from './ops.ts';
 
@@ -231,22 +223,16 @@ export function checkInvariants(store: Store): Violation[] {
       }
     }
     if (t.status === 'in-progress' && t.activeJob === null) {
-      // What `orch do` does with it (`runTicket`): a new job when it never had one, which the
-      // claim allows only without block reasons; else its last job, unless that was cancelled.
+      // What `orch do` does with it (`runTicket`): a new job when it never had one, else its
+      // last job, unless that was cancelled. A ticket without a job that is blocked waits as an
+      // open blocked ticket does: `start` refuses one, so the block arose later, and it is a
+      // dependency or a question, which an operation removes (`REMOVED_BY`; ticket 0315).
       const last = ticketJobs(store.db, t.id).at(-1);
-      const linked = getLinkedTicket(store.db, t.id);
-      const reachable =
-        last === undefined
-          ? blockReasons(linked, { ...blockFacts(store.db, linked), repoProblem: null }).length ===
-            0
-          : last.status !== 'cancelled';
-      if (!reachable) {
+      if (last?.status === 'cancelled') {
         bad(
           INVARIANTS.I4,
           subject,
-          last === undefined
-            ? 'is in progress without a job, and none can be created for it'
-            : `is in progress, but its last job ${last.id} was cancelled and is never replaced`,
+          `is in progress, but its last job ${last.id} was cancelled and is never replaced`,
         );
       }
     }

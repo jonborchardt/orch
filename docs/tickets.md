@@ -59,7 +59,8 @@ repository.
 
 Status changes: `start` (open to in-progress), `done`, `drop`, `duplicate --of <id>` (from open or
 in-progress), `reopen` (from anything but open; clears `duplicateOf`). `done`, `drop`, and
-`duplicate` are refused while an unfinished job is working on the ticket.
+`duplicate` are refused while an unfinished job is working on the ticket. `start` is refused while
+the ticket has an unfinished dependency or is a question, as creating a job for it is.
 
 ## Origin
 
@@ -328,6 +329,11 @@ number of jobs over time (a cancelled attempt, a re-land), and jobs without a ti
   [2026-11-23-inapplicable-box-leaves-the-ticket](decisions/2026-11-23-inapplicable-box-leaves-the-ticket.md)).
   The ticket then closes on its verified merge.
 - `orch ticket start <id>` only marks a ticket in progress (work done by hand); it creates no job.
+  It is refused (exit 1, nothing written) while the ticket has an unfinished dependency or is a
+  question. A ticket in progress by hand that is blocked later (a dependency added or reopened, its
+  type edited to `question`) stays in progress and waits until the reason is gone; until then
+  `orch do <id>` refuses it and names the reason (decision
+  [2026-12-04-ticket-start-refuses-a-blocked-ticket](decisions/2026-12-04-ticket-start-refuses-a-blocked-ticket.md)).
 
 `orch ticket jobs <id>` lists a ticket's jobs; `orch job show <job>` includes `job.ticketId`.
 
