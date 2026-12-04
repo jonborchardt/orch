@@ -467,7 +467,8 @@ const recordRetrigger = (
 /**
  * Re-trigger the workflows of the job's PR for its observed head (`ciHead`): close and reopen it,
  * and record `ci.retriggered` with the head, whether it counted, the error, and who asked;
- * returns that error, null when the re-trigger counted. Refuses, before any write, a PR GitHub
+ * returns that error, null when the re-trigger counted, and `closed` when the failed reopen left
+ * the PR closed (then recorded as the job's `prState`). Refuses, before any write, a PR GitHub
  * does not report open at that head. `reconcileCi` runs the same steps once per head on its own;
  * the dashboard's `retrigger-ci` comes here (decision 2026-12-04-retrigger-dropped-ci-event).
  */
@@ -476,7 +477,7 @@ export function retriggerCi(
   id: string,
   auth: Auth,
   source: ActionSource,
-): string | null {
+): { error: string | null; closed: boolean } {
   const job = authorize(store, id, auth);
   const head = job.ciHead;
   if (!job.prUrl || !head) throw new ValidationError(`Job ${id} has no observed PR head.`);
@@ -488,9 +489,11 @@ export function retriggerCi(
         `OPEN at ${head.slice(0, 7)}; nothing was re-triggered.`,
     );
   }
-  const { error } = closeAndReopen(job.prUrl, head, cwd);
+  const { error, closed } = closeAndReopen(job.prUrl, head, cwd);
   recordRetrigger(store, id, auth, head, error, source);
-  return error;
+  // As `reconcileCi` does: `cannotRetriggerCi` then refuses a second try on the closed PR.
+  if (closed) recordPrState(store, id, auth, { event: 'pr.observed', state: 'closed', head });
+  return { error, closed };
 }
 
 /** Ask GitHub to re-run the failed jobs of every workflow run behind `checks`. */

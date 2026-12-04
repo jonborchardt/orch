@@ -134,7 +134,7 @@ function choiceEffect(c: Choice): string {
     case 'accept-policy':
       return 'the changed verification checks (factory.json) are accepted and the job continues';
     case 'retrigger-ci':
-      return 'the PR is closed and reopened so GitHub runs its checks for the same commit, and the job goes back to ci';
+      return 'the PR is closed and reopened so GitHub runs its checks for the same commit (anyone watching the PR is notified), and the job goes back to ci';
     case 'cancel':
       return 'the job ends for good; its branch and worktree are kept';
   }
@@ -838,10 +838,13 @@ function runAction(
       const refused = cannotRetriggerCi(current);
       if (refused) throw new ValidationError(`Cannot re-trigger CI: ${refused}.`);
       // Close and reopen the PR at its observed head; only a re-trigger that counted resumes.
-      const error = retriggerCi(store, id, { token }, 'dashboard');
+      const { error, closed } = retriggerCi(store, id, { token }, 'dashboard');
       if (error !== null) {
         throw new ValidationError(
-          `CI was not re-triggered: ${error}. The job still waits in needs-human.`,
+          `CI was not re-triggered: ${error}. ` +
+            (closed
+              ? 'The PR is left closed: reopen it on GitHub, then Resume at CI.'
+              : 'The job still waits in needs-human.'),
         );
       }
       transitionJob(store, id, 'resume', { token, to: 'ci', reason, ...by });

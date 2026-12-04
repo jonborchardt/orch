@@ -117,20 +117,31 @@ describe('ci stage: a CI event GitHub dropped', () => {
     });
     expect(view.blocker?.summary).toBe('GitHub created no run for the PR head');
 
-    // A reopen GitHub refuses leaves the job waiting; the error is the response.
+    // A reopen GitHub refuses leaves the job waiting and the PR closed; the error is the
+    // response, and it names the one step that works: reopen on GitHub, then Resume at CI.
     shim.write({ fail: 'pr reopen' });
     expect(() => dashboardAction(store, c.id, { action: 'retrigger-ci' })).toThrow(
-      /CI was not re-triggered: gh pr reopen failed/,
+      /CI was not re-triggered: gh pr reopen failed.*The PR is left closed: reopen it on GitHub, then Resume at CI\./,
     );
-    expect(job(c).stage).toBe('needs-human');
+    expect(job(c)).toMatchObject({ stage: 'needs-human', returnStage: 'ci', prState: 'closed' });
     expect(retriggered(c).at(-1)).toMatchObject({ ok: false, source: 'dashboard' });
-    // The PR stayed closed: the rule refuses on what GitHub says, before any write.
+    // The PR stayed closed: nothing offers the re-trigger, and the action makes no GitHub write.
     shim.write({ fail: undefined });
+    const closedView = detail(store, c.id);
+    expect(closedView.actions).not.toContain('retrigger-ci');
+    expect(closedView.choices?.find((x) => x.kind === 'retrigger-ci')?.available).not.toBe(true);
     const before = writes();
     expect(() => dashboardAction(store, c.id, { action: 'retrigger-ci' })).toThrow(ValidationError);
     expect(writes()).toEqual(before);
+    // The person reopens it on GitHub and resumes at CI; the next read escalates dropped again,
+    // this time with the PR open.
     const st = shim.read();
     shim.write({ prs: st.prs.map((p) => ({ ...p, state: 'OPEN' })) });
+    dashboardAction(store, c.id, { action: 'approve', to: 'ci' });
+    c = { ...pickUp(c), sha: c.sha };
+    expect(reconcile(c)).toMatchObject({ outcome: 'dropped', action: 'escalate' });
+    expect(writes()).toEqual(before);
+    expect(detail(store, c.id).actions).toContain('retrigger-ci');
 
     // Answering the choice: one more close and reopen, then ci pending.
     const answered = dashboardAction(store, c.id, { action: 'answer', choice: 0 });
