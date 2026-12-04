@@ -34,10 +34,7 @@ const FIXED_SEEDS = [8, 21, 10, 11];
  * candidates `KNOWN_DEFECTS` withholds offered again; when one starts passing, the defect is
  * fixed: drop its `KNOWN_DEFECTS` entry and move the seed to `FIXED_SEEDS`.
  */
-const DEFECT_SEEDS = [
-  { ticket: '0315', seed: 17, breaks: 'none can be created for it' },
-  { ticket: '0316', seed: 7, breaks: 'was cancelled and is never replaced' },
-];
+const DEFECT_SEEDS = [{ ticket: '0316', seed: 7, breaks: 'was cancelled and is never replaced' }];
 const SWEEP = Number(process.env['ORCH_SCENARIO_SWEEP'] ?? 0);
 
 const stores: TempStore[] = [];
@@ -147,6 +144,27 @@ describe('seeds that found a filed defect', () => {
       expect(walked.failure?.message ?? '').not.toContain(breaks);
     },
   );
+});
+
+describe('ticket 0315: a blocked ticket is not started by hand', () => {
+  it('seed 17 with nothing withheld no longer strands a started ticket', async () => {
+    const walked = await walk(17, fresh(), { steer: false });
+    expect(walked.failure?.message ?? '').not.toContain('none can be created for it');
+  });
+
+  it("the ticket's reduced sequence is refused at its start", async () => {
+    const steps: Step[] = [
+      { op: 'addTicket', args: ['T0', { body: '- [x] one\n', priority: 'P1' }] },
+      { op: 'ticketDone', args: [{ t: 0 }, { note: 'done by hand' }] },
+      { op: 'addTicket', args: ['T1', { body: '- [x] one\n', priority: 'P3' }] },
+      { op: 'depAdd', args: [{ t: 1 }, { t: 0 }] },
+      { op: 'lifecycle', args: [{ t: 0 }, 'reopen'] },
+      { op: 'lifecycle', args: [{ t: 1 }, 'start'] },
+    ];
+    const replayed = await replay(steps, fresh());
+    expect(replayed).toMatchObject({ kind: 'invalid', at: 5 });
+    expect(replayed.kind === 'invalid' ? replayed.why : '').toContain('depends on 0001');
+  });
 });
 
 describe('a failing walk', () => {
