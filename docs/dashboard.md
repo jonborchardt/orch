@@ -920,10 +920,15 @@ and show no loop. Every value comes from the ticket's state and its job's board 
 `round`/`maxRounds`, `ci.repairs`/`ci.maxRepairs`, `mode`): the server computes nothing for this
 section, and the page maps a step id to a node and derives no stage rule. Jobs lists every job that worked on the ticket with its stage, status, PR
 state, and supersession, each linked to its job detail; a job's header links back to its ticket.
-Causes (only when the ticket has any) lists the ticket's `corrects` rows from
-`GET /api/tickets/<id>`: the job, the status, and the basis, with Confirm and Reject (each posts
-`cause-set`; the one for the current status is not offered). While a cause is `inferred` the
-section says it is a blame candidate, not proof: orch recorded it when the bug ticket's fix merged,
+Causes (only when the ticket has any, in either direction) shows up to two tables from
+`GET /api/tickets/<id>`, each only when it has rows. "Jobs this ticket corrects" lists the
+`corrects` rows: the job, that job's ticket when it has one, the status, and the basis, with
+Confirm and Reject (each posts `cause-set`; the one for the current status is not offered).
+"Jobs of this ticket corrected by" lists the `correctedBy` rows, read-only: this ticket's job, the
+ticket that corrected it, the status, and the basis. A `rejected` cause stays listed in both.
+While a table holds an `inferred` cause, a line under its heading (the table's description) says
+it is a blame candidate, not proof; on the "corrected by" side it adds that the correcting
+ticket's page confirms or rejects it. orch recorded the cause when the bug ticket's fix merged,
 from `git blame` of the non-test lines the fix deleted or modified, at most three jobs
 (`docs/tickets.md`, Causes). The fix's job shows what was computed as a `cause.inferred` or
 `cause.inference-failed` event.
