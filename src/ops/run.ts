@@ -76,7 +76,7 @@ import { type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
 import { needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
 import { loadConfig, resumeFactoryJob, specResumeSteps } from './factory.ts';
-import { isPreReview, transitionGuarded } from './gates.ts';
+import { transitionGuarded } from './gates.ts';
 import { isObservation, reconcileCi } from './github.ts';
 import {
   buildStamp,
@@ -118,7 +118,6 @@ import {
 import { finishLines, listTickets, showTicket } from './tickets.ts';
 import { jobSeconds, jobTokens, recordSession } from './token-usage.ts';
 import { sleep } from './verify-lock.ts';
-import { showWorktree } from './worktree.ts';
 
 /** The controller's owner identity on every job it runs; its Claude child claims under it too. */
 export const RUNNER_SESSION = 'orch-runner';
@@ -1838,20 +1837,9 @@ async function takeNext(
   return null;
 }
 
-/** Whether the job's worktree says it is in its pre-review CI pass; true when that cannot be read. */
-function inPreReview(store: Store, jobId: string): boolean {
-  try {
-    const { worktree: wt } = showWorktree(store, jobId);
-    if (!wt.exists || !wt.isWorktree || !wt.head || !wt.baseRef) return true;
-    return isPreReview(store, getJob(store.db, jobId), { ...wt, head: wt.head });
-  } catch {
-    return true;
-  }
-}
-
 /**
  * Whether the admission rule (`admits`) lets the loop take a second ticket now, from the facts of
- * this run; the Git read and the environment check run only once every other fact holds. The
+ * this run; the environment check runs only once every other fact holds. The
  * check is not a stop: `run.halted` is left as it was. A run that may hold one reads nothing.
  */
 function admitting(run: Run): boolean {
@@ -1865,9 +1853,6 @@ function admitting(run: Run): boolean {
     inFlight: run.entries.length,
     job: jobId === null || rest.length > 0 ? null : getJob(store.db, jobId),
     lastCi: e?.ci?.last ?? null,
-    get preReview() {
-      return jobId === null || inPreReview(store, jobId);
-    },
     childAlive: session.child !== null,
     waiting: session.wait !== null,
     stop: {
