@@ -362,7 +362,6 @@ function runBaseline(root: string, sha: string, policy: VerificationPolicy): Bas
   const paths = runtimePaths();
   const wt = join(paths.tmp, `init-baseline-${stamp}`);
   const logs = join(paths.logs, 'init-baseline', stamp);
-  pruneWorktrees(root);
   git(root, 'worktree', 'add', '--detach', '--quiet', wt, sha);
   try {
     return policy.commands.map((spec) => {
@@ -416,9 +415,9 @@ export function gradedReadiness(
   if (!r.root) return { ...r, grade: null, allowedTools: null, ...none };
   const info = describeRepo(r.root);
   const base = branch ?? info.currentBranch;
-  // Ready means the working copy is the trusted policy, so reading it here reads the trusted one.
-  const commands =
-    r.ready && r.path !== null ? parsePolicyText(readFileSync(r.path, 'utf8')).commands : [];
+  const trusted = trustedPolicy(r.root, r.baseRef);
+  // Ready means the working copy matches the trusted policy, so its commands are these.
+  const commands = r.ready && trusted ? trusted.policy.commands : [];
   const policyTest = commands.some((c) => c.required && runsTests(c));
   const { args, gap } = permissionGap(
     r.root,
@@ -429,7 +428,6 @@ export function gradedReadiness(
     nameWithOwner && base !== 'HEAD'
       ? branchRuleFacts(nameWithOwner, base, r.root)
       : { requiredChecks: null, upToDate: null, protection: null };
-  const trusted = trustedPolicy(r.root, r.baseRef);
   const out: GradedReadiness = {
     ...r,
     grade: gradeReadiness({ policyTest, ...github }, gap),
