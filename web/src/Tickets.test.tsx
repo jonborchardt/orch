@@ -1116,6 +1116,22 @@ describe('ticket detail', () => {
     expect(one.queryByText('Jobs this ticket corrects')).toBeNull();
   });
 
+  it('explains an inferred cause recorded against this ticket, without actions (ticket 0308)', async () => {
+    db.causes[2] = [
+      { jobId: 'job-0000000a', status: 'inferred', basis: 'blame: 4 lines', correctedTicket: 1 },
+    ];
+    mount('#/tickets/1');
+    const causes = within(await screen.findByRole('region', { name: 'Causes' }));
+    const table = causes.getByRole('table', { name: 'Jobs of this ticket corrected by' });
+    expect(within(table).getByRole('row', { name: /job-0000000a/ })).toHaveTextContent('inferred');
+    // The help names where the cause is decided: this side offers no Confirm or Reject.
+    const help = causes.getByText(/blame candidate, not proof/);
+    expect(help).toHaveTextContent(/That ticket's page confirms or rejects it/);
+    expect(help).not.toHaveTextContent('Confirm or reject it');
+    expect(table).toHaveAccessibleDescription(/That ticket's page confirms or rejects it/);
+    expect(causes.queryByRole('button')).toBeNull();
+  });
+
   it('shows no Causes section for a ticket with no cause in either direction', async () => {
     mount('#/tickets/1');
     expect(await screen.findByRole('region', { name: 'Jobs' })).toBeInTheDocument();

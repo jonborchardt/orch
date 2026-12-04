@@ -812,17 +812,17 @@ export function TicketDetail({
 
       {detail.corrects.length + detail.correctedBy.length > 0 && (
         <Section title="Causes">
-          {detail.corrects.some((c) => c.status === 'inferred') && (
-            <Typography id={causeHelpId} variant="body2" color="text.secondary">
-              An inferred cause is a blame candidate, not proof: the job last touched lines this fix
-              changed. Confirm or reject it.
-            </Typography>
-          )}
           {detail.corrects.length > 0 && (
             <>
               <Typography id={`${causeTitleId}-corrects`} variant="subtitle2" component="h3">
                 Jobs this ticket corrects
               </Typography>
+              {detail.corrects.some((c) => c.status === 'inferred') && (
+                <Typography id={causeHelpId} variant="body2" color="text.secondary">
+                  An inferred cause is a blame candidate, not proof: the job last touched lines this
+                  fix changed. Confirm or reject it.
+                </Typography>
+              )}
               <Table
                 aria-labelledby={`${causeTitleId}-corrects`}
                 aria-describedby={
@@ -892,10 +892,29 @@ export function TicketDetail({
           )}
           {detail.correctedBy.length > 0 && (
             <>
-              <Typography id={`${causeTitleId}-by`} variant="subtitle2" component="h3">
+              <Typography
+                id={`${causeTitleId}-by`}
+                variant="subtitle2"
+                component="h3"
+                sx={{ mt: detail.corrects.length > 0 ? 2 : 0 }}
+              >
                 Jobs of this ticket corrected by
               </Typography>
-              <Table aria-labelledby={`${causeTitleId}-by`}>
+              {detail.correctedBy.some((c) => c.status === 'inferred') && (
+                <Typography id={`${causeHelpId}-by`} variant="body2" color="text.secondary">
+                  An inferred cause is a blame candidate, not proof: the job last touched lines the
+                  correcting ticket&apos;s fix changed. That ticket&apos;s page confirms or rejects
+                  it.
+                </Typography>
+              )}
+              <Table
+                aria-labelledby={`${causeTitleId}-by`}
+                aria-describedby={
+                  detail.correctedBy.some((c) => c.status === 'inferred')
+                    ? `${causeHelpId}-by`
+                    : undefined
+                }
+              >
                 <TableHead>
                   <TableRow>
                     <TableCell>Job</TableCell>
