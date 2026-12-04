@@ -15,7 +15,13 @@ import {
   type ProposedCheck,
   proposePolicy,
 } from '../core/proposal.ts';
-import { gapAdvice, gradeReadiness, type ReadinessGrade, runsTests } from '../core/readiness.ts';
+import {
+  gapAdvice,
+  gradeReadiness,
+  type PermissionGap,
+  type ReadinessGrade,
+  runsTests,
+} from '../core/readiness.ts';
 import { allowedToolsOf, runnerArgsFor, uncoveredExecutables } from '../core/roles.ts';
 import {
   formatPolicy,
@@ -32,8 +38,6 @@ import { loadConfigFile } from './factory.ts';
 import { jobRepository } from './repo.ts';
 import { policyAt } from './verify.ts';
 
-type RawCheck = ProposedCheck;
-
 /** The proposal for the repository at `root`: the facts are read here, the rule is `proposePolicy`. */
 function proposalFor(root: string): Proposal {
   const files = PROPOSAL_FILES.filter((name) => existsSync(join(root, name)));
@@ -47,7 +51,7 @@ function proposalFor(root: string): Proposal {
 }
 
 /** `--command "<id>=<executable> [args...]"`; validation of each part is `parsePolicy`'s. */
-export function parseCommandFlag(spec: string): RawCheck {
+export function parseCommandFlag(spec: string): ProposedCheck {
   const eq = spec.indexOf('=');
   const [command = '', ...args] = spec
     .slice(eq + 1)
@@ -93,16 +97,14 @@ export function initRepo(input: InitInput): InitResult {
   }
   const proposal = proposalFor(info.root);
   const fromPackageJson = proposal.ecosystem !== null && NODE.has(proposal.ecosystem);
-  let raw: RawCheck[] = (input.commands ?? []).map(parseCommandFlag);
+  let raw: ProposedCheck[] = (input.commands ?? []).map(parseCommandFlag);
   if (input.fromPackageJson && fromPackageJson) raw = [...proposal.checks, ...raw];
   // Read the user's config before anything is written: a config that does not parse fails here.
-  const file = join(runtimePaths().config, 'factory.json');
-  const repo = jobRepository(info.root).repo.identity;
-  const uncovered = uncoveredExecutables(
-    runnerArgsFor(loadConfigFile(file), repo),
+  const { gap } = permissionGap(
+    info.root,
     (raw.length > 0 ? raw : proposal.checks).map((c) => c.command),
   );
-  const hint = uncovered.length > 0 ? [gapAdvice({ uncovered, repo, file })] : [];
+  const hint = gap.uncovered.length > 0 ? [gapAdvice(gap)] : [];
   if (raw.length === 0) {
     const flags = proposal.checks
       .map((c) => `--command "${c.id}=${[c.command, ...c.args].join(' ')}"`)
@@ -144,6 +146,20 @@ export function initRepo(input: InitInput): InitResult {
   };
 }
 
+/**
+ * The check executables a factory session at `root` may not run. Permissions come only from the
+ * user's config, keyed by the identity a job here records.
+ */
+function permissionGap(
+  root: string,
+  executables: readonly string[],
+): { args: string[]; gap: PermissionGap } {
+  const file = join(runtimePaths().config, 'factory.json');
+  const repo = jobRepository(root).repo.identity;
+  const args = runnerArgsFor(loadConfigFile(file), repo);
+  return { args, gap: { uncovered: uncoveredExecutables(args, executables), repo, file } };
+}
+
 function existingRegression(file: string): VerificationPolicy['regression'] {
   try {
     return parsePolicyText(readFileSync(file, 'utf8')).regression;
@@ -152,7 +168,7 @@ function existingRegression(file: string): VerificationPolicy['regression'] {
   }
 }
 
-function describe(checks: readonly RawCheck[]): string[] {
+function describe(checks: readonly ProposedCheck[]): string[] {
   return checks.map((c) => `${c.id}: ${[c.command, ...c.args].join(' ')}`);
 }
 
@@ -316,16 +332,12 @@ export function gradedReadiness(cwd: string, repo?: string, branch?: string): Gr
   if (!r.root) return { ...r, grade: null, allowedTools: null };
   const info = describeRepo(r.root);
   const base = branch ?? info.currentBranch;
-  // Permissions come only from the user's config, keyed by the identity a job here records.
-  const identity = jobRepository(r.root).repo.identity;
-  const file = join(runtimePaths().config, 'factory.json');
-  const args = runnerArgsFor(loadConfigFile(file), identity);
   // Ready means the working copy is the trusted policy, so reading it here reads the trusted one.
   const commands =
     r.ready && r.path !== null ? parsePolicyText(readFileSync(r.path, 'utf8')).commands : [];
   const policyTest = commands.some((c) => c.required && runsTests(c));
-  const uncovered = uncoveredExecutables(
-    args,
+  const { args, gap } = permissionGap(
+    r.root,
     commands.map((c) => c.command),
   );
   const nameWithOwner = /^github\.com\/([^/]+\/[^/]+)$/.exec(info.remote ?? '')?.[1];
@@ -335,7 +347,7 @@ export function gradedReadiness(cwd: string, repo?: string, branch?: string): Gr
       : { requiredChecks: null, upToDate: null, protection: null };
   return {
     ...r,
-    grade: gradeReadiness({ policyTest, ...github }, { uncovered, repo: identity, file }),
+    grade: gradeReadiness({ policyTest, ...github }, gap),
     allowedTools: allowedToolsOf(args),
   };
 }

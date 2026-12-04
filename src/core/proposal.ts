@@ -11,7 +11,7 @@ export interface ProposedCheck {
   args: string[];
 }
 
-export type Ecosystem = 'npm' | 'pnpm' | 'yarn' | 'cargo' | 'go' | 'python';
+type Ecosystem = 'npm' | 'pnpm' | 'yarn' | 'cargo' | 'go' | 'python';
 
 export interface Proposal {
   /** Null when nothing was detected; `checks` is then empty. */
