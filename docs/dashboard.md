@@ -687,8 +687,8 @@ detail's PR tab keeps the CI chip and line either way.
 **Controls** reuse `src/ops/actions.ts`, which runs the same validated transitions as the CLI as a
 short-lived `dashboard` session and then releases the job. The detail API lists the actions the
 workflow allows in the current state (`allowedActions`) and the client renders only those; the
-server re-checks every request. Each control except Refresh PR states its effect in one sentence,
-as a hover/focus tooltip and again in its confirm dialog: Resume says it moves the job without
+server re-checks every request. Each control states its effect in one sentence, as a hover/focus
+tooltip and again in its confirm dialog (Refresh PR has no dialog, only the tooltip): Resume says it moves the job without
 fixing anything, Request rework and Request review round name the next review round (`round + 1`
 of `maxRounds + 1`: a human resume grants that round by raising `maxRounds`), and Cancel says the job ends for good with its worktree and branch kept. `Resume at <stage>` (the `approve` action, labelled by the stage
 it sends the job to) is the primary control only when the approver escalated (`decision.md` says
@@ -831,7 +831,8 @@ verdict, marked ready, CI passing), `ready marking failed` (completed on the ver
 still a draft: run `gh pr ready`, then Refresh PR), `merged`, and `closed`. `ready to merge` is
 orch's record; GitHub's live mergeability is checked only when Merge is clicked. On the board,
 where Refresh PR is allowed (the row's `pr.refreshable`, from `cannotRefreshPr`), the chip is a
-button that runs Refresh PR for that job without opening it; a refusal shows under the chip.
+button that runs Refresh PR for that job without opening it; its result message (which boxes are
+unticked, an unverified head) or a refusal shows under the chip.
 
 **Archive** hides a finished job from the board's default views and nothing else: stage, status,
 `completedAt`, the PR and CI columns, the worktree, the branch, and the artifacts stay as they are,
