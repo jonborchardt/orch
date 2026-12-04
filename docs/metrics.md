@@ -133,6 +133,8 @@ append-only session log (`sessions.jsonl`, decision 2026-11-29-controller-sessio
 `source` and `choice` on `job.resumed`, `job.cancelled`, and `policy.authorized`, and the
 `waitedMs` and `load` on verification events (decision 2026-11-29-verification-wait-and-load).
 Nothing earlier is back-filled or estimated: a value whose field was not recorded is not covered.
+The verification wait and load figures to 2026-12-04 are reported in
+[verification-lock-report.md](verification-lock-report.md).
 
 ### Units
 
