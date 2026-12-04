@@ -9,13 +9,21 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { MergedTicketRow, RunsView, TokenCounts, TrustRow } from '../../src/server/types.ts';
-import { errorText, fetchRuns } from './api.ts';
+import type {
+  MergedTicketRow,
+  RunsHeadline,
+  RunsView,
+  TokenCounts,
+  TrustRow,
+} from '../../src/server/types.ts';
+import { errorText, fetchRepos, fetchRuns } from './api.ts';
 import { elapsedCell, w, weight } from './format.ts';
+import { Pick } from './TicketDetail.tsx';
 
 export const UNAVAILABLE = 'Unavailable';
 
@@ -200,8 +208,109 @@ function TrustTables({ data }: { data: RunsView }) {
   );
 }
 
+const PERIODS = [
+  { value: '7', label: 'Last 7 days' },
+  { value: '30', label: 'Last 30 days' },
+];
+const DAY_MS = 86_400_000;
+
+/** A server-computed rate with its counts. */
+const rate = (x: number | null, n: number, of: number) =>
+  x === null ? UNAVAILABLE : `${pct(x)} (${String(n)} of ${String(of)})`;
+/** A duration, with its coverage when some samples were not recorded. */
+const covered = (ms: number | null, d: { n: number; of: number }) =>
+  ms === null
+    ? UNAVAILABLE
+    : duration(ms) + (d.n < d.of ? ` (${String(d.n)} of ${String(d.of)})` : '');
+
+const HEADLINE_ROWS: [string, keyof RunsHeadline['definitions'], (h: RunsHeadline) => string][] = [
+  [
+    'Unattended rate',
+    'unattended',
+    (h) => rate(h.unattended.rate, h.unattended.n, h.unattended.of),
+  ],
+  [
+    'Interventions by cause',
+    'interventions',
+    (h) =>
+      Object.entries(h.interventions)
+        .map(([cause, n]) => `${cause}: ${String(n)}`)
+        .join(', ') || 'None',
+  ],
+  ['Time to merge (median)', 'timeToMerge', (h) => covered(h.timeToMerge.medianMs, h.timeToMerge)],
+  ['Time to merge (P90)', 'timeToMerge', (h) => covered(h.timeToMerge.p90Ms, h.timeToMerge)],
+  [
+    'Repeat build rate',
+    'repeatBuildRate',
+    (h) => rate(h.repeatBuildRate.rate, h.repeatBuildRate.repeats, h.repeatBuildRate.visits),
+  ],
+  [
+    'Verification wait (median)',
+    'verificationWait',
+    (h) => covered(h.verificationWait.medianMs, h.verificationWait),
+  ],
+  [
+    'Verification wait (P90)',
+    'verificationWait',
+    (h) => covered(h.verificationWait.p90Ms, h.verificationWait),
+  ],
+  [
+    'Verification failure rate',
+    'verificationFailureRate',
+    (h) =>
+      rate(
+        h.verificationFailureRate.rate,
+        h.verificationFailureRate.failed,
+        h.verificationFailureRate.runs,
+      ),
+  ],
+];
+
+function Headline({ headline }: { headline: RunsHeadline }) {
+  return (
+    <TableContainer>
+      <Table aria-label="Headline metrics">
+        <TableBody>
+          {HEADLINE_ROWS.map(([label, key, f]) => (
+            <TableRow key={label}>
+              <TableCell component="th" scope="row">
+                <Tooltip title={headline.definitions[key]} describeChild>
+                  <Box
+                    component="span"
+                    tabIndex={0}
+                    sx={{ cursor: 'help', textDecoration: 'underline dotted' }}
+                  >
+                    {label}
+                  </Box>
+                </Tooltip>
+              </TableCell>
+              <TableCell align="right">{f(headline)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
 export function RunsPage({ refreshMs = 4000 }: { refreshMs?: number }) {
-  const { data, error } = usePolled(fetchRuns, refreshMs);
+  const [repo, setRepo] = useState('');
+  const [days, setDays] = useState('');
+  const [repos, setRepos] = useState<string[]>([]);
+  useEffect(() => {
+    // Without the list the filter still offers every repository together.
+    fetchRepos().then(setRepos, () => undefined);
+  }, []);
+  // The window slides: `since` is taken at each request, and is a parameter, never a shown value.
+  const fetcher = useCallback(
+    () =>
+      fetchRuns(
+        repo || undefined,
+        days ? new Date(Date.now() - Number(days) * DAY_MS).toISOString() : undefined,
+      ),
+    [repo, days],
+  );
+  const { data, error } = usePolled(fetcher, refreshMs);
   const rows: [string, string][] = data
     ? [
         ['Total jobs', String(data.total)],
@@ -220,6 +329,30 @@ export function RunsPage({ refreshMs = 4000 }: { refreshMs?: number }) {
     : [];
   return (
     <Polled label="Runs" error={error} loaded={data !== null}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, my: 1 }}>
+        <Pick
+          size="small"
+          label="Repository"
+          value={repo}
+          onChange={setRepo}
+          options={repos}
+          all="All repositories"
+          width={180}
+        />
+        <Pick
+          size="small"
+          label="Period"
+          value={days}
+          onChange={setDays}
+          options={PERIODS}
+          all="All history"
+        />
+      </Box>
+      {data && <Headline headline={data.headline} />}
+      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1, mb: 3 }}>
+        The period applies to the headline metrics above, by when a job finished. The tables below
+        cover the whole history of the chosen repository.
+      </Typography>
       <TableContainer>
         <Table aria-label="Runs">
           <TableBody>

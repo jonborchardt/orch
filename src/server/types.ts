@@ -16,7 +16,8 @@ export type SafeJob = Omit<Job, 'ownerToken'>;
 export type { Flake };
 // The ticket and controller views the dashboard reads; web/ imports them from here only.
 export type { Area, BlockReason, Priority, TicketStatus, TicketType } from '../core/tickets.ts';
-export type { Metrics } from '../ops/metrics.ts';
+import type { Metrics } from '../ops/metrics.ts';
+export type { Metrics };
 export type { ControllerStatus, RunnerStatus } from '../ops/run.ts';
 export type {
   TicketDetail,
@@ -459,6 +460,25 @@ export interface RunsView {
   trust: { full: TrustRow; fast: TrustRow };
   /** One row per merged ticket, newest merge (the merged job's finish) first. */
   tickets: MergedTicketRow[];
+  /** The only part the route's `since` and `until` narrow. */
+  headline: RunsHeadline;
+}
+
+type Dist = Metrics['timeToMerge'];
+
+/** The headline of `orch metrics` for the request's repository and window (docs/metrics.md). */
+export interface RunsHeadline {
+  unattended: { n: number; of: number; rate: number | null };
+  /** Jobs per intervention cause. */
+  interventions: Record<string, number>;
+  timeToMerge: Dist;
+  /** `repeats / visits` of the build stage; null without a build visit. */
+  repeatBuildRate: { repeats: number; visits: number; rate: number | null };
+  verificationWait: Dist;
+  /** `failed / runs`; null without a run. */
+  verificationFailureRate: { failed: number; runs: number; rate: number | null };
+  /** Each metric's definition, the sentence in docs/metrics.md. */
+  definitions: Record<Exclude<keyof RunsHeadline, 'definitions'>, string>;
 }
 
 export interface MedianMax {

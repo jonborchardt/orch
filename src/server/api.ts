@@ -50,7 +50,7 @@ import {
 import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView } from '../ops/merge-view.ts';
-import { metrics } from '../ops/metrics.ts';
+import { type Metrics, metrics } from '../ops/metrics.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
@@ -106,6 +106,7 @@ import type {
   MergedTicketRow,
   ReadinessView,
   RoundView,
+  RunsHeadline,
   RunsView,
   SafeJob,
   SessionLogView,
@@ -224,11 +225,29 @@ export function timing(xs: readonly (number | null)[]): AgentTiming {
   };
 }
 
+/** The Runs headline's tooltips; tests/analytics.test.ts keeps each sentence in docs/metrics.md. */
+export const HEADLINE_DEFINITIONS: RunsHeadline['definitions'] = {
+  unattended:
+    'Controller-run jobs the controller merged with no intervention, out of finished controller-run jobs.',
+  interventions: 'Finished controller-run jobs per intervention cause; a job may have several.',
+  timeToMerge:
+    'Median and P90 of the time from a job being created to its first verified merge, over completed jobs.',
+  repeatBuildRate:
+    'Build visits that are neither the first build of their job nor a delivery pass, out of all build visits.',
+  verificationWait:
+    'Median and P90 of the time a verification run waited before it started, over the runs that recorded a wait.',
+  verificationFailureRate: 'Verification runs that failed, out of all verification runs.',
+};
+
 /**
  * The Runs section: counts and durations over every job (or one repository identity's), from
- * persisted rows and events.
+ * persisted rows and events. `window` (ISO instants from `parseWindow`) narrows the headline only.
  */
-export function runs(store: Store, repo?: string): RunsView {
+export function runs(
+  store: Store,
+  repo?: string,
+  window: { since?: string | undefined; until?: string | undefined } = {},
+): RunsView {
   const jobs = listJobs(store.db, { repo });
   const eventsOf = latestEventsByJob(
     store.db,
@@ -260,6 +279,27 @@ export function runs(store: Store, repo?: string): RunsView {
     completedPerHour:
       completed.length > 0 && Number.isFinite(hours) && hours > 0 ? completed.length / hours : null,
     ...trust(store, jobs, eventsOf),
+    headline: headline(
+      window.since === undefined && window.until === undefined
+        ? m
+        : metrics(store, { repo, ...window }),
+    ),
+  };
+}
+
+function headline(m: Metrics): RunsHeadline {
+  const build = m.stages.find((s) => s.stage === 'build');
+  const [repeats, visits] = [build?.repeats ?? 0, build?.visits ?? 0];
+  const { failed, runs: total } = m.verification;
+  const { interventions, ...unattended } = m.unattended;
+  return {
+    unattended,
+    interventions,
+    timeToMerge: m.timeToMerge,
+    repeatBuildRate: { repeats, visits, rate: ratio(repeats, visits) },
+    verificationWait: m.verificationWait,
+    verificationFailureRate: { failed, runs: total, rate: ratio(failed, total) },
+    definitions: HEADLINE_DEFINITIONS,
   };
 }
 

@@ -273,7 +273,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (root === 'runs' && !id) {
         const repo = url.searchParams.get('repo') ?? undefined;
         if (repo !== undefined && repo.length > 200) throw new HttpError(400, 'repo too long');
-        send(res, 200, runs(store, repo));
+        const window = parseWindow(
+          url.searchParams.get('since') ?? undefined,
+          url.searchParams.get('until') ?? undefined,
+        );
+        send(res, 200, runs(store, repo, window));
         return;
       }
       if (root === 'agents' && !id) {
