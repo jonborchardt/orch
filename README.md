@@ -199,7 +199,7 @@ base of the job branch (code the job did not write). Onboard a repository once:
 
 ```sh
 cd ~/code/my-app
-orch init --from-package-json      # proposes npm run check / build from package.json; or --command "test=cargo test"
+orch init --from-package-json      # package.json scripts via npm, pnpm, or yarn (by lockfile); plain orch init prints the proposal, also for Cargo, Go, Python
 cat factory.json                   # executables on PATH, argument arrays, no shell strings
 git add factory.json && git commit -m "Add factory verification policy" && git push
 orch init --check                  # READY, or exactly what is missing; plus a readiness grade A-D

@@ -63,12 +63,40 @@ file from the base branch, not from the job's edits. Write it once per repositor
 
 ```sh
 cd ~/code/my-app
-orch init --from-package-json                           # npm scripts: check, else test, lint, typecheck; plus build
+orch init                                               # writes nothing: prints the proposal to review
+orch init --from-package-json                           # package.json scripts: check, else test, lint, typecheck; plus build
 orch init --command "test=cargo test" --command "lint=cargo clippy"   # or name the checks yourself
 ```
 
-Use one of the two forms. Nothing is executed or committed; the command writes `factory.json` and
-tells you to review it. A good policy:
+Use one of the two writing forms. Nothing is executed or committed; the command writes
+`factory.json` and tells you to review it.
+
+With `package.json`, the package manager is detected from the lockfile at the root:
+`pnpm-lock.yaml` gives `pnpm run <script>`, `yarn.lock` gives `yarn run <script>`, anything else
+`npm run <script>`. pnpm and yarn also get an `install` check first
+(`pnpm install --frozen-lockfile`; yarn uses `--immutable` when `.yarnrc.yml` exists).
+
+**A repository without `package.json`.** With `Cargo.toml`, `go.mod`, or `pyproject.toml` at the
+root, plain `orch init` prints a proposal and writes nothing. In a Rust repository:
+
+```text
+Proposal to review (cargo, detected from the files at the repository root): test: cargo test;
+build: cargo build. Accept it with: orch init --command "test=cargo test" --command "build=cargo build",
+or specify each check with --command "<id>=<executable> [args...]" ... Nothing was written.
+Agent sessions may not run cargo, which the checks run: add
+{"repoAllowedTools":{"github.com/you/my-app":["Bash(cargo *)"]}} to <config>/factory.json (or the
+rules to "extraAllowedTools" for every repository).
+```
+
+Go gets `go test ./...` and `go build ./...`; Python gets `python -m pytest`. The proposal is a
+guess from a file name: change it if your project tests another way (`pytest` through `uv`,
+`cargo clippy`, a Makefile). To accept it, run the printed `orch init --command ...` line; no flag
+writes a non-`package.json` proposal for you. Then add the printed `repoAllowedTools` setting to
+the file it names (your own configuration, not the repository's `factory.json`), so the agents may
+run the same executable the checks run. The defaults already cover `npm`, `npx`, and `node`; pnpm
+and yarn need the line too.
+
+A good policy:
 
 - has at least one required check that runs the tests. The evidence `orch` collects is only as
   good as these checks;
