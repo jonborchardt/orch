@@ -10,15 +10,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
 import { OrchError } from '../src/core/errors.ts';
-import { databasePath, migrationsDir } from '../src/core/paths.ts';
+import { databasePath, migrationsDir, shippedMigrations } from '../src/core/paths.ts';
 import { openStoreWithBackup, readArchive, restoreBackup } from '../src/ops/backup.ts';
 import { openStore } from '../src/storage/client.ts';
 import { homePaths, orch, orchAsync, tempDir } from './helpers.ts';
 
-const shipped = readdirSync(migrationsDir(), { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .map((d) => d.name)
-  .sort();
+const shipped = shippedMigrations().sort();
 const [FIRST = ''] = shipped;
 const FUTURE = '29990101000000_future';
 

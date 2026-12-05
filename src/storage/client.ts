@@ -2,7 +2,7 @@
  * The only module that touches the SQLite driver. Opens the shared database, applies pragmas,
  * and runs any outstanding committed migrations. Never resets or recreates an existing database.
  */
-import { mkdirSync, readdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -10,7 +10,14 @@ import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 
 import { requireKnownMigrations } from '../core/backup.ts';
-import { databasePath, migrationsDir, type RuntimePaths, runtimePaths } from '../core/paths.ts';
+import {
+  databasePath,
+  migrationsDir,
+  type RuntimePaths,
+  runtimePaths,
+  shippedMigrations,
+} from '../core/paths.ts';
+import { recordedMigrations } from './backup.ts';
 
 export type Db = NodeSQLiteDatabase;
 
@@ -19,18 +26,6 @@ export interface Store {
   paths: RuntimePaths;
   file: string;
   close(): void;
-}
-
-/** Migration names recorded in the database, in order; empty for a new database. */
-function recordedMigrations(client: DatabaseSync): string[] {
-  const table = client
-    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'")
-    .get();
-  if (!table) return [];
-  return client
-    .prepare('SELECT name FROM __drizzle_migrations WHERE name IS NOT NULL ORDER BY id')
-    .all()
-    .map((r) => String(r['name']));
 }
 
 /**
@@ -51,12 +46,10 @@ export function openStore(
   // opening the same database must wait for it rather than fail with "database is locked".
   client.exec('PRAGMA busy_timeout = 5000');
   try {
-    const shipped = readdirSync(migrations, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name);
-    const recorded = new Set(recordedMigrations(client));
-    requireKnownMigrations([...recorded], shipped, file);
-    if (recorded.size > 0 && shipped.some((m) => !recorded.has(m))) beforeMigrate?.();
+    const shipped = shippedMigrations(migrations);
+    const recorded = recordedMigrations(client);
+    requireKnownMigrations(recorded, shipped, file);
+    if (recorded.length > 0 && shipped.some((m) => !recorded.includes(m))) beforeMigrate?.();
   } catch (err) {
     client.close();
     throw err;

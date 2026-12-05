@@ -48,6 +48,7 @@ import {
   preMigrationBackupPath,
   type RuntimePaths,
   runtimePaths,
+  shippedMigrations,
   verifyLockPath,
 } from '../core/paths.ts';
 import { decodeTar, encodeTar } from '../core/tar.ts';
@@ -394,12 +395,6 @@ function refuseActive(paths: RuntimePaths): void {
     throw new ValidationError(
       `Refusing to restore: orch verify runs for ${paths.data} (PID ${String(holder.pid)}).`,
     );
-}
-
-function shippedMigrations(): string[] {
-  return readdirSync(migrationsDir(), { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name);
 }
 
 export function restoreBackup(

@@ -20,6 +20,18 @@ export function snapshotDatabase(source: string, target: string): void {
   }
 }
 
+/** Migration names recorded in the database, in order; empty for a new database. */
+export function recordedMigrations(db: DatabaseSync): string[] {
+  const table = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'")
+    .get();
+  if (!table) return [];
+  return db
+    .prepare('SELECT name FROM __drizzle_migrations WHERE name IS NOT NULL ORDER BY id')
+    .all()
+    .map((r) => String(r['name']));
+}
+
 export interface SnapshotFacts {
   /** `PRAGMA integrity_check`'s first line: 'ok' when sound. */
   integrity: string;
@@ -53,12 +65,7 @@ export function inspectSnapshot(file: string): SnapshotFacts {
         db.prepare(`SELECT count(*) AS n FROM "${t.replaceAll('"', '""')}"`).get()?.['n'],
       );
     }
-    const migrations = tables.includes('__drizzle_migrations')
-      ? db
-          .prepare('SELECT name FROM __drizzle_migrations WHERE name IS NOT NULL ORDER BY id')
-          .all()
-          .map((r) => String(r['name']))
-      : [];
+    const migrations = recordedMigrations(db);
     // The oldest schemas have an artifacts table without hashes: nothing to compare there.
     const hashed =
       tables.includes('artifacts') &&
