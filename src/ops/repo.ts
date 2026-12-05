@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 import { ValidationError } from '../core/errors.ts';
+import { canonicalPath } from '../core/paths.ts';
 import type { Stage, Status } from '../core/workflow.ts';
 import {
   checkoutIdentity,
@@ -21,6 +22,7 @@ import {
   primaryCheckout,
   type RepoInfo,
 } from '../git/repo.ts';
+import { tryGit } from '../git/run.ts';
 import type { Store } from '../storage/client.ts';
 import { type Auth, listJobs, setRepo } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
@@ -53,13 +55,19 @@ export interface JobRepository {
  * resolves to its primary checkout, so the job records that checkout and its branch as the base,
  * and the worktree stays free to be adopted. A primary checkout resolves to itself.
  */
-export function jobRepository(path: string, base?: string): JobRepository {
+export function jobRepository(path: string, base?: string, commonDir?: string): JobRepository {
   const here = describeRepo(path);
-  const repo =
-    checkoutIdentity(here.root)?.kind === 'worktree'
-      ? describeRepo(primaryCheckout(here.root))
-      : here;
+  const repo = linkedWorktree(here.root, commonDir)
+    ? describeRepo(primaryCheckout(here.root))
+    : here;
   return { repo, base: base ?? repo.currentBranch };
+}
+
+/** Whether `root` is a linked worktree; one Git run instead of three when its common dir is known. */
+function linkedWorktree(root: string, commonDir: string | undefined): boolean {
+  if (commonDir === undefined) return checkoutIdentity(root)?.kind === 'worktree';
+  const gitDir = tryGit(root, 'rev-parse', '--absolute-git-dir');
+  return gitDir !== undefined && canonicalPath(gitDir) !== commonDir;
 }
 
 export interface Checkout {
@@ -228,6 +236,13 @@ export interface RepoCheckout {
   checkout: string | null;
   /** Why there is no checkout; null when there is one. */
   reason: string | null;
+  /** The primary checkout as `repoCheckout` described it; null when there is no checkout. */
+  repo: RepoInfo | null;
+  /**
+   * The row's controller scope, from what was already resolved: `runnerScope(checkout)` when
+   * there is a checkout, else `repoScope(identity, null)`.
+   */
+  scope: RunnerScope | null;
 }
 
 /**
@@ -244,32 +259,42 @@ export function repoCheckout(
     .filter((r) => r.repo === identity)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
     .map((r) => r.repoPath);
-  const candidate = [...new Set(paths)].find((p) => localRepoKey(p) !== undefined) ?? null;
+  let candidate: string | null = null;
+  let commonDir = '';
+  for (const p of new Set(paths)) {
+    const key = localRepoKey(p);
+    if (key === undefined) continue;
+    [candidate, commonDir] = [p, key];
+    break;
+  }
+  const none = { checkout: null, repo: null, scope: repoScope(identity, null) };
   if (candidate === null) {
     return {
       candidate,
-      checkout: null,
+      ...none,
       reason:
         paths.length === 0
           ? 'no ticket or job records a checkout of it'
           : 'no recorded checkout of it exists here any more',
     };
   }
-  const { repo } = jobRepository(candidate);
+  const { repo } = jobRepository(candidate, undefined, commonDir);
   if (repo.identity !== identity) {
     return {
       candidate,
-      checkout: null,
+      ...none,
       reason: `its newest recorded checkout ${candidate} is now ${repo.identity}`,
     };
   }
-  return { candidate, checkout: repo.root, reason: null };
+  // A linked worktree shares its primary checkout's common directory, so this is runnerScope(root).
+  const scope = scopeOf(repo.remote ?? commonDir, commonDir);
+  return { candidate, checkout: repo.root, reason: null, repo, scope };
 }
 
 /**
  * Which controller slots count for the repositories `identities` (`orch metrics --repo`): the
- * unscoped slot, and each identity's slot as its Repos row resolves it (`repoCheckout`, then
- * `repoScope`). `unresolved` names each identity no slot can be found for.
+ * unscoped slot, and each identity's slot as its Repos row resolves it (`repoCheckout`).
+ * `unresolved` names each identity no slot can be found for.
  */
 export function repoSlots(
   rows: Parameters<typeof repoCheckout>[0],
@@ -280,7 +305,7 @@ export function repoSlots(
   for (const identity of identities) {
     let scope: RunnerScope | null;
     try {
-      scope = repoScope(identity, repoCheckout(rows, identity).checkout);
+      scope = repoCheckout(rows, identity).scope;
     } catch {
       // A checkout that does not answer Git: resolved by identity alone, as its Repos row is.
       scope = repoScope(identity, null);

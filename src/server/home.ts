@@ -103,17 +103,19 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
 const WEEK_MS = 7 * 86_400_000;
 
 /**
- * One row's checkout, controller scope, and readiness. A checkout that stops answering Git makes
- * only its own row say so; the other rows are still read.
+ * One row's checkout, controller scope, and readiness, describing the repository once: scope and
+ * readiness reuse what `repoCheckout` resolved. A checkout that stops answering Git makes only its
+ * own row say so; the other rows are still read.
  */
 function readCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: string) {
   try {
-    const { checkout, reason } = repoCheckout(recorded, identity);
+    const { checkout, reason, repo, scope } = repoCheckout(recorded, identity);
     return {
       checkout,
       reason,
-      scope: repoScope(identity, checkout),
-      readiness: checkout === null ? null : checkReadiness(checkout),
+      scope,
+      readiness:
+        repo === null ? null : checkReadiness(repo.root, undefined, repo.currentBranch, repo.root),
     };
   } catch (err) {
     return {
