@@ -304,7 +304,10 @@ never a permission bypass. A repository whose builder needs other tools (`pnpm`,
 repository identity), added to the defaults; `orch init --check` names any check executable the
 list does not cover. `"maxJobsInFlight"` (keyed by repository identity, 1 or 2, default 1) turns
 on CI overlap for that repository's `orch start --repo`; the first use is a watched run
-([docs/operations.md](docs/operations.md#ci-overlap)). A Windows
+([docs/operations.md](docs/operations.md#ci-overlap)). It stays opt-in: its evaluation did not
+accept the throughput gain, and a second Claude session per controller is not built
+([report](docs/ci-overlap-report.md),
+[decision](docs/decisions/2026-12-05-ci-overlap-stays-opt-in.md)). A Windows
 `claude.cmd` shim is refused, because the prompt cannot be passed through `cmd.exe` safely.
 Details and an example: [docs/workflow.md](docs/workflow.md#claude-code-configuration).
 
