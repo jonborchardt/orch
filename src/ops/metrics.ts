@@ -24,7 +24,7 @@ import type { RuntimePaths } from '../core/paths.ts';
 import { repoSlots } from './repo.ts';
 import { RUNNER_SESSION } from './run.ts';
 import { readSessionLog, runnerSlots, type SessionLogEntry } from './runner-state.ts';
-import { median, p90, span, terminalAt } from './stats.ts';
+import { median, p70, p90, span, terminalAt } from './stats.ts';
 import { repoFilter } from './tickets.ts';
 import { ENDS, type StageVisit, visits } from './usage.ts';
 
@@ -157,6 +157,22 @@ export interface OverlapGroup {
   repeated: number;
 }
 
+/** One effort value's merged ticket jobs: the estimate against start-to-merge time (docs/metrics.md). */
+export interface EffortRow {
+  /** The ticket's current effort, in days of 24 hours. */
+  effort: number;
+  estimateHours: number;
+  /** Merged ticket jobs at this effort. */
+  m: number;
+  /** Of those, the ones with both `startedAt` and `completedAt`: the samples. */
+  n: number;
+  medianMs: number | null;
+  /** Nearest rank. */
+  p70Ms: number | null;
+  /** Samples that took no longer than the estimate. */
+  within: number;
+}
+
 export interface Metrics {
   filters: Required<{ [K in keyof MetricsFilter]: MetricsFilter[K] | null }>;
   /** The cohort: finished jobs matching the filters. */
@@ -251,6 +267,8 @@ export interface Metrics {
     /** By the UTC week (its Monday) of the corrected job's merge, over that week's merged jobs. */
     byPeriod: Record<string, CorrectiveRates>;
   };
+  /** Effort against actual, ascending by effort; a row only for an effort with merged ticket jobs. */
+  effort: EffortRow[];
 }
 
 const JOB_EVENTS = [
@@ -681,6 +699,40 @@ function correctives(store: Store, ids: ReadonlySet<string>): Metrics['correctiv
   };
 }
 
+/**
+ * Effort against actual: one sample per merged ticket job among `completed`, its `startedAt` to
+ * `completedAt` against its ticket's current effort.
+ */
+function efforts(
+  store: Store,
+  completed: readonly Job[],
+  eventsOf: (j: Job) => readonly Event[],
+): EffortRow[] {
+  const effortOf = new Map(allTickets(store.db).map((t) => [t.id, t.effort]));
+  const by = new Map<number, (number | null)[]>();
+  for (const j of completed) {
+    const effort = j.ticketId === null ? undefined : effortOf.get(j.ticketId);
+    if (effort === undefined || !eventsOf(j).some(deliveredTicketMerge)) continue;
+    const ms = j.startedAt === null ? null : span(j.startedAt, j.completedAt);
+    by.set(effort, [...(by.get(effort) ?? []), ms]);
+  }
+  return [...by]
+    .sort(([a], [b]) => a - b)
+    .map(([effort, samples]) => {
+      const xs = samples.filter((x) => x !== null);
+      const estimateMs = effort * 24 * 3_600_000;
+      return {
+        effort,
+        estimateHours: effort * 24,
+        m: samples.length,
+        n: xs.length,
+        medianMs: median(xs),
+        p70Ms: p70(xs),
+        within: xs.filter((x) => x <= estimateMs).length,
+      };
+    });
+}
+
 const ISO = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
 /**
@@ -1070,5 +1122,6 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     failureByLoad: { buckets, n: loaded, of: runs.length },
     overlap: overlaps(completed, eventsOf),
     correctives: correctives(store, ids),
+    effort: efforts(store, completed, eventsOf),
   };
 }

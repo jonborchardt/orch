@@ -58,7 +58,7 @@ area, a dependency cycle, a closed ticket); exit 3 is no such id.
    area step 3 chose):
 
    ```sh
-   orch ticket add "<title>" --type bug --area web --priority P2 --effort 0.5 \
+   orch ticket add "<title>" --type bug --area web --priority P2 --effort 0.075 \
      --classified auto --depends-on 7 --related 12 --body-file - --json <<'EOF'
    ## What
    ...
@@ -91,26 +91,29 @@ No other question is ever asked.
 `effort` is how long the factory will take on the ticket, start to merge, in elapsed wall-clock time: not human
 engineering effort. It is stored in days where **one day is 24 hours**. Estimate in hours, then convert:
 
-1. Start from the fixed cost every ticket pays, about 0.8 h as measured on orch's own queue: worktree, spec, the
-   repository's verification runs, CI, reviews, approval, PR.
-2. Add the work itself: how much there is to write, how many files and subsystems it crosses, the new tests it
-   needs, rendered UI (four more reviewers), and the risk of a failed verification or a review rework round (each
-   costs about another 0.5 h).
+1. Start from what every ticket pays whatever its size: worktree, spec, the repository's verification runs, CI,
+   reviews, approval, PR. As measured on orch's own queue this dominates: a typical ticket merges in 1 to 2 hours
+   at every scale value, and the smallest in about half an hour.
+2. Add the work itself only when it stands out: several subsystems, a schema change, rendered UI (four more
+   reviewers), or a likely failed verification or review rework round (each costs roughly another half hour).
 3. Pick the **smallest scale value that 7 of 10 such tickets would finish within**: not the best case, not the worst.
 
 | effort | hours | typical ticket |
 | --- | --- | --- |
-| `0.05` | 1.2 | prose, docs, a label, a one-line fix: almost nothing beyond the fixed cost |
-| `0.075` | 1.8 | a small change in one place with a test |
-| `0.1` | 2.4 | an ordinary bug or feature in one subsystem; the default when unsure |
-| `0.15` | 3.6 | crosses subsystems (CLI + server + UI), a schema change, or rework is likely |
-| `0.25` | 6 | large or risky: new workflow rules, concurrency, a new subsystem |
-| `0.5` | 12 | several of those at once; consider splitting |
-| `1, 2, 3, 5` | 24+ | only when the user says so |
+| `0.05` | 1.2 | prose, docs, a label, a one-line fix |
+| `0.075` | 1.8 | an ordinary bug or feature; the default when unsure, and what `orch` stores when no effort is given |
+| `0.1` | 2.4 | crosses subsystems (CLI + server + UI), a schema change, or rework is likely |
+| `0.15` | 3.6 | large or risky: new workflow rules, concurrency, a new subsystem |
+| `0.25` | 6 | several of those at once; consider splitting |
+| `0.5, 1, 2, 3, 5` | 12+ | only when the user says so |
 
-Measured on 41 completed tickets of orch's own queue (calibration, not a fact about this repository): half finished within 1.5 h, 73% within 2.4 h, 83% within 3.6 h, and the slowest
-four took 6 to 11 h. Nothing finishes in under half an hour. One glance at the request is the whole estimate: no
-arithmetic in the reply, no reading code.
+Measured on 193 completed jobs of orch's own queue since 2026-11-25 (calibration, not a fact about this
+repository): the median estimate was 11 times the actual time, 89% of tickets were estimated at twice the actual
+or more, and 3% took longer than estimated. Whatever the estimate (1.2 h to 48 h), the actual median was 0.4 to
+1.7 h and the 7-of-10 value 0.5 to 2.3 h, so the rows above sit where the measured time is, not where the work
+feels big. Refresh this table from data, never from argument: `orch metrics --since <date>` prints "Effort
+against actual", the median and 7-of-10 time per effort value. One glance at the request is the whole estimate:
+no arithmetic in the reply, no reading code.
 
 ## The body
 
