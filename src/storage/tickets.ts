@@ -469,6 +469,17 @@ export interface LifecycleInput extends TicketWrite {
   tickAll?: boolean | undefined;
 }
 
+/** Refuse marking `id` a duplicate of itself, of a missing ticket (NotFoundError), or of a duplicate. */
+function assertDuplicateTarget(tx: Db, id: number, of: number): void {
+  if (of === id) throw new ValidationError('A ticket cannot duplicate itself.');
+  const original = getTicket(tx, of);
+  if (original.status === 'duplicate') {
+    throw new ValidationError(
+      `${ticketKey(of)} is itself a duplicate of ${ticketKey(original.duplicateOf ?? 0)}; point at that.`,
+    );
+  }
+}
+
 /**
  * Move a ticket through its status machine. A ticket is not closed while a job is still working
  * on it (finish or cancel the job first), and never by a job finishing: closing is this explicit
@@ -501,13 +512,7 @@ export function ticketLifecycle(
     if (action === 'duplicate') {
       if (input.of === undefined)
         throw new ValidationError('duplicate needs the ticket it duplicates');
-      if (input.of === id) throw new ValidationError('A ticket cannot duplicate itself.');
-      const original = getTicket(tx, input.of);
-      if (original.status === 'duplicate') {
-        throw new ValidationError(
-          `${ticketKey(input.of)} is itself a duplicate of ${ticketKey(original.duplicateOf ?? 0)}; point at that.`,
-        );
-      }
+      assertDuplicateTarget(tx, id, input.of);
       patch.duplicateOf = input.of;
     }
     return {
@@ -812,6 +817,36 @@ export function releaseTicketForCancel(
     payload: { from: 'in-progress', to: 'open', job: jobId, note },
   };
   applyTicket(tx, ticket, { status: 'open' }, [event], actor, ts);
+}
+
+/**
+ * Inside the transaction that cancels `jobId` on a `duplicate` answer: close its in-progress
+ * ticket as a duplicate of `of` instead of reopening it, so no controller runs it again (decision
+ * 2026-12-05-duplicate-choice-closes-the-ticket). A bad `of` throws and the cancel rolls back.
+ * Any other ticket is left as it is.
+ */
+export function closeTicketAsDuplicateForCancel(
+  tx: Db,
+  ticketId: number,
+  of: number,
+  jobId: string,
+  reason: string | undefined,
+  actor: string | null,
+  ts: string,
+): void {
+  const ticket = getTicket(tx, ticketId);
+  if (ticket.status !== 'in-progress') return;
+  // An answer naming a ticket that is not there is a refused answer, not a missing job (exit 3).
+  if (tx.select().from(tickets).where(eq(tickets.id, of)).get() === undefined) {
+    throw new ValidationError(`No ticket ${ticketKey(of)} to be a duplicate of.`);
+  }
+  assertDuplicateTarget(tx, ticketId, of);
+  const note = `job ${jobId} was cancelled as a duplicate${reason ? `: ${reason}` : ''}`;
+  const event = {
+    type: 'ticket.duplicate-marked',
+    payload: { from: 'in-progress', to: 'duplicate', of, job: jobId, note },
+  };
+  applyTicket(tx, ticket, { status: 'duplicate', duplicateOf: of }, [event], actor, ts);
 }
 
 /**
