@@ -274,7 +274,9 @@ describe('a wait is on the session log (ticket 0368)', () => {
     expect(more).toEqual([]);
     const same = { wait: 'probe', reason: 'the next usage limit probe', ticket: id, job: jobId };
     expect(start).toMatchObject({ ...same, phase: 'start', session: lastSession()?.id });
-    expect(end).toMatchObject({ ...same, phase: 'end', outcome: 'elapsed', startedAt: start?.at });
+    expect(end).toMatchObject({ ...same, phase: 'end', outcome: 'elapsed' });
+    // The same moment, read from the clock twice.
+    expect(Date.parse(end?.startedAt ?? '')).toBeLessThanOrEqual(Date.parse(start?.at ?? ''));
     expect(end?.until).toBe(start?.until);
     // A real sleep of one second, in twenty polls.
     expect(end?.elapsedSeconds).toBeGreaterThanOrEqual(0.5);

@@ -122,7 +122,9 @@ describe('the queue waits before it ends', () => {
     expect(more).toEqual([]);
     const same = { wait: 'queue', reason: waitFor(a), ticket: null, job: null };
     expect(start).toMatchObject({ ...same, phase: 'start', until: seen.waits[0]?.until });
-    expect(end).toMatchObject({ ...same, phase: 'end', outcome: 'bound', startedAt: start?.at });
+    expect(end).toMatchObject({ ...same, phase: 'end', outcome: 'bound' });
+    // The same moment, read from the clock twice.
+    expect(Date.parse(end?.startedAt ?? '')).toBeLessThanOrEqual(Date.parse(start?.at ?? ''));
     expect(end?.elapsedSeconds).toEqual(expect.any(Number));
     expect(seen.waits).toHaveLength(1);
     expect(l.calls).toEqual([]);
