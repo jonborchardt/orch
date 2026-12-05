@@ -4,9 +4,12 @@
  * 2026-11-25-readiness-grade-is-advice).
  */
 
-/** Each fact is true, false, or null when orch could not find out (GitHub not asked or no answer). */
+/**
+ * Each fact is true, false, or null when orch could not find out (GitHub not asked or no answer,
+ * or no check name shows whether tests run). Null is never credit.
+ */
 export interface ReadinessFacts {
-  /** The trusted verification policy is ready and has a required check that runs tests. */
+  /** Local test execution (`localTests`): a required check of the ready trusted policy runs tests. */
   policyTest: boolean | null;
   /** GitHub requires at least one status check on the base branch. */
   requiredChecks: boolean | null;
@@ -18,11 +21,22 @@ export interface ReadinessFacts {
 
 export type ReadinessFact = keyof ReadinessFacts;
 
+export type FactState = 'yes' | 'no' | 'unknown';
+
+/** One fact as a reader sees it; every surface prints these and repeats no rule. */
+export interface FactReport {
+  fact: ReadinessFact;
+  label: string;
+  state: FactState;
+}
+
 export interface ReadinessGrade {
   letter: 'A' | 'B' | 'C' | 'D';
   /** Facts that are true, out of four. */
   met: number;
   facts: ReadinessFacts;
+  /** One entry per fact, in a fixed order: local tests, required checks, up to date, protection. */
+  report: FactReport[];
   /** One line per fact that is not met, then one for uncovered executables. */
   advice: string[];
   /** Check executables the repository's agent sessions may not run; non-empty caps the grade at B. */
@@ -41,12 +55,25 @@ export interface PermissionGap {
 
 const ADVICE: Record<ReadinessFact, string> = {
   policyTest:
-    'Commit a factory.json with a required check whose id or arguments contain "test" or "check" (orch init --command "test=npm test").',
+    'Commit a factory.json with a required check named or invoking "test" (orch init --command "test=npm test").',
   requiredChecks:
     'Require at least one status check on the base branch (branch protection or a ruleset).',
   upToDate: 'Require branches to be up to date before merging on the base branch.',
   protection: 'Protect the base branch with branch protection or a ruleset.',
 };
+
+const LABEL: Record<ReadinessFact, string> = {
+  policyTest: 'local tests',
+  requiredChecks: 'required checks',
+  upToDate: 'up to date',
+  protection: 'protection',
+};
+
+/** Why a fact is unknown: only the GitHub facts are GitHub's to answer. */
+const unknown = (f: ReadinessFact): string =>
+  f === 'policyTest'
+    ? 'unknown: no required check name shows whether tests run'
+    : 'unknown: GitHub did not say';
 
 const FACTS = Object.keys(ADVICE) as ReadinessFact[];
 
@@ -65,19 +92,37 @@ export function gradeReadiness(facts: ReadinessFacts, gap?: PermissionGap): Read
   const met = FACTS.filter((f) => facts[f] === true).length;
   const uncovered = gap?.uncovered ?? [];
   const advice = FACTS.filter((f) => facts[f] !== true).map((f) =>
-    facts[f] === null ? `${ADVICE[f]} (unknown: GitHub did not say)` : ADVICE[f],
+    facts[f] === null ? `${ADVICE[f]} (${unknown(f)})` : ADVICE[f],
   );
+  const state = (v: boolean | null): FactState => (v === null ? 'unknown' : v ? 'yes' : 'no');
   if (gap && uncovered.length > 0) advice.push(gapAdvice(gap));
   return {
     letter: met === 4 && uncovered.length === 0 ? 'A' : met >= 3 ? 'B' : met === 2 ? 'C' : 'D',
     met,
     facts,
+    report: FACTS.map((f) => ({ fact: f, label: LABEL[f], state: state(facts[f]) })),
     advice,
     uncovered,
   };
 }
 
-/** Whether a check looks like it runs tests: its id or an argument contains "test" or "check". */
-export function runsTests(check: { id: string; args: readonly string[] }): boolean {
-  return [check.id, ...check.args].some((s) => /test|check/i.test(s));
+/** Whether a check's name shows it runs tests: its id or an argument has the token "test" or "tests". */
+function runsTests(check: { id: string; args: readonly string[] }): boolean {
+  return [check.id, ...check.args].some((s) =>
+    s.split(/[^a-z0-9]+/i).some((t) => /^tests?$/i.test(t)),
+  );
+}
+
+/**
+ * The local-tests fact from the ready trusted policy's commands (none when it is not ready). A
+ * name can show that a check runs tests, never that it does not: true when a required check
+ * matches, null (unknown) when there are required checks and none does, false with none
+ * (decision 2026-12-05-readiness-reports-three-facts).
+ */
+export function localTests(
+  commands: readonly { id: string; args: readonly string[]; required: boolean }[],
+): boolean | null {
+  const required = commands.filter((c) => c.required);
+  if (required.length === 0) return false;
+  return required.some(runsTests) ? true : null;
 }

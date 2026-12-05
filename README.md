@@ -207,12 +207,15 @@ orch init --check --run            # also run the policy once on the base branch
 orch factory config merge enable --repo ~/code/my-app   # let orch merge this repository's verified PRs (shows the grade)
 ```
 
-The readiness grade counts four facts: the policy has a required check that runs tests (its id or
-arguments contain `test` or `check`), and, read with `gh` when origin is on github.com, the base
-branch requires status checks, requires branches to be up to date, and is
-protected. (A merge queue rule already on the branch counts as up to date, but orch cannot merge
-through a queue, so do not enable one for it.) A = 4, B = 3, C = 2, D = 0 or 1; a fact GitHub would not answer is unknown and never
-counts. `orch factory config merge` and the dashboard's Merge dialog show the same grade. It is
+The readiness grade counts four facts, and `orch init --check` prints each on its own line as
+`yes`, `no`, or `unknown`. `local tests`: the policy has a required check named or invoking `test`
+(`test`, `npm test`, `run test:unit`, `go test ./...`); when no required check's name shows it
+(`typecheck`, `lint`, `format:check`, `build`, even `check`), orch cannot tell and says `unknown`.
+Read with `gh` when origin is on github.com: `required checks` (the base branch requires status
+checks), `up to date` (it requires branches to be up to date), and `protection`. (A merge queue
+rule already on the branch counts as up to date, but orch cannot merge through a queue, so do not
+enable one for it.) A = 4, B = 3, C = 2, D = 0 or 1; an unknown fact never counts.
+`orch factory config merge` and the dashboard's Merge dialog show the same grade and facts. It is
 advice only: it never changes an exit code, a gate, or a merge.
 
 ```json
