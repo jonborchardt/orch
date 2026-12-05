@@ -76,24 +76,24 @@ says `detected`: the base could have moved between the check and the merge, and 
 afterwards by comparing trees; a mismatch is recorded as an unverified merge and the ticket stays
 open.
 
-## Who it's for, and who it isn't
+## Who it isn't for
 
-Choose something else for parallel tickets within one repository (`orch` works one
-ticket at a time per repository, two with opt-in CI overlap), live steering (it never messages a running session), a team
-tracker (the queue is local and single-user), other agents or hosts (Claude Code and GitHub only),
+Choose something else for parallel tickets within one repository (`orch` works one ticket at a
+time per repository, two with opt-in CI overlap), live steering (it never messages a running
+session), a team tracker (the queue is local and single-user), other agents or hosts (Claude Code and GitHub only),
 a weak test suite (the evidence is only as good as the checks), or large, ambiguous work (tickets
 must be small enough to specify).
 
-| category                   | who decides the steps   | who runs the checks                     | what stops a wrong merge                  | what runs unattended            |
-| -------------------------- | ----------------------- | --------------------------------------- | ----------------------------------------- | ------------------------------- |
-| Cloud, tracker, OSS agents | the agent               | the agent, then CI                      | branch protection and human review        | one task, up to a PR            |
-| Claude Code, worktree GUIs | the person and agent    | the agent, or the person                | human review                              | the sessions a person watches   |
-| Spec frameworks            | a written procedure     | the agent                               | human review                              | one feature's steps             |
-| Review bots                | (comment only)          | an LLM reading the diff                 | a person acting on comments               | a review per PR                 |
-| Merge queues               | (merge only)            | CI, on the merged result                | the queue's test of the merged result     | merging approved PRs            |
-| Gas Town                   | agents, from procedures | the merging agent                       | the merging agent's judgement             | a daemon and supervising agents |
-| AO                         | an orchestrating agent  | GitHub                                  | a person asks for each merge              | many sessions, under a daemon   |
-| `orch`                     | code                    | `orch`, pinned to a commit, then GitHub | code: exact-head merge, verified evidence | a backlog, drained to merged    |
+| category                   | who decides the steps   | who runs the checks                     | what stops a wrong merge                  | what runs unattended             |
+| -------------------------- | ----------------------- | --------------------------------------- | ----------------------------------------- | -------------------------------- |
+| Cloud, tracker, OSS agents | the agent               | the agent, then CI                      | branch protection and human review        | one task, up to a PR             |
+| Claude Code, worktree GUIs | the person and agent    | the agent, or the person                | human review                              | the sessions a person watches    |
+| Spec frameworks            | a written procedure     | the agent                               | human review                              | one feature's steps              |
+| Review bots                | (comment only)          | an LLM reading the diff                 | a person acting on comments               | a review per PR                  |
+| Merge queues               | (merge only)            | CI, on the merged result                | the queue's test of the merged result     | merging approved PRs             |
+| Gas Town                   | agents, from procedures | the merging agent                       | the merging agent's judgement             | a daemon and supervising agents  |
+| AO                         | an orchestrating agent  | GitHub                                  | a person asks for each merge              | many sessions, under a daemon    |
+| `orch`                     | code                    | `orch`, pinned to a commit, then GitHub | code: exact-head merge, verified evidence | a backlog, to merged if opted in |
 
 Dated (2026-11-20 to 2026-11-25), sourced, marked demonstrated or claimed, and per category:
 [docs/landscape.md](docs/landscape.md).
@@ -105,7 +105,8 @@ Dated (2026-11-20 to 2026-11-25), sourced, marked demonstrated or claimed, and p
   readiness ([docs/tickets.md](docs/tickets.md)).
 - **Autonomous ticket execution.** `orch start` works the ready queue in the foreground, one
   ticket at a time (one controller per repository may run at once), continuing a stranded
-  in-progress ticket (its job released) before a new one, launching `claude -p "/factory <job>"` for each job.
+  in-progress ticket (its job released) before a new one, launching `claude -p "/factory <job>"`
+  for each job.
 - **Independent review and rework.** A spec challenger, a simplifier, three always-on reviewers
   (security, correctness, code quality) plus three UI reviewers when the diff renders UI, and an
   approver; findings send the job back to build, within a budget.
@@ -439,8 +440,8 @@ orch status                     # one block per controller
 orch stop --repo ~/src/api      # stop, stop next, and resume take --repo when several exist
 ```
 
-Each still works one ticket at a time (two with CI overlap on for its repository), and a second controller for the same repository (another
-clone or a worktree included) is refused, as is `orch start` for the whole queue while any other
+Each still works one ticket at a time (two with CI overlap on for its repository), and a second
+controller for the same repository (another clone or a worktree included) is refused, as is `orch start` for the whole queue while any other
 runs. What changes when two run (decision
 [2026-11-25-one-controller-per-repository](docs/decisions/2026-11-25-one-controller-per-repository.md)):
 
@@ -459,8 +460,8 @@ runs. What changes when two run (decision
 
 Each limit is the price of a guarantee ([why](docs/operations.md#intentional-limitations)): one
 ticket (two with CI overlap, opt-in) and one headless `claude -p` session at a time per
-repository, never steered, keeps evidence pinned to each job's own head; no daemon means no hidden state outlives a command; bounded retries and no adoption of
-surviving processes make every stop explicit; GitHub only, through `gh`, gives one source for
+repository, never steered, keeps evidence pinned to each job's own head; no daemon means no
+hidden state outlives a command; bounded retries and no adoption of surviving processes make every stop explicit; GitHub only, through `gh`, gives one source for
 checks and the merge (one automatic re-run per commit, so a run Actions never started costs a repair
 cycle); a loopback-only, single-user dashboard needs no login and cannot start the controller.
 
