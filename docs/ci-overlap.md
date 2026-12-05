@@ -30,8 +30,14 @@ behaviour; no other value is accepted):
 - There is one Claude child at a time, one controller per repository, and at most two jobs in
   flight.
 
-The mode applies to a repository-scoped `orch start`. A whole-queue session and `orch do` keep one
-job in flight, whatever the setting.
+The mode applies to a repository-scoped `orch start` (`orch start --repo <path>`, or `orch start
+repo`). A whole-queue session and `orch do` ignore the setting and keep one job in flight. So the
+setting is not silently ignored, such a session logs one line at start or resume when it may meet
+a repository at 2 (any repository for the whole queue, the ticket's repository for `orch do`),
+naming `orch start --repo <path>`, and `orch status` shows `in flight   <n> (whole queue:
+maxJobsInFlight applies to orch start --repo)`, or `(one ticket: ...)` for `orch do`. A
+repository-scoped controller at 2 shows `in flight   <n> of 2`. The rule is `inFlightSetting` in
+`src/core/admission.ts` (ticket 0356).
 
 ### Admission
 

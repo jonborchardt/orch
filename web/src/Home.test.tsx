@@ -79,6 +79,8 @@ const RUNNER: RunnerStatus = {
       inFlight: [],
       wait: null,
       next: 'Run the job through the factory, then take the next ready ticket.',
+      maxJobsInFlight: 1,
+      maxJobsInFlightIgnored: null,
     },
   ],
   last: null,

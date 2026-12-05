@@ -4,6 +4,7 @@ import {
   type AdmissionFacts,
   admits,
   type AreaTicket,
+  inFlightSetting,
   outOfOrderLine,
   preferIndependent,
 } from '../src/core/admission.ts';
@@ -113,5 +114,39 @@ describe('admission preference: independent work first (ticket 0290)', () => {
   it('(e) no candidates: nothing', () => {
     expect(preferIndependent([], flying)).toBeNull();
     expect(preferIndependent([], [])).toBeNull();
+  });
+});
+
+describe('the effective maxJobsInFlight and its ignored notice (ticket 0356)', () => {
+  const at2 = { 'github.com/o/a': 2, 'github.com/o/b': 1 } as const;
+  const whole = { mode: 'queue', repo: null } as const;
+  const repoQueue = (scope: string) => ({ mode: 'queue', repo: '/r', scope }) as const;
+  const doIn = (scope: string) => ({ mode: 'ticket', repo: null, scope }) as const;
+
+  it('whole queue with some repository at 2: effective 1, with a notice', () => {
+    const s = inFlightSetting(whole, at2);
+    expect(s.limit).toBe(1);
+    expect(s.ignored).toContain('github.com/o/a');
+    expect(s.ignored).toContain('orch start --repo');
+  });
+
+  it('whole queue with none at 2: no notice', () => {
+    expect(inFlightSetting(whole, { 'github.com/o/b': 1 })).toEqual({ limit: 1, ignored: null });
+    expect(inFlightSetting(whole, {})).toEqual({ limit: 1, ignored: null });
+  });
+
+  it('orch do whose repository is at 2: a notice; another repository at 2 is not its business', () => {
+    const s = inFlightSetting(doIn('github.com/o/a'), at2);
+    expect(s.limit).toBe(1);
+    expect(s.ignored).toMatch(/orch do keeps one job in flight/);
+    expect(s.ignored).toContain('orch start --repo');
+    expect(inFlightSetting(doIn('github.com/o/b'), at2)).toEqual({ limit: 1, ignored: null });
+    expect(inFlightSetting(doIn('github.com/o/c'), at2)).toEqual({ limit: 1, ignored: null });
+  });
+
+  it('repository-scoped queue: the setting applies, never a notice', () => {
+    expect(inFlightSetting(repoQueue('github.com/o/a'), at2)).toEqual({ limit: 2, ignored: null });
+    expect(inFlightSetting(repoQueue('github.com/o/b'), at2)).toEqual({ limit: 1, ignored: null });
+    expect(inFlightSetting(repoQueue('github.com/o/c'), at2)).toEqual({ limit: 1, ignored: null });
   });
 });

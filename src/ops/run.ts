@@ -22,6 +22,8 @@ import {
 import {
   type AdmissionFacts,
   admits,
+  inFlightSetting,
+  type InFlightSetting,
   type OutOfOrder,
   outOfOrderLine,
   preferIndependent,
@@ -2100,18 +2102,19 @@ export function keepChildLease(
 }
 
 /**
- * The run's `maxJobsInFlight`: the user's setting for the repository of a repository-scoped queue
- * session (by its scope's identity), else 1. A `factory.json` that does not load is 1 here; the
- * run's `environment` check stops on it.
+ * The session's `maxJobsInFlight` and whether the user's setting is ignored (`inFlightSetting`):
+ * the setting for the repository of a repository-scoped queue session (by its scope's identity),
+ * else 1. A `factory.json` that does not load is no setting here; the run's `environment` check
+ * stops on it.
  */
-function maxJobsInFlight(store: Store, session: RunnerSession): 1 | 2 {
-  if (session.mode !== 'queue' || session.repo === null || session.scope === undefined) return 1;
+function maxJobsInFlight(store: Store, session: RunnerSession): InFlightSetting {
+  let settings: Record<string, 1 | 2> = {};
   try {
-    return loadConfig(store).maxJobsInFlight[session.scope] ?? 1;
+    settings = loadConfig(store).maxJobsInFlight;
   } catch (err) {
-    if (err instanceof ValidationError) return 1;
-    throw err;
+    if (!(err instanceof ValidationError)) throw err;
   }
+  return inFlightSetting(session, settings);
 }
 
 /** Run the session to its end as the lock holder; `resuming` continues the ticket in flight. */
@@ -2135,6 +2138,7 @@ async function drive(
   const buildCommit = stampCommit(builtAt);
   // ponytail: a starter can take the next generation between a check and the write after it;
   // the next check stops this controller. Closing that gap needs a real mutex (a lock redesign).
+  const inFlight = maxJobsInFlight(store, session);
   const run: Run = {
     store,
     session,
@@ -2182,7 +2186,7 @@ async function drive(
     exited: null,
     limit: { waited: 0, waits: 0 },
     onStep: opts.onStep,
-    maxJobsInFlight: maxJobsInFlight(store, session),
+    maxJobsInFlight: inFlight.limit,
   };
   // A stop-now request was for the controller alive when it was made.
   clearStop(paths, 'now', slot);
@@ -2198,6 +2202,7 @@ async function drive(
     );
   };
   entry(resuming ? 'resume' : 'start');
+  if (inFlight.ignored !== null) run.log(inFlight.ignored);
   session.pid = process.pid;
   session.child = null;
   session.wait = null;
@@ -2651,6 +2656,10 @@ export interface ControllerStatus {
   wait: { reason: string; until: string } | null;
   /** What happens next, in one sentence. */
   next: string;
+  /** The session's effective `maxJobsInFlight` (`inFlightSetting`, from the user config now); 1 without a session. */
+  maxJobsInFlight: 1 | 2;
+  /** Why the user's setting of 2 is ignored (whole queue, `orch do`); null when nothing is. */
+  maxJobsInFlightIgnored: string | null;
 }
 
 export interface RunnerStatus {
@@ -2788,6 +2797,8 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
     }[current.waiting ?? 'agent'];
     next = `${doing}, ${after}.`;
   }
+  const setting =
+    session === null ? { limit: 1 as const, ignored: null } : maxJobsInFlight(store, session);
   return {
     key: slot.key ?? null,
     scope: slotName(slot),
@@ -2801,6 +2812,8 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
     inFlight,
     wait,
     next,
+    maxJobsInFlight: setting.limit,
+    maxJobsInFlightIgnored: setting.ignored,
   };
 }
 
