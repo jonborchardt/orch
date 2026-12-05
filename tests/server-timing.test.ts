@@ -16,6 +16,16 @@ let id: string;
 
 const get = (path: string) => fetch(new URL(path, srv.url), { headers: { Connection: 'close' } });
 
+/** A request whose target is sent as written (`fetch` would normalize it) and whose raw headers are read. */
+const raw = (path: string, headers: Record<string, string> = {}) =>
+  new Promise<{ status: number; timing: unknown }>((resolve) => {
+    request({ host: '127.0.0.1', port: srv.port, path, headers }, (res) => {
+      // The raw header: an array here would mean two Server-Timing headers.
+      resolve({ status: res.statusCode ?? 0, timing: res.headers['server-timing'] });
+      res.resume();
+    }).end();
+  });
+
 beforeAll(async () => {
   store = tempStore();
   id = createJob(store, {
@@ -45,16 +55,7 @@ it('times a successful read and nothing but the duration', async () => {
 });
 
 it('times error responses: wrong Host, unknown route, POST without the CSRF token', async () => {
-  const wrongHost = await new Promise<{ status: number; timing: unknown }>((resolve) => {
-    request(
-      { host: '127.0.0.1', port: srv.port, path: '/api/jobs', headers: { Host: 'evil.example' } },
-      (res) => {
-        // The raw header: an array here would mean two Server-Timing headers.
-        resolve({ status: res.statusCode ?? 0, timing: res.headers['server-timing'] });
-        res.resume();
-      },
-    ).end();
-  });
+  const wrongHost = await raw('/api/jobs', { Host: 'evil.example' });
   expect(wrongHost.status).toBe(400);
   expect(wrongHost.timing).toMatch(TIMING);
 
@@ -88,4 +89,14 @@ it('leaves static responses alone', async () => {
   const r = await get('/');
   expect(r.status).toBe(200);
   expect(r.headers.has('server-timing')).toBe(false);
+});
+
+it('decides from the parsed path, the one the router uses, not the raw request target', async () => {
+  const api = await raw('/./api/jobs');
+  expect(api.status).toBe(200);
+  expect(api.timing).toMatch(TIMING);
+
+  const staticFile = await raw('/api/../index.html');
+  expect(staticFile.status).toBe(200);
+  expect(staticFile.timing).toBeUndefined();
 });

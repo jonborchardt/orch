@@ -235,6 +235,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    const started = performance.now();
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;
     const method = req.method ?? 'GET';
@@ -243,6 +244,13 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       serveStatic(req, res, path);
       return;
     }
+    // Time to headers for every /api/* response, whichever of `send`, a route's own
+    // `writeHead`, or the server's catch writes it. Only a duration: never a path or a value.
+    const writeHead = res.writeHead.bind(res) as (...args: unknown[]) => ServerResponse;
+    res.writeHead = (...args: unknown[]) => {
+      res.setHeader('Server-Timing', `handler;dur=${(performance.now() - started).toFixed(1)}`);
+      return writeHead(...args);
+    };
     guardHost(req);
     const parts = path.slice(5).split('/').filter(Boolean);
     const [root, id, sub, ...rest] = parts;
@@ -409,16 +417,6 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   };
 
   const server = createServer((req, res) => {
-    if (req.url?.startsWith('/api/')) {
-      // Time to headers for every /api/* response, whichever of `send`, a route's own
-      // `writeHead`, or the catch below writes it. Only a duration: never a path or a value.
-      const started = performance.now();
-      const writeHead = res.writeHead.bind(res) as (...args: unknown[]) => ServerResponse;
-      res.writeHead = (...args: unknown[]) => {
-        res.setHeader('Server-Timing', `handler;dur=${(performance.now() - started).toFixed(1)}`);
-        return writeHead(...args);
-      };
-    }
     handle(req, res).catch((err: unknown) => {
       const status = statusFor(err);
       const body: ApiError = {
