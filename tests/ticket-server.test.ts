@@ -347,10 +347,14 @@ describe('ticket API', () => {
         prUrl: pr,
         remaining: ['a', 'b'],
         knownGaps: null,
+        steps: [null, null],
       });
+      // The ordered ways to finish come with it (ticket 0374): the generic three here.
+      expect(d.finishOptions.map((o) => o.finish)).toEqual(['split', 'close', 'rework']);
       // The merged job's own page carries the same view.
       const detail = await body<JobDetailView>(get(`/api/jobs/${job.id}`));
       expect(detail.finish).toEqual(d.finish);
+      expect(detail.finishOptions).toEqual(d.finishOptions);
       return { id: t.id, revision: d.ticket.revision };
     };
     const finishOf = async (id: number) =>
