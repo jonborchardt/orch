@@ -1,11 +1,12 @@
 /**
  * Tour (ticket 0348, `#/tour`): a guided walkthrough of orch for an audience, one section per
- * screen. It explains and never operates: static text and three static diagrams, and nothing
- * that names a repository, job, ticket, or person. One section, "Results so far" (`Results.tsx`,
- * ticket 0349), draws aggregate charts read from `/api` when it is first shown; everything else
- * reads nothing. The roles, gates, and non-goals are prose (web/ cannot import `src/core`):
- * `docs/workflow.md` and `docs/decisions/2026-11-24-positioning-and-non-goals.md` are the sources
- * to keep it true to.
+ * screen. It explains and never operates: static text and one static diagram per section, and
+ * nothing that names a repository, job, ticket, or person. One section, "Results so far"
+ * (`Results.tsx`, ticket 0349), draws aggregate charts read from `/api` when it is first shown
+ * instead of a diagram; everything else reads nothing. Every list item and every box of a diagram
+ * carries an icon from `tourIcons.tsx` (ticket 0360). The roles, gates, non-goals, and next steps
+ * are prose (web/ cannot import `src/core`): `docs/workflow.md`, `docs/completion.md`, and
+ * `docs/decisions/2026-11-24-positioning-and-non-goals.md` are the sources to keep it true to.
  */
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { StepId } from '../../src/server/types.ts';
 import { STAGES } from './Help.tsx';
 import { Results, RESULTS_TITLE } from './Results.tsx';
+import { DrawnIcon, Icon, type IconName } from './tourIcons.tsx';
 
 /** A diagram: an image named by its `<title>` and described, in full, by its `<desc>`. */
 function Diagram({
@@ -54,28 +56,36 @@ function Diagram({
   );
 }
 
-/** A box with a title and caption lines under it; dashed marks a person's decision. */
-function Card({
-  x,
-  y,
-  w,
-  h,
-  title,
-  lines = [],
-  dashed = false,
-}: {
+interface BoxSpec {
   x: number;
   y: number;
   w: number;
   h: number;
+  icon: IconName;
   title?: string;
   lines?: string[];
   dashed?: boolean;
-}) {
+  /** Caption lines a size down, for a box too narrow for the diagram's own type. */
+  small?: boolean;
+}
+
+/**
+ * A box with its icon, a title, and caption lines under it; dashed marks a person's decision.
+ * In a box of one row the icon sits left of the text, which centres in the rest; in a taller one
+ * it takes the left end of the first row and the text keeps the whole width.
+ */
+function Card({ x, y, w, h, icon, title, lines = [], dashed = false, small = false }: BoxSpec) {
   const rows = (title === undefined ? 0 : 1) + lines.length;
   const rowY = (row: number) => y + (h * (row + 1)) / (rows + 1);
+  const size = Math.min(18, h - 12);
+  const mid = x + (w + (rows === 1 ? size + 8 : 0)) / 2;
   return (
-    <g textAnchor="middle" dominantBaseline="central">
+    <Box
+      component="g"
+      textAnchor="middle"
+      dominantBaseline="central"
+      sx={small ? { typography: 'body2' } : undefined}
+    >
       <rect
         x={x}
         y={y}
@@ -85,17 +95,18 @@ function Card({
         stroke="currentColor"
         strokeDasharray={dashed ? '6 4' : undefined}
       />
+      <DrawnIcon name={icon} x={x + 6} y={rowY(0) - size / 2} size={size} />
       {title !== undefined && (
-        <Box component="text" x={x + w / 2} y={rowY(0)} sx={{ typography: 'subtitle1' }}>
+        <Box component="text" x={mid} y={rowY(0)} sx={{ typography: 'subtitle1' }}>
           {title}
         </Box>
       )}
       {lines.map((line, i) => (
-        <text key={line} x={x + w / 2} y={rowY(i + (title === undefined ? 0 : 1))}>
+        <text key={line} x={mid} y={rowY(i + (title === undefined ? 0 : 1))}>
           {line}
         </text>
       ))}
-    </g>
+    </Box>
   );
 }
 
@@ -103,16 +114,62 @@ function Line({ from, to }: { from: [number, number]; to: [number, number] }) {
   return <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke="currentColor" />;
 }
 
+/** An arrowhead pointing right, its tip at `x`, `y`. */
+function Arrow({ x, y }: { x: number; y: number }) {
+  return <path d={`M ${String(x)} ${String(y)} l -6 -4 v 8 z`} />;
+}
+
+/** Every label a box draws, as its diagram's description reads it. */
+const said = (box: BoxSpec) =>
+  [...(box.title === undefined ? [] : [box.title]), ...(box.lines ?? [])].join(' ');
+
+/** Boxes of one size in a row, `pitch` apart. */
+const across = (
+  at: { x: number; y: number; w: number; h: number; pitch: number },
+  boxes: Omit<BoxSpec, 'x' | 'y' | 'w' | 'h'>[],
+): BoxSpec[] => boxes.map((b, i) => ({ ...b, x: at.x + i * at.pitch, y: at.y, w: at.w, h: at.h }));
+
+function Cards({ boxes }: { boxes: BoxSpec[] }) {
+  return (
+    <>
+      {boxes.map((b) => (
+        <Card key={said(b)} {...b} />
+      ))}
+    </>
+  );
+}
+
+/** A row of boxes, each joined to the next by an arrow. */
+function Chain({ boxes }: { boxes: BoxSpec[] }) {
+  return (
+    <>
+      {boxes.slice(1).map((b, i) => {
+        const from = boxes[i];
+        const y = b.y + b.h / 2;
+        return (
+          from && (
+            <g key={said(b)}>
+              <Line from={[from.x + from.w, y]} to={[b.x, y]} />
+              <Arrow x={b.x} y={y} />
+            </g>
+          )
+        );
+      })}
+      <Cards boxes={boxes} />
+    </>
+  );
+}
+
 // --- Architecture ---
 
 const PARTS = [
-  { name: 'CLI', does: 'orch: every command and gate', x: 5, y: 5 },
-  { name: 'Controller', does: 'orch start: works the queue', x: 285, y: 5 },
-  { name: 'Claude Code', does: 'agents write and review', x: 565, y: 5 },
-  { name: 'Dashboard', does: 'orch ui: watch and decide', x: 5, y: 145 },
-  { name: 'SQLite', does: 'the one local record', x: 285, y: 145 },
-  { name: 'Git', does: 'its own branch for each job', x: 565, y: 75 },
-  { name: 'GitHub', does: 'pull request, CI checks, merge', x: 565, y: 145 },
+  { name: 'CLI', icon: 'terminal', does: 'orch: every command and gate', x: 5, y: 5 },
+  { name: 'Controller', icon: 'loop', does: 'orch start: works the queue', x: 285, y: 5 },
+  { name: 'Claude Code', icon: 'sparkle', does: 'agents write and review', x: 565, y: 5 },
+  { name: 'Dashboard', icon: 'monitor', does: 'orch ui: watch and decide', x: 5, y: 145 },
+  { name: 'SQLite', icon: 'database', does: 'the one local record', x: 285, y: 145 },
+  { name: 'Git', icon: 'branch', does: 'its own branch for each job', x: 565, y: 75 },
+  { name: 'GitHub', icon: 'cloud', does: 'pull request, CI checks, merge', x: 565, y: 145 },
 ] as const;
 const LINKS: [from: [number, number], to: [number, number]][] = [
   [
@@ -160,7 +217,16 @@ function Architecture() {
         <Line key={`${String(from)}-${String(to)}`} from={from} to={to} />
       ))}
       {PARTS.map((p) => (
-        <Card key={p.name} x={p.x} y={p.y} w={230} h={55} title={p.name} lines={[p.does]} />
+        <Card
+          key={p.name}
+          x={p.x}
+          y={p.y}
+          w={230}
+          h={55}
+          icon={p.icon}
+          title={p.name}
+          lines={[p.does]}
+        />
       ))}
     </Diagram>
   );
@@ -178,12 +244,24 @@ const GATES: Record<Exclude<StepId, 'done'>, string[]> = {
   pr: ['only clean', 'base merges'],
   ci: ['CI passes for', 'that exact commit'],
 };
-const FLOW = [
+/** One icon per stage, the same wherever the stage is drawn. */
+const STAGE_ICON: Record<keyof typeof GATES, IconName> = {
+  spec: 'doc',
+  build: 'code',
+  simplify: 'scissors',
+  review: 'magnifier',
+  approve: 'checkCircle',
+  pr: 'pullRequest',
+  ci: 'play',
+};
+const MERGED = { label: 'Merged', icon: 'merge' } as const;
+const FLOW: { label: string; icon: IconName; gate: string[] }[] = [
   ...(Object.keys(GATES) as (keyof typeof GATES)[]).map((id) => ({
     label: STAGES[id],
+    icon: STAGE_ICON[id],
     gate: GATES[id],
   })),
-  { label: 'Merged', gate: [] },
+  { ...MERGED, gate: [] },
 ];
 const NEEDS_HUMAN = 'Needs human: any stage can stop for a person';
 const PERSON_MERGE = 'A person clicks Merge where auto-merge is off';
@@ -207,7 +285,15 @@ function StageFlow() {
     >
       {FLOW.map((s, i) => (
         <g key={s.label}>
-          <Card x={x(i)} y={y(i)} w={STEP.w} h={STEP.h} title={s.label} lines={s.gate} />
+          <Card
+            x={x(i)}
+            y={y(i)}
+            w={STEP.w}
+            h={STEP.h}
+            icon={s.icon}
+            title={s.label}
+            lines={s.gate}
+          />
           {i > 0 && (
             <>
               {i % STEP.perRow > 0 ? (
@@ -223,14 +309,30 @@ function StageFlow() {
                   stroke="currentColor"
                 />
               )}
-              <path d={`M ${String(x(i))} ${String(mid(i))} l -6 -4 v 8 z`} />
+              <Arrow x={x(i)} y={mid(i)} />
             </>
           )}
         </g>
       ))}
       {/* Each under the stages it is about: any of them, and the last two. */}
-      <Card x={x(0)} y={below} w={x(1) + STEP.w - x(0)} h={30} lines={[NEEDS_HUMAN]} dashed />
-      <Card x={x(2)} y={below} w={x(3) + STEP.w - x(2)} h={30} lines={[PERSON_MERGE]} dashed />
+      <Card
+        x={x(0)}
+        y={below}
+        w={x(1) + STEP.w - x(0)}
+        h={30}
+        icon="person"
+        lines={[NEEDS_HUMAN]}
+        dashed
+      />
+      <Card
+        x={x(2)}
+        y={below}
+        w={x(3) + STEP.w - x(2)}
+        h={30}
+        icon="pointer"
+        lines={[PERSON_MERGE]}
+        dashed
+      />
     </Diagram>
   );
 }
@@ -238,24 +340,45 @@ function StageFlow() {
 // --- Roles ---
 
 /** The roles of `ROLES` in src/core/roles.ts, under the stage each acts in. */
-const ROLE_STAGES: { stage: Exclude<StepId, 'done'>; x: number; w: number; roles: string[] }[] = [
-  { stage: 'spec', x: 5, w: 130, roles: ['spec-writer', 'spec-challenger'] },
-  { stage: 'build', x: 145, w: 185, roles: ['builder', 'fast-builder (fast jobs)'] },
-  { stage: 'simplify', x: 340, w: 90, roles: ['simplifier'] },
+const ROLE_STAGES: {
+  stage: keyof typeof GATES;
+  x: number;
+  w: number;
+  roles: [label: string, icon: IconName][];
+}[] = [
   {
-    stage: 'review',
-    x: 440,
-    w: 260,
+    stage: 'spec',
+    x: 5,
+    w: 128,
     roles: [
-      'security',
-      'correctness',
-      'code-quality',
-      'ui-design (UI)',
-      'ux (UI)',
-      'accessibility (UI)',
+      ['spec-writer', 'pencil'],
+      ['spec-challenger', 'question'],
     ],
   },
-  { stage: 'approve', x: 710, w: 85, roles: ['approver'] },
+  {
+    stage: 'build',
+    x: 139,
+    w: 173,
+    roles: [
+      ['builder', 'hammer'],
+      ['fast-builder (fast jobs)', 'bolt'],
+    ],
+  },
+  { stage: 'simplify', x: 318, w: 95, roles: [['simplifier', 'funnel']] },
+  {
+    stage: 'review',
+    x: 419,
+    w: 270,
+    roles: [
+      ['security', 'shield'],
+      ['correctness', 'check'],
+      ['code-quality', 'star'],
+      ['ui-design (UI)', 'layout'],
+      ['ux (UI)', 'pointer'],
+      ['accessibility (UI)', 'accessibility'],
+    ],
+  },
+  { stage: 'approve', x: 695, w: 100, roles: [['approver', 'award']] },
 ];
 /** Roles stack three deep, then start another stack beside it. */
 const ROLE = { top: 5, head: 32, row: 28, gap: 10, deep: 3 };
@@ -265,7 +388,7 @@ function Roles() {
   return (
     <Diagram
       name="The roles and the stage each acts in"
-      desc={`${ROLE_STAGES.map((c) => `${STAGES[c.stage]}: ${c.roles.join(', ')}`).join('; ')}.`}
+      desc={`${ROLE_STAGES.map((c) => `${STAGES[c.stage]}: ${c.roles.map(([role]) => role).join(', ')}`).join('; ')}.`}
       height={rowY(ROLE.deep)}
     >
       {ROLE_STAGES.map((c) => {
@@ -273,14 +396,21 @@ function Roles() {
         const w = (c.w - (stacks - 1) * ROLE.gap) / stacks;
         return (
           <g key={c.stage}>
-            <Card x={c.x} y={ROLE.top} w={c.w} h={ROLE.head} title={STAGES[c.stage]} />
-            {c.roles.map((role, i) => {
+            <Card
+              x={c.x}
+              y={ROLE.top}
+              w={c.w}
+              h={ROLE.head}
+              icon={STAGE_ICON[c.stage]}
+              title={STAGES[c.stage]}
+            />
+            {c.roles.map(([role, icon], i) => {
               const x = c.x + Math.floor(i / ROLE.deep) * (w + ROLE.gap);
               const r = i % ROLE.deep;
               return (
                 <g key={role}>
                   <Line from={[x + w / 2, rowY(r) - ROLE.gap]} to={[x + w / 2, rowY(r)]} />
-                  <Card x={x} y={rowY(r)} w={w} h={ROLE.row} lines={[role]} />
+                  <Card x={x} y={rowY(r)} w={w} h={ROLE.row} icon={icon} lines={[role]} small />
                 </g>
               );
             })}
@@ -291,13 +421,273 @@ function Roles() {
   );
 }
 
+// --- The problem ---
+
+/** Each box as wide as its step is long: writing is the narrow one. */
+const PROBLEM: BoxSpec[] = [
+  { x: 5, y: 5, w: 185, h: 55, icon: 'sparkle', title: 'An agent writes', lines: ['minutes'] },
+  {
+    x: 220,
+    y: 5,
+    w: 385,
+    h: 55,
+    icon: 'hourglass',
+    title: 'A person checks that it is right',
+    lines: ['hours'],
+  },
+  { x: 635, y: 5, w: 160, h: 55, icon: MERGED.icon, title: MERGED.label, lines: ['only then'] },
+];
+
+function Problem() {
+  return (
+    <Diagram
+      name="Minutes to write, hours to check"
+      desc={`${PROBLEM.map(said).join(', then ')}. The person's attention is the limit.`}
+      height={65}
+    >
+      <Chain boxes={PROBLEM} />
+    </Diagram>
+  );
+}
+
+// --- The record ---
+
+const RECORD_WRITE = across({ x: 5, y: 5, w: 250, h: 50, pitch: 270 }, [
+  { icon: 'checkCircle', title: 'An accepted change', lines: ['a gate let it through'] },
+  { icon: 'pencil', title: 'One event appended', lines: ['in the same transaction'] },
+  { icon: 'database', title: 'One local SQLite file', lines: ['nothing is sent anywhere'] },
+]);
+const RECORD_KINDS: [label: string, icon: IconName][] = [
+  ['Stage events', 'list'],
+  ['Registered artifacts', 'layers'],
+  ['Verification runs', 'check'],
+  ['Review verdicts', 'magnifier'],
+  ['CI results', 'play'],
+  ['Merge evidence', 'merge'],
+  ['Controller actions', 'loop'],
+  ['Ticket history', 'clock'],
+];
+const RECORD_ROWS = [0, 4].map((from, row) =>
+  across(
+    { x: 5, y: 67 + row * 34, w: 190, h: 28, pitch: 200 },
+    RECORD_KINDS.slice(from, from + 4).map(([label, icon]) => ({ icon, lines: [label] })),
+  ),
+);
+const RECORD_READ: BoxSpec = {
+  x: 5,
+  y: 141,
+  w: 790,
+  h: 30,
+  icon: 'lock',
+  lines: ["Each gate decision is recomputed from this record, never from an agent's claim"],
+};
+
+function Record() {
+  return (
+    <Diagram
+      name="What orch records, and what reads it"
+      desc={
+        `${RECORD_WRITE.map(said).join(', then ')}. ` +
+        `In the record: ${RECORD_KINDS.map(([label]) => label).join(', ')}. ${said(RECORD_READ)}.`
+      }
+      height={176}
+    >
+      <Line from={[670, 55]} to={[670, 67]} />
+      <Line from={[300, 129]} to={[300, 141]} />
+      <Chain boxes={RECORD_WRITE} />
+      <Cards boxes={[...RECORD_ROWS.flat(), RECORD_READ]} />
+    </Diagram>
+  );
+}
+
+// --- The proofs ---
+
+const PROOFS = across({ x: 5, y: 5, w: 150, h: 50, pitch: 160 }, [
+  { icon: 'check', title: 'Verification', lines: ['run by orch itself'] },
+  { icon: STAGE_ICON.review, title: STAGES.review, lines: ['verdicts recorded'] },
+  { icon: STAGE_ICON.approve, title: 'Approval', lines: ['separate approver'] },
+  { icon: STAGE_ICON.ci, title: STAGES.ci, lines: ['passes on GitHub'] },
+  { icon: MERGED.icon, title: MERGED.label, lines: ['then read back'] },
+]);
+const COMMIT: BoxSpec = {
+  x: 5,
+  y: 70,
+  w: 790,
+  h: 30,
+  icon: 'commit',
+  lines: ['One exact commit: every proof is pinned to it'],
+};
+
+function Proofs() {
+  return (
+    <Diagram
+      name="Five proofs, one commit"
+      desc={`${PROOFS.map(said).join('; ')}. ${said(COMMIT)}.`}
+      height={105}
+    >
+      {PROOFS.map((b) => (
+        <Line key={said(b)} from={[b.x + b.w / 2, b.y + b.h]} to={[b.x + b.w / 2, COMMIT.y]} />
+      ))}
+      <Cards boxes={[...PROOFS, COMMIT]} />
+    </Diagram>
+  );
+}
+
+// --- Day to day ---
+
+const DAY = across({ x: STEP.x, y: 5, w: STEP.w, h: STEP.h, pitch: STEP.pitch }, [
+  { icon: 'list', title: 'File tickets', lines: ['a title and criteria,', 'one local queue'] },
+  { icon: 'terminal', title: 'orch start', lines: ['the controller works', 'the queue'] },
+  { icon: 'monitor', title: 'Dashboard', lines: ['the queue, each stage,', 'its evidence'] },
+  { icon: 'bell', title: 'Needs you', lines: ['a decision, or', 'a Merge click'], dashed: true },
+]);
+const REST: BoxSpec = {
+  x: STEP.x,
+  y: 83,
+  w: 776,
+  h: 30,
+  icon: 'arrow',
+  lines: ['Everything else proceeds without you'],
+};
+
+function Day() {
+  return (
+    <Diagram
+      name="A day with orch"
+      desc={`${DAY.map(said).join(', then ')}. ${said(REST)}.`}
+      height={118}
+    >
+      <Chain boxes={DAY} />
+      <Card {...REST} />
+    </Diagram>
+  );
+}
+
+// --- The boundary ---
+
+const NON_GOALS: [label: string, icon: IconName][] = [
+  ['Uncoordinated parallelism', 'parallel'],
+  ['Live steering', 'chat'],
+  ['Cloud or daemon', 'cloud'],
+  ['Team sync', 'people'],
+  ['More AI-judged reviewers', 'sparkle'],
+  ['Gate-skipping flags', 'flag'],
+];
+const KEPT: [label: string, icon: IconName][] = [
+  ['One person', 'person'],
+  ['One machine', 'laptop'],
+  ['Every gate, every time', 'lock'],
+];
+const KEPT_HEAD: BoxSpec = { x: 5, y: 5, w: 250, h: 30, icon: 'checkCircle', title: 'Kept' };
+const OUT_HEAD: BoxSpec = {
+  x: 285,
+  y: 5,
+  w: 510,
+  h: 30,
+  icon: 'ban',
+  title: 'Left out on purpose',
+};
+/** Rows under the two headings: one column of what is kept, two of what is left out. */
+const BOUNDARY: BoxSpec[] = [
+  ...KEPT.map(([label, icon], i) => ({
+    x: 5,
+    y: 45 + i * 35,
+    w: 250,
+    h: 28,
+    icon,
+    lines: [label],
+  })),
+  ...NON_GOALS.map(([label, icon], i) => ({
+    x: 285 + (i % 2) * 260,
+    y: 45 + Math.floor(i / 2) * 35,
+    w: 250,
+    h: 28,
+    icon,
+    lines: [label],
+  })),
+];
+
+function Boundary() {
+  const list = (items: [string, IconName][]) => items.map(([label]) => label).join(', ');
+  return (
+    <Diagram
+      name="What orch keeps, and what it leaves out"
+      desc={`${said(KEPT_HEAD)}: ${list(KEPT)}. ${said(OUT_HEAD)}: ${list(NON_GOALS)}.`}
+      height={148}
+    >
+      <Line from={[270, 5]} to={[270, 143]} />
+      <Cards boxes={[KEPT_HEAD, OUT_HEAD, ...BOUNDARY]} />
+    </Diagram>
+  );
+}
+
+// --- What is next ---
+
+const NEXT_ROW = { x: 5, w: 250, h: 50, pitch: 270 };
+const OVERLAP = across({ ...NEXT_ROW, y: 5 }, [
+  { icon: 'checkCircle', title: 'In place', lines: ['CI overlap, opt-in'] },
+  { icon: 'bars', title: 'Next: measure', lines: ['one in flight against two'] },
+  { icon: 'scale', title: 'Then decide', lines: ['two builders at once, or not'], dashed: true },
+]);
+const FINISHED = across({ ...NEXT_ROW, y: 67 }, [
+  { icon: 'doc', title: 'Written', lines: ['the definition of finished'] },
+  { icon: 'magnifier', title: 'Next: judge', lines: ['observed behaviour against it'] },
+]);
+const ALWAYS: BoxSpec = {
+  x: 545,
+  y: 67,
+  w: 250,
+  h: 50,
+  icon: 'lock',
+  title: 'Always',
+  lines: ['the fit test, every gate kept'],
+};
+
+function Next() {
+  return (
+    <Diagram
+      name="What is in place, and the two next steps"
+      desc={
+        `${OVERLAP.map(said).join(', then ')}. ` +
+        `${FINISHED.map(said).join(', then ')}. ${said(ALWAYS)}.`
+      }
+      height={122}
+    >
+      <Chain boxes={OVERLAP} />
+      <Chain boxes={FINISHED} />
+      <Card {...ALWAYS} />
+    </Diagram>
+  );
+}
+
 // --- Sections ---
 
 function Points({ children }: { children: ReactNode }) {
   return (
-    <Box component="ul" sx={{ typography: 'h5', m: 0, pl: 4, '& li': { mb: 1.5 } }}>
+    <Box
+      component="ul"
+      sx={{
+        typography: 'h5',
+        listStyle: 'none',
+        m: 0,
+        pl: 0,
+        '& li': { display: 'flex', gap: 1.5, mb: 1.5 },
+        // The icon sits on the item's first line.
+        '& li > svg': { mt: 0.5 },
+      }}
+    >
       {children}
     </Box>
+  );
+}
+
+/** A list item: its icon in place of the bullet. */
+function Point({ icon, children }: { icon: IconName; children: ReactNode }) {
+  return (
+    <li>
+      <Icon name={icon} />
+      <span>{children}</span>
+    </li>
   );
 }
 
@@ -313,24 +703,27 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
   {
     title: 'The problem',
     body: (
-      <Points>
-        <li>
-          An AI coding agent can write a change in minutes. Knowing whether that change is right
-          still takes a person hours.
-        </li>
-        <li>
-          Watching an agent work is supervision, not delegation: the person&apos;s attention becomes
-          the limit.
-        </li>
-        <li>
-          An agent that says the tests pass has made a claim, not given evidence. A quick skim is
-          thin cover for work nobody watched.
-        </li>
-        <li>
-          The aim: hand over a backlog, come back to merged work, and be able to see why each merge
-          was allowed.
-        </li>
-      </Points>
+      <>
+        <Problem />
+        <Points>
+          <Point icon="clock">
+            An AI coding agent can write a change in minutes. Knowing whether that change is right
+            still takes a person hours.
+          </Point>
+          <Point icon="person">
+            Watching an agent work is supervision, not delegation: the person&apos;s attention
+            becomes the limit.
+          </Point>
+          <Point icon="chat">
+            An agent that says the tests pass has made a claim, not given evidence. A quick skim is
+            thin cover for work nobody watched.
+          </Point>
+          <Point icon="target">
+            The aim: hand over a backlog, come back to merged work, and be able to see why each
+            merge was allowed.
+          </Point>
+        </Points>
+      </>
     ),
   },
   {
@@ -359,11 +752,13 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
         </Lead>
         <StageFlow />
         <Points>
-          <li>A failed gate sends the work back a bounded number of times, then asks a person.</li>
-          <li>
+          <Point icon="undo">
+            A failed gate sends the work back a bounded number of times, then asks a person.
+          </Point>
+          <Point icon="person">
             A person is needed only when the work stops for a decision, or for the Merge click where
             automatic merging is not enabled.
-          </li>
+          </Point>
         </Points>
       </>
     ),
@@ -374,15 +769,47 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
       <>
         <Roles />
         <Points>
-          <li>
+          <Point icon="sparkle">
             Each role is a separate agent with one job; reviewers marked (UI) run only when a change
             touches what users see.
-          </li>
-          <li>
+          </Point>
+          <Point icon="sliders">
             Each role has a default model. A settings file can give a role another model, or a pool
             of models to draw from.
-          </li>
-          <li>The draw is made by orch, never by an agent, once per job, and stays fixed.</li>
+          </Point>
+          <Point icon="dice">
+            The draw is made by orch, never by an agent, once per job, and stays fixed.
+          </Point>
+        </Points>
+      </>
+    ),
+  },
+  {
+    title: 'What orch records, and why',
+    body: (
+      <>
+        <Record />
+        <Points>
+          <Point icon="pencil">
+            Every accepted change appends an event to the job&apos;s history, in the same
+            transaction as the change itself.
+          </Point>
+          <Point icon="layers">
+            Recorded: stage events, registered artifacts with their hash and commit, verification
+            runs with their logs, review verdicts, CI results per commit, merge evidence, what the
+            controller did, and ticket history.
+          </Point>
+          <Point icon="lock">
+            Each gate decision is recomputed from that record, never from an agent&apos;s claim: the
+            record is why a step was allowed.
+          </Point>
+          <Point icon="database">
+            The record is one local SQLite file, and nothing is sent anywhere.
+          </Point>
+          <Point icon="magnifier">
+            Read it in a job&apos;s Events and Artifacts tabs, or with orch job events and orch
+            metrics.
+          </Point>
         </Points>
       </>
     ),
@@ -390,44 +817,55 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
   {
     title: 'The gates and the evidence',
     body: (
-      <Points>
-        <li>
-          Verification is executed, not claimed: orch runs the repository&apos;s own checks itself
-          and pins the result to one exact commit.
-        </li>
-        <li>
-          Review verdicts are recorded against that commit; a blocking finding sends the work back.
-        </li>
-        <li>
-          Approval comes from a separate approver, for the current commit, with the verification
-          still valid.
-        </li>
-        <li>
-          CI, the automated checks on GitHub, must pass for the exact commit that was approved.
-        </li>
-        <li>
-          The merge happens only at that verified commit, and counts only once a second read
-          confirms it.
-        </li>
-      </Points>
+      <>
+        <Proofs />
+        <Points>
+          <Point icon="check">
+            Verification is executed, not claimed: orch runs the repository&apos;s own checks itself
+            and pins the result to one exact commit.
+          </Point>
+          <Point icon={STAGE_ICON.review}>
+            Review verdicts are recorded against that commit; a blocking finding sends the work
+            back.
+          </Point>
+          <Point icon={STAGE_ICON.approve}>
+            Approval comes from a separate approver, for the current commit, with the verification
+            still valid.
+          </Point>
+          <Point icon={STAGE_ICON.ci}>
+            CI, the automated checks on GitHub, must pass for the exact commit that was approved.
+          </Point>
+          <Point icon={MERGED.icon}>
+            The merge happens only at that verified commit, and counts only once a second read
+            confirms it.
+          </Point>
+        </Points>
+      </>
     ),
   },
   {
     title: 'Day to day',
     body: (
-      <Points>
-        <li>File tickets: a title and acceptance criteria, into one local queue.</li>
-        <li>
-          Run orch start in a terminal. The controller takes the next ready ticket, runs it through
-          every stage, and moves on to the next.
-        </li>
-        <li>Open the dashboard to see the queue, each job&apos;s stage, and its evidence.</li>
-        <li>
-          Answer the &quot;needs you&quot; items on Home: a decision the work stopped for, such as a
-          policy change to accept, or a merge left to a person.
-        </li>
-        <li>Everything else proceeds without you.</li>
-      </Points>
+      <>
+        <Day />
+        <Points>
+          <Point icon="list">
+            File tickets: a title and acceptance criteria, into one local queue.
+          </Point>
+          <Point icon="terminal">
+            Run orch start in a terminal. The controller takes the next ready ticket, runs it
+            through every stage, and moves on to the next.
+          </Point>
+          <Point icon="monitor">
+            Open the dashboard to see the queue, each job&apos;s stage, and its evidence.
+          </Point>
+          <Point icon="bell">
+            Answer the &quot;needs you&quot; items on Home: a decision the work stopped for, such as
+            a policy change to accept, or a merge left to a person.
+          </Point>
+          <Point icon="arrow">Everything else proceeds without you.</Point>
+        </Points>
+      </>
     ),
   },
   // Its body is `Results`, which the page keeps mounted so that it reads only once.
@@ -436,18 +874,26 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
     title: 'What it deliberately does not do',
     body: (
       <>
+        <Boundary />
         <Points>
-          <li>
-            Uncoordinated parallelism: one controller per repository; more work in flight is added
-            only in measured steps that keep every gate.
-          </li>
-          <li>Live steering: orch never messages a running session.</li>
-          <li>Cloud or daemon: nothing is hosted, and nothing runs after the command exits.</li>
-          <li>Team sync: the queue is one person&apos;s, local and single-user.</li>
-          <li>
+          <Point icon="parallel">
+            Uncoordinated parallelism: one controller per repository. A second ticket may start only
+            while the first waits for CI, and only where that is switched on; more is added only in
+            measured steps that keep every gate.
+          </Point>
+          <Point icon="chat">Live steering: orch never messages a running session.</Point>
+          <Point icon="cloud">
+            Cloud or daemon: nothing is hosted, and nothing runs after the command exits.
+          </Point>
+          <Point icon="people">
+            Team sync: the queue is one person&apos;s, local and single-user.
+          </Point>
+          <Point icon="sparkle">
             More AI-judged reviewers: another opinion is not evidence; prove it in code instead.
-          </li>
-          <li>Gate-skipping flags: no option bypasses a gate, for speed or otherwise.</li>
+          </Point>
+          <Point icon="flag">
+            Gate-skipping flags: no option bypasses a gate, for speed or otherwise.
+          </Point>
         </Points>
         <Lead>
           Known limits: one machine and one person, Claude Code and GitHub only, and it still stops
@@ -460,19 +906,35 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
     title: 'What is next',
     body: (
       <>
-        <Lead>New work is taken on only when it does at least one of these.</Lead>
+        <Lead>
+          The first step of measured parallelism is in place: a second ticket of a repository may
+          start while the first waits for CI. It is opt-in, and every gate is kept.
+        </Lead>
+        <Next />
         <Points>
-          <li>Proves more: more of what a merge rests on is executed or checked by code.</li>
-          <li>Interrupts less: a person is needed for fewer decisions, or less often.</li>
-          <li>Shows the receipt: the evidence behind a step or a merge is easier to see.</li>
-          <li>Lowers intake friction: getting work into the queue is easier.</li>
-          <li>
+          <Point icon="bars">
+            Next: measure that overlap on real work, one ticket in flight against two, then decide
+            whether a bounded mode with two builders at once is built.
+          </Point>
+          <Point icon="magnifier">
+            Next: judge observed behaviour against the written definition of finished.
+          </Point>
+        </Points>
+        <Lead>The test for new work: it is taken on only when it does at least one of these.</Lead>
+        <Points>
+          <Point icon="check">
+            Proves more: more of what a merge rests on is executed or checked by code.
+          </Point>
+          <Point icon="bell">
+            Interrupts less: a person is needed for fewer decisions, or less often.
+          </Point>
+          <Point icon="receipt">
+            Shows the receipt: the evidence behind a step or a merge is easier to see.
+          </Point>
+          <Point icon="inbox">Lowers intake friction: getting work into the queue is easier.</Point>
+          <Point icon="arrow">
             Delivers more: more verified work per hour, measured, and never by running a gate less.
-          </li>
-          <li>
-            Measured parallelism: more than one ticket of a repository in flight, one measured step
-            at a time, with every gate kept.
-          </li>
+          </Point>
         </Points>
       </>
     ),

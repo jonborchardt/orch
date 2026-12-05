@@ -72,6 +72,19 @@ for (const scheme of ['light', 'dark'] as const) {
         await open(`#/${section}`, (p) => expect(p.getByRole('progressbar')).toHaveCount(0));
         await shot(section || 'home');
       }
+
+      // The Tour, one shot per section; the results charts once they have drawn or said why not.
+      await open('#/tour', (p) => expect(p.getByRole('heading', { name: 'Tour' })).toBeVisible());
+      for (let section = 1; section <= 10; section++) {
+        await expect(page.getByRole('main').getByRole('status').first()).toContainText(
+          `${String(section)} of 10`,
+        );
+        if (section === 8) {
+          await expect(page.getByRole('heading', { level: 3 })).toHaveCount(5);
+        }
+        await shot(`tour-${String(section)}`);
+        if (section < 10) await page.getByRole('button', { name: 'Next' }).click();
+      }
     });
   }
 }
