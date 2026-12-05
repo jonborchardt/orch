@@ -170,7 +170,8 @@ after it succeeds.
 
 A ticket filed during a job records where it came from: `orch ticket add ... --from-job <id>`,
 plus `--role <name>` when the role that found it is known (`builder`, `security`, ...). Under the
-controller `ORCH_JOB` already names the job, so the flag is implied there. An
+controller `ORCH_JOB` already names the job, so the flag is implied there. Omit `--effort` unless
+the work is clearly bigger than an ordinary ticket: the default is the measured value. An
 agent's duplicate is refused (exit 1) naming the existing ticket: `orch ticket note <key>` it,
 `orch job wait <job> --on <key>` when this job needs it fixed first, or `--not-duplicate-of <key>`
 after reading it.

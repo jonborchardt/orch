@@ -793,7 +793,8 @@ describe('ticket list', () => {
         type: 'feature',
         area: 'other',
         priority: 'P2',
-        effort: 1,
+        // The form's default, the one the server stores when none is given.
+        effort: 0.075,
         body: '- [ ] first',
       },
     });

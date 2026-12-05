@@ -14,7 +14,7 @@ repository it belongs to (or pass `--repo <path>`):
 
 ```sh
 cd ~/code/my-app
-orch ticket add "Export reports as CSV" --type feature --area web --priority P2 --effort 1 --body-file csv.md
+orch ticket add "Export reports as CSV" --type feature --area web --priority P2 --effort 0.1 --body-file csv.md
 orch ticket add "Fix verification race" --type bug --priority P1 --area core
 ```
 

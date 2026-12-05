@@ -45,6 +45,8 @@ A date is an ISO date (2026-11-28, UTC midnight) or datetime (2026-11-28T02:15:0
 medians, and P90s (nearest rank) are over jobs finished in [since, until) and carry "n of m":
 n samples measured out of m that should have one. A value with no sample prints n/a, never 0.
 Corrective tickets per 100 merged jobs count recorded causes (orch ticket cause).
+Effort against actual compares each ticket's effort (days of 24 hours) with its merged job's
+start-to-completion time, with the median and nearest-rank P70 per effort value.
 --since does not apply to the unfinished count, which is a point in time.
 `;
 
@@ -186,6 +188,16 @@ function formatOverlap(m: Metrics): string[] {
   ];
 }
 
+function formatEffort(m: Metrics): string[] {
+  return [
+    `Effort against actual (merged ticket jobs, start to completion)${m.effort.length === 0 ? ': none' : ':'}`,
+    ...m.effort.map(
+      (r) =>
+        `  ${n(r.effort)} (${n(Number(r.estimateHours.toFixed(1)))}h): median ${dur(r.medianMs)}, P70 ${dur(r.p70Ms)} (${n(r.n)} of ${n(r.m)}), ${n(r.within)} within the estimate`,
+    ),
+  ];
+}
+
 export function formatMetrics(m: Metrics): string {
   const f = m.filters;
   const filters = Object.entries(f).flatMap(([k, v]) => (v == null ? [] : [`${k}=${String(v)}`]));
@@ -228,5 +240,7 @@ export function formatMetrics(m: Metrics): string {
     ...formatOverlap(m),
     '',
     ...formatCorrectives(m),
+    '',
+    ...formatEffort(m),
   ].join('\n');
 }
