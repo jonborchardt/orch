@@ -6,7 +6,7 @@
  * - Project root: the Git repository the CLI was invoked from, if any.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,6 +110,19 @@ export function databasePath(paths: RuntimePaths = runtimePaths()): string {
   return join(paths.data, 'orch.sqlite');
 }
 
+/**
+ * Archive `openStoreWithBackup` (ops/backup.ts) writes before a schema migration. The process id
+ * keeps processes that upgrade at the same moment from colliding.
+ */
+export function preMigrationBackupPath(
+  paths: RuntimePaths = runtimePaths(),
+  now: Date = new Date(),
+  pid: number = process.pid,
+): string {
+  const stamp = now.toISOString().replace(/[:.]/g, '-');
+  return join(paths.data, 'backups', `pre-migration-${stamp}-${String(pid)}.tar.gz`);
+}
+
 /** Lock held by the one `orch verify` running checks for this runtime home. */
 export function verifyLockPath(paths: RuntimePaths = runtimePaths()): string {
   return join(paths.data, 'verify.lock');
@@ -201,6 +214,13 @@ export function webDistDir(): string {
 /** Directory of Drizzle migrations shipped with this installation. */
 export function migrationsDir(): string {
   return join(installRoot(), 'drizzle');
+}
+
+/** Names of the migrations a migrations folder ships: one directory each. */
+export function shippedMigrations(dir: string = migrationsDir()): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
 }
 
 /** The user's global Claude Code configuration directory. */

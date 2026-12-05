@@ -21,7 +21,7 @@ import {
   stopSession,
 } from '../ops/run.ts';
 import { formatSummary } from '../ops/run-report.ts';
-import { openStore } from '../storage/client.ts';
+import { openStoreWithBackup } from '../ops/backup.ts';
 
 export const RUN_COMMANDS = ['start', 'do', 'stop', 'status', 'resume'] as const;
 
@@ -213,7 +213,7 @@ async function runOnce(
   if (o.repo !== undefined && (command === 'do' || command === 'status')) {
     throw new UsageError(`--repo belongs to orch start, stop, and resume\n\n${RUN_HELP}`);
   }
-  const store = openStore();
+  const store = openStoreWithBackup();
   try {
     if (command === 'status') {
       noMore(arg);

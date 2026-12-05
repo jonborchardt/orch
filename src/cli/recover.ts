@@ -9,7 +9,7 @@ import {
   stopWorker,
   workerStatus,
 } from '../ops/recover.ts';
-import { openStore } from '../storage/client.ts';
+import { openStoreWithBackup } from '../ops/backup.ts';
 
 export const RECOVER_HELP = `Usage: orch recover start|stop|status|run [--once]
 
@@ -48,7 +48,7 @@ export async function runRecover(
       // `--once` never takes the PID file, but must not act alongside a live worker either.
       if (o.once) refuseIfRunning(paths);
       const hold = o.once ? undefined : holdPidFile(paths);
-      const store = openStore();
+      const store = openStoreWithBackup();
       const stop = new AbortController();
       const abort = () => {
         stop.abort();
