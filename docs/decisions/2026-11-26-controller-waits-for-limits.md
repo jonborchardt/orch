@@ -8,7 +8,7 @@ names no model, a per-model limit whose pool has no unspent model left, or a ses
 `models.limit` on a model without an allowance of its own), on a rate limit, or on an unreachable
 or overloaded Claude API (`apiUnreachable` in `src/core/claude-limit.ts`: `ENOTFOUND`,
 `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, "Can't reach the API server", an API 5xx, `overloaded`,
-read from `stderrTail` or an error `result` only), `runJob` keeps the same ticket and job, waits
+read from `stderrTail` or an error `result` only), `runJob` (now `launchOnce`, ticket 0350) keeps the same ticket and job, waits
 inside the controller's foreground command, and relaunches. `LIMIT_WAITS` in `src/ops/run.ts`:
 
 - a usage limit whose epoch reset (`limitUntil`) is at most 12 hours away: until the reset plus

@@ -26,36 +26,44 @@ output (`web/dist`) ships prebuilt. See decision 10 under `docs/decisions/` for 
 src/
   cli/           main.ts (arg parsing, dispatch), args.ts (option helpers), output.ts, and one
                  file per command: doctor, init, install, job, worktree, gh, verify, factory,
-                 checkout, ui, recover, ticket
+                 checkout, ui, recover, ticket, backup, metrics, mail, usage, run (start, do,
+                 stop, status, resume)
   core/          workflow.ts, artifact-rules.ts, roles.ts, ownership.ts, verification.ts, ci.ts,
                  sensitive.ts, session.ts, recovery.ts, errors.ts, paths.ts, exec.ts,
-                 tickets.ts (ticket rules)
+                 tickets.ts (ticket rules), admission.ts, retake.ts, readiness.ts, findings.ts,
+                 flake.ts, flake-history.ts, and other pure rules
   storage/       schema.ts, client.ts, jobs.ts, events.ts, artifacts.ts, verification.ts,
-                 checkouts.ts, tickets.ts
+                 checkouts.ts, tickets.ts, usage.ts, backup.ts
   git/           run.ts (git with arg arrays), repo.ts (queries), worktree.ts (worktree ops)
-  integrations/  claude.ts (skill/agent linking), github.ts (gh CLI wrapper)
+  integrations/  claude.ts (skill/agent linking), claude-session.ts (launchClaude), github.ts
+                 (gh CLI wrapper), mail.ts (SMTP client)
   ops/           factory.ts (the plan), dispatch.ts, gates.ts (Git-aware gates), verify.ts (runs
                  the policy), worktree.ts, github.ts, repo.ts (job <-> repository), checkout.ts,
                  init.ts, usage.ts, actions.ts (dashboard actions), tree.ts, recover.ts
                  (recovery worker passes, loop, PID file), verify-lock.ts, tickets.ts (shared by
-                 the CLI and /api/tickets)
+                 the CLI and /api/tickets), merge.ts (mergeJob), run.ts and runner-state.ts (the
+                 factory controller), metrics.ts, mail.ts, backup.ts, and others
   server/        http.ts (loopback server, guards, static), api.ts (read models), status.ts
-                 (derived liveness, blockers, CI view), types.ts (shared with web/)
+                 (derived liveness, blockers, CI view), types.ts (shared with web/), home.ts,
+                 health.ts, transcript.ts, token-usage.ts
 web/             Vite + React + MUI dashboard: index.html, src/*.tsx, vite.config.ts -> web/dist
 drizzle/         generated SQL migrations + snapshots (committed, shipped)
 drizzle.config.ts
 tests/           Vitest suites, mirror src/; helpers.ts (fixtures), drive.ts (stage driver),
-                 fixtures/dashboard.ts (seeded dashboard state)
+                 fixtures/dashboard.ts (seeded dashboard state), scenario/ (generated walks)
 e2e/             Playwright browser checks for the dashboard (playwright.config.ts)
-scripts/         seed-dashboard.ts (demo data into a scratch ORCH_HOME)
-docs/                workflow.md, dashboard.md, development.md (this file), session-launch.md,
-                 decisions/ (one file per decision; decisions.md explains)
+scripts/         seed-dashboard.ts (demo data into a scratch ORCH_HOME), stamp-build.ts
+                 (dist/build-info.json), duplicate-report.ts (ticket duplicate matching report)
+docs/            README-level guides (getting-started, overview, workflow, operations, tickets,
+                 dashboard, metrics, development (this file), ...), decisions/ (one file per
+                 decision; decisions.md explains)
 .github/workflows/ci.yml
 ```
 
 ```
 skills/factory/  SKILL.md (the coordinator), reference.md (agent inputs, artifact templates)
-agents/          factory-spec-writer, factory-spec-challenger, factory-builder, factory-simplifier,
+agents/          factory-spec-writer, factory-spec-challenger, factory-builder,
+                 factory-fast-builder, factory-simplifier,
                  factory-reviewer-{security,correctness,code-quality,ui-design,ux,accessibility},
                  factory-approver
 ```
@@ -264,6 +272,9 @@ Tables:
 | `verification_checks`   | One row per check of a run: command, cwd, status, exit code, duration, log path and hash                                   |
 | `verification_failures` | One failing test of a failed run's check, parsed from its log, and whether the job changed it (`orch verify history`)      |
 | `integrations`          | One base-integration attempt: inputs recorded before Git runs, outcome after                                               |
+| `regression_runs`       | One bug-fix regression attempt: red at the merge base, green at HEAD (`verification.regression`)                           |
+| `token_usage`           | Recorded token counts per Claude Code session and UTC hour, on its job                                                     |
+| `tickets`               | The global ticket queue ([tickets.md](tickets.md)); with `ticket_links`, `ticket_events`, `ticket_areas`, `ticket_causes`  |
 
 `jobs.worktreePath` and (`repo`, `branch`) are unique, so a managed worktree or branch belongs to
 at most one job.
@@ -290,7 +301,8 @@ orch job list      [--repo <path|identity>] [--status <s>] [--stage <s>]
 orch job show      <id>
 orch job events    <id> [--limit <n>]
 orch job usage     <id>                 # measured durations per stage, reviewer, verification, CI; no token counts
-orch metrics [--repo <r>] [--since <date>] [--until <date>] [--type <t>] [--mode full|fast]   # factory-level metrics (docs/metrics.md)
+orch metrics [--repo <r>] [--since <date>] [--until <date>] [--type <t>] [--mode full|fast]
+             [--build <prefix>] [--max-in-flight 1|2]   # factory-level metrics (docs/metrics.md)
 orch job limit     <id> --model <m> --text "<message>" --token <t>   # a subagent hit that model's limit (models.limit)
 orch job claim     <id> --session <name> [--lease <minutes>] [--force]
 orch job release   <id> --token <t>
@@ -301,6 +313,9 @@ orch job artifact add <id> <relative-path> --token <t> [--replace] [--revision <
 orch job review record <id> --reviewer <name> [--verdict pass|changes] [--summary <s>] --token <t>
 orch job repo      <id> [--repo <path>] --token <t>   # refresh the identity now (mutations do it anyway)
 orch job supersede <id> --by <new-id> --session <name> [--force]   # record that <new-id> replaced <id>
+orch job merge     <id> [--session <name>] [--force]   # merge the completed job's PR where opted in
+orch job wait      <id> --on <ticket> [--on <ticket> ...] --reason <r> --token <t>
+orch job notice post <id> --message <m> [--by <name>] | notice ack <id> --through <event-id> --token <t>
 
 orch worktree create|show|adopt|remove|integrate <id> [--path <dir>] [--repo <clone>] --token <t>
 orch gh repo | issue <ref> | push <id> | pr create <id> --body-file <md> | pr status <id> [--record]
@@ -322,14 +337,15 @@ orch factory resume <id> [--session <name>] [--to <stage> [--release]] [--force]
 orch factory cancel <id> --reason <r> [--session <name>] [--force]   # exit 4 if another session holds a live lease
 orch factory check-readonly <id> --fingerprint <f>
 orch factory config
+orch factory config merge enable|disable|status [--repo <path>]
 orch job session attach <id> --provider vscode-agents|claude-code --ref <link|uuid> [--cwd <dir>] [--token <t>]
 
-orch ticket add|list|order|ready|blocked|next|show|history|jobs|edit|note|start|done|drop|reopen|duplicate
+orch ticket add|list|order|ready|blocked|next|show|history|jobs|edit|move|note|start|done|split|drop|reopen|duplicate
 orch ticket dep|related add|remove <id> <other>
-orch ticket area list|add, asset add <id> <file>   # docs/tickets.md
+orch ticket area list|add, asset add <id> <file>, cause add|set|list   # docs/tickets.md
 orch factory start|dispatch --ticket <id>   # a job for a ticket, claimed in one transaction
 
-orch start [repo | --repo <path>] | do <ticket> | resume [--force] [--repo <path>]
+orch start [repo | --repo <path>] | do <ticket> [--fast] | resume [--force] [--repo <path>]
                                                      # the foreground factory controller, one per repository
 orch stop [next] [--repo <path>] | status [--json]   # ask it to stop; what each is doing
 orch ui [--port <n>] [--open]          # long-running, optional; loopback only
@@ -337,6 +353,7 @@ orch recover start|stop|status [--json] # opt-in recovery worker (detached, PID 
 orch recover run [--once]              # the worker in the foreground, or one pass
 orch backup create <file> [--force]    # one .tar.gz: SQLite snapshot, artifacts, ticket assets, manifest
 orch backup restore <file> [--data-dir <dir>]   # into an empty, inactive data dir; no overwrite flag
+orch usage backfill                    # record finished jobs' token usage from their transcripts
 ```
 
 `job create` detects the repository from the current directory (or `--repo`), records its identity

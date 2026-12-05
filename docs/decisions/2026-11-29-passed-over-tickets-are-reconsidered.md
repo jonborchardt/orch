@@ -1,7 +1,7 @@
 # Passed-over tickets are reconsidered when their condition changes, with an attempt budget
 
 **Decision.** One pure rule, `retake` in `src/core/retake.ts`, answers for each ticket the queue
-passed over (or skipped for the merge opt-in) whether to take it again now, from facts `runQueue`
+passed over (or skipped for the merge opt-in) whether to take it again now, from facts `runQueue` (now `runLoop`, ticket 0350)
 reads from SQLite and configuration: the job row and its lease, whether it waits on a ticket,
 `mergeAuthorized`, the results that ended after it, and a snapshot (`endedAt`, `prState`,
 `ciHead`) recorded on the result. `runQueue` asks it on every pass and compares no outcome code

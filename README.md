@@ -29,7 +29,7 @@ ticket.
 
 For a developer with several repositories, a backlog, and a Claude plan, but no time to review
 every agent PR. Choose something else for parallel tickets within one repository (`orch` works one
-ticket at a time per repository), live steering (it never messages a running session), a team
+ticket at a time per repository, two with opt-in CI overlap), live steering (it never messages a running session), a team
 tracker (the queue is local and single-user), other agents or hosts (Claude Code and GitHub only),
 a weak test suite (the evidence is only as good as the checks), or large, ambiguous work (tickets
 must be small enough to specify).

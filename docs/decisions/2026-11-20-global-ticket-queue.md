@@ -6,7 +6,7 @@ its repository the way a job does. A job points at its ticket with a nullable `j
 partial unique index allows one unfinished job per ticket, and the claim (check, mark in progress,
 link) happens in the transaction that inserts the job (`orch factory start|dispatch --ticket`).
 Readiness is computed on read from statuses, links, and jobs; nothing stores "blocked". The private
-Markdown register and its index script are retired; `orch ticket import` moves a register in once.
+Markdown register and its index script are retired; `orch ticket import` moved a register in once (since removed, ticket 0147).
 
 **Why.** One queue lets priorities and dependencies be compared across repositories, which the
 future scheduler needs. Putting it next to jobs lets a database constraint, not a check-then-insert

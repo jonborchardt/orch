@@ -10,7 +10,7 @@ ticket is never passed over for it.
   file's modification time, so a rebuild from the same commit counts) and compares it before each
   ticket and before each Claude child launch. A change stops the session with "orch was rebuilt
   since this controller started; run orch resume". No stamp at start turns the check off.
-- `bad-config`: `loadConfig` is called at the same checkpoints, and when `runTicket` catches an
+- `bad-config`: `loadConfig` is called at the same checkpoints, and when `runTicket` (now `begin` and `step`, ticket 0350) catches an
   `OrchError` (or dispatch is refused) while `factory.json` fails validation, the result is
   `bad-config` with the validation message instead of `error` or `refused`.
 

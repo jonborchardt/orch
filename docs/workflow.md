@@ -112,7 +112,7 @@ Every failure path ends in a bounded loop or with a person. Stages, who works in
 | `spec`     | `factory-spec-writer`, then `factory-spec-challenger` | `spec.md`, `spec-review-N.md`                              | Goal, Scope, Acceptance criteria; the latest challenge says `VERDICT: PASS` for the current `spec.md`                                                                                    |
 | `build`    | `factory-builder`                                     | commits, an `orch verify` run, `build.md`                  | clean worktree; a passing verification run for HEAD; `build.md` registered against that HEAD                                                                                             |
 | `simplify` | `factory-simplifier`, then `factory-builder`          | `round-N/simplify-review.md`, fixes, `round-N/simplify.md` | both files registered; `simplify.md` against a clean, verified HEAD                                                                                                                      |
-| `review`   | 3 reviewers (7 for UI changes)                        | `round-N/review-*.md`, `consolidated.md`                   | all three always-on verdicts recorded against the HEAD `simplify.md` (or, without one, `build.md`) describes, or one that follows it by clean base merges only; `BLOCKING: 0` to advance |
+| `review`   | 3 reviewers (6 for UI changes)                        | `round-N/review-*.md`, `consolidated.md`                   | all three always-on verdicts recorded against the HEAD `simplify.md` (or, without one, `build.md`) describes, or one that follows it by clean base merges only; `BLOCKING: 0` to advance |
 | `approve`  | `factory-approver`                                    | `decision.md`                                              | `DECISION: APPROVE` for the current HEAD; no blocking findings; verification still valid. A scope gap (`REWORK-BUILD`, `REWORK-SPEC`) goes back to `build` or `spec` once on its own     |
 | `pr`       | the coordinator                                       | base integrated, pushed branch, draft PR                   | only clean base-integration merges since the approval; verified HEAD; policy unchanged                                                                                                   |
 | `ci`       | the coordinator + `orch gh ci`                        | GitHub's verdict for the PR head                           | the job's own PR; checks passed for that commit, still the approved one (plus clean base merges)                                                                                         |
@@ -518,14 +518,14 @@ repository; a second start for the same repository is refused (see
 For each ticket, `begin` and `step` (`src/ops/run.ts`) read the ticket's jobs and take the first row
 that applies:
 
-| The ticket has                                       | The controller                                                                                   |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| status `done`                                        | reports it done                                                                                  |
-| an unfinished job                                    | continues that job                                                                               |
-| status `open`, no unfinished job                     | creates a job (`dispatchJob --ticket`, fast under `orch do --fast`), if merging is enabled there |
-| status `in-progress`, last job completed             | merges it (`mergeJob`), which also records a merge already made                                  |
-| status `in-progress`, last job cancelled             | creates a new job, as for an open ticket                                                         |
-| a blocked dependency, a question, a missing checkout | refuses with the ticket's own block reasons                                                      |
+| The ticket has                                       | The controller                                                      |
+| ---------------------------------------------------- | ------------------------------------------------------------------- |
+| status `done`                                        | reports it done                                                     |
+| an unfinished job                                    | continues that job                                                  |
+| status `open`, no unfinished job                     | creates a job (`dispatchJob --ticket`, fast under `orch do --fast`) |
+| status `in-progress`, last job completed             | merges it (`mergeJob`), which also records a merge already made     |
+| status `in-progress`, last job cancelled             | creates a new job, as for an open ticket                            |
+| a blocked dependency, a question, a missing checkout | refuses with the ticket's own block reasons                         |
 
 `orch do <ticket> --fast` is kept in the session record, so `orch resume` keeps it; it applies
 only when the controller creates the job for that ticket. An unfinished job continues in its own
@@ -554,13 +554,16 @@ Budgets: two sessions in a row that exit without changing the job's stage, round
 artifacts; 60 CI reads; five unreadable answers from GitHub. A ticket that ends blocked, refused,
 or waiting for a person ends only `orch do`: in queue mode the controller releases its job,
 passes the ticket over for the rest of the session (`orch resume` included), takes the next ready
-ticket, and lists it with the reason and its next step in the end-of-session summary. One
-passed-over ticket is taken again in the same session (`orch resume` included): an escalation
+ticket, and lists it with the reason and its next step in the end-of-session summary. A
+passed-over ticket is taken again in the same session (`orch resume` included) once its condition
+changed (`retake` in `src/core/retake.ts`, the table in
+[operations.md](operations.md#taking-a-passed-over-ticket-again)), for example an escalation
 (code `needs-human`) whose job a person has since moved on, out of `needs-human`, not cancelled,
 and with no live lease. It is checked before each stranded or ready ticket and once more before the
 session ends; Accept delivery leaves the job completed, so the retake merges it. A completed job
-whose merge only a person can make is not taken again: Merge on the dashboard completes the ticket
-by itself (decision 2026-11-24-default-needs-human-choices). A ticket passed over as
+whose merge only a person can make is taken again only when its own condition changed (the
+repository opted in to merging, or a fresh read of its PR); Merge on the dashboard completes the
+ticket by itself (decision 2026-11-24-default-needs-human-choices). A ticket passed over as
 `base-failing` (its job waits in `ci` because the base fails the same checks) is taken again once
 another ticket of the session ended `done` after it, since that merge may have fixed the base; not
 before a further `done` (decision 2026-11-28-base-failures-wait-not-escalate). Before a queue
@@ -647,7 +650,7 @@ in `<data>/runners/<key>/`.
 (with its code and counts), closing a killed run as `interrupted` at the next start, resume, or
 discard; it is evidence only (decision 2026-11-29-controller-session-log).
 `runner.json` holds what the session was asked to do, the tickets in flight (`inFlight`, in
-admission order, each `{ ticketId, pick, jobId }`; at most one today), and the child PID with the
+admission order, each `{ ticketId, pick, jobId }`; at most two, under CI overlap), and the child PID with the
 job it was started for (`child.jobId`); a record an older `orch` wrote with scalar `ticketId`,
 `pick`, and `jobId` reads as one entry. Everything else `orch status` prints is read from the job
 row. After a crash, `orch resume` takes each ticket in flight again (`runLoop`), uncounted, which

@@ -6,7 +6,7 @@ from its whole transcript (main file and every `subagents/agent-<id>.jsonl`) and
 `token_usage` table, one row per session ref, on its job. `src/ops/token-usage.ts` is the only
 caller of `src/storage/usage.ts`. A session is recorded:
 
-- when the factory controller's child exits (`runJob` in `src/ops/run.ts`), whatever the job's
+- when the factory controller's child exits (`runJob`, now `launchOnce` since ticket 0350 in `src/ops/run.ts`), whatever the job's
   state; a failure is logged and changes nothing about the run;
 - when the Usage read model reads a session of a completed or cancelled job live; the GET's only
   write, to this table only, and a failure never fails the request;

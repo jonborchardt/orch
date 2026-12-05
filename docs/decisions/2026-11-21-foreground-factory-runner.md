@@ -25,7 +25,7 @@ at a time, or supervising any process other than the one child it started.
   is finished when its row says so; a ticket is done only when `mergeJob` reports a merge of the
   CI-verified head (`verified`) and the ticket lifecycle closed it. A merged but unverified PR, or
   a merged ticket with unchecked boxes, ends the ticket as blocked.
-- **One function decides, from durable state.** `runTicket` looks at the ticket's jobs first: an
+- **One function decides, from durable state.** `runTicket` (now `begin` and `step`, ticket 0350) looks at the ticket's jobs first: an
   unfinished job is continued, a completed one is merged, a cancelled one is never replaced, a
   ticket that is `open` (new, or reopened by a person) gets a job. So `orch do` twice, or
   `orch resume` after any crash, repeats nothing: no table of in-flight steps exists.
