@@ -5,8 +5,6 @@ from the one queue of all your repositories through to verified merges on those 
 unattended merge. For each ticket, independent Claude Code sessions write a spec, build it in its own Git
 worktree, and review it. `orch` runs your repository's committed checks itself, waits for GitHub's
 required checks on the exact PR head, merges that head, and records a receipt of what it checked.
-An agent that hands back a PR leaves the checking and the merge to you; `orch` does them, and the
-receipt shows the evidence.
 
 Unattended, not unchecked.
 
@@ -22,12 +20,6 @@ CI-passing PR is a complete first run.
 **Try it:** [docs/getting-started.md](docs/getting-started.md) goes from clone to a first ticket
 on one of your repositories. A real run is [below](#a-real-run-ticket-0370-to-pr-296).
 
-```mermaid
-flowchart LR
-    A["Tickets"] --> B["Spec, build, verify"] --> C["Review + CI"] --> D["Verified merge"]
-    D -->|"Next ready ticket"| A
-```
-
 It builds itself: as of 2026-11-25, `orch` had merged 117 of this repository's PRs from its
 `factory/` branches, and 120 of its tickets were done. Of the 155 jobs the controller ran to an
 end on one machine, over this repository and one other, up to 2026-11-29 02:15 UTC, 130 ended in
@@ -42,19 +34,16 @@ kept apart:
 - **What `orch` executes.** The workflow: a one-shot CLI over one SQLite database decides which of
   eight stages, `spec` to `completed`, is legal next and validates every artifact; Claude Code
   changes state only through it
-  ([docs/workflow.md](docs/workflow.md#the-ticket-lifecycle-end-to-end)). The verification: it runs
-  the checks committed in `factory.json` at the merge base, in the clean worktree, and pins the
-  result to the commit; every gate recomputes it instead of taking an agent's word. GitHub's
-  result: it reads the required checks for the exact PR head and merges only that head
-  (`--match-head-commit`), confirmed by a second read. The evidence: it records the merge, compares
-  the merged tree with the verified one, and writes the receipt into the PR.
+  ([docs/workflow.md](docs/workflow.md#the-ticket-lifecycle-end-to-end)). The verification: the
+  checks committed in `factory.json`, pinned to the commit. GitHub's result: the required checks
+  for the exact PR head, which is the only head it merges. The evidence: the recorded merge and
+  its receipt. Details: [What orch automates and enforces](#what-orch-automates-and-enforces).
 - **What agents judge.** The spec, the reviews, and the approval are Claude Code sessions'
   judgments. `orch` checks that they exist, have the required structure, describe the verified
   commit, and that reviewers did not edit the code; it cannot check that they are right.
 - **What GitHub enforces.** The base branch's required checks, and its rule that a branch be up to
-  date before it merges. With that rule the receipt says `prevented`: the base could not move
-  between the check and the merge. Without it the receipt says `detected`: `orch` compares trees
-  after the merge and reports a mismatch, but cannot stop it.
+  date before it merges. With that rule the receipt says `prevented`; without it, `detected`
+  ([what each means](#a-real-run-ticket-0370-to-pr-296)).
 - **What a person decides.** Turning on unattended merge per repository; every `needs-human`
   decision; accepting a verification policy a job proposed; merging a PR that changes
   `.github/workflows/`, which `orch` leaves to a click on the dashboard.
@@ -89,8 +78,7 @@ open.
 
 ## Who it's for, and who it isn't
 
-For a developer with several repositories, a backlog, and a Claude plan, but no time to review
-every agent PR. Choose something else for parallel tickets within one repository (`orch` works one
+Choose something else for parallel tickets within one repository (`orch` works one
 ticket at a time per repository, two with opt-in CI overlap), live steering (it never messages a running session), a team
 tracker (the queue is local and single-user), other agents or hosts (Claude Code and GitHub only),
 a weak test suite (the evidence is only as good as the checks), or large, ambiguous work (tickets
@@ -304,10 +292,8 @@ pass CI before review and approval. The default, `local`, keeps today's order an
 without CI. Details: [docs/workflow.md](docs/workflow.md#verification-authority). A PR that changes
 `.github/workflows/` is merged only by a human's click on the dashboard.
 
-The merge opt-in is off by default, per repository, and kept in your own `<config>/factory.json`,
-never in a repository. It decides only whether `orch` merges a verified PR without your click: a
-repository without it is still worked by `orch start` and `orch do`, up to a ready PR with CI
-passing, and the merge is yours (Merge on the dashboard). To keep `orch` off a repository's work,
+The merge opt-in (off by default, see the [introduction](#orch)) lives in your own
+`<config>/factory.json`, never in a repository. To keep `orch` off a repository's work,
 leave its tickets `blocked` or drop them. Model overrides, `maxRounds`, `maxCiRepairs`, and the session permissions go in
 the same file (`orch factory config` prints it). `models.<role>` is a model (`opus`, `sonnet`,
 `haiku`, `fable`, `inherit`) or a pool, a non-empty array of distinct ones such as
