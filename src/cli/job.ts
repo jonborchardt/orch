@@ -7,9 +7,11 @@ import { parseTicketId, ticketKey } from '../core/tickets.ts';
 import {
   type Action,
   ACTIONS,
+  BOX_STATUSES,
   CHOICE_KINDS,
   describeNext,
   MAX_CHOICES,
+  parseBoxes,
   parseChoices,
   type Stage,
   STAGES,
@@ -19,7 +21,7 @@ import {
   VERDICTS,
 } from '../core/workflow.ts';
 import { SESSION_PROVIDERS, type SessionProvider, validateSessionRef } from '../core/session.ts';
-import { postNotice, supersede } from '../ops/actions.ts';
+import { answerFromCli, briefLines, needsHuman, postNotice, supersede } from '../ops/actions.ts';
 import { addArtifact, recordVerdict, resyncArtifact, transitionGuarded } from '../ops/gates.ts';
 import { loadConfig } from '../ops/factory.ts';
 import { mergeJob, type MergeResult } from '../ops/merge.ts';
@@ -73,6 +75,8 @@ export interface JobOptions {
   model?: string;
   text?: string;
   choice?: string[];
+  box?: string[];
+  note?: string;
   on?: string[];
 }
 
@@ -82,7 +86,14 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             [--max-rounds <n>]              --description is required and non-blank; --issue
                                             only records the reference (never fetched)
   list      [--repo <path|identity>] [--status <s>] [--stage <s>]
-  show <id>
+  show <id>                                 a job waiting in needs-human also prints its brief:
+                                            what was asked, each ticket box with its status, why
+                                            it stopped, and every choice
+  answer <id> <n> [--note <text>] [--session <name>] [--force]
+            answer choice <n> of a job waiting in needs-human (numbered from 0, as show prints
+            them) when it decides the job's ticket: close, split, split:hold, drop, or question.
+            The job is cancelled and the ticket decided in one write. Any other choice is
+            answered on the dashboard. --force takes the job from a session that still holds it
   events <id> [--limit <n>]
   usage <id>                                time per stage visit, reviewer run, verification, and CI;
                                             models (after any fallback); token counts are not measured
@@ -95,14 +106,23 @@ export const JOB_HELP = `Usage: orch job <command> [options]
   resume <id> --session <name> [--to <stage>] [--force]
   transition <id> <${ACTIONS.join('|')}> --token <t> [--to <stage>] [--reason <r>]
             [--revision <n>] [--choice "<kind>[:<stage>|:<ticket>]=<label>" ...]
+            [--box "<n>:<${BOX_STATUSES.join('|')}>=<evidence>" ...]
             --choice (escalate only, 1 to ${String(MAX_CHOICES)}): an answer the human can pick in
             the dashboard's Choices block; <kind> is ${CHOICE_KINDS.join(', ')} (resume
             names its stage, e.g. resume:approve=Approve as is; duplicate names the ticket
             that already did the work, e.g. duplicate:0208=Close: fixed by 0208, and closes
-            the job's ticket as its duplicate, where cancel returns it to the queue). A fast
-            job refuses a
+            the job's ticket as its duplicate, where cancel returns it to the queue; close,
+            split, split:hold, drop, and question take no suffix and decide the job's ticket:
+            closed as done, closed with its open boxes moved to a follow-up or to a held
+            question, dropped, or turned into a question). A fast job refuses a
             resume to a stage it never visits. Without a choice that continues the job, the
-            default ones the reason implies go first
+            default ones the reason implies are added: first, or after a recorded ticket
+            decision. A job whose ticket is in progress offers the ticket decisions whether or
+            not they were recorded
+            --box (escalate only, optional): what the session found of unticked box <n> of the
+            job's ticket (numbered in body order, as orch ticket split numbers them), with the
+            evidence; cannot means the factory cannot do it. Shown in the brief; close ticks
+            the boxes recorded as met
   artifact add <id> <relative-path> --token <t> [--replace]
   artifact resync <id> <relative-path> [--session <name>] [--force]
             a finished job only: record the current content of an already registered artifact
@@ -222,8 +242,24 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
         owner: j.ownerSession,
       }));
     }
-    case 'show':
-      return { ...jobDetail(store, id()), next: describeNext(getJob(store.db, id())) };
+    case 'show': {
+      const job = getJob(store.db, id());
+      const view = needsHuman(store, job);
+      return {
+        ...jobDetail(store, id()),
+        next: describeNext(job),
+        // Only for a job waiting in needs-human; `text` is the brief as every text surface prints it.
+        ...(view === null ? {} : { needsHuman: { ...view, text: briefLines(job.id, view) } }),
+      };
+    }
+    case 'answer': {
+      const n = need(int(rest[1], '<n>', 0), '<n>');
+      const as = session ?? `orch-answer-${String(process.pid)}`;
+      return {
+        session: as,
+        ...answerFromCli(store, id(), { choice: n, note: o.note, session: as, force: o.force }),
+      };
+    }
     case 'events':
       return listEvents(store.db, id(), int(o.limit, '--limit') ?? 100);
     case 'usage':
@@ -262,11 +298,15 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
       if (o.choice !== undefined && action !== 'escalate') {
         throw new UsageError('--choice is only for the escalate action.');
       }
+      if (o.box !== undefined && action !== 'escalate') {
+        throw new UsageError('--box is only for the escalate action.');
+      }
       const job = transitionGuarded(store, id(), action, {
         ...auth,
         to: oneOf<Stage>(o.to, STAGES, '--to'),
         reason: o.reason,
         choices: parseChoices(o.choice),
+        boxes: parseBoxes(o.box),
         source: 'cli',
       });
       return summary(job, store);

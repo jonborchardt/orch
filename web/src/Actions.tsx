@@ -312,6 +312,27 @@ export function Actions({
               {detail.needed}
             </Typography>
           )}
+          {detail.brief !== null && (
+            <Box data-testid="brief" sx={{ mt: 1 }}>
+              <Typography variant="body2">
+                Asked: {detail.brief.ticket === null ? '' : `ticket ${detail.brief.ticket} `}
+                {detail.brief.title}
+              </Typography>
+              {detail.brief.boxes.length > 0 && (
+                <Box component="ul" sx={{ my: 0.5, pl: 3 }} aria-label="Ticket boxes">
+                  {detail.brief.boxes.map((b, i) => (
+                    <Typography component="li" variant="body2" key={i}>
+                      [{b.status}] {b.item}
+                      {b.evidence === null ? '' : `: ${b.evidence}`}
+                    </Typography>
+                  ))}
+                </Box>
+              )}
+              <Typography variant="body2">
+                Why: {detail.brief.reason ?? 'no reason was recorded'}
+              </Typography>
+            </Box>
+          )}
           <Stack spacing={1} sx={{ mt: 1 }}>
             {detail.choices?.map((c, i) => (
               <Stack
@@ -337,6 +358,7 @@ export function Actions({
                   color="text.secondary"
                   data-testid="choice-effect"
                 >
+                  {i === detail.brief?.recommended ? '(recommended) ' : ''}
                   {c.effect}
                   {c.available ? '' : ' (not available now)'}
                 </Typography>
@@ -477,6 +499,12 @@ export function Actions({
             {shown && (
               <Typography data-testid="action-effect">
                 {effect(shown, detail, picked?.to ?? to)}
+              </Typography>
+            )}
+            {/* A ticket decision (it has an `orch job answer` command) also says what the ticket becomes. */}
+            {picked?.command !== undefined && (
+              <Typography data-testid="choice-ticket-effect">
+                This answer also decides the ticket: {picked.effect}.
               </Typography>
             )}
             {plain ? (

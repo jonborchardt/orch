@@ -312,7 +312,12 @@ PR shows does not apply (its condition is false, its branch was not taken; never
 is `- [ ] <item> — does not apply: <why>` with a non-empty why. The coordinator removes the box
 from the body the same way and runs `orch ticket note <key> "<item>: does not apply: <why>"`;
 `complete` is refused until both are done, so the ticket closes on its merge. A reason
-worded any other way keeps the box, and the ticket stays open after the merge.
+worded any other way keeps the box, and the ticket stays open after the merge. One such wording
+has a meaning: `- [ ] <item> — post-merge step: <step>` marks a box whose code is complete and
+whose rest is something a person does after the merge (the step is the exact commands or
+clicks). The box stays; when every box left on the merged ticket is marked this way, the person
+is asked one question, "Done: tick box N and close", with the steps shown. The full workflow's
+builder may write the same line under `## Known gaps` of `build.md`. Never for undone work.
 
 ## pr.md (also used as the PR body)
 

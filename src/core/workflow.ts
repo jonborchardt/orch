@@ -9,7 +9,7 @@ import { SPEC_REVIEW_PATH } from './artifact-rules.ts';
 import { UsageError, WorkflowError } from './errors.ts';
 import { DEFAULT_PORT } from './paths.ts';
 import { ROLES } from './roles.ts';
-import { parseTicketId } from './tickets.ts';
+import { checklistItems, parseTicketId, ticketKey } from './tickets.ts';
 import type { Authority } from './verification.ts';
 import type { Artifact, Integration, Job, Review } from '../storage/schema.ts';
 
@@ -99,7 +99,13 @@ export type Action = (typeof ACTIONS)[number];
  * dashboard decision (decision 2026-11-23-needs-human-choices). `resume` names its stage;
  * `duplicate` names the ticket that already did the work, and is the one cancel that closes the
  * job's ticket instead of reopening it (decision 2026-12-05-duplicate-choice-closes-the-ticket).
+ * The `DISPOSITION_KINDS` decide the job's ticket in the cancel's transaction as well (decision
+ * 2026-12-05-escalation-brief-and-ticket-dispositions).
  */
+export const DISPOSITION_KINDS = ['close', 'split', 'split:hold', 'drop', 'question'] as const;
+export type DispositionKind = (typeof DISPOSITION_KINDS)[number];
+export const isDisposition = (kind: string): kind is DispositionKind =>
+  (DISPOSITION_KINDS as readonly string[]).includes(kind);
 export const CHOICE_KINDS = [
   'resume',
   'rework',
@@ -109,6 +115,7 @@ export const CHOICE_KINDS = [
   'retrigger-ci',
   'cancel',
   'duplicate',
+  ...DISPOSITION_KINDS,
 ] as const;
 export type ChoiceKind = (typeof CHOICE_KINDS)[number];
 export interface Choice {
@@ -150,6 +157,7 @@ const CONTROL_CHAR = /[\u0000-\u001f\u007f-\u009f]/;
  * Refuses (UsageError) an unknown kind, a stage on anything but resume or a missing or
  * undeliverable one, a ticket on anything but duplicate or a missing or malformed one,
  * and a blank, over-long, control-character, or duplicate label, and more than MAX_CHOICES.
+ * A disposition kind (`split:hold` among them) takes no suffix.
  */
 export function parseChoices(values: readonly string[] | undefined): Choice[] | undefined {
   if (values === undefined || values.length === 0) return undefined;
@@ -163,7 +171,8 @@ export function parseChoices(values: readonly string[] | undefined): Choice[] | 
     };
     const eq = value.indexOf('=');
     if (eq < 0) bad('expected <kind>[:<stage>]=<label>');
-    const [kind, stage, ...extra] = value.slice(0, eq).split(':');
+    const head = value.slice(0, eq);
+    const [kind, stage, ...extra] = head === 'split:hold' ? [head] : head.split(':');
     const label = value.slice(eq + 1).trim();
     if (!CHOICE_KINDS.includes(kind as ChoiceKind)) {
       bad(`kind must be one of ${CHOICE_KINDS.join(', ')}`);
@@ -196,6 +205,134 @@ export function parseChoices(values: readonly string[] | undefined): Choice[] | 
     });
   }
   return out;
+}
+
+/** What a session may say of a ticket box when it escalates (`--box`). */
+export const BOX_STATUSES = ['met', 'not-met', 'cannot'] as const;
+export type BoxStatus = (typeof BOX_STATUSES)[number];
+/** A `--box` value: `n` numbers the ticket's unticked boxes in body order, as `orch ticket split` does. */
+export interface BoxArg {
+  n: number;
+  status: BoxStatus;
+  evidence: string;
+}
+/** A box assessment as `job.blocked` keeps it: by item text, so a later body edit cannot shift it. */
+export interface BoxNote {
+  item: string;
+  status: BoxStatus;
+  evidence: string;
+}
+
+/**
+ * Parse `--box "<n>:<met|not-met|cannot>=<evidence>"` values; undefined when none were given.
+ * Refuses (UsageError) a non-integer `n`, an unknown status, blank evidence, and a repeated `n`.
+ * Whether `n` is one of the ticket's unticked boxes is checked where the ticket is read.
+ */
+export function parseBoxes(values: readonly string[] | undefined): BoxArg[] | undefined {
+  if (values === undefined || values.length === 0) return undefined;
+  const out: BoxArg[] = [];
+  for (const value of values) {
+    const bad = (why: string): never => {
+      throw new UsageError(`--box ${JSON.stringify(value)}: ${why}`);
+    };
+    const m = /^([^:=]*):([^=]*)=(.*)$/s.exec(value);
+    if (m === null) bad(`expected <n>:<${BOX_STATUSES.join('|')}>=<evidence>`);
+    const [, num = '', status = '', text = ''] = m ?? [];
+    if (!/^\d{1,6}$/.test(num)) bad('<n> must be a whole number');
+    if (!(BOX_STATUSES as readonly string[]).includes(status)) {
+      bad(`the status must be one of ${BOX_STATUSES.join(', ')}`);
+    }
+    const evidence = text.trim();
+    if (evidence === '') bad('the evidence is blank');
+    if (CONTROL_CHAR.test(evidence)) bad('the evidence contains control characters');
+    const n = Number(num);
+    if (out.some((b) => b.n === n)) bad(`box ${num} is given twice`);
+    out.push({ n, status: status as BoxStatus, evidence });
+  }
+  return out;
+}
+
+/** One box of the ticket as an escalation's brief shows it. */
+export interface BriefBox {
+  item: string;
+  ticked: boolean;
+  /** Its number among the unticked boxes (`orch ticket split`); null for a ticked one. */
+  n: number | null;
+  status: BoxStatus | 'not-assessed';
+  evidence: string | null;
+}
+
+/**
+ * Every box of `body` in order with what is known of it: a ticked one is `met`, an unticked one
+ * carries the note recorded for its text (each note once, so two boxes sharing a text take the
+ * first match), the rest are `not-assessed`.
+ */
+export function briefBoxes(body: string, notes: readonly BoxNote[] = []): BriefBox[] {
+  const left = [...notes];
+  let n = 0;
+  return checklistItems(body).map(({ item, ticked }) => {
+    if (ticked) {
+      return { item, ticked, n: null, status: 'met', evidence: 'ticked on the ticket' };
+    }
+    n += 1;
+    const at = left.findIndex((b) => b.item === item);
+    const note = at < 0 ? undefined : left.splice(at, 1)[0];
+    return {
+      item,
+      ticked,
+      n,
+      status: note?.status ?? 'not-assessed',
+      evidence: note?.evidence ?? null,
+    };
+  });
+}
+
+/** The notes for `--box` values against the ticket's body; a string says why one does not fit. */
+export function boxNotes(body: string, boxes: readonly BoxArg[]): BoxNote[] | string {
+  const open = checklistItems(body).filter((b) => !b.ticked);
+  const bad = boxes.find((b) => b.n < 1 || b.n > open.length);
+  if (bad !== undefined) {
+    return open.length === 0
+      ? 'the ticket has no unticked box for --box to describe'
+      : `--box ${String(bad.n)}: the ticket's unticked boxes are 1 to ${String(open.length)}`;
+  }
+  return boxes.map((b) => ({
+    item: open[b.n - 1]?.item ?? '',
+    status: b.status,
+    evidence: b.evidence,
+  }));
+}
+
+/**
+ * The ticket decisions every needs-human job on an in-progress ticket offers after `have`, in a
+ * fixed order, each kind `have` lacks: `close` only when an unticked box is recorded met or none
+ * is unticked, `split` and `split:hold` only when an unticked box exists, then `drop` and
+ * `question`. Pure; whether the answer applies is checked again in the cancel's transaction.
+ */
+export function dispositionChoices(
+  ticketId: number,
+  boxes: readonly BriefBox[],
+  have: readonly Choice[],
+): Choice[] {
+  const key = ticketKey(ticketId);
+  const open = boxes.filter((b) => !b.ticked);
+  const all: Choice[] = [
+    ...(open.length === 0 || open.some((b) => b.status === 'met')
+      ? [{ kind: 'close', label: `Close ticket ${key} as done` } as const]
+      : []),
+    ...(open.length > 0
+      ? ([
+          { kind: 'split', label: `Close ticket ${key} and move its open boxes to a follow-up` },
+          {
+            kind: 'split:hold',
+            label: `Close ticket ${key} and hold its open boxes for a person`,
+          },
+        ] as const)
+      : []),
+    { kind: 'drop', label: `Drop ticket ${key}` },
+    { kind: 'question', label: `Make ticket ${key} a question for a person` },
+  ];
+  return all.filter((c) => !have.some((h) => h.kind === c.kind));
 }
 
 /** Kinds that send the job on through the workflow (cancel and a close-out do not). */
@@ -252,7 +389,8 @@ export function defaultChoices(
 
 /**
  * The choices a needs-human job offers: `recorded` as given when one of them continues the job,
- * else the default primary in front of them.
+ * else the default primary in front of them; behind them when one decides the ticket
+ * (`DISPOSITION_KINDS`), so the session's first choice stays the recommended one.
  */
 export function withDefaultChoice(
   recorded: readonly Choice[] | undefined,
@@ -262,6 +400,9 @@ export function withDefaultChoice(
   if (recorded.some((c) => CONTINUING_KINDS.includes(c.kind))) return [...recorded];
   const primary = defaults.find((c) => CONTINUING_KINDS.includes(c.kind)) ?? defaults[0];
   if (primary === undefined) return [...recorded];
+  if (recorded.some((c) => isDisposition(c.kind))) {
+    return recorded.some((c) => c.label === primary.label) ? [...recorded] : [...recorded, primary];
+  }
   return [primary, ...recorded.filter((c) => c.label !== primary.label)];
 }
 
@@ -539,6 +680,8 @@ export interface TransitionContext {
   approved?: boolean | undefined;
   /** `escalate` only: the answers the human may pick (`parseChoices`), kept on `job.blocked`. */
   choices?: Choice[] | undefined;
+  /** `escalate` only: what the session found of the ticket's boxes (`boxNotes`), kept on `job.blocked`. */
+  boxes?: BoxNote[] | undefined;
   /** `resume` and `cancel`: who acted (`attribution`), kept on the event. */
   source?: ActionSource | undefined;
   /** `resume` and `cancel` from a dashboard answer: the choice taken. */
@@ -729,7 +872,17 @@ export function transition(
       );
       return {
         patch: { stage: 'needs-human', status: 'blocked', returnStage: stage },
-        events: [{ type: 'job.blocked', payload: { from: stage, reason, choices } }],
+        events: [
+          {
+            type: 'job.blocked',
+            payload: {
+              from: stage,
+              reason,
+              choices,
+              ...(ctx.boxes === undefined ? {} : { boxes: ctx.boxes }),
+            },
+          },
+        ],
       };
     }
 

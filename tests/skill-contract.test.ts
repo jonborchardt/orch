@@ -9,12 +9,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FACTORY_HELP } from '../src/cli/factory.ts';
+import { JOB_HELP } from '../src/cli/job.ts';
 import { runInstall } from '../src/cli/install.ts';
 import { TICKET_HELP } from '../src/cli/ticket.ts';
 import { checkArtifact } from '../src/core/artifact-rules.ts';
 import { installRoot } from '../src/core/paths.ts';
 import { COVERAGE_HEADING, coverageReasons } from '../src/core/sensitive.ts';
 import { MODELS, ROLES } from '../src/core/roles.ts';
+import { BOX_STATUSES, CHOICE_KINDS } from '../src/core/workflow.ts';
 import { tempDir } from './helpers.ts';
 
 const root = installRoot();
@@ -274,6 +276,29 @@ describe('skill', () => {
       expect(text, file).toContain('five per job');
       expect(text, file).toContain('`bug` or `chore`');
     }
+  });
+
+  it('the skill names every choice kind and --box, and the agents the post-merge marker (ticket 0374)', () => {
+    const read = (file: string) => readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+    const skill = read(join(skillDir, 'SKILL.md'));
+    // Each kind as the skill writes it: `cancel`, `resume:<stage>`, `split:hold`.
+    for (const kind of CHOICE_KINDS) expect(skill, kind).toMatch(new RegExp(`\`${kind}[\`:]`));
+    for (const status of BOX_STATUSES) expect(skill, status).toContain(status);
+    expect(skill).toContain('`--box` is optional');
+    expect(skill).toContain('appear without being recorded');
+    expect(skill).toContain('never only `resume:spec`');
+    expect(JOB_HELP).toContain('--box');
+    expect(JOB_HELP).toContain('answer <id> <n>');
+    expect(read(join(agentsDir, 'factory-spec-writer.md'))).toContain(
+      'cannot be met by a change to the repository',
+    );
+    for (const agent of ['factory-approver.md', 'factory-builder.md']) {
+      const text = read(join(agentsDir, agent));
+      expect(text, agent).toContain('`- [ ] <item> — post-merge step: <step>`');
+      expect(text, agent).toContain('never for undone work');
+    }
+    // The fast builder does not mark: its escalate rule is unchanged.
+    expect(read(join(agentsDir, 'factory-fast-builder.md'))).not.toContain('post-merge step');
   });
 });
 

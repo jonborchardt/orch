@@ -49,11 +49,14 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   so validation is never repeated in a handler. SQLite is the only source of truth: no Markdown
   export, no dual write. A job is linked to a ticket only through `createJob`'s `ticketId` (the
   claim runs in the job's insert transaction; `jobs_active_ticket_idx` allows one unfinished job
-  per ticket); nothing completes a ticket except `orch ticket done` and a merge recorded
-  by `recordMerge`: a verified one from `mergeJob`, or one a person made on GitHub that a refresh
-  found on a finished job (`refreshPr` in `src/ops/merge.ts`, behind Refresh PR and
+  per ticket); three things complete a ticket and nothing else does: `orch ticket done`, a merge
+  recorded by `recordMerge` (a verified one from `mergeJob`, or one a person made on GitHub that a
+  refresh found on a finished job: `refreshPr` in `src/ops/merge.ts`, behind Refresh PR and
   `orch gh pr status --record`; decision
-  [2026-12-04-refresh-pr-records-a-merge](docs/decisions/2026-12-04-refresh-pr-records-a-merge.md)).
+  [2026-12-04-refresh-pr-records-a-merge](docs/decisions/2026-12-04-refresh-pr-records-a-merge.md)),
+  and a person's disposition answer on a needs-human escalation (`close`, `split`, `split:hold`,
+  through `answer` in `ops/actions.ts` and the cancel transaction in `storage/jobs.ts`; decision
+  [2026-12-05-escalation-brief-and-ticket-dispositions](docs/decisions/2026-12-05-escalation-brief-and-ticket-dispositions.md)).
   The skill `.claude/skills/log-todo` calls `orch` only; `orch install` links it globally along
   with `skills/factory`. `orch do <ticket>` is the one autonomous way to run a ticket; the manual
   path is `/factory <job>` in a session, then `orch do <ticket>` or `orch job merge` (decision

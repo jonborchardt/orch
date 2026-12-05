@@ -12,7 +12,7 @@ import { checkReadiness } from '../ops/init.ts';
 import { mergeAuthorized } from '../ops/merge.ts';
 import { repoCheckout, repoScope, scopesOverlap } from '../ops/repo.ts';
 import { runnerSlots } from '../ops/runner-state.ts';
-import { FINISH_OPTIONS, listTickets, ticketFinish } from '../ops/tickets.ts';
+import { finishOptions, listTickets, ticketFinish } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsByJob, latestEventsByJob } from '../storage/events.ts';
 import { listJobs } from '../storage/jobs.ts';
@@ -83,7 +83,8 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
         : last?.status === 'completed'
           ? 'awaiting integration'
           : 'in progress';
-    const finish = ticketFinish(store, t.id) === null ? [] : FINISH_OPTIONS;
+    const left = ticketFinish(store, t.id);
+    const finish = left === null ? [] : finishOptions(t.id, left);
     item({
       kind: 'ticket',
       repo: t.repo,
@@ -93,7 +94,7 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
       text: state,
       finish: finish.map((o) => ({
         label: o.label,
-        href: `#/tickets/${t.key}?finish=${o.finish}`,
+        href: `#/tickets/${t.key}${o.finish === null ? '' : `?finish=${o.finish}`}`,
       })),
     });
   }

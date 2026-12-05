@@ -43,11 +43,16 @@ import {
   type ActionSource,
   approvalPath,
   type BaseMoveKind,
+  type BoxArg,
+  type BoxNote,
+  boxNotes,
   challengeSpecHash,
   completionOf,
   type Choice,
   type ChoiceTaken,
   type CiStatus,
+  type DispositionKind,
+  isDisposition,
   isSpecChallenge,
   type JobMode,
   looksLikeSpecChallenge,
@@ -97,6 +102,7 @@ import {
   getTicket,
   type MergeSource,
   closeTicketAsDuplicateForCancel,
+  disposeTicketForCancel,
   releaseTicketForCancel,
   settleTicketForMerge,
   type TicketMergeOutcome,
@@ -452,6 +458,10 @@ export interface TransitionOptions extends Auth {
   choice?: ChoiceTaken | undefined;
   /** `cancel` only: close the job's ticket as a duplicate of this one instead of reopening it. */
   duplicateOf?: number | undefined;
+  /** `cancel` only: a person's disposition answer, applied to the job's ticket instead of reopening it. */
+  disposition?: DispositionKind | undefined;
+  /** `escalate` only: `--box` values (`parseBoxes`), resolved against the ticket's body here. */
+  boxes?: BoxArg[] | undefined;
 }
 
 export function transitionJob(
@@ -474,9 +484,27 @@ export function transitionJob(
     ) {
       verifyOnDisk(dir, job, 'spec', artifacts);
     }
+    // What an escalation says of its ticket is checked against the ticket in the same write.
+    let boxes: BoxNote[] | undefined;
+    if (action === 'escalate' && job.ticketId === null) {
+      if (opts.boxes !== undefined) {
+        throw new ValidationError('The job has no ticket, so there is no box for --box.');
+      }
+      const decides = opts.choices?.find((c) => isDisposition(c.kind));
+      if (decides !== undefined) {
+        throw new ValidationError(
+          `Choice "${decides.label}" (${decides.kind}) decides a ticket, and the job has none.`,
+        );
+      }
+    } else if (action === 'escalate' && opts.boxes !== undefined && job.ticketId !== null) {
+      const notes = boxNotes(getTicket(tx, job.ticketId).body, opts.boxes);
+      if (typeof notes === 'string') throw new ValidationError(`${notes}.`);
+      boxes = notes;
+    }
     const decided = transition(job, action, {
       artifacts,
       reviews: listReviews(tx, id),
+      boxes,
       to: opts.to,
       reason: opts.reason,
       mergedByHuman: opts.mergedByHuman,
@@ -489,7 +517,19 @@ export function transitionJob(
     });
     // Same transaction as the cancel: a cancelled job never leaves its ticket in progress.
     if (decided.patch.status === 'cancelled') {
-      if (opts.duplicateOf !== undefined) {
+      if (opts.disposition !== undefined) {
+        if (job.ticketId === null) {
+          throw new ValidationError('The job has no ticket to decide.');
+        }
+        const noted = eventsOfTypes(tx, id, ['job.blocked'])[0]?.payload['boxes'];
+        disposeTicketForCancel(tx, job.ticketId, opts.disposition, {
+          notes: Array.isArray(noted) ? (noted as BoxNote[]) : [],
+          jobId: id,
+          reason: opts.reason,
+          actor: job.ownerSession,
+          ts,
+        });
+      } else if (opts.duplicateOf !== undefined) {
         if (job.ticketId === null) {
           throw new ValidationError('The job has no ticket to mark as a duplicate.');
         }

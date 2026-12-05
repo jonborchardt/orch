@@ -17,6 +17,7 @@ import type {
   ControllerStatus,
   Progress,
   RunnerStatus,
+  FinishOption,
   TicketEvent,
   TicketFinish,
   TicketJob,
@@ -30,6 +31,30 @@ import { theme } from './theme.ts';
 configure({ asyncUtilTimeout: 10_000 });
 
 const ALPHA = 'github.com/acme/alpha';
+/** `finishOptions` with no box marked as a step after the merge. */
+const GENERIC_FINISH: FinishOption[] = [
+  {
+    finish: 'split',
+    label: 'Move to a follow-up and close',
+    command: 'orch ticket split 0006',
+    item: null,
+    recommended: false,
+  },
+  {
+    finish: 'close',
+    label: 'They are done, close',
+    command: 'orch ticket done 0006 --tick-all',
+    item: null,
+    recommended: false,
+  },
+  {
+    finish: 'rework',
+    label: 'Rework',
+    command: 'orch ticket reopen 0006',
+    item: null,
+    recommended: false,
+  },
+];
 const BETA = 'github.com/acme/beta';
 
 function ticket(over: Partial<TicketView> & { id: number }): TicketView {
@@ -157,6 +182,8 @@ let db: {
   >;
   /** What the server says is left of a merged ticket, by ticket; served only while in progress. */
   finish: Record<number, TicketFinish>;
+  /** What the server's `finishOptions` gives for a ticket with something to finish. */
+  finishOptions: FinishOption[];
   history: TicketEvent[];
   /** Every POST, in order. */
   posts: { url: string; body: Record<string, unknown> }[];
@@ -268,6 +295,8 @@ function mockFetch() {
             .map((c) => ({ ticketId: Number(by), ...c })),
         ),
         finish: t.status === 'in-progress' && !t.activeJob ? (db.finish[t.id] ?? null) : null,
+        finishOptions:
+          t.status === 'in-progress' && !t.activeJob && db.finish[t.id] ? db.finishOptions : [],
       });
     }
     return json(404, { error: { type: 'NotFoundError', message: `no ${url}` } });
@@ -403,6 +432,7 @@ beforeEach(() => {
     receipts: {},
     causes: {},
     finish: {},
+    finishOptions: GENERIC_FINISH,
     posts: [],
     refuse: null,
     gets: [],
@@ -1663,6 +1693,7 @@ describe('finishing a merged ticket', () => {
     prUrl: 'https://github.com/acme/alpha/pull/6',
     remaining: ['run the benchmark', 'tell support', 'update the runbook'],
     knownGaps: 'Not measured on **Windows**.',
+    steps: [null, null, null],
   };
   const open = async (hash = '#/tickets/6') => {
     mount(hash);
@@ -1671,6 +1702,43 @@ describe('finishing a merged ticket', () => {
   };
   beforeEach(() => {
     db.finish = { 6: left };
+  });
+
+  it('shows each step after the merge, then Done first among the ways to finish', async () => {
+    db.finishOptions = [
+      {
+        finish: null,
+        label: 'Do: run npm run bench, then tick box 1 and close',
+        command: null,
+        item: 'run the benchmark',
+        recommended: false,
+      },
+      {
+        finish: 'close',
+        label: 'Done: tick box 1 and close',
+        command: 'orch ticket done 0006 --tick-all',
+        item: null,
+        recommended: true,
+      },
+      ...GENERIC_FINISH.filter((o) => o.finish !== 'close'),
+    ];
+    const section = await open();
+    expect(within(section).getByTestId('finish-steps')).toHaveTextContent(
+      'Do: run npm run bench, then tick box 1 and close (box: “run the benchmark”)',
+    );
+    expect(
+      within(section)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([
+      'Done: tick box 1 and close',
+      'Move to a follow-up and close',
+      'Hold a follow-up for a person and close',
+      'Rework',
+    ]);
+    fireEvent.click(within(section).getByRole('button', { name: 'Done: tick box 1 and close' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Close ticket 0006');
+    expect(db.posts).toEqual([]);
   });
 
   it('offers the four ways to finish only when the server says something is left', async () => {

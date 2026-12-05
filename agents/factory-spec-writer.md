@@ -55,6 +55,17 @@ Locally verifiable: ...
 Needs human or deployment: ...
 ```
 
+Not every request is a code change. When the request cannot be met by a change to the repository
+(a manual exercise such as "run this on a real machine and report", or a decision only a person
+can make), or the repository already meets part or all of it, say so instead of specifying code:
+write the spec you can (what, if anything, is left to build), and state it first in your reply and
+under `Verification`, with one line per box of the ticket (`orch ticket show <key> --json` has
+them, numbered among the unticked ones in body order): its status, `met`, `not-met`, or `cannot`
+(the factory cannot do it), and the evidence in one line (a file and line, a command and its
+output, the reason a person is needed). Name the ticket decision you recommend: close it, split
+the remaining boxes to a follow-up, make it a question, or drop it. The coordinator escalates with
+those; never invent work to have something to specify.
+
 Keep it under two pages. No implementation code in the spec. If the request is ambiguous in a way
 that changes the design, pick the simplest defensible interpretation, state it under `Goal`, and add
 the alternative under `Risks`; do not ask questions, the coordinator cannot answer them.

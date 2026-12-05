@@ -17,6 +17,7 @@ import {
   LIFECYCLE_ACTIONS,
   type LifecycleAction,
   markdownSection,
+  postMergeItems,
   mergedBefore,
   type MoveTo,
   namesJob,
@@ -424,6 +425,8 @@ export interface TicketDetail {
   receipt: { jobId: string; markdown: string } | null;
   /** What is left when the ticket's PR merged with boxes unticked; null otherwise. */
   finish: TicketFinish | null;
+  /** `finishOptions` for `finish`, in order; empty when there is nothing to finish. */
+  finishOptions: FinishOption[];
   /** The jobs this ticket corrects (`orch ticket cause add`). */
   corrects: TicketCause[];
   /** Causes other tickets recorded against this ticket's jobs. */
@@ -439,6 +442,11 @@ export interface TicketFinish {
   remaining: string[];
   /** The `## Known gaps` section of that job's registered build.md; null when there is none. */
   knownGaps: string | null;
+  /**
+   * Per `remaining` box: the step a person takes after the merge, when that job's registered
+   * decision.md or build.md marks the box `post-merge step: <step>` (`postMergeItems`); else null.
+   */
+  steps: (string | null)[];
 }
 
 /**
@@ -451,16 +459,28 @@ export function ticketFinish(store: Store, id: number): TicketFinish | null {
   const remaining = uncheckedItems(ticket.body);
   if (ticket.status !== 'in-progress' || remaining.length === 0) return null;
   if (job?.prState !== 'merged' || !TERMINAL_STATUSES.includes(job.status)) return null;
-  let knownGaps: string | null = null;
-  try {
-    if (findArtifact(store.db, job.id, 'build.md')) {
-      const build = readFileSync(join(jobArtifactDir(job.id, store.paths), 'build.md'), 'utf8');
-      knownGaps = markdownSection(build, 'Known gaps');
+  // A missing or unreadable artifact marks nothing and has no known gaps; never an error.
+  const registered = (path: string): string => {
+    try {
+      if (!findArtifact(store.db, job.id, path)) return '';
+      return readFileSync(join(jobArtifactDir(job.id, store.paths), path), 'utf8');
+    } catch {
+      return '';
     }
-  } catch {
-    /* a missing or unreadable build.md is no known gaps, never an error */
-  }
-  return { jobId: job.id, prUrl: job.prUrl, remaining, knownGaps };
+  };
+  const build = registered('build.md');
+  // A fast job has no approver and its builder does not mark: its boxes keep the generic options.
+  const marked =
+    job.mode === 'fast'
+      ? []
+      : [...postMergeItems(registered('decision.md')), ...postMergeItems(build, 'Known gaps')];
+  return {
+    jobId: job.id,
+    prUrl: job.prUrl,
+    remaining,
+    knownGaps: markdownSection(build, 'Known gaps'),
+    steps: remaining.map((item) => marked.find((m) => m.item === item)?.step ?? null),
+  };
 }
 
 /** `ticketFinish` of the job's ticket when `job` is the merged job it names; else null. */
@@ -469,19 +489,75 @@ export function jobFinish(store: Store, job: Pick<Job, 'id' | 'ticketId'>): Tick
   return finish?.jobId === job.id ? finish : null;
 }
 
-/** The ways to finish such a ticket: the `?finish=` value, its label, and the same thing as a command. */
-export const FINISH_OPTIONS = [
-  { finish: 'split', label: 'Move to a follow-up and close', command: 'split', flags: '' },
-  { finish: 'close', label: 'They are done, close', command: 'done', flags: ' --tick-all' },
-  { finish: 'rework', label: 'Rework', command: 'reopen', flags: '' },
-] as const;
+/** One way to finish such a ticket, or one thing a person does first (`finish` null). */
+export interface FinishOption {
+  /** The `?finish=` value of the confirm it opens; null for a step, which has no button. */
+  finish: 'split' | 'close' | 'rework' | null;
+  label: string;
+  /** The same thing as a command; null for a step. */
+  command: string | null;
+  /** A step: the text of the box it is for. */
+  item: string | null;
+  recommended: boolean;
+}
 
-/** One line per option: its dashboard link, which only opens that option's confirm, and its command. */
-export function finishLines(id: number): string[] {
+/**
+ * The ordered ways to finish ticket `id`, the one list every surface shows. When every remaining
+ * box is marked as a step after the merge, the question is one: each step, then "Done" (tick and
+ * close, recommended), then split and rework. With any unmarked box, or no `finish`, the generic
+ * three. Boxes are numbered as `orch ticket split` numbers them.
+ */
+export function finishOptions(
+  id: number,
+  finish: Pick<TicketFinish, 'remaining' | 'steps'> | null = null,
+): FinishOption[] {
   const key = ticketKey(id);
-  return FINISH_OPTIONS.map(
-    (o) =>
-      `${o.label}: http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or orch ticket ${o.command} ${key}${o.flags})`,
+  const way = (
+    kind: 'split' | 'close' | 'rework',
+    label: string,
+    recommended = false,
+  ): FinishOption => ({
+    finish: kind,
+    label,
+    command: `orch ticket ${{ split: 'split', close: 'done', rework: 'reopen' }[kind]} ${key}${kind === 'close' ? ' --tick-all' : ''}`,
+    item: null,
+    recommended,
+  });
+  const split = way('split', 'Move to a follow-up and close');
+  const rework = way('rework', 'Rework');
+  const steps = finish?.steps ?? [];
+  if (finish === null || steps.length === 0 || !steps.every((s): s is string => s !== null)) {
+    return [split, way('close', 'They are done, close'), rework];
+  }
+  const numbers = steps.map((_, i) => String(i + 1));
+  const boxes = numbers.length === 1 ? `box ${numbers[0] ?? ''}` : `boxes ${numbers.join(', ')}`;
+  return [
+    ...steps.map((step, i) => ({
+      finish: null,
+      label: `Do: ${step}, then tick box ${String(i + 1)} and close`,
+      command: null,
+      item: finish.remaining[i] ?? '',
+      recommended: false,
+    })),
+    way('close', `Done: tick ${boxes} and close`, true),
+    split,
+    rework,
+  ];
+}
+
+/**
+ * One line per option: a step with the box it is for; a way to finish with its dashboard link,
+ * which only opens that option's confirm, and its command.
+ */
+export function finishLines(
+  id: number,
+  finish: Pick<TicketFinish, 'remaining' | 'steps'> | null = null,
+): string[] {
+  const key = ticketKey(id);
+  return finishOptions(id, finish).map((o) =>
+    o.finish === null
+      ? `${o.label} (box: "${o.item ?? ''}")`
+      : `${o.label}${o.recommended ? ' (recommended)' : ''}: http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or ${o.command ?? ''})`,
   );
 }
 
@@ -489,9 +565,11 @@ export function showTicket(store: Store, id: unknown): TicketDetail {
   const n = parseTicketId(id);
   const assetDir = ticketAssetDir(n, store.paths);
   const done = ticketJobs(store.db, n).findLast((j) => j.stage === 'completed');
+  const finish = ticketFinish(store, n);
   return {
     ticket: viewOf(store, n),
-    finish: ticketFinish(store, n),
+    finish,
+    finishOptions: finish === null ? [] : finishOptions(n, finish),
     dependents: dependentsOf(store.db, n),
     jobs: jobsOfTicket(store, n),
     assets: existsSync(assetDir) ? readdirSync(assetDir).sort() : [],

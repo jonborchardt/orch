@@ -59,7 +59,7 @@ function Item({ n }: { n: NeedsItem }) {
             ),
           )}
           {n.finish.map((f) => (
-            <Link key={f.href} href={f.href} variant="body2">
+            <Link key={f.label} href={f.href} variant="body2">
               {f.label}
             </Link>
           ))}
