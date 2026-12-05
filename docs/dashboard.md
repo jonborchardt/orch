@@ -996,7 +996,9 @@ an open draft is never touched by it.
 **Security.** The server binds `127.0.0.1` only, checks the `Host` header against its own
 loopback origins (DNS rebinding), rejects cross-site `Sec-Fetch-Site`, and for state-changing
 requests requires a same-origin `Origin`, `Content-Type: application/json`, and a per-process
-CSRF token obtained from `/api/session` (which a foreign origin cannot read). Bodies are limited to
+CSRF token obtained from `/api/session` (which a foreign origin cannot read). Every `/api/*`
+response carries `Server-Timing: handler;dur=<ms>`, the time from the request to its response
+headers and nothing else, so the browser's network tab shows it. Bodies are limited to
 64 KB and validated field by field; unknown fields are rejected. Static files come only from
 `web/dist`; `GET /api/jobs/<id>/artifacts/<path>` serves only that job's registered artifacts plus
 the verification and CI logs orch recorded for it (a check's `outputPath`, a `ci.observed`
