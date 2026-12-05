@@ -291,12 +291,9 @@ time, every merge `verified`, both jobs continued by `orch resume` after each st
 needs a repair by hand, or an entry lost. The setting goes back to 1, a bug ticket is filed, and
 the mode is not used again until it is fixed.
 
-Whether 2 becomes the default is not decided here. Ticket 0291 decides it from at least 20 merged
-jobs under each setting, by the measures in the decision record.
-
-**Note, 2026-12-05.** Ticket 0291 decided it: the default stays 1
-([2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md), from
-[ci-overlap-report.md](ci-overlap-report.md)).
+The default stays 1: decision
+[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md) (ticket
+0291).
 
 Why a second ticket was not admitted during a CI wait, and how long each wait lasted, are on the
 slot's `sessions.jsonl` after the controller has exited: one `admission` line per CI visit

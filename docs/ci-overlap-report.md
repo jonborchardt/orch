@@ -34,11 +34,9 @@ All read-only; run from any directory. `R=github.com/jonborchardt/orch`, `U=2026
 orch metrics --repo $R --max-in-flight 2 --until $U --json                 # setting 2
 orch metrics --repo $R --max-in-flight 1 --until $U --json                 # setting 1, full
 orch metrics --repo $R --max-in-flight 1 --since $C --until $L --json      # setting 1, window
-orch metrics --repo $R --max-in-flight 1 --since $C --until $U --json      # setting 1, covered
 for t in bug feature chore; do                                             # the --type split
   orch metrics --repo $R --max-in-flight 2 --until $U --type $t --json
   orch metrics --repo $R --max-in-flight 1 --since $C --until $L --type $t --json
-  orch metrics --repo $R --max-in-flight 1 --until $U --type $t --json
 done
 # Figures orch metrics does not print: every job's events, then the appendix script over them,
 # each job's round-*/consolidated.md, and every controller slot's sessions.jsonl.
@@ -49,9 +47,12 @@ done
 node overlapreport.mjs events "<orch data directory>"
 ```
 
-Below, **S2** is the setting-2 output, **S1** the full setting-1 output, **S1w** the window
-(setting 1, `[C, L)`), and **S1c** setting 1 over `[C, U)`. A value without a command is from
-the `orch metrics` line of the same name in that output; "script" is the appendix script.
+Below, **S2** is the setting-2 output, **S1** the full setting-1 output, and **S1w** the window
+(setting 1, `[C, L)`: inside session-log coverage, just before landing, the nearest builds). S1w
+is the comparison base for every judgement; S1 stands beside it, and a conclusion the differences
+under [What is not comparable](#what-is-not-comparable) could explain is marked _provisional_. A
+value without a command is from the `orch metrics` line of the same name in that output;
+"script" is the appendix script.
 
 ## Counts and ticket mix
 
@@ -60,7 +61,6 @@ the `orch metrics` line of the same name in that output; "script" is the appendi
 | S2   | 26       | 25     | 8   | 9       | 8     | 33.66            | 4 closed, 1 open |
 | S1   | 162      | 161    | 41  | 85      | 35    | 67.69 (from `C`) | 7 closed         |
 | S1w  | 27       | 27     | 2   | 17      | 8     | 53.82            | 5 closed         |
-| S1c  | 36       | 36     | n/a | n/a     | n/a   | 67.69            | 7 closed         |
 
 Finished and merged: `jobs.finished`, `correctives.mergedJobs`. Type mix: the denominators of
 `correctives.byType` (merged jobs per ticket type; S2 also has one cancelled chore). Every
@@ -79,25 +79,18 @@ the cut-off (`unfinished`: build 1, ci 1).
   opus 8; S1w opus 15, fable 12; S1 fable 40, opus 45, 77 with no draw recorded.
 - **Active hours exist only from `coverageFrom` (2026-11-29T17:51Z).** S1's 161 deliveries have
   only 36 covered (`delivered.covered`), so delivered per active hour has no full-baseline value.
-  S1 and S1c include one whole-queue run (`cae25ba6`, 0.88 h) whose hours are shared across
+  S1 includes one whole-queue run (`cae25ba6`, 0.88 h) whose hours are shared across
   repositories.
-- **Period.** S2 is 38 hours of one week's backlog; S1w is the four days before it.
 
 ## Definitions
 
-As in [metrics.md](metrics.md): delivered per active hour, time to merge (creation to merge,
-median and P90 nearest rank), the costs, unattended completion, interventions, verification
-`failed` and `flaky`, corrective tickets per 100 merged jobs (`confirmed or inferred`), the
-overlap record, child time and child wait. Every rate carries `n of m`. Added here:
+As in [metrics.md](metrics.md); this report adds:
 
 - **Base reopens by kind:** `job.reopened` events of cohort jobs, by `payload.kind`; an event
   without `kind` (before 2026-12-02) counts as external (script).
 - **Blocking findings per job:** the sum of the `BLOCKING:` markers of a job's
   `round-*/consolidated.md`, over jobs that have at least one (script).
 - **Out-of-order take:** a `take` line of the session log with `outOfOrder` set (script).
-- **Comparable view.** AC2 of the ticket: S1w is the comparison base for every judgement below
-  (inside session-log coverage, just before landing, the nearest builds); S1 stands beside it.
-  A conclusion that the differences above could explain is marked _provisional_.
 
 ## Measured
 
@@ -118,7 +111,6 @@ overlap record, child time and child wait. Every rate carries `n of m`. Added he
 | Verification runs failed                 | 3 of 68 (4.4%)           | 2 of 73 (2.7%)           | 19 of 362 (5.2%)           |
 | Flagged flaky                            | 3 of 68                  | 1 of 73                  | 15 of 362                  |
 | Correctives, confirmed or inferred       | 3 of 25 (12.0)           | 0 of 27 (0.0)            | 6 of 161 (3.7)             |
-| Correctives, confirmed                   | 0 of 25                  | 0 of 27                  | 0 of 161                   |
 | Blocking findings per job (script)       | 0.52 (13 over 25 of 26)  | 0.59 (16 over 27 of 27)  | 0.29 (46 over 160 of 162)  |
 | Jobs with any blocking finding (script)  | 7 of 25                  | 4 of 27                  | 22 of 160                  |
 
@@ -141,11 +133,9 @@ Interventions by cause (`unattended.interventions`, jobs per cause):
   runner-stopped:workflow-changed 1.
 
 The 3 failed S2 runs were all in chore jobs and all flagged `passed-on-rerun` (`--type chore`:
-3 of 25 failed, 3 flaky; bug 0 of 19, feature 0 of 24). The 3 S2 correctives are tickets 0361,
-0365, and 0366 (all bugs, `inferred`, blame candidates), on two S2 jobs: job-53f8c76f
-(ticket 0269) for 0361, and job-16793858 (ticket 0355) for 0365 and 0366, the latter two each
-shared with two setting-1 candidates (`cause.inferred` events, script). Neither S2 job carries a
-`job.overlap` event.
+3 of 25 failed, 3 flaky; bug 0 of 19, feature 0 of 24). No corrective is `confirmed` in any
+view. The 3 S2 correctives are `inferred` (blame candidates, from `cause.inferred` events) on two
+S2 jobs, neither of which carries a `job.overlap` event.
 
 **Coordination** (`overlap`, merged deliveries another job merged under, by setting):
 
@@ -202,9 +192,8 @@ hours); S1w 1 over 53.82 (0.019 per active hour; 42.1 child hours); `models.fall
 cut-off (script), in 1.76 hours of session-log evidence. README states the effect of a second
 session: both use one Claude account, so a run reaches its usage limit sooner.
 
-**Integration churn.** S2: 9 of 25 merged deliveries had another job merge under them, 2 of those
-9 shared files, 0 conflicts, 0 material merges, 4 repeated a stage; base reopens were 4, all
-`expected`. Projected for two builders under [Projection](#projection).
+**Integration churn.** Measured in the Coordination table and base reopens above; projected for
+two builders under [Projection](#projection).
 
 **Tests that would have to cover a second child first.** Invariant I13
 (`I13-one-claude-child-at-a-time`, `tests/scenario/invariants.ts`) and its test in `tests/scenario/two.test.ts` assert the
@@ -289,12 +278,9 @@ Labelled projection, from the measured values above.
 
 ## Limits
 
-- Small samples: 25 to 27 merged jobs per comparable view, 9 overlap records, 8 session-log
-  evidence lines ([Counts](#counts-and-ticket-mix)).
-- Builds, ticket mix, and model pool differ between the views
-  ([What is not comparable](#what-is-not-comparable)).
-- The corrective rate is blame inference (`inferred`), not confirmed causes, and young S2 jobs
-  have had less time to collect one.
+Besides the small samples and the differences under
+[What is not comparable](#what-is-not-comparable):
+
 - The verification-under-load evidence is another repository's, with two controllers, not two
   builders in one repository ([Part 2](#part-2-a-second-claude-child)).
 - One repository: mortal-doctrine ran no setting-2 work.
@@ -355,10 +341,6 @@ for (const f of fs.readdirSync(dir)) {
   });
 }
 const tally = (xs) => xs.reduce((a, x) => ({ ...a, [x]: (a[x] ?? 0) + 1 }), {});
-const median = (xs) => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length ? s[Math.ceil(s.length / 2) - 1] : null; // lower median, nearest rank
-};
 const report = (label, js) => {
   const withFindings = js.filter((j) => j.rounds > 0);
   console.log(`== ${label}: ${js.length} finished jobs`);
@@ -370,7 +352,7 @@ const report = (label, js) => {
   console.log(
     `  blocking findings: ${withFindings.reduce((a, j) => a + j.blocking, 0)} over ${withFindings.length} of ${js.length} jobs with a consolidated review, ` +
       `per job ${(withFindings.reduce((a, j) => a + j.blocking, 0) / withFindings.length).toFixed(2)}, ` +
-      `median ${median(withFindings.map((j) => j.blocking))}, jobs with any ${withFindings.filter((j) => j.blocking > 0).length}`,
+      `jobs with any ${withFindings.filter((j) => j.blocking > 0).length}`,
   );
 };
 report(
@@ -384,10 +366,6 @@ report(
 report(
   'setting 1, coverage to landing',
   jobs.filter((j) => j.settings.has(1) && j.fin >= COVERAGE && j.fin < LANDED),
-);
-report(
-  'setting 1, coverage to cut-off',
-  jobs.filter((j) => j.settings.has(1) && j.fin >= COVERAGE),
 );
 // Session-log evidence lines (ticket 0368): wait, admission, take, before the cut-off.
 const logs = [path.join(data, 'sessions.jsonl')];
@@ -424,22 +402,17 @@ Its output at the cut-off:
   builder model { fable: 18, opus: 8 }
   reopens by kind { expected: 4 }
   models.limit 0, models.fallback 0
-  blocking findings: 13 over 25 of 26 jobs with a consolidated review, per job 0.52, median 0, jobs with any 7
+  blocking findings: 13 over 25 of 26 jobs with a consolidated review, per job 0.52, jobs with any 7
 == setting 1: 162 finished jobs
   builder model { fable: 40, opus: 45, none: 77 }
   reopens by kind { 'external (no kind)': 1 }
   models.limit 1, models.fallback 3
-  blocking findings: 46 over 160 of 162 jobs with a consolidated review, per job 0.29, median 0, jobs with any 22
+  blocking findings: 46 over 160 of 162 jobs with a consolidated review, per job 0.29, jobs with any 22
 == setting 1, coverage to landing: 27 finished jobs
   builder model { opus: 15, fable: 12 }
   reopens by kind {}
   models.limit 1, models.fallback 3
-  blocking findings: 16 over 27 of 27 jobs with a consolidated review, per job 0.59, median 0, jobs with any 4
-== setting 1, coverage to cut-off: 36 finished jobs
-  builder model { opus: 19, fable: 17 }
-  reopens by kind {}
-  models.limit 1, models.fallback 3
-  blocking findings: 24 over 36 of 36 jobs with a consolidated review, per job 0.67, median 0, jobs with any 6
+  blocking findings: 16 over 27 of 27 jobs with a consolidated review, per job 0.59, jobs with any 4
 == session-log evidence before the cut-off: 8 lines
   first at 2026-12-05T16:14:14.725Z
   take: 4, admitted 2, out of order 0
