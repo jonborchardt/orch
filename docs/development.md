@@ -30,8 +30,8 @@ src/
                  stop, status, resume)
   core/          workflow.ts, artifact-rules.ts, roles.ts, ownership.ts, verification.ts, ci.ts,
                  sensitive.ts, session.ts, recovery.ts, errors.ts, paths.ts, exec.ts,
-                 tickets.ts (ticket rules), admission.ts, retake.ts, readiness.ts, findings.ts,
-                 flake.ts, flake-history.ts, and other pure rules
+                 tickets.ts (ticket rules), admission.ts (CI overlap admission), retake.ts
+                 (passed-over tickets), and other pure rules
   storage/       schema.ts, client.ts, jobs.ts, events.ts, artifacts.ts, verification.ts,
                  checkouts.ts, tickets.ts, usage.ts, backup.ts
   git/           run.ts (git with arg arrays), repo.ts (queries), worktree.ts (worktree ops)
@@ -42,10 +42,9 @@ src/
                  init.ts, usage.ts, actions.ts (dashboard actions), tree.ts, recover.ts
                  (recovery worker passes, loop, PID file), verify-lock.ts, tickets.ts (shared by
                  the CLI and /api/tickets), merge.ts (mergeJob), run.ts and runner-state.ts (the
-                 factory controller), metrics.ts, mail.ts, backup.ts, and others
+                 factory controller), and others
   server/        http.ts (loopback server, guards, static), api.ts (read models), status.ts
-                 (derived liveness, blockers, CI view), types.ts (shared with web/), home.ts,
-                 health.ts, transcript.ts, token-usage.ts
+                 (derived liveness, blockers, CI view), types.ts (shared with web/), and others
 web/             Vite + React + MUI dashboard: index.html, src/*.tsx, vite.config.ts -> web/dist
 drizzle/         generated SQL migrations + snapshots (committed, shipped)
 drizzle.config.ts
@@ -54,8 +53,7 @@ tests/           Vitest suites, mirror src/; helpers.ts (fixtures), drive.ts (st
 e2e/             Playwright browser checks for the dashboard (playwright.config.ts)
 scripts/         seed-dashboard.ts (demo data into a scratch ORCH_HOME), stamp-build.ts
                  (dist/build-info.json), duplicate-report.ts (ticket duplicate matching report)
-docs/            README-level guides (getting-started, overview, workflow, operations, tickets,
-                 dashboard, metrics, development (this file), ...), decisions/ (one file per
+docs/            guides, one file per topic (see the README's links), decisions/ (one file per
                  decision; decisions.md explains)
 .github/workflows/ci.yml
 ```
