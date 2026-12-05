@@ -28,10 +28,10 @@ roadmap is aimed at outcomes and not at a list of tickets.
   changes `.github/workflows/`, and held questions: a decision only a person can make, which is a
   `needs-human` stage the job cannot leave by itself. The full list is the README's
   [What still needs a human](../README.md#what-still-needs-a-human).
-- **Observed by:** a metric, not yet computed: the share of ordinary tickets whose job went from
-  creation to a verified merge with no human event on it (`job.resumed`, a dashboard action). The
-  events are already recorded
-  ([operations.md](operations.md#operational-evidence-and-metrics)).
+- **Observed by:** `orch metrics`' unattended completion (`unattended.rate` in
+  `src/ops/metrics.ts`, [metrics.md](metrics.md)): the share of finished controller-run jobs that
+  went from creation to a verified merge with no human event on them (`job.resumed`, a dashboard
+  action; [operations.md](operations.md#operational-evidence-and-metrics)).
 - **Threshold:** to be set from the first baseline.
 - **First reading (2026-11-28, not a threshold):** 142 controller-run jobs had merged without a
   person
@@ -73,8 +73,8 @@ roadmap is aimed at outcomes and not at a list of tickets.
   and its receipt states the assurance level that actually applied.
 - **Observed by:** a documented guarantee (the merge rows of the
   [table below](#enforced-and-cooperative-guarantees)), `tests/job-merge.test.ts`, and
-  `tests/receipt.test.ts`. The receipt does not yet name an assurance level, so that half of the
-  outcome is not met.
+  `tests/receipt.test.ts`. The receipt names the assurance level that applied in one sentence
+  (`ASSURANCE` in `src/ops/receipt.ts`: prevented, detected, or not recorded).
 - **Threshold:** 100% of merges rest on `orch`-executed evidence pinned to the merged head, with a
   receipt stating the assurance level that applied. This is the user's stated outcome in ticket 0295.
 
@@ -97,10 +97,11 @@ roadmap is aimed at outcomes and not at a list of tickets.
 
 - **Intended outcome:** verified tickets delivered per active factory hour, judged together with
   what it cost in integration, re-verification, discarded work, and interventions.
-- **Observed by:** a metric, not yet computed: verified tickets per active factory hour, with those
-  four costs counted beside it. Durations per job and stage are recorded and reported by
-  `orch job usage` ([operations.md](operations.md#operational-evidence-and-metrics)); active factory
-  hours are not.
+- **Observed by:** `orch metrics`' verified tickets per active factory hour (`perActiveHour` over
+  `activeHours` in `src/ops/metrics.ts`), with those four costs counted beside it
+  ([metrics.md](metrics.md#controller-sessions-delivered-tickets-and-costs)). Durations per job and
+  stage are also reported by `orch job usage`
+  ([operations.md](operations.md#operational-evidence-and-metrics)).
 - **Threshold:** to be set from the first baseline.
 - **First reading (2026-11-28, not a threshold):** over 142 controller-run jobs that merged without
   a person, the median time from job creation to merge was 59 minutes and the 90th percentile 131
@@ -182,3 +183,6 @@ prose for an agent to follow and at most made visible afterwards; nothing preven
   proposed thresholds for dimensions 1 and 6. The thresholds are proposed, not accepted: no
   criterion has been reworded, and each dimension's threshold line still stands until the user
   decides.
+- 2026-12-05: ticket 0367 corrected the "Observed by" lines of dimensions 1, 4, and 6 to match the
+  code: `orch metrics` computes the unattended rate and verified tickets per active hour, and the
+  receipt names its assurance level. No criterion was reworded and no threshold changed.

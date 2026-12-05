@@ -400,8 +400,9 @@ export const integrations = sqliteTable(
 
 /**
  * One bug-fix regression attempt inside a passed `orch verify` run: the job's changed tests run
- * with its other changes reverted to the merge base (red), then at HEAD (green). Evidence only;
- * no gate reads it yet.
+ * with its other changes reverted to the merge base (red), then at HEAD (green). The regression
+ * gate reads it: `orch verify` turns a passed run into `failed` when `regressionReason` refuses it
+ * (`regressionRefusal` in `ops/verify.ts`, decision 2026-11-25-bug-regression-evidence).
  */
 export const regressionRuns = sqliteTable(
   'regression_runs',

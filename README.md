@@ -130,9 +130,9 @@ flowchart TD
     M -->|"repository not opted in to merging: not-authorized"| H
     M --> O{"Ticket outcome"}
     O -->|"done, or claimed by another process"| N
-    O -->|"needs-human"| H["Release the job, runner.stopped on it; pass over, report at the end"]
+    O -->|"needs-human, blocked, refused"| H["Release the job, runner.stopped on it; pass over, report at the end"]
     H --> N
-    O -->|"blocked, refused"| X["End the run with the reason; runner.stopped on the job"]
+    O -->|"run-ending: Claude limit or outage, claude failing twice, GitHub down, rebuilt orch, bad factory.json; over one repository, GitHub unreadable or checkout timeout"| X["End the run with the reason; runner.stopped on the job"]
     O -->|"stopped by orch stop"| Z["Exit; orch resume continues"]
 ```
 
