@@ -127,6 +127,14 @@ orch metrics --until 2026-11-29T02:15:00Z
 
 reports the unattended completion rate as **130 of 155** (83.9%). The cut-off matters: the same
 copy without `--until` reads 133 of 161, because six more controller-run jobs finished after it.
+The cohort is every finished controller-run job in that one machine's database, from two
+repositories. Read again on 2026-12-05 with `--repo github.com/jonborchardt/orch`:
+
+```sh
+orch metrics --until 2026-11-29T02:15:00Z --repo github.com/jonborchardt/orch
+```
+
+reports **96 of 118**; the other repository's 34 of 37 is the remainder.
 
 ## Controller sessions, delivered tickets, and costs
 
