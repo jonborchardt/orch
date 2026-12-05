@@ -22,8 +22,14 @@ export function median(xs: readonly number[]): number | null {
   return s.length % 2 ? (s[mid] ?? null) : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
 }
 
-/** Nearest-rank 90th percentile: the `ceil(0.9 n)`-th smallest value, or null for none. */
-export function p90(xs: readonly number[]): number | null {
+/** Nearest-rank percentile: the `ceil(q n)`-th smallest value, or null for none. */
+function nearestRank(xs: readonly number[], q: number): number | null {
   const s = [...xs].sort((a, b) => a - b);
-  return s[Math.ceil(0.9 * s.length) - 1] ?? null;
+  return s[Math.ceil(q * s.length) - 1] ?? null;
 }
+
+/** Nearest-rank 90th percentile: the `ceil(0.9 n)`-th smallest value, or null for none. */
+export const p90 = (xs: readonly number[]): number | null => nearestRank(xs, 0.9);
+
+/** Nearest-rank 70th percentile: the `ceil(0.7 n)`-th smallest value, or null for none. */
+export const p70 = (xs: readonly number[]): number | null => nearestRank(xs, 0.7);

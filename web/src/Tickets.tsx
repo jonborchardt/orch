@@ -218,7 +218,7 @@ function CreateTicket({
     type: 'feature',
     area: 'other',
     priority: 'P3',
-    effort: '1',
+    effort: '0.075',
     body: '',
   });
   const [error, setError] = useState<string | null>(null);

@@ -30,6 +30,8 @@ The read model is `metrics()` in `src/ops/metrics.ts`; `src/cli/metrics.ts` pars
   stays in `m`. Nothing is filled in. With no sample the value is `n/a` (`null` in JSON), never 0.
 - **Median** is the middle value, or the mean of the two middle values.
 - **P90** is nearest-rank: the `ceil(0.9 n)`-th smallest sample. It is always a recorded value.
+- **P70** is nearest-rank too: the `ceil(0.7 n)`-th smallest sample. Only
+  [Effort against actual](#effort-against-actual) uses it.
 - **Exact** means the value is a count of recorded rows or events. **Derived from wall-clock
   gaps** means it is the difference between two recorded timestamps, so it includes any time the
   machine was off, a session was waiting for a limit, or nobody was working.
@@ -268,6 +270,28 @@ the last commit to touch lines a bug fix changed, not proof that the job introdu
 `suspected` is shown and not counted; `rejected` is ignored everywhere. Each figure prints as
 `n of m (rate)`, and the rate is `n/a` (`null`) when `m` is 0. The filters apply through the
 corrected job. Grouping by orch build is `--build`. The rates read 0 until causes are recorded.
+
+## Effort against actual
+
+`effort` compares each ticket's estimate with what its merged job took, so the estimation rubric
+(the `log-todo` skill's Effort table) is refreshed from data: `orch metrics --since <date>`
+(decision [2026-12-04-effort-calibration](decisions/2026-12-04-effort-calibration.md),
+[tickets.md](tickets.md#effort)). A **merged ticket job** is a completed cohort job with a
+verified ticket merge (as in Delivered tickets). There is one row per effort value that has at
+least one, ascending; an effort value with none has no row.
+
+| metric              | definition                                                                   | source               | denominator                            | kind                         |
+| ------------------- | ---------------------------------------------------------------------------- | -------------------- | -------------------------------------- | ---------------------------- |
+| Estimate            | The ticket's current `effort` in hours: `effort × 24` (`estimateHours`)      | ticket row           | none                                   | exact                        |
+| Actual median       | Median of the job's `startedAt` to `completedAt` (`medianMs`)                | job rows             | `m`: merged ticket jobs at that effort | derived from wall-clock gaps |
+| Actual P70          | Nearest-rank P70 of the same samples (`p70Ms`)                               | job rows             | `m`: merged ticket jobs at that effort | derived from wall-clock gaps |
+| Within the estimate | Samples that took no longer than the estimate (`within`); 7 of 10 is the aim | job rows, ticket row | `n`: the measured samples              | derived from wall-clock gaps |
+
+A job missing `startedAt` or `completedAt` is left out of the values and stays in `m`; the text
+prints `n of m`, and `n/a` when `n` is 0. Each merged job is its own sample: a ticket's earlier
+jobs are not summed in, so a ticket whose first job was cancelled reads shorter than it took. The
+effort is the ticket's current one, not the one it had when the job started, so a ticket
+re-estimated after its work distorts its row. All filters apply through the job.
 
 ## Overlap
 

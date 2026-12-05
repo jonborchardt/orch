@@ -360,8 +360,11 @@ describe('create, read, edit', () => {
       repo: 'github.com/acme/beta',
       priority: 'P3',
       area: 'other',
-      effort: 1,
+      effort: 0.075,
     });
+    // Every value of the scale is still accepted, the old default included.
+    expect(add('Old default', { effort: 1 }).effort).toBe(1);
+    expect(add('Largest', { effort: 5 }).effort).toBe(5);
     expect(showTicket(store, '0002').ticket.title).toBe('Second');
     expect(() => showTicket(store, 9)).toThrow(NotFoundError);
   });
@@ -413,7 +416,7 @@ describe('create, read, edit', () => {
       title: 'T2',
       priority: 'P1',
       area: 'core',
-      effort: 0.075,
+      effort: 0.1,
       classified: 'user',
       actor: 'me',
     });
@@ -421,7 +424,7 @@ describe('create, read, edit', () => {
       title: 'T2',
       priority: 'P1',
       area: 'core',
-      effort: 0.075,
+      effort: 0.1,
       revision: 2,
     });
     const events = ticketHistory(store, t.id);
@@ -435,7 +438,7 @@ describe('create, read, edit', () => {
     expect(events[2]?.payload).toMatchObject({
       area: { from: 'web', to: 'core' },
       // A re-estimate keeps the original value in the history.
-      effort: { from: 1, to: 0.075 },
+      effort: { from: 0.075, to: 0.1 },
     });
     expect(() => ticketAction(store, t.id, { action: 'edit', title: 'T2' })).toThrow(
       /Nothing to change/,
@@ -667,7 +670,7 @@ describe('dependencies and readiness', () => {
   });
 
   it('a question is never ready; order, filters, and paging are global and stable', () => {
-    const q = add('Decide', { type: 'question', priority: 'P1' });
+    const q = add('Decide', { type: 'question', priority: 'P1', effort: 1 });
     const p2 = add('Later', { priority: 'P2', area: 'web' }, beta);
     const p1 = add('Now', { priority: 'P1', effort: 2 });
     const quick = add('Quick', { priority: 'P1', effort: 0.25 }, beta);

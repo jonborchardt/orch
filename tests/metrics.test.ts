@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { formatMetrics } from '../src/cli/metrics.ts';
 import type { TicketType } from '../src/core/tickets.ts';
 import { type Dist, type Metrics, metrics } from '../src/ops/metrics.ts';
-import { p90 } from '../src/ops/stats.ts';
+import { p70, p90 } from '../src/ops/stats.ts';
 import { appendEvent } from '../src/storage/events.ts';
 import { createJob } from '../src/storage/jobs.ts';
 import {
@@ -268,6 +268,11 @@ describe('metrics over the whole history', () => {
     expect(p90([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])).toBe(9);
     expect(p90([5])).toBe(5);
     expect(p90([])).toBeNull();
+    // P70 is nearest rank too: the 7th of 10, the 3rd of 3, never interpolated.
+    expect(p70([10, 9, 8, 7, 6, 5, 4, 3, 2, 1])).toBe(7);
+    expect(p70([1, 2, 3])).toBe(3);
+    expect(p70([5])).toBe(5);
+    expect(p70([])).toBeNull();
   });
 
   it('counts stage visits, repeats without the delivery pass, and times per visit and job', () => {

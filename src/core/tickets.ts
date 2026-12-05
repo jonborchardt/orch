@@ -120,6 +120,8 @@ export function agentFiling(req: {
 }
 /** Days of elapsed wall-clock time, start to merge; one day is 24 hours (docs/tickets.md). */
 export const EFFORTS: readonly number[] = [0.05, 0.075, 0.1, 0.15, 0.25, 0.5, 1, 2, 3, 5];
+/** The effort of a ticket filed without one: about the P70 of measured start-to-merge time (1.8 h). */
+export const DEFAULT_EFFORT = 0.075;
 export const CLASSIFIED = ['auto', 'user'] as const;
 export type Classified = (typeof CLASSIFIED)[number];
 export const LINK_KINDS = ['depends_on', 'related'] as const;

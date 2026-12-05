@@ -54,7 +54,7 @@ unchanged and reported as blocked by its repository.
 | `duplicateOf` | set exactly while `status` is `duplicate`                                                   |
 | `revision`    | incremented by every change; pass `--revision <n>` to refuse a concurrent one (exit 4)      |
 
-Defaults for `add`: `feature`, `other`, `P3`, `1`, `auto`. Areas are one shared list, not per
+Defaults for `add`: `feature`, `other`, `P3`, `0.075`, `auto`. Areas are one shared list, not per
 repository.
 
 Status changes: `start` (open to in-progress), `done`, `drop`, `duplicate --of <id>` (from open or
@@ -162,10 +162,17 @@ exported list of tickets (an array of `orch ticket show <id> --json` `.ticket` o
 factory does (worktree, verification runs, CI, reviews, rework), not only the implementation. The
 `log-todo` skill holds the estimation rubric; `orch` only checks that the value is on the scale.
 
+A ticket filed without an effort gets `0.075` (1.8 hours, `DEFAULT_EFFORT` in
+`src/core/tickets.ts`): about the 70th percentile of measured start-to-merge time. The scale
+itself is unchanged, so every stored value stays valid (decision
+[2026-12-04-effort-calibration](decisions/2026-12-04-effort-calibration.md)).
+
 An estimate aims at 70% confidence: about 7 of 10 tickets should finish within theirs. To check,
-divide a completed ticket's elapsed hours (its jobs' `startedAt` to `completedAt`, summed) by
-`effort × 24`; 1 or less is within the estimate. Count only tickets estimated on or after
-2026-11-22: earlier values were nominal working days and are not comparable. Estimates are never
+run `orch metrics --since 2026-11-22` and read "Effort against actual"
+([metrics.md](metrics.md#effort-against-actual)). It takes one sample per merged ticket job: that
+job's `startedAt` to `completedAt` against `effort × 24` hours of its ticket's current effort.
+Earlier jobs of the same ticket are not summed in. The cutoff is `--since`, not built in: values
+from before 2026-11-22 were nominal working days and are not comparable. Estimates are never
 rewritten after the work; a re-estimate is a `ticket.reclassified` event that keeps the old value.
 
 ## Dependencies and related tickets
