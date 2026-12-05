@@ -63,6 +63,8 @@ const controller = (over: Partial<ControllerStatus>): ControllerStatus => ({
   inFlight: [],
   wait: null,
   next: 'n',
+  maxJobsInFlight: 1,
+  maxJobsInFlightIgnored: null,
   ...over,
 });
 const OVERVIEW: ReposOverview = {

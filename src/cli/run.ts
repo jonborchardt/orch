@@ -44,7 +44,9 @@ runs alone.
   start repo      The same, only for the repository containing the current directory
   start --repo <path>
                   The same, only for the repository containing <path>. Run one per repository,
-                  in two terminals, to work two repositories at once
+                  in two terminals, to work two repositories at once. Only a repository-scoped
+                  start (start repo, start --repo) honours maxJobsInFlight 2: a whole-queue start
+                  and do ignore it, keep one job in flight, and say so at start
   do <ticket-id>  One ticket, to its outcome: start its job, or continue the unfinished one, or
                   merge the completed one. Refused while a controller covers the ticket's
                   repository
@@ -108,6 +110,13 @@ function controllerLines(s: ControllerStatus): string[] {
     }
   }
   if (s.wait !== null) lines.push(`wait        ${s.wait.reason}, until ${s.wait.until}`);
+  // Only when the user set maxJobsInFlight to 2: honoured (repository queue) or ignored.
+  const n = String(s.inFlight.length);
+  if (s.maxJobsInFlight === 2) lines.push(`in flight   ${n} of 2`);
+  else if (s.maxJobsInFlightIgnored !== null) {
+    const kind = s.mode === 'ticket' ? 'one ticket' : 'whole queue';
+    lines.push(`in flight   ${n} (${kind}: maxJobsInFlight applies to orch start --repo)`);
+  }
   const after = s.inFlight.length > 1 ? 'after these tickets' : 'after the current ticket';
   const stops = [s.stop.next ? after : '', s.stop.now ? 'now' : ''];
   lines.push(`stop        ${stops.filter(Boolean).join(', ') || 'not requested'}`);
