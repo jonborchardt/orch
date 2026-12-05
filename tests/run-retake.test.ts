@@ -17,6 +17,7 @@ import { type Job, jobs } from '../src/storage/schema.ts';
 import {
   type Act,
   done,
+  evidence,
   finish,
   jobsOf,
   launcher,
@@ -71,6 +72,15 @@ describe('the queue takes a decided escalation again', () => {
     ]);
     expect(status(a)).toBe('done');
     expect(s.reason).toBe('no ready ticket is left');
+    // Ticket 0368: one `take` line per take, the retake with its reason.
+    const takes = evidence().filter((e) => e.kind === 'take');
+    expect(takes.map((t) => [t.ticket, t.how, t.pick])).toEqual([
+      [a, 'next', 'ready'],
+      [b, 'next', 'ready'],
+      [a, 'again', 'resume'],
+    ]);
+    expect(takes.map((t) => t.reason === null)).toEqual([true, true, false]);
+    expect(takes[2]?.reason).not.toBe('');
   });
 
   it('leaves a job still in needs-human, and a cancelled one, passed over', async () => {

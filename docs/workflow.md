@@ -648,7 +648,10 @@ controller's slot is those files in `<data>/`; a repository's is the same files 
 in `<data>/runners/<key>/`.
 `sessions.jsonl` in the same slot is an append-only record of every run's start, resume, and end
 (with its code and counts), closing a killed run as `interrupted` at the next start, resume, or
-discard; it is evidence only (decision 2026-11-29-controller-session-log).
+discard; it is evidence only (decision 2026-11-29-controller-session-log). Between a run's
+boundaries it also holds `wait` (start and end of each limit, outage, checkout, and queue wait),
+`take`, and `admission` lines (decision
+[2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)).
 `runner.json` holds what the session was asked to do, the tickets in flight (`inFlight`, in
 admission order, each `{ ticketId, pick, jobId }`; at most two, under CI overlap), and the child PID with the
 job it was started for (`child.jobId`); a record an older `orch` wrote with scalar `ticketId`,

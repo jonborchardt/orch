@@ -21,6 +21,7 @@ import { checkInvariants, watchSessions } from './scenario/invariants.ts';
 import {
   children,
   eventsOf,
+  evidence,
   inCi,
   job,
   jobsOf,
@@ -124,5 +125,18 @@ describe('controller: CI-overlap mode admits a second ticket', () => {
     for (const e of eventsOf(jobB?.id ?? '', 'runner.session')) {
       expect(e.payload).toMatchObject({ maxJobsInFlight: 2, inFlight: 2 });
     }
+
+    // Ticket 0368: A's one visit says a second ticket was admitted, and B's take says how.
+    const visits = evidence('admission');
+    expect(visits.filter((v) => v.ticket === a.ticketId)).toEqual([
+      expect.objectContaining({ job: a.jobId, admitted: true, session: session().id }),
+    ]);
+    expect(visits.find((v) => v.ticket === a.ticketId)?.reads).toBeGreaterThan(0);
+    expect(evidence('take')).toEqual([
+      expect.objectContaining({ ticket: a.ticketId, pick: 'resume', admitted: false }),
+      expect.objectContaining({ ticket: b, how: 'next', pick: 'ready', admitted: true }),
+    ]);
+    // B's visits began once A had left: admission was evaluated for B, and nothing was admitted.
+    for (const v of visits.filter((x) => x.ticket === b)) expect(v.admitted).toBe(false);
   });
 });

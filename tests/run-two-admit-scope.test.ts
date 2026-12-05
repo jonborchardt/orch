@@ -6,10 +6,20 @@
 import { describe, expect, it } from 'vitest';
 
 import { type RunOptions, startSession, type StartInput, type StepTrace } from '../src/ops/run.ts';
-import { readSession, readSessionLog } from '../src/ops/runner-state.ts';
+import { readSession, readSessionEvidence, readSessionLog } from '../src/ops/runner-state.ts';
 import { addTicket, showTicket } from '../src/ops/tickets.ts';
 import { clone, store } from './ci-fixture.ts';
-import { children, eventsOf, inCi, jobsOf, overlap, passing, QUICK, slot } from './two-fixture.ts';
+import {
+  children,
+  eventsOf,
+  evidence,
+  inCi,
+  jobsOf,
+  overlap,
+  passing,
+  QUICK,
+  slot,
+} from './two-fixture.ts';
 
 /** A run with A in ci and `second` ready: A passes on its third read; the widest list seen. */
 async function watch(input: StartInput, second: number, a: ReturnType<typeof inCi>) {
@@ -50,6 +60,17 @@ describe('controller: CI-overlap mode does not admit', () => {
     expect(new Set(r.atLaunch)).toEqual(new Set(['done']));
     expect(r.s.tickets.map((t) => t.ticketId)).toEqual([a.ticketId, dependent]);
     expect(readSessionLog(store.paths, slot()).map((e) => e.maxJobsInFlight)).toEqual([2, 2]);
+    // Ticket 0368: A's visit of three reads is one line, and says why nothing was admitted.
+    const [visit, ...more] = evidence('admission').filter((v) => v.ticket === a.ticketId);
+    expect(more).toEqual([]);
+    expect(visit).toMatchObject({ job: a.jobId, admitted: false });
+    expect(visit?.reads).toBeGreaterThanOrEqual(3);
+    expect(visit?.refusedBy).toContain('no-ticket');
+    expect(new Set(visit?.refusedBy).size).toBe(visit?.refusedBy.length);
+    expect(evidence('take').map((t) => [t.ticket, t.admitted])).toEqual([
+      [a.ticketId, false],
+      [dependent, false],
+    ]);
   });
 
   it('in a whole-queue session, whatever the setting (AC3)', async () => {
@@ -63,6 +84,10 @@ describe('controller: CI-overlap mode does not admit', () => {
     expect(new Set(r.atLaunch)).toEqual(new Set(['done']));
     // The run records the effective value, 1, and the payloads carry none (absent is 1).
     expect(readSessionLog(store.paths).map((e) => e.maxJobsInFlight)).toEqual([1, 1]);
+    // Ticket 0368: a run that may hold one ticket records its takes, and no admission.
+    const lines = readSessionEvidence(store.paths);
+    expect(lines.filter((e) => e.kind === 'take')).toHaveLength(2);
+    expect(lines.filter((e) => e.kind === 'admission')).toEqual([]);
     for (const e of eventsOf(r.jobs[0]?.id ?? '', 'runner.session', 'runner.stopped')) {
       expect(e.payload).not.toHaveProperty('maxJobsInFlight');
     }
@@ -81,5 +106,7 @@ describe('controller: CI-overlap mode does not admit', () => {
       expect.objectContaining({ ticketId: a.ticketId, outcome: 'done' }),
     ]);
     expect(readSessionLog(store.paths, slot()).map((e) => e.maxJobsInFlight)).toEqual([1, 1]);
+    expect(evidence('admission')).toEqual([]);
+    expect(evidence('take')).toMatchObject([{ ticket: a.ticketId, how: 'first', pick: null }]);
   });
 });

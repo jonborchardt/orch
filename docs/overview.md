@@ -197,7 +197,9 @@ database and with one writer per file (`src/ops/runner-state.ts`):
 - **Stop requests**, `<data>/runner.stop-next` and `<data>/runner.stop-now`, written by
   `orch stop next` and `orch stop`. A heartbeat can therefore never overwrite a stop.
 - **Session log**, `sessions.jsonl` in each slot, appended by the lock holder only: one line per
-  run's start, resume, and end. Evidence only (decision 2026-11-29-controller-session-log).
+  run's start, resume, and end, and one per `wait` start and end, `take`, and (under CI overlap)
+  `admission` outcome of a CI visit. Evidence only (decisions 2026-11-29-controller-session-log,
+  [2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)).
 
 What the controller did to a job is also recorded on the job itself as `runner.session` and
 `runner.stopped` events, so it outlasts `runner.json`, which the next session replaces. Those
