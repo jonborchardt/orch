@@ -53,3 +53,6 @@ runs by the entry that opened them, and jobs by their `runner.session` payloads.
 flight. No gate, stage, `mergeJob`, or `mergeDecision` rule changed, and no wait or budget was
 added. The first use on a repository is a watched run, the go or no-go test in
 [ci-overlap.md](../ci-overlap.md#go-or-no-go). Whether 2 becomes the default is ticket 0291.
+
+**Note, 2026-12-05.** Ticket 0291 kept the default at 1 and the mode opt-in:
+[2026-12-05-ci-overlap-stays-opt-in](2026-12-05-ci-overlap-stays-opt-in.md).

@@ -64,3 +64,5 @@ duplicates GitHub's; file ownership as a hard restriction; raising retry budgets
 expected base movement from failure.
 
 **Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).
+
+**Note, 2026-12-05.** Step 3 was run: CI overlap stays opt-in with 1 as the default, and a mode with two Claude builders is declined for now, with the evidence that would reopen it: [2026-12-05-ci-overlap-stays-opt-in](2026-12-05-ci-overlap-stays-opt-in.md), from [ci-overlap-report.md](../ci-overlap-report.md) (ticket 0291).
