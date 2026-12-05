@@ -93,7 +93,16 @@ describe('approval, rejection, delivery', () => {
     expect(pr.created).toBe(true);
     expect(pr.pr.isDraft).toBe(true);
     expect(pr.pr.headRefName).toBe(`factory/${c.id}-add-csv-export`);
+    expect(next(c.id).reason).not.toContain('already registered');
     addArtifact(store, c.id, 'pr.md', { token: c.token });
+    // Ticket 0364: a registered pr.md is brought up to date before --replace, and is final after.
+    const again = next(c.id);
+    expect(again.reason).toMatch(
+      /pr\.md is already registered: bring it up to date first.*then run artifact add --replace.*final once the stage completes/,
+    );
+    expect(again.commands).toContain(
+      `orch job artifact add ${c.id} pr.md --replace --token <token>`,
+    );
     const handed = go(c, 'complete');
     expect([handed.stage, handed.status]).toEqual(['ci', 'pending']);
     const ci = next(c.id);

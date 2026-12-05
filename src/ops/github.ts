@@ -50,6 +50,7 @@ import {
   viewPr,
   viewRepo,
 } from '../integrations/github.ts';
+import { findArtifact, validateArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { listEvents } from '../storage/events.ts';
 import {
@@ -919,11 +920,20 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
 
 /**
  * Rewrite the PR body of a completed job as its registered pr.md followed by the merge receipt.
+ * A pr.md that is unregistered or differs from its registered row is never published.
  * Runs after the completion committed: an error is returned, never thrown, and changes no state.
  */
 export function writeReceipt(store: Store, job: Job, cwd: string): string | null {
   try {
     const dir = jobArtifactDir(job.id, store.paths);
+    // Only the registered pr.md is published: a file edited after registration stays off GitHub.
+    const row = findArtifact(store.db, job.id, 'pr.md');
+    if (!row || (row.sha256 !== null && row.sha256 !== validateArtifact(dir, 'pr.md').sha256)) {
+      return (
+        `pr.md ${row ? 'changed on disk since it was registered' : 'is not registered'}; the PR body was not updated. ` +
+        `Check the file, then run orch job artifact resync ${job.id} pr.md.`
+      );
+    }
     const pr = readFileSync(join(dir, 'pr.md'), 'utf8').trimEnd();
     const body = `${pr}\n\n${receiptMarkdown(buildReceipt(store, job))}`;
     mkdirSync(join(dir, 'ci'), { recursive: true });
