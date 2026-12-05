@@ -2,6 +2,7 @@
  * CI verdicts: pure rules that turn GitHub's check runs and commit statuses for one commit into
  * a workflow outcome. No I/O; `src/ops/github.ts` fetches the inputs and records the result.
  */
+import type { Authority } from './verification.ts';
 import type { CiStatus } from './workflow.ts';
 
 export interface CiCheck {
@@ -222,6 +223,21 @@ export function evaluateChecks(
     outcome: 'passing',
     reason: `required check(s) passed: ${required.join(', ')}`,
   };
+}
+
+/**
+ * Whether GitHub's verdict may stand in for the full test run. Under `ci` authority it may only
+ * when the base branch requires at least one check: otherwise `evaluateChecks` would take whatever
+ * happened to report as the required set. `none-required`: GitHub answered and requires nothing;
+ * `unreadable`: the settings could not be read (`configured` is null). `local` is always confirmed
+ * (decision 2026-12-05-ci-authority-needs-required-checks).
+ */
+export function requiredChecksGate(
+  authority: Authority,
+  configured: readonly string[] | null,
+): 'confirmed' | 'none-required' | 'unreadable' {
+  if (authority !== 'ci' || (configured !== null && configured.length > 0)) return 'confirmed';
+  return configured === null ? 'unreadable' : 'none-required';
 }
 
 /**

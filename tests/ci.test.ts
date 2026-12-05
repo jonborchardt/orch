@@ -10,6 +10,7 @@ import {
   evaluateChecks,
   mayRetrigger,
   missingRuns,
+  requiredChecksGate,
   waitSeconds,
 } from '../src/core/ci.ts';
 import { ValidationError } from '../src/core/errors.ts';
@@ -51,6 +52,15 @@ describe('evaluateChecks (pure)', () => {
     expect(missingRuns([], [], [bad])).toBe('dropped');
     expect(missingRuns([], [], [])).toBe('no-ci');
     expect([0, 1, 2].map(mayRetrigger)).toEqual([true, false, false]);
+  });
+
+  it('under ci authority the gate is confirmed only by a non-empty required list', () => {
+    expect(requiredChecksGate('ci', [])).toBe('none-required');
+    expect(requiredChecksGate('ci', null)).toBe('unreadable');
+    expect(requiredChecksGate('ci', ['test'])).toBe('confirmed');
+    for (const list of [[], null, ['test']]) {
+      expect(requiredChecksGate('local', list)).toBe('confirmed');
+    }
   });
 
   it('treats every reported check as required when GitHub has no configuration', () => {
