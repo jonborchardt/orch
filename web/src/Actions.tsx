@@ -223,7 +223,7 @@ export function Actions({
         ({ grade: g }) => {
           setReadiness(
             g
-              ? `Repository readiness ${g.letter} (${String(g.met)}/4), advice only. ${g.advice.join(' ')}`
+              ? `Repository readiness ${g.letter} (${String(g.met)}/4), advice only. ${g.report.map((f) => `${f.label}: ${f.state}`).join(', ')}. ${g.advice.join(' ')}`
               : 'Repository readiness unknown.',
           );
         },

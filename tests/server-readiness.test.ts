@@ -64,9 +64,15 @@ describe('readiness route', () => {
     const r = await get(`/api/jobs/${id}/readiness`);
     expect(r.status).toBe(200);
     expect(((await r.json()) as ReadinessView).grade).toMatchObject({
-      letter: 'A',
-      met: 4,
-      advice: [],
+      // POLICY's only check is "check": local tests is unknown, the three GitHub facts are yes.
+      letter: 'B',
+      met: 3,
+      report: [
+        { fact: 'policyTest', state: 'unknown' },
+        { fact: 'requiredChecks', state: 'yes' },
+        { fact: 'upToDate', state: 'yes' },
+        { fact: 'protection', state: 'yes' },
+      ],
     });
     expect(shim.read().calls.map((c) => c[1])).toContain('repos/acme/alpha/branches/main');
   });
