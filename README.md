@@ -422,6 +422,14 @@ Optional email reports when a job needs a person or merged, and of each controll
   or turn it into a question.
 - Doing a step a ticket leaves for after the merge (running an installer, trying the feature by
   hand): the ticket then asks one question, "Done: tick box N and close", with the step shown.
+- Answering a `question` ticket. Each open one carries a brief: what it asks, what you must do or
+  decide (or the event it waits for and who records its evidence), each box with a status and
+  evidence, and its options, one recommended: make it a bug, feature, or chore so the queue runs
+  it, tick the met boxes and close, split the rest into a follow-up, drop it, or mark it a
+  duplicate. Each is one button on the ticket page and one `orch ticket` command.
+  `orch ticket show <id>`, `orch status`, the end-of-session mail, and the status mail of the job
+  that left it print the same brief; a question nobody wrote one for is flagged with
+  `orch ticket brief <id> ...`.
 - Restarting after a stop: `orch do <ticket>` or `orch resume` for the controller, `/factory <id>`
   in any session otherwise. The opt-in recovery worker (`orch recover start`) continues only the
   `ci` stage on its own.

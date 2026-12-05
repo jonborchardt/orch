@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 
 import { UsageError } from '../core/errors.ts';
+import { ANSWER_TYPES, QUESTION_OPTIONS } from '../core/question.ts';
 import {
   CAUSE_CATEGORIES,
   CAUSE_STATUSES,
@@ -19,6 +20,7 @@ import {
   causeList,
   jobsOfTicket,
   listTickets,
+  questionLines,
   showTicket,
   TICKET_VIEWS,
   ticketAction,
@@ -28,7 +30,7 @@ import {
   type TicketList,
 } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
-import { need } from './args.ts';
+import { need, oneOf } from './args.ts';
 
 export interface TicketOptions {
   title?: string;
@@ -61,6 +63,13 @@ export interface TicketOptions {
   boxes?: string;
   hold?: boolean;
   'tick-all'?: boolean;
+  'tick-met'?: boolean;
+  asks?: string;
+  needs?: string;
+  'waits-for'?: string;
+  'recorded-by'?: string;
+  box?: string[];
+  recommend?: string;
   basis?: string;
   category?: string;
   'from-job'?: string;
@@ -86,7 +95,9 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               it as related; a person's is filed with likelyDuplicates.
                               An agent's feature, sixth ticket per job, or third-deep filing is
                               held as a question; its priority is capped at its job's ticket's
-                              and P2 (filing says why)
+                              and P2 (filing says why). A question takes its brief with it:
+                              --asks <t> and the other flags of brief below (but --type and --of,
+                              which here are the ticket's); they are refused for another type
   list [filters]              Every ticket, by id
   order [filters]             Proposed order of the open tickets: dependencies first, then
                               ranked tickets by rank (a dependency takes its dependents' rank),
@@ -97,13 +108,26 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
       filters: [--repo <path|identity|name>] [--status <s>] [--priority <p>] [--area <a>]
                [--type <t>] [--origin ${TICKET_ORIGINS.join('|')}] [--limit <n>] [--offset <n>]
                status is one of ${TICKET_STATUSES.join(', ')}
-  show <id>                   The ticket, its origin, body, dependents, jobs, and assets
+  show <id>                   The ticket, its origin, body, dependents, jobs, and assets; an
+                              open question leads with its brief (Asked, Needs, Boxes) and its
+                              Options, each with a dashboard link and the command that does it
+  brief <id> --asks <t> [--needs <t> | --waits-for <t> --recorded-by <t>]
+      [--box "<n>:<met|not-met|person|event>=<evidence>"]... [--type ${ANSWER_TYPES.join('|')}]
+      [--recommend ${QUESTION_OPTIONS.join('|')}] [--of <id>]
+                              Write (or replace) an open question's brief: what it asks, what
+                              the person must do or decide (--needs), or the event it waits for
+                              and who records its evidence. --box says what is known of unticked
+                              box n (numbered as split numbers them); --type is what the retype
+                              option makes it, --of the ticket the duplicate option names.
+                              Refused (exit 1) unless the ticket is an open question
   history <id> [--limit <n>]  Its append-only history, oldest first
   jobs <id>                   Every job that worked on it
   edit <id> [--title <t>] [--type <t>] [--area <a>] [--priority <p>] [--effort <d>]
       [--classified auto|user] [--body <md> | --body-file <file|->] [--repo <path>]
-      [--rank <n|none>]       --body-file - reads the Markdown body from stdin; --rank sets the
-                              explicit place in the order (lowest first), none unranks
+      [--rank <n|none>] [--note <n>]
+                              --body-file - reads the Markdown body from stdin; --rank sets the
+                              explicit place in the order (lowest first), none unranks; --note
+                              records why in the same write (the answer that retypes a question)
   move <id> --up|--down|--top|--before <other>|--position <n>
                               Move an open ticket in the order by ranking it (and the tickets
                               above it); --position puts it at place n (1 is first) and shifts
@@ -113,14 +137,19 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               orch factory start --ticket <id> or orch factory dispatch --ticket <id>);
                               refused while it has an unfinished dependency or is a question
                               (blocked later, it waits until the reason is gone)
-  done <id> [--tick-all] [--note <n>]
+  done <id> [--tick-all | --tick-met] [--note <n>]
                               Close as done (refused while a job is still working on it);
-                              --tick-all ticks every unticked box in the same write
-  split <id> [--boxes <n,...>] [--hold] [--area <a>] [--priority <p>] [--repo <path>]
-      [--note <n>]            Move unticked boxes (numbered 1..n in body order; all without
+                              --tick-all ticks every unticked box in the same write, --tick-met
+                              only those a question's brief records as met (refused with none)
+  split <id> [--boxes <n,...>] [--hold] [--tick-met] [--area <a>] [--priority <p>]
+      [--repo <path>] [--note <n>]
+                              Move unticked boxes (numbered 1..n in body order; all without
                               --boxes) to a new follow-up ticket and close this one as done.
                               --hold files the follow-up as a question, which no controller
-                              picks up; area, priority, and repository default to this ticket's
+                              picks up; area, priority, and repository default to this ticket's.
+                              --tick-met also ticks the boxes a question's brief records as met
+                              and moves the rest (refused with none met, or a met box in --boxes).
+                              A follow-up filed as a question carries a brief (--note is its needs)
   drop <id> [--note <n>]      Close as dropped
   reopen <id> [--note <n>]    Back to open (rework: orch start or orch do gives it a new job)
   duplicate <id> --of <id> [--note <n>]
@@ -182,12 +211,27 @@ export function runTicket(
     body: bodyOf(o),
   };
 
+  const briefFlags = {
+    asks: o.asks,
+    needs: o.needs,
+    waitsFor: o['waits-for'],
+    recordedBy: o['recorded-by'],
+    box: o.box,
+    recommend: oneOf(o.recommend, QUESTION_OPTIONS, '--recommend'),
+  };
+
   switch (cmd) {
     case 'add':
+      if (o.type !== 'question' && Object.values(briefFlags).some((v) => v !== undefined)) {
+        throw new UsageError(
+          '--asks, --needs, --waits-for, --recorded-by, --box, and --recommend describe a question: add --type question.',
+        );
+      }
       return addTicket(
         store,
         {
           ...fieldFlags,
+          ...briefFlags,
           title: rest.length ? rest.join(' ') : o.title,
           repo: o.repo,
           dependsOn: o['depends-on'],
@@ -215,14 +259,22 @@ export function runTicket(
         originLine: originLine(shown.ticket),
         ...shown,
         here: ticketIsAt(shown.ticket, process.cwd()),
+        questionText: questionLines(shown.ticket),
       };
     }
+    case 'brief':
+      return act(id(), 'brief', {
+        ...briefFlags,
+        asks: need(o.asks, '--asks <text>'),
+        type: oneOf(o.type, ANSWER_TYPES, '--type'),
+        of: o.of,
+      });
     case 'history':
       return ticketHistory(store, id(), { limit: o.limit });
     case 'jobs':
       return jobsOfTicket(store, id());
     case 'edit':
-      return act(id(), 'edit', { ...fieldFlags, repo: o.repo, rank: o.rank });
+      return act(id(), 'edit', { ...fieldFlags, repo: o.repo, rank: o.rank, note: o.note });
     case 'move': {
       const given = [o.up, o.down, o.top, o.before, o.position].filter(
         (v) => v !== undefined && v !== false,
@@ -243,7 +295,7 @@ export function runTicket(
     case 'note':
       return act(id(), 'note', { text: rest.slice(1).join(' ') || o.note });
     case 'done':
-      return act(id(), cmd, { note: o.note, tickAll: o['tick-all'] });
+      return act(id(), cmd, { note: o.note, tickAll: o['tick-all'], tickMet: o['tick-met'] });
     case 'split':
       if (o.boxes !== undefined && !/^\d+(,\d+)*$/.test(o.boxes)) {
         throw new UsageError('--boxes takes box numbers separated by commas, such as 1,3');
@@ -255,6 +307,7 @@ export function runTicket(
         priority: o.priority,
         repo: o.repo,
         note: o.note,
+        tickMet: o['tick-met'],
       });
     case 'start':
     case 'drop':
@@ -306,8 +359,12 @@ export function runTicket(
   }
 }
 
-/** Text for the list commands: one line per ticket, reasons under a blocked one. */
-export function formatTicketList(list: TicketList): string {
+/**
+ * Text for the list commands: one line per ticket, reasons under a blocked one. `groups`
+ * (`orch ticket blocked`) ends with the questions among them, those waiting on the person apart
+ * from those waiting on an event.
+ */
+export function formatTicketList(list: TicketList, groups = false): string {
   if (list.tickets.length === 0) return '(none)';
   const rows = list.tickets.map((t) => [
     t.key,
@@ -337,5 +394,19 @@ export function formatTicketList(list: TicketList): string {
   });
   const shown = list.tickets.length;
   if (shown < list.total) out.push(`(${String(shown)} of ${String(list.total)})`);
+  for (const [waits, title] of [
+    ['person', 'Questions waiting on you'],
+    ['event', 'Questions waiting on an event'],
+  ] as const) {
+    const asked = groups ? list.tickets.filter((t) => t.waits === waits) : [];
+    if (asked.length > 0) out.push('', `${title} (${String(asked.length)})`);
+    for (const t of asked) {
+      const what =
+        waits === 'event'
+          ? `waits for ${t.brief?.waitsFor ?? ''}; evidence recorded by: ${t.brief?.recordedBy ?? ''}`
+          : (t.brief?.needs ?? t.briefHint ?? 'see orch ticket show');
+      out.push(`${t.key} ${t.title}: ${what}`);
+    }
+  }
   return out.join('\n');
 }

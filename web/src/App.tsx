@@ -56,7 +56,7 @@ function useHashRoute(): string {
 }
 
 // `?finish=<option>` (the mail's and terminal's per-option link) only opens that option's confirm.
-const TICKETS_ROUTE = /^#\/tickets(?:\/(\d{1,9}))?\/?(?:\?finish=([a-z]*))?$/;
+const TICKETS_ROUTE = /^#\/tickets(?:\/(\d{1,9}))?\/?(?:\?finish=([a-z-]*))?$/;
 const RUNS_ROUTE = /^#\/runs\/?$/;
 const AGENTS_ROUTE = /^#\/agents\/?$/;
 const USAGE_ROUTE = /^#\/usage\/?$/;

@@ -151,6 +151,43 @@ function ReadyLine({
   );
 }
 
+/**
+ * The open questions as the server grouped them (`waits`): those waiting on the person apart
+ * from those waiting on an event. Nothing is rendered without one.
+ */
+function Questions({ tickets }: { tickets: readonly TicketSummary[] }) {
+  const groups = (
+    [
+      ['person', 'Questions waiting on you'],
+      ['event', 'Questions waiting on an event'],
+    ] as const
+  ).map(([waits, title]) => ({ title, rows: tickets.filter((t) => t.waits === waits) }));
+  if (groups.every((g) => g.rows.length === 0)) return null;
+  return (
+    <Box sx={{ px: 1, pt: 1 }} data-testid="questions">
+      {groups.map(({ title, rows }) => (
+        <Box key={title} component="section" aria-label={title}>
+          <Typography variant="body2" sx={{ fontWeight: weight.semibold }}>
+            {title} ({String(rows.length)})
+          </Typography>
+          <Box component="ul" sx={{ my: 0.5, pl: 3 }}>
+            {rows.map((t) => (
+              <Typography key={t.id} component="li" variant="body2">
+                <Link href={ticketHref(t.id)}>{ticketKey(t.id)}</Link> {t.title}:{' '}
+                {t.brief === null
+                  ? `no brief (${t.briefHint ?? ''})`
+                  : t.waits === 'event'
+                    ? `waits for ${t.brief.waitsFor ?? ''}; evidence recorded by: ${t.brief.recordedBy ?? ''}`
+                    : (t.brief.needs ?? t.brief.asks)}
+              </Typography>
+            ))}
+          </Box>
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
 interface Repo {
   repo: string;
   repoPath: string;
@@ -413,6 +450,7 @@ export function TicketsPage({
   return (
     <>
       <ReadyLine tickets={tickets} order={data.order} />
+      <Questions tickets={tickets} />
       {(refused ?? error) && (
         <Alert
           severity="error"

@@ -44,6 +44,8 @@ Hard rules:
   `chore` is ready, its priority capped at the job's ticket's and at P2; a `feature`, the job's
   sixth and later tickets (five per job), and one three agent filings deep are held as a
   `question` for a person. File a ticket the job must wait on as `bug` or `chore`.
+  A question you file on purpose (`--type question`) takes `--asks <what it asks>` and
+  `--needs <what the person must decide>`, or `--waits-for <event> --recorded-by <who>`.
 - Never edit `factory.json`, CI workflows, or test configuration to make a check pass. If the
   repository has no `factory.json`, propose one (commands the project's own instructions name,
   argument arrays, no shell strings) and say so in `build.md`; a human must accept it, and the

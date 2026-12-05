@@ -889,7 +889,10 @@ server validates.
   one; with two, `current` is the one with the Claude child or next to get it), and `next`; `last` is
   the session that ended last over every slot, with its `scope`; `build` appears once; `waiting`
   is the union over every slot's session, once per job; `parked` is the same tickets whose job
-  waits on other tickets now (`orch status` prints a `waiting on` line for each, no `needs you`). With no open slot `controllers` is `[]`
+  waits on other tickets now (`orch status` prints a `waiting on` line for each, no `needs you`);
+  `questions` is every open question ticket of every repository with who it waits on and its
+  brief and options as lines, read from the ticket store whatever the slots hold (`orch status`
+  prints them as "Questions waiting on you" and "Questions waiting on an event"). With no open slot `controllers` is `[]`
   and the strip shows one `idle` line. The strip shows one line per controller: whether it is
   `running` or `interrupted`; its mode (one ticket for `orch do`, or the queue of one repository
   or of every repository); the ticket key, job, stage, status, and repository in flight (links to
@@ -931,6 +934,10 @@ NNNN; no person needed`), or `awaiting CI` while that job is in the ci stage. Wi
   unchecked checklist item or an unverified merge), or plain `in progress` (marked by hand).
   `done`, `dropped`, and `duplicate` are the lifecycle status. The Job column names the job the
   state was read from: its stage while it is unfinished, how it ended otherwise.
+- Above the table, when an open question exists, the list names the questions in two groups as
+  the server grouped them (`waits` on each row): **Questions waiting on you (n)**, each with what
+  it needs, and **Questions waiting on an event (n)**, each with the event and who records its
+  evidence. A question's Blocked by says the same (`waits on you: ...` or `waits for ...`).
 - **New ticket** takes a title, repository, type, area, priority, effort, and a Markdown
   description, and opens the ticket it created. Creation needs a checkout path, so Repository
   offers the checkouts of existing tickets and jobs; the first ticket of a repository is filed
@@ -939,7 +946,17 @@ NNNN; no person needed`), or `awaiting CI` while that job is in the ci stage. Wi
 **Ticket detail** (`#/tickets/<id>`) shows the title, id, state, repository, status, priority,
 type, area, effort, where it came from when the row records an origin (`filed by agent`, with
 the role, the job as a link, and the short commit; or `person` or `orch`), and, when blocked, the
-reasons. A ticket whose PR merged while boxes stayed
+reasons. An open `question` shows a **Question** section from the ticket's `brief`, `waits`, and
+`questionOptions` (computed by the server, `docs/tickets.md`): whether it waits on you or on an
+event, what it asks and needs, each box with its status and evidence, and one button per option,
+the recommended one marked. Each button opens a confirm and only its Confirm posts, the same
+ticket action the option's command runs: **Answer: make it a `<type>`** posts `edit` with the
+chosen type and the answer as `note`; **Tick the met boxes and close** posts `done` with
+`tickMet`; **Tick the met boxes and split the rest into a follow-up** posts `split` with
+`tickMet`; **Drop** posts `drop`; **Mark a duplicate** asks for the ticket and posts `duplicate`.
+`#/tickets/<id>?finish=retype|close-met|split-met|drop|duplicate` opens that confirm. A question
+with no brief says so and shows the `orch ticket brief` command; the dashboard has no form to
+write one. A ticket whose PR merged while boxes stayed
 unticked (`finish` in `GET /api/tickets/<id>`, never a rule of the page) shows a **Needs a
 person** section: the unticked boxes, quoted, the merged job's Known gaps from its `build.md`,
 and four buttons, each opening a confirm that says what it will do. **Move to a follow-up and

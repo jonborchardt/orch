@@ -38,7 +38,7 @@ import { allowedActions, briefLines, needsHuman } from './actions.ts';
 import { planJob } from './factory.ts';
 import type { RunSummary } from './run.ts';
 import { costLine, formatSummary, runSubject } from './run-report.ts';
-import { finishLines, jobFinish } from './tickets.ts';
+import { finishLines, jobFinish, listTickets, questionLines } from './tickets.ts';
 import { jobSeconds, jobTokens } from './token-usage.ts';
 
 export interface JobMailOutcome {
@@ -124,12 +124,39 @@ function finishNeeded(store: Store, job: Job): Needed | null {
   };
 }
 
+/**
+ * The open questions this job left for a person, each with its brief and options
+ * (`questionLines`): its own ticket turned into one, and those naming the job or its ticket as
+ * their origin (a held follow-up, a filing held as a question).
+ */
+function questionsOf(store: Store, job: Job): { keys: string[]; lines: string[] } {
+  const mine = listTickets(store, { status: 'open', type: 'question' }).tickets.filter(
+    (t) =>
+      t.originJob === job.id ||
+      (job.ticketId !== null && (t.id === job.ticketId || t.originTicket === job.ticketId)),
+  );
+  return {
+    keys: mine.map((t) => t.key),
+    lines: mine.flatMap((t) => [`Question ${t.key} waits for a person:`, ...questionLines(t)]),
+  };
+}
+
 /** The block is help, not a requirement: a failure to derive it never stops the mail. */
 function safeNeededOf(store: Store, job: Job): Needed | null {
+  let needed: Needed | null = null;
   try {
-    return neededOf(store, job);
+    needed = neededOf(store, job);
+    const asked = questionsOf(store, job);
+    if (asked.keys.length === 0) return needed;
+    return {
+      summary:
+        needed?.summary ?? `Question ticket ${asked.keys.join(', ')} waits for a person's decision`,
+      detail: needed?.detail ?? null,
+      next: needed?.next ?? [],
+      lead: [...(needed?.lead ?? []), ...asked.lines],
+    };
   } catch {
-    return null;
+    return needed;
   }
 }
 

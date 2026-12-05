@@ -328,12 +328,20 @@ export function pickBoxes(
   return { numbers, items: numbers.map((n) => all[n - 1] ?? '') };
 }
 
-/** `body` with the unchecked boxes `numbers` (1-based; `all` for every one) ticked, `suffix` appended to each. */
-export function tickBoxes(body: string, numbers: readonly number[] | 'all', suffix = ''): string {
+/**
+ * `body` with the unchecked boxes `numbers` (1-based; `all` for every one) ticked, `suffix`
+ * (a text, or one per box number) appended to each.
+ */
+export function tickBoxes(
+  body: string,
+  numbers: readonly number[] | 'all',
+  suffix: string | ((n: number) => string) = '',
+): string {
   let n = 0;
   return body.replace(UNCHECKED_LINE, (line: string, head: string, rest: string) => {
     n += 1;
-    return numbers === 'all' || numbers.includes(n) ? `${head}x${rest.trimEnd()}${suffix}` : line;
+    const end = typeof suffix === 'string' ? suffix : suffix(n);
+    return numbers === 'all' || numbers.includes(n) ? `${head}x${rest.trimEnd()}${end}` : line;
   });
 }
 
@@ -801,6 +809,8 @@ export interface BlockFacts {
   activeJob: string | null;
   /** Why the ticket's repository cannot be used here, or null when it can. */
   repoProblem: string | null;
+  /** For a question: who or what it waits on (`questionState` in core/question.ts). */
+  question?: string | undefined;
 }
 
 /**
@@ -824,7 +834,12 @@ export function blockReasons(ticket: Pick<Schedulable, 'type'>, facts: BlockFact
     });
   }
   if (ticket.type === 'question') {
-    out.push({ kind: 'question', detail: 'a question is a decision to make, not executable work' });
+    out.push({
+      kind: 'question',
+      detail:
+        'a question is a decision to make, not executable work' +
+        (facts.question ? `; ${facts.question}` : ''),
+    });
   }
   if (facts.activeJob !== null) {
     out.push({

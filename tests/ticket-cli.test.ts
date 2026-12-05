@@ -80,6 +80,9 @@ describe('orch ticket', () => {
         'area',
         'blockedBy',
         'body',
+        'brief',
+        'briefHint',
+        'briefMissing',
         'classified',
         'createdAt',
         'dependsOn',
@@ -95,6 +98,7 @@ describe('orch ticket', () => {
         'originRole',
         'originTicket',
         'priority',
+        'questionOptions',
         'rank',
         'ready',
         'related',
@@ -106,6 +110,7 @@ describe('orch ticket', () => {
         'type',
         'updatedAt',
         'waitingOn',
+        'waits',
       ].sort(),
     );
     expect(t).toMatchObject({
@@ -379,7 +384,7 @@ describe('orch ticket', () => {
     expect(done).toMatchObject({ status: 'done', body: '- [x] a\n- [x] b\n' });
     const help = orch(h, outside, ['ticket', '--help']).out;
     expect(help).toContain('split <id> [--boxes <n,...>] [--hold]');
-    expect(help).toContain('done <id> [--tick-all]');
+    expect(help).toContain('done <id> [--tick-all | --tick-met]');
   });
 
   it('records, refuses, sets, and shows causes (ticket 0273 AC2-AC8)', () => {

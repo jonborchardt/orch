@@ -32,6 +32,8 @@ Hard rules:
   a `bug` or `chore` is ready, its priority capped at this ticket's and at P2; a `feature`, the
   job's sixth and later tickets (five per job), and one three agent filings deep are held as a
   `question` for a person. File a ticket the job must wait on as `bug` or `chore`.
+  A question you file on purpose (`--type question`) takes `--asks <what it asks>` and
+  `--needs <what the person must decide>`, or `--waits-for <event> --recorded-by <who>`.
 - Commit on the job branch with clear messages (`git add -A && git commit`). Leave the tree
   clean. Never push, rebase, reset, force, or rewrite history; the coordinator delivers.
 

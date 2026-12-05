@@ -521,11 +521,14 @@ export function transitionJob(
         if (job.ticketId === null) {
           throw new ValidationError('The job has no ticket to decide.');
         }
-        const noted = eventsOfTypes(tx, id, ['job.blocked'])[0]?.payload['boxes'];
+        const blocked = eventsOfTypes(tx, id, ['job.blocked'])[0]?.payload ?? {};
+        const noted = blocked['boxes'];
+        const escalated = blocked['reason'];
         disposeTicketForCancel(tx, job.ticketId, opts.disposition, {
           notes: Array.isArray(noted) ? (noted as BoxNote[]) : [],
           jobId: id,
           reason: opts.reason,
+          escalated: typeof escalated === 'string' ? escalated : undefined,
           actor: job.ownerSession,
           ts,
         });

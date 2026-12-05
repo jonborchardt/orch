@@ -8,7 +8,14 @@ import type { RunnerStatus } from '../../src/server/types.ts';
 import { FactoryStatus } from './FactoryStatus.tsx';
 import { usePolled } from './Runs.tsx';
 
-const IDLE: RunnerStatus = { controllers: [], last: null, build: null, waiting: [], parked: [] };
+const IDLE: RunnerStatus = {
+  controllers: [],
+  last: null,
+  build: null,
+  waiting: [],
+  parked: [],
+  questions: [],
+};
 const T0 = Date.parse('2026-11-26T10:00:00.000Z');
 const REFRESH = 4000;
 

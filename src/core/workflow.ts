@@ -209,7 +209,12 @@ export function parseChoices(values: readonly string[] | undefined): Choice[] | 
 
 /** What a session may say of a ticket box when it escalates (`--box`). */
 export const BOX_STATUSES = ['met', 'not-met', 'cannot'] as const;
-export type BoxStatus = (typeof BOX_STATUSES)[number];
+/**
+ * What a question ticket's brief may say of a box (`orch ticket brief --box`): `person` waits on
+ * the person, `event` on the event the brief names. Never accepted by an escalation.
+ */
+export const QUESTION_BOX_STATUSES = ['met', 'not-met', 'person', 'event'] as const;
+export type BoxStatus = (typeof BOX_STATUSES)[number] | (typeof QUESTION_BOX_STATUSES)[number];
 /** A `--box` value: `n` numbers the ticket's unticked boxes in body order, as `orch ticket split` does. */
 export interface BoxArg {
   n: number;
@@ -227,8 +232,12 @@ export interface BoxNote {
  * Parse `--box "<n>:<met|not-met|cannot>=<evidence>"` values; undefined when none were given.
  * Refuses (UsageError) a non-integer `n`, an unknown status, blank evidence, and a repeated `n`.
  * Whether `n` is one of the ticket's unticked boxes is checked where the ticket is read.
+ * `allowed` is the caller's set of statuses: an escalation's by default, a question brief's own.
  */
-export function parseBoxes(values: readonly string[] | undefined): BoxArg[] | undefined {
+export function parseBoxes(
+  values: readonly string[] | undefined,
+  allowed: readonly BoxStatus[] = BOX_STATUSES,
+): BoxArg[] | undefined {
   if (values === undefined || values.length === 0) return undefined;
   const out: BoxArg[] = [];
   for (const value of values) {
@@ -236,11 +245,11 @@ export function parseBoxes(values: readonly string[] | undefined): BoxArg[] | un
       throw new UsageError(`--box ${JSON.stringify(value)}: ${why}`);
     };
     const m = /^([^:=]*):([^=]*)=(.*)$/s.exec(value);
-    if (m === null) bad(`expected <n>:<${BOX_STATUSES.join('|')}>=<evidence>`);
+    if (m === null) bad(`expected <n>:<${allowed.join('|')}>=<evidence>`);
     const [, num = '', status = '', text = ''] = m ?? [];
     if (!/^\d{1,6}$/.test(num)) bad('<n> must be a whole number');
-    if (!(BOX_STATUSES as readonly string[]).includes(status)) {
-      bad(`the status must be one of ${BOX_STATUSES.join(', ')}`);
+    if (!(allowed as readonly string[]).includes(status)) {
+      bad(`the status must be one of ${allowed.join(', ')}`);
     }
     const evidence = text.trim();
     if (evidence === '') bad('the evidence is blank');

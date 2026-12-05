@@ -225,6 +225,12 @@ export async function main(argv: string[]): Promise<number> {
         boxes: str,
         hold: bool,
         'tick-all': bool,
+        'tick-met': bool,
+        asks: str,
+        needs: str,
+        'waits-for': str,
+        'recorded-by': str,
+        recommend: str,
         basis: str,
         category: str,
         'from-job': str,
@@ -322,7 +328,17 @@ export async function main(argv: string[]): Promise<number> {
       case 'ticket': {
         const result = await withStore(json, (store) => runTicket(store, rest, o));
         const listed = ['list', 'order', 'ready', 'blocked'].includes(rest[0] ?? '');
-        print(json || !listed ? result : formatTicketList(result as TicketList), json);
+        if (rest[0] === 'show' && !json) {
+          // A question's brief leads, as lines; the key/value dump follows without them.
+          const { questionText, ...detail } = result as { questionText: string[] };
+          if (questionText.length > 0) console.log([...questionText, ''].join('\n'));
+          print(detail, json);
+          return 0;
+        }
+        print(
+          json || !listed ? result : formatTicketList(result as TicketList, rest[0] === 'blocked'),
+          json,
+        );
         return 0;
       }
       case 'worktree':

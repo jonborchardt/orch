@@ -120,7 +120,14 @@ import {
   type TicketResult,
   writeSession,
 } from './runner-state.ts';
-import { finishLines, listTickets, showTicket, ticketFinish } from './tickets.ts';
+import {
+  finishLines,
+  listTickets,
+  type OpenQuestion,
+  openQuestions,
+  showTicket,
+  ticketFinish,
+} from './tickets.ts';
 import { jobSeconds, jobTokens, recordSession } from './token-usage.ts';
 import { sleep } from './verify-lock.ts';
 
@@ -270,6 +277,11 @@ export interface RunSummary {
   spent: { ticketId: number; attempts: number }[];
   /** Repositories whose tickets a whole-queue session left alone after one ended repository-wide. */
   suspended: Suspended[];
+  /**
+   * The open question tickets in the session's scope when it ended (every repository's, or the
+   * one repository's of `orch start --repo`), read from the ticket store: display only.
+   */
+  questions?: OpenQuestion[] | undefined;
   /**
    * Set only when the run halted on `orch-rebuilt`: the session is handed to the new build's
    * `orch resume` (`handOff`). `repo` names the slot to resume (`--repo`); null is the unscoped one.
@@ -2153,7 +2165,17 @@ function summarize(
         : [];
     }),
     suspended: suspendedRepos(session),
+    questions: questionsOf(store, session.mode === 'queue' ? session.repo : null),
   };
+}
+
+/** The open questions of `repo` (every repository's for null); never throws, so it never stops a report. */
+function questionsOf(store: Store, repo: string | null): OpenQuestion[] {
+  try {
+    return openQuestions(store, repo);
+  } catch {
+    return [];
+  }
 }
 
 /** The waiting jobs among `results`, once per job. */
@@ -2803,6 +2825,11 @@ export interface RunnerStatus {
    * display only, like `waiting`.
    */
   parked: ParkedJob[];
+  /**
+   * Every open question ticket of every repository, whatever the controllers are doing: read
+   * from the ticket store, never from session state. Display only.
+   */
+  questions: OpenQuestion[];
 }
 
 /** A job parked on other tickets, as `orch status` shows it. */
@@ -3000,5 +3027,6 @@ export function runnerStatus(store: Store): RunnerStatus {
     ),
     waiting: waitingOf(store, recorded),
     parked: parkedOf(store, recorded),
+    questions: questionsOf(store, null),
   };
 }
