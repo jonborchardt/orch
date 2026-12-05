@@ -48,10 +48,13 @@ import { findArtifact, listArtifacts, validateArtifact } from '../storage/artifa
 import type { Store } from '../storage/client.ts';
 import {
   authorize,
+  checkResync,
+  getJob,
   listReviews,
   recordReview,
   type RegisterOptions,
   registerArtifact,
+  resyncArtifact as resync,
   type ReviewInput,
   transitionJob,
   type TransitionOptions,
@@ -59,6 +62,7 @@ import {
 import type { Artifact, Job, Review, Ticket } from '../storage/schema.ts';
 import { getTicket, listTicketEvents } from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
+import { withLease } from './lease.ts';
 
 import {
   effectivePolicy,
@@ -217,6 +221,28 @@ function requireFastScope(job: Job, info: Tree, what: string): void {
     `${what} (fast job) is refused: the change is riskier than fast mode allows (${found.join('; ')}). ` +
       `Escalate (orch job transition ${job.id} escalate --reason "..."), or cancel the job, ` +
       'which reopens the ticket, and run it again in full mode.',
+  );
+}
+
+/**
+ * `orch job artifact resync`: bring a finished job's registered row back in line with its file
+ * (ticket 0364). Refusals and an unchanged file write nothing; a change takes a short lease.
+ */
+export function resyncArtifact(
+  store: Store,
+  id: string,
+  relPath: string,
+  input: { session: string; force?: boolean | undefined },
+): Artifact {
+  const { existing, checked } = checkResync(store.db, store, id, relPath);
+  if (existing.sha256 === checked.sha256) return existing;
+  return withLease(
+    store,
+    getJob(store.db, id),
+    input.session,
+    input.force,
+    (token) => resync(store, id, relPath, { token }),
+    'session',
   );
 }
 
