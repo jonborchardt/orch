@@ -596,22 +596,28 @@ export function sessionCounts(
  * For tests and reports only: nothing in `src/` but this module may name it (tests/session-log).
  */
 export function readSessionLog(paths: RuntimePaths, key?: string): SessionLogEntry[] {
+  return readSessionLines<SessionLogEntry>(paths, key, ['start', 'resume', 'end']);
+}
+
+/** The whole lines of the slot's `sessions.jsonl` whose `kind` is one of `kinds`, oldest first. */
+function readSessionLines<T extends { kind: string; at: string }>(
+  paths: RuntimePaths,
+  key: string | undefined,
+  kinds: readonly T['kind'][],
+): T[] {
   let text: string;
   try {
     text = readFileSync(runnerPaths(paths, key).log, 'utf8');
   } catch {
     return [];
   }
-  const out: SessionLogEntry[] = [];
+  const out: T[] = [];
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     try {
-      const e = JSON.parse(line) as Partial<SessionLogEntry> | null;
-      if (
-        (e?.kind === 'start' || e?.kind === 'resume' || e?.kind === 'end') &&
-        typeof e.at === 'string'
-      ) {
-        out.push(e as SessionLogEntry);
+      const e = JSON.parse(line) as Partial<T> | null;
+      if (typeof e?.kind === 'string' && kinds.includes(e.kind) && typeof e.at === 'string') {
+        out.push(e as T);
       }
     } catch {
       /* a malformed line is skipped */
@@ -682,7 +688,7 @@ export function appendSessionLog(
 }
 
 /** Which wait a `wait` line is about: the four limit and outage waits, a slow checkout, the empty queue. */
-export type WaitWhat = 'limit' | 'rate' | 'outage' | 'probe' | 'checkout' | 'queue';
+type WaitWhat = 'limit' | 'rate' | 'outage' | 'probe' | 'checkout' | 'queue';
 
 /**
  * How a wait ended. `elapsed`: it was waited out. `stopped`: `orch stop`, `orch stop next`, or
@@ -778,26 +784,5 @@ export function appendSessionEvidence(
  * reports only, like `readSessionLog`.
  */
 export function readSessionEvidence(paths: RuntimePaths, key?: string): SessionEvidenceEntry[] {
-  let text: string;
-  try {
-    text = readFileSync(runnerPaths(paths, key).log, 'utf8');
-  } catch {
-    return [];
-  }
-  const out: SessionEvidenceEntry[] = [];
-  for (const line of text.split('\n')) {
-    if (line.trim() === '') continue;
-    try {
-      const e = JSON.parse(line) as Partial<SessionEvidenceEntry> | null;
-      if (
-        (e?.kind === 'wait' || e?.kind === 'admission' || e?.kind === 'take') &&
-        typeof e.at === 'string'
-      ) {
-        out.push(e as SessionEvidenceEntry);
-      }
-    } catch {
-      /* a malformed line is skipped */
-    }
-  }
-  return out;
+  return readSessionLines<SessionEvidenceEntry>(paths, key, ['wait', 'admission', 'take']);
 }

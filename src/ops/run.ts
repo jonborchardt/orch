@@ -825,6 +825,14 @@ async function waitOut(
   }
 }
 
+/** What a limit or outage wait is for, as `runner.json` and the session log say it. */
+const LIMIT_WAIT_REASONS = {
+  outage: 'the next try at reaching the Claude API',
+  rate: 'the next try after a rate limit',
+  limit: 'the usage limit to reset',
+  probe: 'the next usage limit probe',
+} as const;
+
 /** Which wait a `wait` line is about, and the ticket and job it holds up, when there is one. */
 type WaitOf = Pick<Extract<SessionEvidence, { kind: 'wait' }>, 'wait' | 'ticket' | 'job'>;
 
@@ -1002,15 +1010,10 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
       }
       return;
     }
+    const what =
+      unreachable !== null ? 'outage' : rate ? 'rate' : until !== null ? 'limit' : 'probe';
     const wait = {
-      reason:
-        unreachable !== null
-          ? 'the next try at reaching the Claude API'
-          : rate
-            ? 'the next try after a rate limit'
-            : until !== null
-              ? 'the usage limit to reset'
-              : 'the next usage limit probe',
+      reason: LIMIT_WAIT_REASONS[what],
       until: new Date(
         (until === null ? Date.now() : Date.parse(until)) +
           (until === null ? seconds : ws.marginSeconds) * 1000,
@@ -1019,8 +1022,6 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
     run.log(
       `  claude: ${unreachable ?? limitLine(exit)}; waiting for ${wait.reason} at ${wait.until}`,
     );
-    const what =
-      unreachable !== null ? 'outage' : rate ? 'rate' : until !== null ? 'limit' : 'probe';
     if (await waitOut(run, wait, seconds, { wait: what, ticket: e.ticketId, job: jobId })) {
       endStopped(run, e, jobId);
       return;
