@@ -29,29 +29,51 @@ export interface AdmissionFacts {
 }
 
 /**
- * Whether a second ticket may be admitted. The conditions are checked in order and stop at the
- * first that fails, so a caller may pass the costly fact (`environmentOk`) as a getter that is
- * read only when every cheaper one holds. Which CI pass the job is in does not matter: a
- * pre-review pass admits like a final one (ticket 0353, decision
+ * The first admission condition that fails, as its `AdmissionFacts` field path, or null when a
+ * second ticket may be admitted. The names are persisted on the controller's session log (decision
+ * 2026-12-04-controller-records-waits-and-admission): never rename one. The conditions are
+ * checked in order and stop at the first that fails, so a caller may pass the costly fact
+ * (`environmentOk`) as a getter that is read only when every cheaper one holds. Which CI pass the
+ * job is in does not matter: a pre-review pass admits like a final one (ticket 0353, decision
  * 2026-12-04-pre-review-pass-admits).
  */
-export function admits(f: AdmissionFacts): boolean {
-  return (
-    f.setting === 2 &&
-    f.repoQueue &&
-    f.inFlight === 1 &&
-    f.job !== null &&
-    f.job.stage === 'ci' &&
-    f.job.status === 'running' &&
-    f.job.prUrl !== null &&
-    f.lastCi === 'wait' &&
-    !f.childAlive &&
-    !f.waiting &&
-    !f.stop.next &&
-    !f.stop.now &&
-    f.environmentOk
-  );
+export function admissionRefusal(f: AdmissionFacts): AdmissionRefusal | null {
+  if (f.setting !== 2) return 'setting';
+  if (!f.repoQueue) return 'repoQueue';
+  if (f.inFlight !== 1) return 'inFlight';
+  if (f.job === null) return 'job';
+  if (f.job.stage !== 'ci') return 'job.stage';
+  if (f.job.status !== 'running') return 'job.status';
+  if (f.job.prUrl === null) return 'job.prUrl';
+  if (f.lastCi !== 'wait') return 'lastCi';
+  if (f.childAlive) return 'childAlive';
+  if (f.waiting) return 'waiting';
+  if (f.stop.next) return 'stop.next';
+  if (f.stop.now) return 'stop.now';
+  if (!f.environmentOk) return 'environmentOk';
+  return null;
 }
+
+/** The conditions of `admissionRefusal`, in the order it checks them. */
+export const ADMISSION_REFUSALS = [
+  'setting',
+  'repoQueue',
+  'inFlight',
+  'job',
+  'job.stage',
+  'job.status',
+  'job.prUrl',
+  'lastCi',
+  'childAlive',
+  'waiting',
+  'stop.next',
+  'stop.now',
+  'environmentOk',
+] as const;
+export type AdmissionRefusal = (typeof ADMISSION_REFUSALS)[number];
+
+/** Whether a second ticket may be admitted: no condition of `admissionRefusal` fails. */
+export const admits = (f: AdmissionFacts): boolean => admissionRefusal(f) === null;
 
 /** A session's effective `maxJobsInFlight`, and why the user's setting is ignored (ticket 0356). */
 export interface InFlightSetting {

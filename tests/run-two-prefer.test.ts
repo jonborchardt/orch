@@ -18,6 +18,7 @@ import {
   jobsOf,
   overlap,
   passing,
+  evidence,
   QUICK,
   session,
 } from './two-fixture.ts';
@@ -62,6 +63,13 @@ describe('controller: independent work is admitted first', () => {
     const line = `${ticketKey(apart)} went ahead of ${ticketKey(same)}: ${took.reason}`;
     expect(formatSummary(s)).toContain(`Taken out of order (1)\n${line}`);
     expect(lines).toContain(`ticket ${line}`);
+    // Ticket 0368: the note is on the session log too, where the next session does not erase it.
+    expect(evidence('take').at(-1)).toMatchObject({
+      ticket: apart,
+      how: 'next',
+      admitted: true,
+      outOfOrder: took,
+    });
   });
 
   it('still resumes a stranded in-progress ticket of the in-flight area first (AC3)', async () => {
@@ -80,5 +88,9 @@ describe('controller: independent work is admitted first', () => {
     expect(jobsOf(apart)).toEqual([]);
     expect(s.outOfOrder).toEqual([]);
     expect(formatSummary(s)).not.toContain('Taken out of order');
+    expect(evidence('take').map((t) => [t.ticket, t.pick, t.outOfOrder])).toEqual([
+      [a.ticketId, 'resume', null],
+      [stranded.ticketId, 'resume', null],
+    ]);
   });
 });

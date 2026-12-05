@@ -20,11 +20,14 @@ import {
 } from '../src/ops/run.ts';
 import {
   acquireRunnerLock,
+  appendSessionEvidence,
   appendSessionLog,
   readSession,
+  readSessionEvidence,
   readSessionLog,
   type RunnerLock,
   type RunnerSession,
+  type SessionEvidence,
   type SessionLogEntry,
   writeSession,
 } from '../src/ops/runner-state.ts';
@@ -62,6 +65,25 @@ const escalate: Act = (job) => {
   transitionJob(store, job.id, 'escalate', { token, reason: 'two designs are possible' });
 };
 
+const TAKE: SessionEvidence = {
+  kind: 'take',
+  ticket: 9999,
+  how: 'next',
+  pick: 'ready',
+  admitted: false,
+  reason: null,
+  outOfOrder: null,
+};
+const WAIT: SessionEvidence = {
+  kind: 'wait',
+  phase: 'start',
+  wait: 'queue',
+  reason: 'a lease',
+  until: '2026-12-04T00:00:00.000Z',
+  ticket: null,
+  job: null,
+};
+
 /**
  * What a controller killed mid-run leaves: its `start` on the log with no `end`, its lock given up
  * (no live holder), and its `runner.json` unfinished, here with one blocked result.
@@ -95,8 +117,12 @@ function killedRun(id: string | undefined): void {
     finished: null,
   };
   const release = acquireRunnerLock(store.paths);
-  if (id !== undefined)
+  if (id !== undefined) {
     appendSessionLog(store.paths, undefined, release, { kind: 'start', session, build: 'old' });
+    // What it did before it died (ticket 0368): the run is still closed as `interrupted`.
+    expect(appendSessionEvidence(store.paths, undefined, release, session, TAKE)).toBe(true);
+    expect(appendSessionEvidence(store.paths, undefined, release, session, WAIT)).toBe(true);
+  }
   writeSession(store.paths, session);
   release();
 }
@@ -299,6 +325,40 @@ describe('the log never changes an outcome (AC8)', () => {
     expect(lines.filter((l) => l.includes('session log: not appended'))).toHaveLength(2);
   });
 
+  it('a failed evidence append is said once and changes no outcome (ticket 0368)', async () => {
+    const a = ticket('First');
+    const b = ticket('Second');
+    mkdirSync(runnerPaths(store.paths).log, { recursive: true });
+    const lines: string[] = [];
+
+    const s = await queueRun(launcher(done), { log: (l: string) => lines.push(l) });
+
+    // Two takes failed to append; the run says so once and finishes both tickets.
+    expect(lines.filter((l) => l.includes('evidence lines are not being appended'))).toHaveLength(
+      1,
+    );
+    expect(s.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
+      [a, 'done'],
+      [b, 'done'],
+    ]);
+    expect(readSessionEvidence(store.paths)).toEqual([]);
+  });
+
+  it('keeps run boundaries and evidence lines apart, and appends none after the lock is lost', async () => {
+    const id = ticket('Taken once');
+
+    await queueRun(launcher(done));
+
+    // `readSessionLog` still returns run boundaries only; the take is the other reader's.
+    expect(kinds(log())).toEqual(['start', 'end finished']);
+    const taken = readSessionEvidence(store.paths);
+    expect(taken).toMatchObject([{ kind: 'take', ticket: id, session: log()[0]?.session }]);
+    const lost = Object.assign(() => undefined, { owned: () => false }) as RunnerLock;
+    const session = { id: 'x' } as unknown as RunnerSession;
+    expect(appendSessionEvidence(store.paths, undefined, lost, session, TAKE)).toBe(true);
+    expect(readSessionEvidence(store.paths)).toEqual(taken);
+  });
+
   it('appends nothing after the lock is lost', () => {
     const lost = Object.assign(() => undefined, { owned: () => false }) as RunnerLock;
     const session = {
@@ -332,7 +392,10 @@ describe('nothing decides from the log (AC6)', () => {
     expect(files.length).toBeGreaterThan(50);
     const readers = files.filter((f) =>
       imports(readFileSync(join(src, f), 'utf8')).some(
-        (names) => names.includes('readSessionLog') || names.includes('*'),
+        (names) =>
+          names.includes('readSessionLog') ||
+          names.includes('readSessionEvidence') ||
+          names.includes('*'),
       ),
     );
     expect(readers).toEqual([join('ops', 'metrics.ts')]);
@@ -340,6 +403,8 @@ describe('nothing decides from the log (AC6)', () => {
     const run = imports(runText);
     expect(run.join()).toContain('appendSessionLog');
     expect(run.join()).not.toContain('readSessionLog');
+    expect(run.join()).toContain('appendSessionEvidence');
+    expect(run.join()).not.toContain('readSessionEvidence');
     const importsMetrics = (text: string) => /from\s+'[^']*metrics\.ts'/.test(text);
     expect(importsMetrics(runText)).toBe(false);
     expect(importsMetrics("import { metrics } from './metrics.ts';")).toBe(true);

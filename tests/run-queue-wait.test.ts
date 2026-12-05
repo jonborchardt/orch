@@ -33,6 +33,8 @@ import {
   quick,
   shim,
   sleeper,
+  waitLines,
+  evidence,
   status,
   store,
   ticket,
@@ -72,6 +74,7 @@ describe('the queue waits before it ends', () => {
       const s = await resumeSession(store, {}, opts(l, { sleep }));
 
       expect(seen.sleeps).toEqual([MIN, MIN]);
+      expect(waitLines()).toEqual(['queue start', 'queue end taken']); // ticket 0368
       const [wait] = seen.waits;
       expect(seen.waits).toHaveLength(1);
       expect(wait?.reason).toBe(waitFor(a));
@@ -114,6 +117,13 @@ describe('the queue waits before it ends', () => {
 
     expect(seen.sleeps).toEqual([MIN, MIN, MIN / 2]);
     expect(seen.waitMs).toBe(150_000);
+    // Ticket 0368: three ticks are one wait on the session log, a start and an end.
+    const [start, end, ...more] = evidence().filter((e) => e.kind === 'wait');
+    expect(more).toEqual([]);
+    const same = { wait: 'queue', reason: waitFor(a), ticket: null, job: null };
+    expect(start).toMatchObject({ ...same, phase: 'start', until: seen.waits[0]?.until });
+    expect(end).toMatchObject({ ...same, phase: 'end', outcome: 'bound', startedAt: start?.at });
+    expect(end?.elapsedSeconds).toEqual(expect.any(Number));
     expect(seen.waits).toHaveLength(1);
     expect(l.calls).toEqual([]);
     expect(s).toMatchObject({ stopped: false, interrupted: false });
@@ -145,6 +155,7 @@ describe('the queue waits before it ends', () => {
     expect(s.reason).toBe('no ready ticket is left (1 waits for a person)');
     expect(seen.sleeps).toEqual([]);
     expect(seen.waits).toEqual([]);
+    expect(waitLines()).toEqual([]);
     expect(shim.read().calls).toHaveLength(calls);
     expect(lastSession()?.wait ?? null).toBeNull();
   });
@@ -161,6 +172,7 @@ describe('the queue waits before it ends', () => {
     const s = await resumeSession(store, {}, opts(launcher(done), { sleep }));
 
     expect(seen.sleeps).toHaveLength(1);
+    expect(waitLines()).toEqual(['queue start', 'queue end stopped']);
     expect(lastSession()?.wait ?? null).toBeNull();
     if (how === 'now') {
       // Unfinished: `orch resume` continues the session.
@@ -190,6 +202,7 @@ describe('the queue waits before it ends', () => {
     expect(seen.sleeps).toHaveLength(1);
     expect(l.calls).toEqual([]);
     expect(s).toMatchObject({ interrupted: true, reason: REBUILT_REASON });
+    expect(waitLines()).toEqual(['queue start', 'queue end halted']);
     expect(lastSession()).toMatchObject({
       finished: null,
       wait: null,
