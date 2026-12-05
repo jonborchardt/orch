@@ -65,7 +65,13 @@ import {
   type Verdict,
   VERDICTS,
 } from '../core/workflow.ts';
-import { findArtifact, listArtifacts, upsertArtifact, validateArtifact } from './artifacts.ts';
+import {
+  type CheckedArtifact,
+  findArtifact,
+  listArtifacts,
+  upsertArtifact,
+  validateArtifact,
+} from './artifacts.ts';
 import type { Db, Store } from './client.ts';
 import {
   appendEvent,
@@ -676,6 +682,68 @@ export function registerArtifact(
           : { type: 'artifact.registered', payload },
       ],
       value: artifact,
+    };
+  });
+}
+
+/**
+ * What `orch job artifact resync` would do, read-only: the registered row and the file as it is
+ * now. Only a finished job (an unfinished one uses `artifact add --replace` in its stage), only
+ * a registered path, and only a file that still validates and keeps the registered marker.
+ */
+export function checkResync(
+  db: Db,
+  store: Store,
+  id: string,
+  relPath: string,
+): { existing: Artifact; checked: CheckedArtifact } {
+  const job = getJob(db, id);
+  const rel = relPath.split('\\').join('/');
+  if (!TERMINAL_STATUSES.includes(job.status)) {
+    throw new ValidationError(
+      `Job ${id} is not finished (${job.status}); register the file in its stage with ` +
+        `orch job artifact add ${id} ${rel} --token <t> --replace.`,
+    );
+  }
+  const existing = findArtifact(db, id, rel);
+  if (!existing) throw new NotFoundError(`${rel} is not a registered artifact of job ${id}`);
+  const checked = validateArtifact(jobArtifactDir(id, store.paths), rel);
+  if (checked.marker !== existing.marker) {
+    throw new ValidationError(
+      `${rel} now reads ${checked.marker ?? 'no marker'}, but was registered as ` +
+        `${existing.marker ?? 'no marker'}; a resync never changes what an artifact decided.`,
+    );
+  }
+  return { existing, checked };
+}
+
+/**
+ * Re-register the current file of an artifact a finished job already registered: only bytes,
+ * sha256, and createdAt change, and `artifact.resynced` keeps the previous hash. The caller
+ * (`resyncArtifact` in `ops/gates.ts`) returns early on identical content, before any lease.
+ */
+export function resyncArtifact(store: Store, id: string, relPath: string, auth: Auth): Artifact {
+  return mutateReturning(store, id, auth, (_job, tx, ts) => {
+    const { existing, checked } = checkResync(tx, store, id, relPath);
+    const value = upsertArtifact(tx, {
+      ...existing,
+      bytes: checked.bytes,
+      sha256: checked.sha256,
+      createdAt: ts,
+    });
+    return {
+      patch: {},
+      events: [
+        {
+          type: 'artifact.resynced',
+          payload: {
+            path: existing.path,
+            sha256: checked.sha256,
+            previousSha256: existing.sha256,
+          },
+        },
+      ],
+      value,
     };
   });
 }

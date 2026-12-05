@@ -870,6 +870,10 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
           ? ' Fast job: pr.md is concise (Summary, Changed files, Validation, Known limitations; the fast template in reference.md).'
           : '') +
         (behind > 0 ? ` Base is ${String(behind)} commit(s) ahead.` : '') +
+        (has('pr.md')
+          ? ' pr.md is already registered: bring it up to date (its Review section) before ' +
+            'artifact add --replace; it is final once the stage completes.'
+          : '') +
         (job.prUrl ? ` The existing PR ${job.prUrl} is updated, never duplicated.` : '');
       plan.commands = [
         ...start,

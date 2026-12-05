@@ -296,6 +296,15 @@ Registering changed content fails unless `--replace` is given, and is then logge
 with `--revision <n>` to also reject the replacement if the job moved on meanwhile. Review files are
 per round (`round-N/`) and are never overwritten by later rounds.
 
+**A registered artifact is final once its stage completes.** A file edited afterwards no longer
+matches its row, and `orch backup create` refuses it. On a finished job (completed or
+cancelled), `orch job artifact resync <id> <relative-path> [--session <name>] [--force]` records
+the file as it is now: only a path already registered, only a file that still validates and
+keeps the registered marker, and only the row's size, hash, and time change. It logs
+`artifact.resynced` with the previous hash, takes a short lease like `orch job merge`, and does
+nothing for an unchanged file. An unfinished job is refused: it registers the file again in its
+stage with `artifact add --replace`.
+
 **Spec challenge.** In `spec`, after `spec.md` is registered, `factory-spec-challenger` (an
 independent subagent, Sonnet by default, role `spec-challenger` in `factory.json` `models`)
 reviews it against the request and the repository's conventions and writes `spec-review-1.md`.
@@ -382,6 +391,9 @@ ready` for an open draft (event `pr.ready` with the head, `ok`, and gh's error; 
 status, or CI field, and is never retried: a failure is reported and a human runs `gh pr ready`.
 Then, the same way, it rewrites the PR body once as the registered `pr.md` plus a `## Merge receipt`
 built read-only from recorded evidence (`src/ops/receipt.ts`; result `receipt: updated | failed`).
+A `pr.md` that is not registered, or whose file no longer matches its registered hash, is never
+published: the result is `receipt: failed` with an error naming the drift, and the PR body stays
+as it was (the receipt write after a merge skips it the same way, silently).
 The PR state can be updated later (ready → merged, `orch gh pr status`) without changing the
 job's stage, status, or CI verdict. `closed` means GitHub reported the PR closed
 without merging; it is recorded from `orch gh pr status` or `orch gh ci`, never inferred from the
@@ -398,7 +410,7 @@ holds a live lease on it. `orch job show` lists the jobs a job replaced (`supers
 dashboard links both directions.
 
 Every accepted change appends events (`job.created`, `job.claimed`, `job.released`,
-`stage.started`, `stage.completed`, `stage.failed`, `artifact.registered`, `artifact.replaced`,
+`stage.started`, `stage.completed`, `stage.failed`, `artifact.registered`, `artifact.replaced`, `artifact.resynced`,
 `review.recorded`, `job.blocked`, `job.resumed`, `job.interrupted`, `job.cancelled`,
 `job.completed`, `job.superseded`, `worktree.created`, `worktree.adopted`, `worktree.removed`, `worktree.kept`,
 `integration.started`, `integration.completed`, `verification.started`,
