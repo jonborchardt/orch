@@ -17,6 +17,7 @@ import { App } from './App.tsx';
 import { STAGES } from './Help.tsx';
 import resultsSource from './Results.tsx?raw';
 import tourSource from './Tour.tsx?raw';
+import iconsSource from './tourIcons.tsx?raw';
 import { theme } from './theme.ts';
 
 configure({ asyncUtilTimeout: 10_000 });
@@ -26,6 +27,7 @@ const TITLES = [
   'Unattended, not unchecked: what orch is',
   'How a ticket becomes a merged change',
   'The roles and their models',
+  'What orch records, and why',
   'The gates and the evidence',
   'Day to day',
   'Results so far',
@@ -176,7 +178,7 @@ describe('Tour (ticket 0348)', () => {
   it('opens on section 1 inside the app shell, with no current Sections tab (AC1, AC2)', () => {
     const main = mount();
     expect(within(main).getByRole('heading', { level: 1, name: 'Tour' })).toBeInTheDocument();
-    expect(shown(main)).toEqual({ title: TITLES[0], position: `1 of 9: ${TITLES[0] ?? ''}` });
+    expect(shown(main)).toEqual({ title: TITLES[0], position: `1 of 10: ${TITLES[0] ?? ''}` });
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(within(nav).getAllByRole('link')).toHaveLength(7);
     expect(nav.querySelector('[aria-current]')).toBeNull();
@@ -197,7 +199,7 @@ describe('Tour (ticket 0348)', () => {
     expect(previous()).toBeDisabled();
     TITLES.forEach((title, i) => {
       if (i > 0) fireEvent.click(next());
-      expect(shown(main)).toEqual({ title, position: `${String(i + 1)} of 9: ${title}` });
+      expect(shown(main)).toEqual({ title, position: `${String(i + 1)} of 10: ${title}` });
     });
     expect(next()).toBeDisabled();
     // Next became disabled under the focus: focus moved to the heading, never the body (AC5).
@@ -216,32 +218,32 @@ describe('Tour (ticket 0348)', () => {
     // Opening the page moves no focus: the first Tab starts from the top of the document.
     expect(document.activeElement).toBe(document.body);
     key('ArrowLeft');
-    expect(shown(main).position).toMatch(/^1 of 9/);
+    expect(shown(main).position).toMatch(/^1 of 10/);
     TITLES.slice(1).forEach((title, i) => {
       key('ArrowRight');
-      expect(shown(main)).toEqual({ title, position: `${String(i + 2)} of 9: ${title}` });
+      expect(shown(main)).toEqual({ title, position: `${String(i + 2)} of 10: ${title}` });
       expect(document.activeElement).not.toBe(document.body);
       expect(document.activeElement).toBe(within(main).getByRole('heading', { level: 2 }));
     });
     key('ArrowRight');
-    expect(shown(main).position).toMatch(/^9 of 9/);
+    expect(shown(main).position).toMatch(/^10 of 10/);
     key('ArrowLeft');
-    expect(shown(main).position).toMatch(/^8 of 9/);
+    expect(shown(main).position).toMatch(/^9 of 10/);
     // The new section's title and position are announced politely.
     const status = within(main).getByRole('status');
-    expect(status).toHaveTextContent(`8 of 9: ${TITLES[7] ?? ''}`);
+    expect(status).toHaveTextContent(`9 of 10: ${TITLES[8] ?? ''}`);
     // A modifier leaves the key to the browser.
     for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
       key('ArrowLeft', { [mod]: true });
       key('ArrowRight', { [mod]: true });
     }
-    expect(shown(main).position).toMatch(/^8 of 9/);
+    expect(shown(main).position).toMatch(/^9 of 10/);
     // So does a text field with the focus.
     const field = document.createElement('input');
     document.body.append(field);
     key('ArrowLeft', {}, field);
     field.remove();
-    expect(shown(main).position).toMatch(/^8 of 9/);
+    expect(shown(main).position).toMatch(/^9 of 10/);
   });
 
   it('ignores the arrow keys while the Help dialog is open (AC5)', async () => {
@@ -249,20 +251,21 @@ describe('Tour (ticket 0348)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     const dialog = await screen.findByRole('dialog', { name: 'Help' });
     fireEvent.keyDown(dialog, { key: 'ArrowRight' });
-    expect(shown(main).position).toMatch(/^1 of 9/);
+    expect(shown(main).position).toMatch(/^1 of 10/);
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => {
       expect(document.querySelector('[role="dialog"]')).toBeNull(); // gone after its fade
     });
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-    expect(shown(main).position).toMatch(/^2 of 9/);
+    expect(shown(main).position).toMatch(/^2 of 10/);
   });
 
-  it('has three named, described diagrams: architecture, stages, roles (AC6, AC7)', () => {
+  it('has one named, described diagram on every section but the results (AC6, AC7; ticket 0360 AC3)', () => {
     const main = mount();
     const diagrams: { labels: string[]; desc: string }[] = [];
-    TITLES.forEach((_, i) => {
+    TITLES.forEach((title, i) => {
       if (i > 0) fireEvent.click(next());
+      expect(within(main).queryAllByRole('img')).toHaveLength(title === 'Results so far' ? 0 : 1);
       for (const d of within(main).queryAllByRole('img')) {
         expect(d.tagName.toLowerCase()).toBe('svg');
         expect(d.getAttribute('aria-labelledby')).toBeTruthy();
@@ -271,12 +274,13 @@ describe('Tour (ticket 0348)', () => {
         // The description says what the drawing shows: every label drawn is in it.
         const desc = d.querySelector('desc')?.textContent ?? '';
         const labels = [...d.querySelectorAll('text')].map((t) => t.textContent);
+        expect(labels.length).toBeGreaterThan(2);
         for (const label of labels) expect(desc.replace(/\s+/g, ' ')).toContain(label);
         diagrams.push({ labels, desc });
       }
     });
-    expect(diagrams).toHaveLength(3);
-    const [architecture, stages, roles] = diagrams;
+    expect(diagrams).toHaveLength(9);
+    const [, architecture, stages, roles] = diagrams;
     for (const part of [
       'CLI',
       'Controller',
@@ -314,16 +318,142 @@ describe('Tour (ticket 0348)', () => {
       /more AI-judged reviewers/i,
       /gate-skipping flags/i,
     ]) {
-      expect(sections[7]?.text).toMatch(nonGoal);
+      expect(sections[8]?.text).toMatch(nonGoal);
+    }
+    const coming = sections[9]?.text ?? '';
+    // Measured parallelism is in place, not next (ticket 0360 AC8).
+    expect(coming).not.toMatch(/Measured parallelism: more than one ticket/);
+    for (const stated of [
+      /The first step of measured parallelism is in place: a second ticket of a repository may start while the first waits for CI/,
+      /It is opt-in/,
+      /Next: measure that overlap on real work, one ticket in flight against two, then decide whether a bounded mode with two builders at once is built/,
+      /Next: judge observed behaviour against the written definition of finished/,
+      /The test for new work/,
+      /Proves more/,
+      /Interrupts less/,
+      /Shows the receipt/,
+      /Lowers intake friction/,
+      /Delivers more/,
+    ]) {
+      expect(coming).toMatch(stated);
     }
     // Only the position's own digits.
-    expect(sections[8]?.text.replace('9 of 9', '')).not.toMatch(/\d/);
+    expect(sections[9]?.text.replace('10 of 10', '')).not.toMatch(/\d/);
+  });
+
+  it('says what orch records, why, and where to read it, in text and in the diagram (ticket 0360 AC2)', () => {
+    const main = mount();
+    const at = TITLES.indexOf('What orch records, and why');
+    expect(at).toBe(4);
+    for (let i = 0; i < at; i++) fireEvent.click(next());
+    const prose = main.querySelector('section ul')?.textContent ?? '';
+    for (const stated of [
+      /Every accepted change appends an event to the job's history, in the same transaction/,
+      /stage events/,
+      /registered artifacts with their hash and commit/,
+      /verification runs with their logs/,
+      /review verdicts/,
+      /CI results per commit/,
+      /merge evidence/,
+      /what the controller did/,
+      /ticket history/,
+      /Each gate decision is recomputed from that record, never from an agent's claim/,
+      /one local SQLite file, and nothing is sent anywhere/,
+      /a job's Events and Artifacts tabs/,
+      /orch job events/,
+      /orch metrics/,
+    ]) {
+      expect(prose).toMatch(stated);
+    }
+    const drawn = within(main).getByRole('img').querySelector('desc')?.textContent ?? '';
+    for (const stated of [
+      /An accepted change .+, then One event appended in the same transaction, then One local SQLite file nothing is sent anywhere/,
+      /Stage events, Registered artifacts, Verification runs, Review verdicts, CI results, Merge evidence, Controller actions, Ticket history/,
+      /Each gate decision is recomputed from this record, never from an agent's claim/,
+    ]) {
+      expect(drawn).toMatch(stated);
+    }
+  });
+
+  it('gives every list item, diagram box, and chart title one decorative icon, never one icon for two things (ticket 0360 AC4, AC5)', async () => {
+    const main = mount();
+    /** The path of the one icon under `el`: an svg hidden from assistive technology. */
+    const iconOf = (el: Element, selector: string) => {
+      const icons = el.querySelectorAll(selector);
+      expect(icons).toHaveLength(1);
+      expect(icons[0]).toHaveAttribute('aria-hidden', 'true');
+      expect(icons[0]).not.toHaveAttribute('role');
+      expect(icons[0]?.querySelector('text, title')).toBeNull();
+      const d = icons[0]?.querySelector('path')?.getAttribute('d') ?? '';
+      expect(d).not.toBe('');
+      return d;
+    };
+    /** Within one list or one diagram, an icon stands for one label only. */
+    const distinct = (pairs: [label: string, d: string][]) => {
+      const labelOf = new Map<string, string>();
+      for (const [label, d] of pairs) {
+        expect(labelOf.get(d) ?? label).toBe(label);
+        labelOf.set(d, label);
+      }
+    };
+    const stageLabels = [...Object.values(STAGES), 'Merged'];
+    const stageIcon = new Map<string, string>();
+    const counted = { items: 0, boxes: 0, titles: 0 };
+    for (const title of TITLES) {
+      if (title !== TITLES[0]) fireEvent.click(next());
+      const results = title === 'Results so far';
+      if (results) await within(main).findAllByRole('heading', { level: 3 });
+      const lists = [...main.querySelectorAll('section ul')];
+      for (const list of lists) {
+        const items = [...list.children];
+        expect(items.every((li) => li.tagName === 'LI')).toBe(true);
+        distinct(items.map((li) => [li.textContent, iconOf(li, 'svg')]));
+        counted.items += items.length;
+      }
+      expect(main.querySelectorAll('section li')).toHaveLength(
+        lists.reduce((n, list) => n + list.children.length, 0),
+      );
+      const diagrams = [...main.querySelectorAll('section svg[role="img"]')];
+      expect(diagrams).toHaveLength(results ? 0 : 1);
+      for (const diagram of diagrams) {
+        const boxes = [...diagram.querySelectorAll('rect')].map((rect) => rect.parentElement);
+        expect(boxes.length).toBeGreaterThan(2);
+        distinct(
+          boxes.map((box) => {
+            if (box === null) throw new Error('a rect with no parent');
+            const d = iconOf(box, ':scope > svg');
+            // A stage has one icon wherever it is drawn.
+            const heading = box.querySelector('text')?.textContent ?? '';
+            if (stageLabels.includes(heading)) {
+              expect(stageIcon.get(heading) ?? d).toBe(d);
+              stageIcon.set(heading, d);
+            }
+            return [box.textContent, d];
+          }),
+        );
+        // No icon outside a box, and none that reads as an image or draws text.
+        expect(diagram.querySelectorAll('svg')).toHaveLength(boxes.length);
+        counted.boxes += boxes.length;
+      }
+      for (const h of main.querySelectorAll('h3')) {
+        iconOf(h, 'svg');
+        counted.titles += 1;
+      }
+    }
+    expect(counted.titles).toBe(5);
+    expect(counted.items).toBeGreaterThanOrEqual(35);
+    expect(counted.boxes).toBeGreaterThan(60);
+    // The seven stages and Merged, each drawn at least once, each with its own icon.
+    expect([...stageIcon.keys()].sort()).toEqual(
+      stageLabels.filter((label) => label !== STAGES.done).sort(),
+    );
+    expect(new Set(stageIcon.values()).size).toBe(stageIcon.size);
   });
 
   it('names nothing specific, links nowhere, and reads the same for any database (AC9, AC10)', async () => {
     const main = mount();
     const full = walk(main);
-    expect(full).toHaveLength(9);
+    expect(full).toHaveLength(10);
     for (const s of full) {
       for (const text of [s.text, ...s.hrefs]) {
         for (const pattern of [
@@ -368,9 +498,11 @@ describe('Tour (ticket 0348)', () => {
 
   it('reads no API and sets no colour, size, weight, or pixel spacing of its own (AC10, AC11)', () => {
     // The results section alone reads, in its own module, and never on a poll.
-    expect(tourSource).not.toMatch(/api\.ts|\bfetch\w*\(|usePolled/);
+    for (const source of [tourSource, iconsSource]) {
+      expect(source).not.toMatch(/api\.ts|\bfetch\w*\(|usePolled/);
+    }
     expect(resultsSource).not.toMatch(/usePolled|setInterval/);
-    for (const source of [tourSource, resultsSource]) {
+    for (const source of [tourSource, resultsSource, iconsSource]) {
       expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/);
       expect(source).not.toMatch(
         /['"](?:black|white|red|green|blue|gray|grey|orange|yellow|purple)['"]/,
@@ -549,7 +681,10 @@ describe('Tour: Results so far (ticket 0349)', () => {
     expect(windows[7]).toContain(`until=${encodeURIComponent('2026-12-07T00:00:00.000Z')}`);
     await new Promise((r) => setTimeout(r, 200));
     fireEvent.click(previous());
-    expect(within(main).queryAllByRole('img')).toHaveLength(0);
+    // The section before has its own diagram (ticket 0360) and none of the charts.
+    const before = within(main).queryAllByRole('img');
+    expect(before).toHaveLength(1);
+    expect(CHARTS).not.toContain(before[0]?.querySelector('title')?.textContent);
     fireEvent.click(next());
     expect(within(main).getAllByRole('img')).toHaveLength(5);
     expect(fetched).toHaveBeenCalledTimes(11);
