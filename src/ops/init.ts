@@ -218,11 +218,16 @@ export interface Readiness {
 
 /**
  * Read-only: is the policy the factory would trust committed, valid, and runnable here? `branch`
- * names the branch a job would start from; it defaults to the checked-out branch.
+ * names the branch a job would start from; it defaults to the checked-out branch. `root` is the
+ * top level of `repo ?? cwd` when the caller already knows it (the Repos tab), saving a Git run.
  */
-export function checkReadiness(cwd: string, repo?: string, branch?: string): Readiness {
+export function checkReadiness(
+  cwd: string,
+  repo?: string,
+  branch?: string,
+  root = findProjectRoot(repo ?? cwd),
+): Readiness {
   const where = repo ?? cwd;
-  const root = findProjectRoot(where);
   const base: Readiness = {
     status: 'no-git-repository',
     ready: false,
