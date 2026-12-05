@@ -33,10 +33,13 @@ export const INIT_HELP = `Usage: orch init [--repo <path>] --command "<id>=<exec
   --check              Read-only: is factory.json present, valid, committed on the branch a job
                        would start from (pushed when origin/<branch> exists), and are its
                        executables on PATH? Exit 1 unless ready. Also prints a readiness
-                       grade, A to D, counting four facts: a policy check that runs tests, and,
-                       when origin is on github.com (read with gh), required status checks,
-                       up-to-date branches, and protection on the base
-                       branch. The grade is advice: it never changes the exit code.
+                       grade, A to D, counting four facts, each printed on its own line as
+                       yes, no, or unknown: "local tests" (yes when a required policy check
+                       is named or invokes "test"; unknown when no required check's name
+                       shows it), and, when origin is on github.com (read with gh),
+                       "required checks", "up to date", and "protection" on the base branch.
+                       Unknown never counts toward the grade. The grade is advice: it never
+                       changes the exit code.
                        Inside a Git repository it also prints "allowed", the --allowedTools a
                        factory session here gets (runnerClaudeArgs or the defaults, plus
                        extraAllowedTools and this repository's repoAllowedTools from your
@@ -100,6 +103,7 @@ export function formatInit(r: InitResult | GradedReadiness): string {
     if (r.ciOnly) lines.push(`ci-only   ${r.ciOnly}`);
     if (r.grade) {
       lines.push(`grade     ${r.grade.letter} (${String(r.grade.met)}/4)`);
+      lines.push(...r.grade.report.map((f) => `          ${f.label}: ${f.state}`));
       if (r.grade.uncovered.length) lines.push(`uncovered ${r.grade.uncovered.join(', ')}`);
       lines.push(...r.grade.advice.map((a) => `          - ${a}`));
     }

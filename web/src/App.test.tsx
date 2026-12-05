@@ -3582,6 +3582,12 @@ describe('PR phase, Merge, and Refresh PR', () => {
         letter: 'C',
         met: 2,
         facts: { policyTest: true, requiredChecks: true, upToDate: false, protection: null },
+        report: [
+          { fact: 'policyTest', label: 'local tests', state: 'yes' },
+          { fact: 'requiredChecks', label: 'required checks', state: 'yes' },
+          { fact: 'upToDate', label: 'up to date', state: 'no' },
+          { fact: 'protection', label: 'protection', state: 'unknown' },
+        ],
         advice: ['Require branches to be up to date.', 'Protect the base branch.'],
       },
     };
@@ -3594,6 +3600,9 @@ describe('PR phase, Merge, and Refresh PR', () => {
     const dialog = await screen.findByRole('dialog');
     const grade = await within(dialog).findByTestId('merge-readiness');
     expect(grade).toHaveTextContent('Repository readiness C (2/4), advice only.');
+    expect(grade).toHaveTextContent(
+      'local tests: yes, required checks: yes, up to date: no, protection: unknown.',
+    );
     expect(grade).toHaveTextContent('Protect the base branch.');
     expect(within(dialog).getByRole('button', { name: 'Merge' })).toBeEnabled();
     expect(asked()).toBe(1);

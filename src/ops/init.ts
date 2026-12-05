@@ -21,8 +21,8 @@ import {
   gapAdvice,
   gradeReadiness,
   type PermissionGap,
+  localTests,
   type ReadinessGrade,
-  runsTests,
 } from '../core/readiness.ts';
 import { allowedToolsOf, runnerArgsFor, uncoveredExecutables } from '../core/roles.ts';
 import {
@@ -423,7 +423,7 @@ export function gradedReadiness(
   const trusted = trustedPolicy(r.root, r.baseRef);
   // Ready means the working copy matches the trusted policy, so its commands are these.
   const commands = r.ready && trusted ? trusted.policy.commands : [];
-  const policyTest = commands.some((c) => c.required && runsTests(c));
+  const policyTest = localTests(commands);
   const { args, gap } = permissionGap(
     r.root,
     commands.map((c) => c.command),

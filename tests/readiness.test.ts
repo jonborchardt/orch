@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { gradeReadiness, type ReadinessFacts, runsTests } from '../src/core/readiness.ts';
+import { gradeReadiness, localTests, type ReadinessFacts } from '../src/core/readiness.ts';
 import { branchRuleFacts } from '../src/integrations/github.ts';
 import { type GhShim, ghShim } from './helpers.ts';
 
@@ -46,8 +46,29 @@ describe('gradeReadiness', () => {
     expect(g.advice[2]).toMatch(/Protect the base branch.*unknown/);
     // The policy advice names the rule it applies.
     expect(gradeReadiness(facts(false, true, true, true)).advice).toEqual([
-      expect.stringMatching(/"test" or "check"/),
+      expect.stringMatching(/named or invoking "test"/),
     ]);
+  });
+
+  it('reports each fact as its own entry with its own state', () => {
+    const g = gradeReadiness(facts(null, true, false, true));
+    expect(g.report).toEqual([
+      { fact: 'policyTest', label: 'local tests', state: 'unknown' },
+      { fact: 'requiredChecks', label: 'required checks', state: 'yes' },
+      { fact: 'upToDate', label: 'up to date', state: 'no' },
+      { fact: 'protection', label: 'protection', state: 'yes' },
+    ]);
+    expect(g).toMatchObject({ letter: 'C', met: 2 });
+  });
+
+  it('excludes every unknown fact from met, and blames GitHub only for the GitHub facts', () => {
+    const g = gradeReadiness(facts(null, null, null, null));
+    expect(g).toMatchObject({ letter: 'D', met: 0 });
+    expect(g.report.map((f) => f.state)).toEqual(['unknown', 'unknown', 'unknown', 'unknown']);
+    expect(g.advice).toHaveLength(4);
+    expect(g.advice[0]).toMatch(/unknown: no required check name shows whether tests run/);
+    expect(g.advice[0]).not.toMatch(/GitHub/);
+    for (const line of g.advice.slice(1)) expect(line).toMatch(/unknown: GitHub did not say/);
   });
 
   it('caps A at B on a permission gap and adds its advice; B, C, D only gain the line', () => {
@@ -77,10 +98,32 @@ describe('gradeReadiness', () => {
     }
   });
 
-  it('treats a check whose id or arguments contain test or check as running tests', () => {
-    expect(runsTests({ id: 'check', args: [] })).toBe(true);
-    expect(runsTests({ id: 'ci', args: ['run', 'test:unit'] })).toBe(true);
-    expect(runsTests({ id: 'build', args: ['run', 'build'] })).toBe(false);
+  const cmd = (id: string, args: string[] = [], required = true) => ({ id, args, required });
+
+  it('does not credit typecheck, lint, format:check, and build as local tests (ticket 0370)', () => {
+    const policyTest = localTests([
+      cmd('typecheck', ['run', 'typecheck']),
+      cmd('lint', ['run', 'lint']),
+      cmd('format', ['run', 'format:check']),
+      cmd('build', ['run', 'build']),
+    ]);
+    expect(policyTest).toBeNull();
+    const g = gradeReadiness(facts(policyTest, true, true, true));
+    expect(g).toMatchObject({ letter: 'B', met: 3 });
+    expect(g.advice).toEqual([expect.stringMatching(/"test".*unknown: no required check name/)]);
+  });
+
+  it('knows local tests only from a whole "test" token in a required check', () => {
+    expect(localTests([cmd('check')])).toBeNull();
+    expect(localTests([cmd('test')])).toBe(true);
+    expect(localTests([cmd('ci', ['run', 'test:unit'])])).toBe(true);
+    expect(localTests([cmd('go', ['test', './...'])])).toBe(true);
+    expect(localTests([cmd('unit', ['run', 'TESTS'])])).toBe(true);
+    expect(localTests([cmd('latest', ['run', 'contest'])])).toBeNull();
+    // An optional test check is no credit, and nothing required is a plain no.
+    expect(localTests([cmd('lint'), cmd('test', [], false)])).toBeNull();
+    expect(localTests([cmd('test', [], false)])).toBe(false);
+    expect(localTests([])).toBe(false);
   });
 });
 
