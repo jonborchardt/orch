@@ -874,3 +874,133 @@ test('a ?choose= link opens that choice to confirm and performs nothing until Co
   expect(posts).toHaveLength(1);
   expect(await stage()).toBe('approve');
 });
+
+// Tour (ticket 0360): the charts of "Results so far" over a worst case served in place of the
+// seeded store: three-digit counts beside weeks under the minimum, a 30-character model name.
+for (const width of [800, 1440]) {
+  test(`tour at ${String(width)}px: no section overflows, no chart label collides or is clipped`, async ({
+    page,
+  }) => {
+    const HOUR_MS = 3_600_000;
+    const WEEK_MS = 7 * 24 * HOUR_MS;
+    const week = (n: number, of: number, failed: number, runs: number, flaky: number) => ({
+      unattended: { n, of, rate: of === 0 ? null : n / of, interventions: {} },
+      verification: { runs, failed, flaky: { byRule: flaky ? { rerun: flaky } : {} } },
+      stages: [],
+    });
+    const weeks = [
+      week(123, 456, 321, 987, 123),
+      week(2, 3, 1, 4, 1), // under the minimum
+      week(100, 100, 100, 100, 100),
+      week(999, 999, 0, 999, 0),
+    ];
+    await page.route('**/api/metrics**', (route) => {
+      const since = new URL(route.request().url()).searchParams.get('since');
+      return route.fulfill({
+        json:
+          since === null
+            ? {
+                ...week(456, 789, 123, 999, 100),
+                stages: ['spec', 'build', 'simplify', 'review', 'approve', 'pr', 'ci'].map(
+                  (stage, i) => ({
+                    stage,
+                    totalMs: (i === 1 ? 100 : 1) * HOUR_MS,
+                    perVisit: { medianMs: null, p90Ms: null, n: 100, of: 120 },
+                  }),
+                ),
+              }
+            : weeks[Math.floor(Date.parse(since) / WEEK_MS) % weeks.length],
+      });
+    });
+    // A hundred tickets in each of the seven bins.
+    const minutes = [20, 45, 90, 180, 300, 600, 1800];
+    await page.route('**/api/runs**', (route) =>
+      route.fulfill({
+        json: {
+          tickets: Array.from({ length: 700 }, (_, i) => ({
+            elapsedMs: (minutes[i % minutes.length] ?? 0) * 60_000,
+          })),
+        },
+      }),
+    );
+    const model = 'claude-opus-4-20260101-preview';
+    expect(model).toHaveLength(30);
+    await page.route('**/api/agents**', (route) =>
+      route.fulfill({
+        json: {
+          byModel: {
+            reviewers: [
+              'security',
+              'correctness',
+              'code-quality',
+              'ui-design',
+              'ux',
+              'accessibility',
+            ].map((role, i) => ({
+              role,
+              model,
+              reviews: 999 - i,
+              // One pair with the longest bar, one with next to none.
+              objections: i === 0 ? 999 : 100 + i,
+              realCatches: i === 1 ? 999 : 100 + i,
+            })),
+          },
+        },
+      }),
+    );
+
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/#/tour');
+    const main = page.getByRole('main');
+    const status = main.getByRole('status').first();
+    for (let section = 1; ; section++) {
+      await expect(status).toContainText(`${String(section)} of 10`);
+      if (section === 8) {
+        await expect(main.getByRole('heading', { level: 2, name: 'Results so far' })).toBeVisible();
+        await expect(main.getByRole('img')).toHaveCount(5);
+      }
+      expect(
+        await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
+        `section ${String(section)} fits the width`,
+      ).toBe(true);
+      if (section === 8) {
+        for (const chart of await main.getByRole('img').all()) {
+          const name = (await chart.locator('title').textContent()) ?? '';
+          const frame = must(await chart.boundingBox());
+          const labels: { text: string; box: Box }[] = [];
+          for (const label of await chart.locator('text').all()) {
+            // Half a pixel of slack for rounding; anything more is a collision or a clip.
+            const box = must(await label.boundingBox());
+            labels.push({
+              text: (await label.textContent()) ?? '',
+              box: { x: box.x + 0.5, y: box.y + 0.5, width: box.width - 1, height: box.height - 1 },
+            });
+          }
+          // Every chart drew its labels: none passes for want of text.
+          expect(labels.length, name).toBeGreaterThanOrEqual(14);
+          const problems: string[] = [];
+          labels.forEach((l, i) => {
+            const inside = union(frame, l.box);
+            if (inside.width > frame.width || inside.height > frame.height) {
+              problems.push(`"${l.text}" leaves the chart`);
+            }
+            for (const other of labels.slice(i + 1)) {
+              if (overlaps(l.box, other.box)) problems.push(`"${l.text}" touches "${other.text}"`);
+            }
+          });
+          expect(problems, name).toEqual([]);
+        }
+        // Opt-in, as e2e/screenshots.spec.ts: the worst case as drawn, for a person to read.
+        const shots = process.env['ORCH_SCREENSHOT_DIR'];
+        if (shots) {
+          await page.screenshot({
+            path: `${shots}/tour-results-worst-case-${String(width)}.png`,
+            fullPage: true,
+          });
+        }
+      }
+      if (section === 10) break;
+      await main.getByRole('button', { name: 'Next' }).click();
+    }
+  });
+}

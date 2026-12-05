@@ -103,14 +103,25 @@ getting started, workflow, dashboard, and decisions on GitHub's `main`, each in 
 `rel="noreferrer noopener"`; nothing is fetched for them. Above them, a **Tour** link opens
 `#/tour`.
 
-**Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: nine
+**Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: ten
 sections, one per screen, moved with Previous and Next or the left and right arrow keys, with
-three static diagrams (architecture, stage flow, roles). It is reached from the link on Home, not
-from a Sections tab, and always opens on its first section. It names no repository, job, ticket,
-or person, so the Factory status box and the Installed build warning are not rendered on it and
-the runner poll rests. Help stays. Eight sections are static and read nothing from `/api`.
+nine static diagrams, one on every section but the results (the problem, architecture, stage
+flow, roles, the record, the proofs pinned to one commit, a day with orch, what is kept and left
+out, what is next). Every list item, every box of a diagram, and every chart title carries a
+decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive technology; no
+icon package). It is reached from the link on Home, not from a Sections tab, and always opens on
+its first section. It names no repository, job, ticket, or person, so the Factory status box and
+the Installed build warning are not rendered on it and the runner poll rests. Help stays. Nine
+sections are static and read nothing from `/api`.
 
-The seventh, **Results so far** (`web/src/Results.tsx`), draws five charts of aggregates, read
+The fifth, **What orch records, and why**, is the telemetry section, and is static like the rest:
+every accepted change appends an event to the job's history in the same transaction, each gate
+decision is recomputed from that record (stage events, artifacts, verification runs, review
+verdicts, CI results, merge evidence, controller actions, ticket history), and the record is one
+local SQLite file that is sent nowhere; it names the job's Events and Artifacts tabs,
+`orch job events`, and `orch metrics` as the places to read it.
+
+The eighth, **Results so far** (`web/src/Results.tsx`), draws five charts of aggregates, read
 once when the section is first shown and never polled: `GET /api/metrics` (`metrics` in
 `src/ops/metrics.ts`, what `orch metrics --json` prints; optional `since` and `until` instants
 select jobs finished in `[since, until)`, and an unparsable instant or `since >= until` is a 400)
@@ -124,7 +135,10 @@ the same-as-author and fell-back split, the five pairs with most reviews); and t
 failure rate per week with the flagged flaky runs (`verification`). Every chart states its period
 and sample size; below five samples it reads "Not enough data yet", and a week below five is drawn
 as an empty gap, never a rate. Each chart is an SVG image whose description holds every figure
-drawn.
+drawn. Every label has a line and a column to itself: under a weekly chart the counts sit in rows
+named once in the left margin, a date names its month only where the month changes, and a stage's
+bar sits beside its name. `e2e/dashboard.spec.ts` serves a worst case (three-digit counts, a long
+model name) and fails if two labels of a chart touch or one leaves its chart.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in

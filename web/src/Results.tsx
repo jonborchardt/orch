@@ -12,6 +12,7 @@ import type { AgentsView, Metrics, RunsView } from '../../src/server/types.ts';
 import { STAGES } from './Help.tsx';
 import { errorText, fetchAgents, fetchMetrics, fetchRuns } from './api.ts';
 import { elapsed } from './format.ts';
+import { Icon, type IconName } from './tourIcons.tsx';
 
 export const RESULTS_TITLE = 'Results so far';
 /** Below this many samples a chart, or a week of one, shows no figure. */
@@ -76,6 +77,7 @@ const day = (iso: string) =>
 /** A chart: its title, then the drawing or "not enough data", then its period and sample size. */
 function Chart({
   title,
+  icon,
   period,
   sample,
   n,
@@ -85,6 +87,7 @@ function Chart({
   children,
 }: {
   title: string;
+  icon: IconName;
   period: string;
   sample: string;
   /** The sample size held against `MIN_SAMPLE`. */
@@ -98,7 +101,12 @@ function Chart({
   const id = useId();
   return (
     <Box>
-      <Typography variant="h6" component="h3">
+      <Typography
+        variant="h6"
+        component="h3"
+        sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+      >
+        <Icon name={icon} />
         {title}
       </Typography>
       {n < MIN_SAMPLE ? (
@@ -148,22 +156,35 @@ interface Week {
   since: string;
   n: number;
   of: number;
-  /** A count shown under the week, such as its flaky runs. */
-  extra?: string;
+  /** A third count under the week: its runs flagged flaky. */
+  flaky?: number;
 }
 
-const PLOT = { top: 16, height: 110 };
+const PLOT = { top: 20, height: 110 };
+/** One line of labels: tall enough that two lines of the chart's type never touch. */
+const LINE = 18;
+/** The margin left of a weekly chart's columns, for the names of the rows under them. */
+const GUTTER = 48;
+/** Where a left-aligned label starts: clear of the edge, for a first letter that overhangs it. */
+const INSET = 2;
 
-/** One column per week: the rate `n / of` as a bar; a week under the minimum is an empty gap. */
-function weeklyChart(weeks: Week[], unit: string) {
-  const w = WIDTH / Math.max(1, weeks.length);
+/**
+ * One column per week: the rate `n / of` as a bar; a week under the minimum is an empty gap.
+ * Under each week, a row per count, named once in the left margin (`names`), so no label has to
+ * carry its unit and none is wider than its column. A date names its month only where the month
+ * changes.
+ */
+function weeklyChart(weeks: Week[], unit: string, names: string[]) {
+  const w = (WIDTH - GUTTER) / Math.max(1, weeks.length);
   const base = PLOT.top + PLOT.height;
-  const extras = weeks.some((x) => x.extra !== undefined);
+  const rowY = (row: number) => base + 14 + row * LINE;
+  const monthOf = (iso: string | undefined) =>
+    iso === undefined ? -1 : new Date(iso).getUTCMonth();
   return {
-    height: base + (extras ? 50 : 36),
+    height: rowY(names.length) + 6,
     desc: weeks
       .map((x) => {
-        const counts = `${count(x.n)} of ${count(x.of)} ${unit}${x.extra === undefined ? '' : `, ${x.extra}`}`;
+        const counts = `${count(x.n)} of ${count(x.of)} ${unit}${x.flaky === undefined ? '' : `, ${count(x.flaky)} flaky`}`;
         return x.of < MIN_SAMPLE
           ? `${day(x.since)}: too few to show a rate (${counts})`
           : `${day(x.since)}: ${percent(x.n / x.of)} (${counts})`;
@@ -171,16 +192,22 @@ function weeklyChart(weeks: Week[], unit: string) {
       .join('; '),
     children: (
       <g textAnchor="middle">
-        <line x1={0} x2={WIDTH} y1={base} y2={base} stroke="currentColor" />
+        <line x1={GUTTER} x2={WIDTH} y1={base} y2={base} stroke="currentColor" />
+        {names.map((name, row) => (
+          <text key={name} x={INSET} y={rowY(row + 1)} textAnchor="start">
+            {name}
+          </text>
+        ))}
         {weeks.map((x, i) => {
-          const mid = i * w + w / 2;
+          const left = GUTTER + i * w;
+          const mid = left + w / 2;
           const h = x.of < MIN_SAMPLE ? 0 : (x.n / x.of) * PLOT.height;
           return (
             <g key={x.since}>
               {x.of < MIN_SAMPLE ? (
                 <>
                   <rect
-                    x={i * w + 2}
+                    x={left + 2}
                     y={PLOT.top}
                     width={w - 4}
                     height={PLOT.height}
@@ -189,31 +216,35 @@ function weeklyChart(weeks: Week[], unit: string) {
                     strokeDasharray="4 4"
                     opacity={0.5}
                   />
-                  <text x={mid} y={PLOT.top + PLOT.height / 2}>
-                    too few
+                  <text>
+                    <tspan x={mid} y={PLOT.top + PLOT.height / 2}>
+                      too{' '}
+                    </tspan>
+                    <tspan x={mid} dy={LINE}>
+                      few
+                    </tspan>
                   </text>
                 </>
               ) : (
                 <>
                   <Bars>
-                    <rect x={i * w + 6} y={base - h} width={w - 12} height={h} />
+                    <rect x={left + 6} y={base - h} width={w - 12} height={h} />
                   </Bars>
                   <text x={mid} y={base - h - 4}>
                     {percent(x.n / x.of)}
                   </text>
                 </>
               )}
-              <text x={mid} y={base + 14}>
-                {day(x.since)}
+              <text x={mid} y={rowY(0)}>
+                {monthOf(x.since) === monthOf(weeks[i - 1]?.since)
+                  ? String(new Date(x.since).getUTCDate())
+                  : day(x.since)}
               </text>
-              <text x={mid} y={base + 28}>
-                {count(x.n)}/{count(x.of)}
-              </text>
-              {x.extra !== undefined && (
-                <text x={mid} y={base + 42}>
-                  {x.extra}
+              {names.map((name, row) => (
+                <text key={name} x={mid} y={rowY(row + 1)}>
+                  {count([x.n, x.of, x.flaky ?? 0][row] ?? 0)}
                 </text>
-              )}
+              ))}
             </g>
           );
         })}
@@ -284,31 +315,36 @@ function histogram(ms: readonly number[]) {
 
 // --- Horizontal bars (charts 3 and 4) ---
 
-// No height limit on a chart, so every chart keeps its column's scale and type size; the rows are
-// tight instead, so the tall charts (seven stages, five pairs) still fit the screen.
-const ROW = { label: 13, bar: 12, gap: 3 };
+/** The longest bar: short enough that the text after it stays inside the chart. */
+const BAR = 150;
 
-/** Rows of a label over one bar per value, each bar followed by its own text. */
-function rowsChart(rows: { label: string; bars: { value: number; text: string }[] }[]) {
+/**
+ * Rows of bars, each bar followed by its own text, every label on a line of its own height. With
+ * a `gutter`, a row is one line: its label in that left margin, its bar beside it. Without one,
+ * the label, which may be long, takes a line above the row's bars.
+ */
+function rowsChart(rows: { label: string; bars: { value: number; text: string }[] }[], gutter = 0) {
   const max = Math.max(1, ...rows.flatMap((r) => r.bars.map((b) => b.value)));
-  const pitch = ROW.label + ROW.gap + ROW.bar * Math.max(0, ...rows.map((r) => r.bars.length));
+  const above = gutter === 0 ? 1 : 0;
+  const pitch = (above + Math.max(1, ...rows.map((r) => r.bars.length))) * LINE + above * 4;
+  const baseline = 13;
   return {
-    height: rows.length * pitch,
+    height: rows.length * pitch + 2,
     desc: rows.map((r) => `${r.label}: ${r.bars.map((b) => b.text).join(', ')}`).join('; '),
     children: rows.map((r, i) => (
       <g key={r.label}>
-        <text x={0} y={i * pitch + ROW.label - 3}>
+        <text x={INSET} y={1 + i * pitch + baseline}>
           {r.label}
         </text>
         {r.bars.map((b, j) => {
-          const y = i * pitch + ROW.label + j * ROW.bar;
-          const w = (b.value / max) * (WIDTH / 2);
+          const y = 1 + i * pitch + (above + j) * LINE;
+          const w = (b.value / max) * BAR;
           return (
             <g key={b.text}>
               <Bars>
-                <rect x={0} y={y + 1} width={w} height={ROW.bar - 3} />
+                <rect x={gutter} y={y + 3} width={w} height={LINE - 6} />
               </Bars>
-              <text x={w + 4} y={y + ROW.bar - 3}>
+              <text x={gutter + w + 4} y={y + baseline}>
                 {b.text}
               </text>
             </g>
@@ -318,6 +354,9 @@ function rowsChart(rows: { label: string; bars: { value: number; text: string }[
     )),
   };
 }
+
+/** The margin left of the stage bars: as wide as the longest stage name. */
+const STAGE_GUTTER = 56;
 
 /** The role and model pairs drawn: the ones with most reviews. */
 const PAIRS = 5;
@@ -382,14 +421,16 @@ function Charts({ data }: { data: Data }) {
     >
       <Chart
         title="Merged with no person involved"
+        icon="merge"
         period={weekly}
         sample={`${count(merged.n)} of ${plural(merged.of, 'job')}`}
         n={merged.of}
         note="The share, by the week a job finished, of finished jobs the controller ran that it also merged, with no person stepping in. Under each week: jobs merged that way / jobs"
-        {...weeklyChart(unattended, 'jobs')}
+        {...weeklyChart(unattended, 'jobs', ['merged', 'jobs'])}
       />
       <Chart
         title="Time from ticket start to merge"
+        icon="clock"
         period="All merged tickets"
         sample={plural(times.length, 'ticket')}
         n={times.length}
@@ -401,6 +442,7 @@ function Charts({ data }: { data: Data }) {
       />
       <Chart
         title="Where the time goes"
+        icon="hourglass"
         period="All recorded jobs"
         sample={`${count(visits.n)} of ${plural(visits.of, 'stage visit')}`}
         n={visits.n}
@@ -413,10 +455,12 @@ function Charts({ data }: { data: Data }) {
               bars: [{ value: share, text: percent(share) }],
             };
           }),
+          STAGE_GUTTER,
         )}
       />
       <Chart
         title="Review: objections and confirmed catches"
+        icon="magnifier"
         period="All recorded reviews"
         sample={plural(reviews, 'review')}
         n={reviews}
@@ -449,14 +493,12 @@ function Charts({ data }: { data: Data }) {
       />
       <Chart
         title="Verification: runs, failures, flaky runs"
+        icon="check"
         period={weekly}
         sample={`${count(runs.n)} of ${plural(runs.of, 'run')} failed, ${count(flaky)} flagged flaky`}
         n={runs.of}
         note="The failure rate of verification runs, by the week their job finished. Under each week: failed runs / runs, then runs flagged as intermittent"
-        {...weeklyChart(
-          verification.map((x) => ({ ...x, extra: `${count(x.flaky)} flaky` })),
-          'runs failed',
-        )}
+        {...weeklyChart(verification, 'runs failed', ['failed', 'runs', 'flaky'])}
       />
     </Box>
   );
