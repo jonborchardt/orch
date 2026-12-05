@@ -148,7 +148,9 @@ Then read `plan.reason` and act on `plan.step`:
 - `run-stage`: run `plan.commands` in order. Where the list names an agent step (between `start`
   and `artifact add`), launch the agents in `plan.agents` as described below, then verify their
   artifact exists before registering it. Substitute `<token>`, `<pass|changes>`, and `<one line>`
-  from the agents' results.
+  from the agents' results. Finish an artifact before `artifact add`: a registered artifact is
+  never edited after its stage completes (`pr.md` included; `orch` refuses to publish one that
+  changed, and backups fail on it).
 
 Failures:
 

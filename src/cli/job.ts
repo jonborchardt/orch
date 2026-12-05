@@ -20,7 +20,7 @@ import {
 } from '../core/workflow.ts';
 import { SESSION_PROVIDERS, type SessionProvider, validateSessionRef } from '../core/session.ts';
 import { postNotice, supersede } from '../ops/actions.ts';
-import { addArtifact, recordVerdict, transitionGuarded } from '../ops/gates.ts';
+import { addArtifact, recordVerdict, resyncArtifact, transitionGuarded } from '../ops/gates.ts';
 import { loadConfig } from '../ops/factory.ts';
 import { mergeJob, type MergeResult } from '../ops/merge.ts';
 import { reportLimit } from '../ops/model-limit.ts';
@@ -104,6 +104,10 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             resume to a stage it never visits. Without a choice that continues the job, the
             default ones the reason implies go first
   artifact add <id> <relative-path> --token <t> [--replace]
+  artifact resync <id> <relative-path> [--session <name>] [--force]
+            a finished job only: record the current content of an already registered artifact
+            whose file changed afterwards (same marker, still valid); the previous hash is
+            kept on an artifact.resynced event. An unfinished job uses artifact add --replace
   review record <id> --reviewer <name> [--verdict pass|changes] [--summary <s>] --token <t>
             the verdict is read from round-<n>/review-<name>.md, which must agree
   repo <id> [--repo <path>] --token <t>     confirm the checkout's current remote identity
@@ -268,8 +272,17 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
       return summary(job, store);
     }
     case 'artifact': {
-      if (rest[0] !== 'add') throw new UsageError('Usage: orch job artifact add <id> <path>');
+      if (rest[0] !== 'add' && rest[0] !== 'resync') {
+        throw new UsageError('Usage: orch job artifact add|resync <id> <path>');
+      }
       const jobId = need(rest[1], '<id>');
+      if (rest[0] === 'resync') {
+        const artifact = resyncArtifact(store, jobId, need(rest[2], '<relative-path>'), {
+          session: session ?? `orch-resync-${String(process.pid)}`,
+          force: o.force,
+        });
+        return summary(getJob(store.db, jobId), store, { artifact });
+      }
       const artifact = addArtifact(store, jobId, need(rest[2], '<relative-path>'), {
         ...auth,
         replace: o.replace,

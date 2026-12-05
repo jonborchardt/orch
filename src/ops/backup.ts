@@ -269,7 +269,9 @@ export function createBackup(
       if (attempt === ATTEMPTS) {
         throw new ValidationError(
           `Backup failed; registered artifacts disagree with the database after ${String(ATTEMPTS)} snapshots: ` +
-            `${describeMismatches(bad)}. No archive was written.`,
+            `${describeMismatches(bad)}. No archive was written. For a changed file, check it, then run ` +
+            'orch job artifact resync <id> <path> on a finished job (an unfinished job registers it ' +
+            'again in its stage with orch job artifact add --replace).',
         );
       }
       sleep(200);

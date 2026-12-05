@@ -803,7 +803,9 @@ links and other non-regular entries there are skipped and reported. Every regist
 exist and match the hash in the snapshot's own row (a row registered before hashes were recorded
 is only checked for presence); if an artifact is being replaced at that
 moment the snapshot is retaken (three times at most), and a file still missing or changed fails
-the backup and names the job and path. The archive is written to a temporary file next to
+the backup and names the job and path. For a file that was edited after registration, check it,
+then run `orch job artifact resync <id> <path>` if the job is finished (an unfinished job registers
+it again in its stage with `orch job artifact add --replace`) and create the backup again. The archive is written to a temporary file next to
 `<file>`, read back and checked (gzip, entry paths, manifest, hashes, `integrity_check`), and only
 then renamed into place. `<file>` is required, and it may not be inside the data directory, the
 orch installation, the Claude Code directory, or a Git working tree.
