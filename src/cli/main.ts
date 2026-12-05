@@ -51,7 +51,7 @@ Commands:
                          next: after the current ticket (--repo <path>: that repository's)
   status                 Each controller, its ticket and job, and what happens next
   resume                 Continue an interrupted controller session (orch start --help)
-  factory <subcommand>   The primary interface: start, plan, resume, dispatch, and list factory
+  factory <subcommand>   The primary interface: start, resume, dispatch, and list factory
                          jobs for the /factory skill (orch factory --help)
   ticket <subcommand>    The global ticket queue: add, list, ready, show, edit, start, done,
                          dependencies (orch ticket --help)
