@@ -15,7 +15,13 @@ import { configPath, resumeFactoryJob } from '../src/ops/factory.ts';
 import { setMergeAuthorization } from '../src/ops/merge.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import { resumeSession, type RunOptions, RUNNER_SESSION } from '../src/ops/run.ts';
-import { readSession, type RunnerSession, writeSession } from '../src/ops/runner-state.ts';
+import {
+  readSession,
+  readSessionEvidence,
+  type RunnerSession,
+  type SessionEvidenceEntry,
+  writeSession,
+} from '../src/ops/runner-state.ts';
 import { addTicket } from '../src/ops/tickets.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { getJob, releaseJob } from '../src/storage/jobs.ts';
@@ -49,6 +55,11 @@ export const session = (): RunnerSession => {
   if (s === null) throw new Error('no session record');
   return s;
 };
+/** The `kind` lines of the repository slot's session log (ticket 0368), oldest first. */
+export const evidence = <K extends SessionEvidenceEntry['kind']>(kind: K) =>
+  readSessionEvidence(store.paths, slot()).filter(
+    (e): e is Extract<SessionEvidenceEntry, { kind: K }> => e.kind === kind,
+  );
 export const job = (id: string) => getJob(store.db, id);
 export const eventsOf = (jobId: string, ...types: string[]) =>
   listEvents(store.db, jobId, 1000).filter((e) => types.includes(e.type));

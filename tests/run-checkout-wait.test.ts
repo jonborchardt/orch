@@ -27,6 +27,8 @@ import {
   MIN,
   quick,
   sleeper,
+  waitLines,
+  evidence,
   status,
   store,
   ticket,
@@ -92,6 +94,12 @@ describe('a checkout that does not answer Git at dispatch', () => {
 
     expect(seen.sleeps.map((ms) => ms / 1000)).toEqual([15, 30, 60, 120, 120]);
     expect(seen.waits.every((w) => w.reason === WAIT)).toBe(true);
+    // Ticket 0368: each wait is a start and an end on the session log, for the ticket it held up.
+    expect(waitLines()).toEqual(Array(5).fill(['checkout start', 'checkout end elapsed']).flat());
+    for (const w of evidence().filter((e) => e.kind === 'wait')) {
+      expect(w).toMatchObject({ reason: WAIT, ticket: first, job: null });
+      if (w.phase === 'end') expect(w.elapsedSeconds).toEqual(expect.any(Number));
+    }
     expect(lastSession()?.wait ?? null).toBeNull();
     expect(s.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([
       [first, 'done'],
@@ -189,6 +197,7 @@ describe('a checkout that does not answer Git at dispatch', () => {
       const s = await startSession(store, { mode: 'queue' }, opts(launcher(done), { sleep }));
 
       expect(seen.sleeps).toHaveLength(1);
+      expect(waitLines()).toEqual(['checkout start', 'checkout end stopped']); // ticket 0368
       expect(git.dispatchLookups).toBe(1);
       expect(s.stopped).toBe(true);
       expect(s.tickets).toMatchObject([{ ticketId: id, outcome: 'stopped', next: 'orch resume' }]);

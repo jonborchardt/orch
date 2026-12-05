@@ -596,22 +596,28 @@ export function sessionCounts(
  * For tests and reports only: nothing in `src/` but this module may name it (tests/session-log).
  */
 export function readSessionLog(paths: RuntimePaths, key?: string): SessionLogEntry[] {
+  return readSessionLines<SessionLogEntry>(paths, key, ['start', 'resume', 'end']);
+}
+
+/** The whole lines of the slot's `sessions.jsonl` whose `kind` is one of `kinds`, oldest first. */
+function readSessionLines<T extends { kind: string; at: string }>(
+  paths: RuntimePaths,
+  key: string | undefined,
+  kinds: readonly T['kind'][],
+): T[] {
   let text: string;
   try {
     text = readFileSync(runnerPaths(paths, key).log, 'utf8');
   } catch {
     return [];
   }
-  const out: SessionLogEntry[] = [];
+  const out: T[] = [];
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     try {
-      const e = JSON.parse(line) as Partial<SessionLogEntry> | null;
-      if (
-        (e?.kind === 'start' || e?.kind === 'resume' || e?.kind === 'end') &&
-        typeof e.at === 'string'
-      ) {
-        out.push(e as SessionLogEntry);
+      const e = JSON.parse(line) as Partial<T> | null;
+      if (typeof e?.kind === 'string' && kinds.includes(e.kind) && typeof e.at === 'string') {
+        out.push(e as T);
       }
     } catch {
       /* a malformed line is skipped */
@@ -679,4 +685,104 @@ export function appendSessionLog(
   } catch (err) {
     log(`  session log: not appended: ${(err as Error).message}`);
   }
+}
+
+/** Which wait a `wait` line is about: the four limit and outage waits, a slow checkout, the empty queue. */
+type WaitWhat = 'limit' | 'rate' | 'outage' | 'probe' | 'checkout' | 'queue';
+
+/**
+ * How a wait ended. `elapsed`: it was waited out. `stopped`: `orch stop`, `orch stop next`, or
+ * Ctrl+C. The empty-queue wait only: `taken` (a ticket became workable), `bound` (its budget was
+ * spent), `nothing-to-wait-for`, and `halted` (the run's environment check ended the run).
+ */
+export type WaitOutcome =
+  'elapsed' | 'stopped' | 'taken' | 'bound' | 'nothing-to-wait-for' | 'halted';
+
+/**
+ * What a run did between its boundaries, on the same `sessions.jsonl` (decision
+ * 2026-12-04-controller-records-waits-and-admission). Evidence only, like `SessionLogEntry`:
+ * nothing in the controller reads it to decide anything.
+ */
+export type SessionEvidence =
+  | {
+      /** One line when a wait starts and one when it ends; a queue wait is one line pair for all its ticks. */
+      kind: 'wait';
+      phase: 'start' | 'end';
+      wait: WaitWhat;
+      reason: string;
+      /** When it is planned to end at the latest. */
+      until: string;
+      ticket: number | null;
+      job: string | null;
+      /** `end` only, from here on. */
+      startedAt?: string;
+      elapsedSeconds?: number;
+      outcome?: WaitOutcome;
+    }
+  | {
+      /** One `ci` visit of one entry, written when it ends, in a run whose `maxJobsInFlight` is 2. */
+      kind: 'admission';
+      ticket: number;
+      job: string;
+      reads: number;
+      /** A second ticket was taken during the visit. */
+      admitted: boolean;
+      /**
+       * Why none was, when admission was evaluated for this entry: the distinct first failing
+       * conditions (`ADMISSION_REFUSALS` in core/admission.ts) and `no-ticket` (the rule held and
+       * the queue had nothing to take), in the order first seen.
+       */
+      refusedBy: string[];
+    }
+  | {
+      /** One ticket the loop took. */
+      kind: 'take';
+      ticket: number;
+      /** `first`: `orch do`'s ticket or one `orch resume` continues; `again`: a retake; `next`: the queue's. */
+      how: 'first' | 'again' | 'next';
+      pick: InFlight['pick'];
+      /** Taken beside a job waiting for CI. */
+      admitted: boolean;
+      /** The retake reason; null otherwise. */
+      reason: string | null;
+      /** Set when the area preference took it ahead of earlier ready tickets. */
+      outOfOrder: OutOfOrder | null;
+    };
+
+/** A `SessionEvidence` line as stored: with its session (`RunnerSession.id`) and time. */
+export type SessionEvidenceEntry = SessionEvidence & { session: string | null; at: string };
+
+/**
+ * Append one evidence line to the slot's session log as the holder of `lock`; nothing once the
+ * lock is lost. Never throws: false when the append failed, and the run goes on as it would have.
+ */
+export function appendSessionEvidence(
+  paths: RuntimePaths,
+  key: string | undefined,
+  lock: RunnerLock,
+  session: RunnerSession,
+  evidence: SessionEvidence,
+): boolean {
+  try {
+    if (!lock.owned()) return true;
+    const line: SessionEvidenceEntry = {
+      ...evidence,
+      session: session.id ?? null,
+      at: new Date().toISOString(),
+    };
+    const file = runnerPaths(paths, key).log;
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, JSON.stringify(line) + '\n');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The slot's `wait`, `admission`, and `take` lines; empty when there are none. For tests and
+ * reports only, like `readSessionLog`.
+ */
+export function readSessionEvidence(paths: RuntimePaths, key?: string): SessionEvidenceEntry[] {
+  return readSessionLines<SessionEvidenceEntry>(paths, key, ['wait', 'admission', 'take']);
 }
