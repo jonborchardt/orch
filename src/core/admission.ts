@@ -53,6 +53,40 @@ export function admits(f: AdmissionFacts): boolean {
   );
 }
 
+/** A session's effective `maxJobsInFlight`, and why the user's setting is ignored (ticket 0356). */
+export interface InFlightSetting {
+  limit: 1 | 2;
+  /** The line the controller logs at start and `orch status` shortens; null when nothing is ignored. */
+  ignored: string | null;
+}
+
+/**
+ * The effective `maxJobsInFlight` of a session and, when a setting of 2 it may meet is ignored,
+ * the notice that says so: only a repository-scoped queue (`orch start --repo`) honours it. A
+ * whole-queue session is told when any repository is at 2; `orch do` when its ticket's
+ * repository (`scope`) is. The only place that decides either.
+ */
+export function inFlightSetting(
+  session: { mode: 'queue' | 'ticket'; repo: string | null; scope?: string | undefined },
+  settings: Readonly<Record<string, 1 | 2>>,
+): InFlightSetting {
+  const { mode, repo, scope } = session;
+  if (mode === 'queue' && repo !== null && scope !== undefined) {
+    return { limit: settings[scope] ?? 1, ignored: null };
+  }
+  const at2 = Object.keys(settings).filter(
+    (k) => settings[k] === 2 && (mode === 'queue' || k === scope),
+  );
+  if (at2.length === 0) return { limit: 1, ignored: null };
+  const who = mode === 'ticket' ? 'orch do' : 'a whole-queue controller';
+  return {
+    limit: 1,
+    ignored:
+      `maxJobsInFlight is 2 for ${at2.join(', ')}, but ${who} keeps one job in flight: ` +
+      'the setting applies only to orch start --repo <path>',
+  };
+}
+
 /** What the preference reads of a ticket: its area and its `related` links, as the ticket states them. */
 export interface AreaTicket {
   id: number;
