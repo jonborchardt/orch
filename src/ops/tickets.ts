@@ -655,42 +655,15 @@ export function questionLines(
   ];
 }
 
-/** An open question as `orch status` and the session mail list it. */
-export interface OpenQuestion {
-  id: number;
-  key: string;
-  title: string;
-  repo: string;
-  waits: 'person' | 'event';
-  waitsFor: string | null;
-  recordedBy: string | null;
-  briefMissing: boolean;
-  /** `questionLines`: the brief and one line per option. */
-  lines: string[];
-}
-
 /**
- * Every open question, read from the ticket store: of every repository, or only those
- * `repoFilter` matches for `repo` (a repository-scoped session's).
+ * Every open question, as its ticket row (brief and options included), read from the ticket
+ * store: of every repository, or only those `repoFilter` matches for `repo` (a
+ * repository-scoped session's).
  */
-export function openQuestions(store: Store, repo?: string | null): OpenQuestion[] {
+export function openQuestions(store: Store, repo?: string | null): TicketSummary[] {
   const scope = repo == null ? {} : { repo };
-  return listTickets(store, { status: 'open', type: 'question', ...scope }).tickets.flatMap((t) =>
-    t.waits === null
-      ? []
-      : [
-          {
-            id: t.id,
-            key: t.key,
-            title: t.title,
-            repo: t.repo,
-            waits: t.waits,
-            waitsFor: t.brief?.waitsFor ?? null,
-            recordedBy: t.brief?.recordedBy ?? null,
-            briefMissing: t.briefMissing,
-            lines: questionLines(t),
-          },
-        ],
+  return listTickets(store, { status: 'open', type: 'question', ...scope }).tickets.filter(
+    (t) => t.waits !== null,
   );
 }
 
@@ -699,17 +672,17 @@ export function openQuestions(store: Store, repo?: string | null): OpenQuestion[
  * the person with their brief and options, then those waiting on an event with the event and
  * who records it. Each only when it has one.
  */
-export function questionSections(questions: readonly OpenQuestion[]): string[] {
+export function questionSections(questions: readonly TicketSummary[]): string[] {
   const person = questions.filter((q) => q.waits === 'person');
   const event = questions.filter((q) => q.waits === 'event');
-  const name = (q: OpenQuestion) => `${q.key} ${q.title} (${q.repo})`;
+  const name = (q: TicketSummary) => `${q.key} ${q.title} (${q.repo})`;
   return [
     ...(person.length === 0 ? [] : ['', `Questions waiting on you (${String(person.length)})`]),
-    ...person.flatMap((q) => [name(q), ...q.lines.map((l) => `     ${l}`)]),
+    ...person.flatMap((q) => [name(q), ...questionLines(q).map((l) => `     ${l}`)]),
     ...(event.length === 0 ? [] : ['', `Questions waiting on an event (${String(event.length)})`]),
     ...event.map(
       (q) =>
-        `${name(q)}: waits for ${q.waitsFor ?? ''}; evidence recorded by: ${q.recordedBy ?? 'nobody named'}`,
+        `${name(q)}: waits for ${q.brief?.waitsFor ?? ''}; evidence recorded by: ${q.brief?.recordedBy ?? 'nobody named'}`,
     ),
   ];
 }

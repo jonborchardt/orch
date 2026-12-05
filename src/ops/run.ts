@@ -123,8 +123,8 @@ import {
 import {
   finishLines,
   listTickets,
-  type OpenQuestion,
   openQuestions,
+  type TicketSummary,
   showTicket,
   ticketFinish,
 } from './tickets.ts';
@@ -281,7 +281,7 @@ export interface RunSummary {
    * The open question tickets in the session's scope when it ended (every repository's, or the
    * one repository's of `orch start --repo`), read from the ticket store: display only.
    */
-  questions?: OpenQuestion[] | undefined;
+  questions: TicketSummary[];
   /**
    * Set only when the run halted on `orch-rebuilt`: the session is handed to the new build's
    * `orch resume` (`handOff`). `repo` names the slot to resume (`--repo`); null is the unscoped one.
@@ -2170,7 +2170,7 @@ function summarize(
 }
 
 /** The open questions of `repo` (every repository's for null); never throws, so it never stops a report. */
-function questionsOf(store: Store, repo: string | null): OpenQuestion[] {
+function questionsOf(store: Store, repo: string | null): TicketSummary[] {
   try {
     return openQuestions(store, repo);
   } catch {
@@ -2829,7 +2829,7 @@ export interface RunnerStatus {
    * Every open question ticket of every repository, whatever the controllers are doing: read
    * from the ticket store, never from session state. Display only.
    */
-  questions: OpenQuestion[];
+  questions: TicketSummary[];
 }
 
 /** A job parked on other tickets, as `orch status` shows it. */

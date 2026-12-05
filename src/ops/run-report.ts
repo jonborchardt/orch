@@ -100,7 +100,7 @@ export function formatSummary(s: RunSummary): string {
   for (const t of s.spent) {
     lines.push(`${ticketKey(t.ticketId)} attempted ${String(t.attempts)} times this session`);
   }
-  lines.push(...questionSections(s.questions ?? []));
+  lines.push(...questionSections(s.questions));
   return lines.join('\n');
 }
 

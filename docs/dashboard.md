@@ -890,8 +890,8 @@ server validates.
   the session that ended last over every slot, with its `scope`; `build` appears once; `waiting`
   is the union over every slot's session, once per job; `parked` is the same tickets whose job
   waits on other tickets now (`orch status` prints a `waiting on` line for each, no `needs you`);
-  `questions` is every open question ticket of every repository with who it waits on and its
-  brief and options as lines, read from the ticket store whatever the slots hold (`orch status`
+  `questions` is every open question ticket of every repository as its ticket row (`waits`,
+  `brief`, `questionOptions`), read from the ticket store whatever the slots hold (`orch status`
   prints them as "Questions waiting on you" and "Questions waiting on an event"). With no open slot `controllers` is `[]`
   and the strip shows one `idle` line. The strip shows one line per controller: whether it is
   `running` or `interrupted`; its mode (one ticket for `orch do`, or the queue of one repository

@@ -176,7 +176,7 @@ export interface BriefInput extends BriefFields {
 }
 
 /** `input` as the brief of a ticket with `body`; a ValidationError when a box or `of` does not fit. */
-function resolveBrief(tx: Db, id: number | null, body: string, input: BriefInput): QuestionBrief {
+function resolveBrief(tx: Db, id: number, body: string, input: BriefInput): QuestionBrief {
   const { boxes, notes, ...fields } = input;
   const resolved = notes ?? boxNotes(body, boxes ?? []);
   if (typeof resolved === 'string') throw new ValidationError(`${resolved}.`);

@@ -21,7 +21,7 @@ import type { HookOutcome } from '../ops/checkout.ts';
 import type { FactoryRow } from '../ops/dispatch.ts';
 import type { Plan } from '../ops/factory.ts';
 import type { MergeResult } from '../ops/merge.ts';
-import type { TicketList } from '../ops/tickets.ts';
+import { questionLines, type TicketDetail, type TicketList } from '../ops/tickets.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
 import { RECOVER_HELP, runRecover } from './recover.ts';
 import { formatTicketList, runTicket, TICKET_HELP } from './ticket.ts';
@@ -330,9 +330,9 @@ export async function main(argv: string[]): Promise<number> {
         const listed = ['list', 'order', 'ready', 'blocked'].includes(rest[0] ?? '');
         if (rest[0] === 'show' && !json) {
           // A question's brief leads, as lines; the key/value dump follows without them.
-          const { questionText, ...detail } = result as { questionText: string[] };
-          if (questionText.length > 0) console.log([...questionText, ''].join('\n'));
-          print(detail, json);
+          const asked = questionLines((result as TicketDetail).ticket);
+          if (asked.length > 0) console.log([...asked, ''].join('\n'));
+          print(result, json);
           return 0;
         }
         print(

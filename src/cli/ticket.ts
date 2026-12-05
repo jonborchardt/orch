@@ -20,7 +20,6 @@ import {
   causeList,
   jobsOfTicket,
   listTickets,
-  questionLines,
   showTicket,
   TICKET_VIEWS,
   ticketAction,
@@ -259,7 +258,6 @@ export function runTicket(
         originLine: originLine(shown.ticket),
         ...shown,
         here: ticketIsAt(shown.ticket, process.cwd()),
-        questionText: questionLines(shown.ticket),
       };
     }
     case 'brief':
@@ -403,7 +401,7 @@ export function formatTicketList(list: TicketList, groups = false): string {
     for (const t of asked) {
       const what =
         waits === 'event'
-          ? `waits for ${t.brief?.waitsFor ?? ''}; evidence recorded by: ${t.brief?.recordedBy ?? ''}`
+          ? `waits for ${t.brief?.waitsFor ?? ''}; evidence recorded by: ${t.brief?.recordedBy ?? 'nobody named'}`
           : (t.brief?.needs ?? t.briefHint ?? 'see orch ticket show');
       out.push(`${t.key} ${t.title}: ${what}`);
     }

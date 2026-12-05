@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { formatStatus } from '../src/cli/run.ts';
 import { runnerStatus } from '../src/ops/run.ts';
 import { formatSummary } from '../src/ops/run-report.ts';
-import { addTicket, questionLines, showTicket, ticketAction } from '../src/ops/tickets.ts';
+import { addTicket, showTicket, ticketAction } from '../src/ops/tickets.ts';
 import { beta, clone, idle, launcher, one, queue, store, ticket } from './run-fixture.ts';
 
 /** A question in alpha waiting on the person, one in beta waiting on an event, one in beta with no brief. */
@@ -43,8 +43,11 @@ describe('questions in orch status and the session report (AC6)', () => {
       [event, 'event'],
       [bare, 'person'],
     ]);
-    // What --json and GET /api/runner carry: the brief and options as lines.
-    expect(status.questions[0]?.lines).toEqual(questionLines(showTicket(store, you).ticket));
+    // What --json and GET /api/runner carry: the ticket row, with its brief and options.
+    expect(status.questions[0]).toMatchObject({
+      brief: { asks: 'Whether the beta ships', needs: 'say yes or no' },
+      questionOptions: showTicket(store, you).ticket.questionOptions,
+    });
 
     const text = formatStatus(status).split('\n');
     const at = text.indexOf('Questions waiting on you (2)');
@@ -86,7 +89,7 @@ describe('questions in orch status and the session report (AC6)', () => {
 
   it('a whole-queue or one-ticket session reports every question; a repository session only its own', async () => {
     const { you, event, bare } = seed();
-    const ids = (s: Awaited<ReturnType<typeof queue>>) => (s.questions ?? []).map((q) => q.id);
+    const ids = (s: Awaited<ReturnType<typeof queue>>) => s.questions.map((q) => q.id);
 
     const whole = await queue(launcher(idle));
     expect(ids(whole)).toEqual([you, event, bare]);
