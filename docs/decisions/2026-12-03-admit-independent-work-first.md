@@ -49,7 +49,8 @@ in text; [metrics.md](../metrics.md#overlap)): a job is in group `2` when any of
 `runner.session` events says `maxJobsInFlight: 2`, in `1` when it has such events and none says 2,
 and in `manual` when it has none. The shared-file rate is over deliveries that have a record, so a
 delivery without one is never counted as "no overlap". Ticket 0291 reads these figures to decide
-on the default and on a two-builder mode.
+on the default and on a two-builder mode (note, 2026-12-05: it decided, in
+[2026-12-05-ci-overlap-stays-opt-in](2026-12-05-ci-overlap-stays-opt-in.md)).
 
 **Known limits.** A rebase merge a person makes on GitHub is read as its last commit only. A merge
 a person made that orch records later may count merges recorded in between as "under" it. A

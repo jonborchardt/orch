@@ -12,7 +12,10 @@ preference and the overlap record, decision
 ticket 0353 then let a pre-review CI pass admit, decision
 [2026-12-04-pre-review-pass-admits](decisions/2026-12-04-pre-review-pass-admits.md)).
 The mode is opt-in per repository and single-job operation stays the default; the first use on a
-repository is the watched run under "Go or no-go". Step 7 (0291) is not built. Names of functions are
+repository is the watched run under "Go or no-go". Step 7 (0291) evaluated it on 2026-12-05:
+the mode stays opt-in with 1 as the default, and no second Claude child is built
+([report](ci-overlap-report.md), decision
+[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). Names of functions are
 those in `src/ops/run.ts` and `src/ops/runner-state.ts` today; the admission rule is `admits` in
 `src/core/admission.ts`.
 
@@ -288,8 +291,9 @@ time, every merge `verified`, both jobs continued by `orch resume` after each st
 needs a repair by hand, or an entry lost. The setting goes back to 1, a bug ticket is filed, and
 the mode is not used again until it is fixed.
 
-Whether 2 becomes the default is not decided here. Ticket 0291 decides it from at least 20 merged
-jobs under each setting, by the measures in the decision record.
+The default stays 1: decision
+[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md) (ticket
+0291).
 
 Why a second ticket was not admitted during a CI wait, and how long each wait lasted, are on the
 slot's `sessions.jsonl` after the controller has exited: one `admission` line per CI visit
@@ -298,7 +302,10 @@ slot's `sessions.jsonl` after the controller has exited: one `admission` line pe
 
 ## What would justify a second Claude child later
 
-Not designed here. Ticket 0291 answers it from recorded data. A second child would need all of:
+Not designed here. Ticket 0291 answered it from recorded data on 2026-12-05: none of the five is
+met yet, so no second child is built; the decision
+[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md) lists the
+evidence that would reopen it. A second child would need all of:
 
 - With CI overlap on, the child slot is the limit: ready tickets wait while the controller's time
   with no child is small (ticket 0351), and jobs wait for the slot (`childWaitMs`).
