@@ -70,12 +70,10 @@ const LABEL: Record<ReadinessFact, string> = {
 };
 
 /** Why a fact is unknown: only the GitHub facts are GitHub's to answer. */
-const UNKNOWN: Record<ReadinessFact, string> = {
-  policyTest: 'unknown: no required check name shows whether tests run',
-  requiredChecks: 'unknown: GitHub did not say',
-  upToDate: 'unknown: GitHub did not say',
-  protection: 'unknown: GitHub did not say',
-};
+const unknown = (f: ReadinessFact): string =>
+  f === 'policyTest'
+    ? 'unknown: no required check name shows whether tests run'
+    : 'unknown: GitHub did not say';
 
 const FACTS = Object.keys(ADVICE) as ReadinessFact[];
 
@@ -94,7 +92,7 @@ export function gradeReadiness(facts: ReadinessFacts, gap?: PermissionGap): Read
   const met = FACTS.filter((f) => facts[f] === true).length;
   const uncovered = gap?.uncovered ?? [];
   const advice = FACTS.filter((f) => facts[f] !== true).map((f) =>
-    facts[f] === null ? `${ADVICE[f]} (${UNKNOWN[f]})` : ADVICE[f],
+    facts[f] === null ? `${ADVICE[f]} (${unknown(f)})` : ADVICE[f],
   );
   const state = (v: boolean | null): FactState => (v === null ? 'unknown' : v ? 'yes' : 'no');
   if (gap && uncovered.length > 0) advice.push(gapAdvice(gap));
