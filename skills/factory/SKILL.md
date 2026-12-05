@@ -77,7 +77,8 @@ for jobs no live session holds.
 Run `/factory` in the interactive session. It is the coordinator, it sees notices on every `next`,
 it shows progress, and the human can type to it directly. A headless `claude -p` session cannot be
 messaged; unattended runs belong to the factory controller (`orch start`, `orch do <ticket>`), one
-ticket at a time. This skill never starts another session for a job.
+ticket at a time (two for a repository with CI overlap on). This skill never starts another session
+for a job.
 
 The target repository is the one this session runs in. Confirm with `git rev-parse --show-toplevel`;
 if the session is not inside a Git repository, stop and ask the user to open one.

@@ -87,30 +87,6 @@ node src/cli/main.ts job list --json
 Both work from any directory. Repository detection uses the invoking directory, never the install
 location.
 
-### Validation
-
-```sh
-npm run check          # typecheck + lint + format:check + test
-npm run test:coverage  # coverage report (text + lcov in coverage/)
-npm run db:check       # validate committed migrations
-npm run format         # apply Prettier
-npm run build
-```
-
-Every Vitest file runs behind `tests/setup.ts`: `ORCH_HOME` is pointed at a scratch directory for
-the run (whatever the shell had, so a developer's or another campaign's database is never opened),
-and every directory the file created through `tempDir()` is removed when the file finishes, after
-failures too. Test repositories, stores, shims, and worktrees are all `mkdtemp` directories;
-nothing in the suite uses a fixed path under the temp directory. Two sessions must still not run
-the suite in the _same_ checkout (decision #45): the CLI tests load `src/` from it.
-
-CI runs every check on Ubuntu (typecheck, lint, format, migrations, the Vitest suite with coverage,
-the build, the Playwright dashboard checks, and a database initialized from `dist/` outside the
-repository) and fails if `src/storage/schema.ts` has changes without a committed migration. The
-whole Vitest suite runs on Windows too, split by Vitest's `--shard` across six runners that each
-get a share of the files automatically, so a new test file needs no workflow change; one shard also
-runs the built CLI smoke checks (decisions 50 and 2026-11-23-ci-windows-vitest-shards).
-
 ## Validation
 
 ```sh

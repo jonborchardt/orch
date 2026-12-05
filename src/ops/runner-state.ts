@@ -115,8 +115,9 @@ export interface RunnerSession {
    */
   fast?: boolean | undefined;
   /**
-   * The tickets in flight, in admission order (docs/ci-overlap.md, step 1). Today at most one: an
-   * entry is added when a ticket is taken and leaves in the write that adds its result; it stays
+   * The tickets in flight, in admission order (docs/ci-overlap.md, step 1). One, or two when the
+   * repository's `maxJobsInFlight` is 2 (the second admitted only through `admits` in
+   * src/core/admission.ts): an entry is added when a ticket is taken and leaves in the write that adds its result; it stays
    * when the ticket was stopped or the run ended resumably. Empty in a finished session.
    */
   inFlight: InFlight[];
