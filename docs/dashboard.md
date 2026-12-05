@@ -191,7 +191,8 @@ rules restricted to its jobs), each with a link to the matching section. An unkn
 so.
 
 **Runs** leads with the **headline metrics** of `orch metrics` (`headline` on `GET /api/runs`):
-unattended rate, interventions by cause, time to merge (median and P90), repeat build rate,
+unattended rate, interventions by cause (one line per cause, by count, the `runner-stopped:*` causes
+under one heading), time to merge (median and P90), repeat build rate,
 verification wait (median and P90), and verification failure rate, all from
 `metrics(store, { repo, since, until })`. Two selects above the table filter it: **Repository**
 (`/api/repos`, or all repositories) sends `repo`, and **Period** (all history, last 7 days, last 30
