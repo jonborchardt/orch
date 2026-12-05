@@ -871,9 +871,8 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
           : '') +
         (behind > 0 ? ` Base is ${String(behind)} commit(s) ahead.` : '') +
         (has('pr.md')
-          ? ' pr.md is already registered: bring it up to date first (its Review section states this ' +
-            "round's outcome), then run artifact add --replace. It is final once the stage completes: " +
-            'never edit it afterwards.'
+          ? ' pr.md is already registered: bring it up to date (its Review section) before ' +
+            'artifact add --replace; it is final once the stage completes.'
           : '') +
         (job.prUrl ? ` The existing PR ${job.prUrl} is updated, never duplicated.` : '');
       plan.commands = [

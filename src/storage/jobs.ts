@@ -719,13 +719,12 @@ export function checkResync(
 
 /**
  * Re-register the current file of an artifact a finished job already registered: only bytes,
- * sha256, and createdAt change, and `artifact.resynced` keeps the previous hash. Identical
- * content is a no-op with no event.
+ * sha256, and createdAt change, and `artifact.resynced` keeps the previous hash. The caller
+ * (`resyncArtifact` in `ops/gates.ts`) returns early on identical content, before any lease.
  */
 export function resyncArtifact(store: Store, id: string, relPath: string, auth: Auth): Artifact {
   return mutateReturning(store, id, auth, (_job, tx, ts) => {
     const { existing, checked } = checkResync(tx, store, id, relPath);
-    if (existing.sha256 === checked.sha256) return { patch: {}, events: [], value: existing };
     const value = upsertArtifact(tx, {
       ...existing,
       bytes: checked.bytes,
