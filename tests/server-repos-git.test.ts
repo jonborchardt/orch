@@ -77,7 +77,6 @@ function expectOneDescribe(row: { args: string }[]) {
   expect(count(row, 'rev-parse --abbrev-ref HEAD')).toBe(1);
   expect(count(row, 'rev-parse --git-common-dir')).toBeLessThanOrEqual(2);
   expect(count(row, 'rev-parse --show-toplevel')).toBeLessThanOrEqual(2);
-  expect(row.length).toBeLessThanOrEqual(12);
 }
 
 it('asks Git each describe question once for a ready row, within 12 runs', () => {
@@ -86,6 +85,7 @@ it('asks Git each describe question once for a ready row, within 12 runs', () =>
   expect(o.rows[0]?.readiness?.status).toBe('ready');
   expect(runs.every((r) => under(clone).includes(r))).toBe(true);
   expectOneDescribe(runs);
+  expect(runs.length).toBeLessThanOrEqual(12);
 });
 
 it('costs two rows exactly the sum of each row, nothing per request on top', () => {

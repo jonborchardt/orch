@@ -263,9 +263,11 @@ export function repoCheckout(
   let commonDir = '';
   for (const p of new Set(paths)) {
     const key = localRepoKey(p);
-    if (key === undefined) continue;
-    [candidate, commonDir] = [p, key];
-    break;
+    if (key !== undefined) {
+      candidate = p;
+      commonDir = key;
+      break;
+    }
   }
   const none = { checkout: null, repo: null, scope: repoScope(identity, null) };
   if (candidate === null) {
