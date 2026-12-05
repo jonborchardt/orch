@@ -7,7 +7,7 @@ import { SvgIcon } from '@mui/material';
 
 const CIRCLE = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z';
 
-export const ICONS = {
+const ICONS = {
   accessibility:
     'M12 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z M5 8.5h14 M12 8.5v6l-3.5 6.5 M12 14.5l3.5 6.5',
   arrow: 'M4 12h16 M14 6l6 6-6 6',
