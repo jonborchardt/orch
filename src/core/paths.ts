@@ -110,6 +110,19 @@ export function databasePath(paths: RuntimePaths = runtimePaths()): string {
   return join(paths.data, 'orch.sqlite');
 }
 
+/**
+ * Archive `openStoreWithBackup` (ops/backup.ts) writes before a schema migration. The process id
+ * keeps processes that upgrade at the same moment from colliding.
+ */
+export function preMigrationBackupPath(
+  paths: RuntimePaths = runtimePaths(),
+  now: Date = new Date(),
+  pid: number = process.pid,
+): string {
+  const stamp = now.toISOString().replace(/[:.]/g, '-');
+  return join(paths.data, 'backups', `pre-migration-${stamp}-${String(pid)}.tar.gz`);
+}
+
 /** Lock held by the one `orch verify` running checks for this runtime home. */
 export function verifyLockPath(paths: RuntimePaths = runtimePaths()): string {
   return join(paths.data, 'verify.lock');

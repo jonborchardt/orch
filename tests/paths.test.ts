@@ -3,7 +3,13 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { findProjectRoot, installRoot, packageInfo, runtimePaths } from '../src/core/paths.ts';
+import {
+  findProjectRoot,
+  installRoot,
+  packageInfo,
+  preMigrationBackupPath,
+  runtimePaths,
+} from '../src/core/paths.ts';
 
 describe('runtimePaths', () => {
   it('honours ORCH_HOME override on any platform', () => {
@@ -41,6 +47,15 @@ describe('runtimePaths', () => {
   it('uses XDG dirs on Linux', () => {
     expect(runtimePaths({}, 'linux', '/home/u').config).toBe(join('/home/u', '.config', 'orch'));
     expect(runtimePaths({ XDG_DATA_HOME: '/d' }, 'linux', '/home/u').data).toBe(join('/d', 'orch'));
+  });
+});
+
+describe('preMigrationBackupPath', () => {
+  it('is a per-process, timestamped file under backups/ with no character Windows refuses', () => {
+    const paths = runtimePaths({ ORCH_HOME: '/x/orch' }, 'linux', '/home/u');
+    expect(preMigrationBackupPath(paths, new Date('2026-12-05T08:09:10.123Z'), 42)).toBe(
+      join('/x/orch', 'backups', 'pre-migration-2026-12-05T08-09-10-123Z-42.tar.gz'),
+    );
   });
 });
 

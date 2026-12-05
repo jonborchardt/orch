@@ -835,6 +835,30 @@ jobs whose worktree is gone need it again before they can continue.
 A backup on the same disk does not survive that disk failing: copy the archive to another drive
 or machine. Archives are built in memory, which suits the usual size of a data directory.
 
+### Upgrades and rollbacks
+
+The first `orch` command after an upgrade that changes the schema takes a backup before it
+migrates: the same validated archive, written to
+`<data>/backups/pre-migration-<UTC time>-<pid>.tar.gz`. A new database, or one with nothing to
+migrate, takes none. If the backup fails the command exits 1 and no migration is applied; the
+message names the cause, the database, and the archive it meant to write. When the cause is a
+registered artifact that is missing or was edited, put the file back, or run
+`orch job artifact resync <id> <path>` with the previous orch build (this build cannot open the
+database until the backup succeeds). Nothing prunes `backups/`: each schema upgrade adds one
+archive (several commands started at the same moment may each add one), so delete old ones by
+hand.
+
+A database whose schema is newer than the installed orch is refused on open (exit 1, "created by
+a newer orch", naming the unknown migrations) before anything is written. There are no down
+migrations. To roll back, install the older build, move the data directory aside, and restore the
+pre-migration archive into the empty one:
+
+```sh
+orch backup restore <old-data>\backups\pre-migration-<UTC time>-<pid>.tar.gz
+```
+
+Work recorded after that archive was taken is not in it. Otherwise, upgrade orch again.
+
 ## Email reports
 
 Optional. Put SMTP settings in `<config>/mail.env` (see

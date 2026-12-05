@@ -444,6 +444,8 @@ counts come from Claude Code's undocumented transcript format (the dashboard's U
 `orch backup create <file>` archives the database, artifacts, and ticket assets into one
 `.tar.gz`; `orch backup restore <file> [--data-dir <dir>]` puts them back into an empty data
 directory. Worktrees, repositories, runner state, logs, and configuration are not included.
+An upgrade that changes the schema first writes such an archive to `<data>/backups/` (never
+pruned), and a database newer than the installed orch is refused.
 Details: [docs/operations.md](docs/operations.md#backup-and-restore).
 
 ## Documentation
