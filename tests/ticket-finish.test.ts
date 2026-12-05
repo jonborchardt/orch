@@ -10,15 +10,23 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { OwnershipError, ValidationError, WorkflowError } from '../src/core/errors.ts';
 import { jobArtifactDir } from '../src/core/paths.ts';
-import { markdownSection, pickBoxes, tickBoxes } from '../src/core/tickets.ts';
+import {
+  markdownSection,
+  pickBoxes,
+  postMergeItems,
+  tickBoxes,
+  unaccountedItems,
+} from '../src/core/tickets.ts';
 import {
   addTicket,
   finishLines,
+  finishOptions,
   listTickets,
   showTicket,
   ticketAction,
   ticketHistory,
 } from '../src/ops/tickets.ts';
+import { home } from '../src/server/home.ts';
 import { createJob } from '../src/storage/jobs.ts';
 import { artifacts, jobs } from '../src/storage/schema.ts';
 import { allTickets, splitTicket, ticketLifecycle } from '../src/storage/tickets.ts';
@@ -236,6 +244,7 @@ describe('finish view', () => {
       prUrl: PR,
       remaining: ['one', 'two', 'three'],
       knownGaps: null,
+      steps: [null, null, null],
     });
 
     // Known gaps come from the registered build.md only.
@@ -279,5 +288,118 @@ describe('finish view', () => {
       'They are done, close: http://127.0.0.1:4777/#/tickets/0218?finish=close (or orch ticket done 0218 --tick-all)',
       'Rework: http://127.0.0.1:4777/#/tickets/0218?finish=rework (or orch ticket reopen 0218)',
     ]);
+  });
+});
+
+describe('a box that is a step after the merge (ticket 0374)', () => {
+  const DECISION =
+    '# Decision\n\n## Ticket checklist\n\n' +
+    '- [ ] one — post-merge step: run `orch install`\n' +
+    '- [ ] two — post-merge step:   \n' +
+    '- [ ] three — not built: out of scope\n\n## Rationale\n\n- [ ] four — post-merge step: no\n';
+  const GAPS = '# Build\n\n## Known gaps\n\n- [ ] two — post-merge step: mail support\n';
+  /** Register `path` for the merged job with `text`, as `orch job artifact add` leaves it. */
+  const register = (jobId: string, path: string, text: string) => {
+    const dir = jobArtifactDir(jobId, store.paths);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, path), text);
+    store.db
+      .insert(artifacts)
+      .values({
+        jobId,
+        stage: 'build',
+        path,
+        bytes: text.length,
+        createdAt: new Date().toISOString(),
+      })
+      .run();
+  };
+
+  it('postMergeItems reads the marked lines of one section; they still account for their box (AC13)', () => {
+    expect(postMergeItems(DECISION)).toEqual([{ item: 'one', step: 'run `orch install`' }]);
+    expect(postMergeItems(GAPS, 'Known gaps')).toEqual([{ item: 'two', step: 'mail support' }]);
+    expect(postMergeItems(GAPS)).toEqual([]);
+    // Approval's checklist gate takes the marker as a not-delivered reason like any other.
+    expect(unaccountedItems('- [ ] one\n- [ ] three\n', DECISION)).toEqual([]);
+    expect(unaccountedItems('- [ ] four\n', DECISION)).toEqual(['four']);
+  });
+
+  it('asks one question when every remaining box is marked, the generic three otherwise (AC14)', () => {
+    const t = merged('Steps left', { body: '- [ ] one\n- [x] code\n- [ ] two\n' });
+    const generic = finishLines(t.id);
+    register(t.jobId, 'decision.md', DECISION);
+    // Box two is not marked yet: nothing changes.
+    expect(showTicket(store, t.id).finish?.steps).toEqual(['run `orch install`', null]);
+    expect(finishLines(t.id, showTicket(store, t.id).finish)).toEqual(generic);
+    expect(showTicket(store, t.id).finishOptions.map((o) => o.label)).toEqual([
+      'Move to a follow-up and close',
+      'They are done, close',
+      'Rework',
+    ]);
+
+    register(t.jobId, 'build.md', GAPS);
+    const detail = showTicket(store, t.id);
+    expect(detail.finish).toMatchObject({
+      remaining: ['one', 'two'],
+      steps: ['run `orch install`', 'mail support'],
+      knownGaps: '- [ ] two — post-merge step: mail support',
+    });
+    expect(detail.finishOptions).toEqual(finishOptions(t.id, detail.finish));
+    expect(detail.finishOptions).toEqual([
+      {
+        finish: null,
+        label: 'Do: run `orch install`, then tick box 1 and close',
+        command: null,
+        item: 'one',
+        recommended: false,
+      },
+      {
+        finish: null,
+        label: 'Do: mail support, then tick box 2 and close',
+        command: null,
+        item: 'two',
+        recommended: false,
+      },
+      {
+        finish: 'close',
+        label: 'Done: tick boxes 1, 2 and close',
+        command: `orch ticket done ${showTicket(store, t.id).ticket.key} --tick-all`,
+        item: null,
+        recommended: true,
+      },
+      expect.objectContaining({ finish: 'split', label: 'Move to a follow-up and close' }),
+      expect.objectContaining({ finish: 'rework', label: 'Rework' }),
+    ]);
+    const key = detail.ticket.key;
+    expect(finishLines(t.id, detail.finish)).toEqual([
+      'Do: run `orch install`, then tick box 1 and close (box: "one")',
+      'Do: mail support, then tick box 2 and close (box: "two")',
+      `Done: tick boxes 1, 2 and close (recommended): http://127.0.0.1:4777/#/tickets/${key}?finish=close (or orch ticket done ${key} --tick-all)`,
+      ...generic.filter((l) => !l.startsWith('They are done')),
+    ]);
+    // Home's Needs you takes the same list.
+    const item = home(store, false).needs.find((n) => n.ref === key);
+    expect(item?.finish.map((f) => [f.label, f.href])).toEqual([
+      ['Do: run `orch install`, then tick box 1 and close', `#/tickets/${key}`],
+      ['Do: mail support, then tick box 2 and close', `#/tickets/${key}`],
+      ['Done: tick boxes 1, 2 and close', `#/tickets/${key}?finish=close`],
+      ['Move to a follow-up and close', `#/tickets/${key}?finish=split`],
+      ['Rework', `#/tickets/${key}?finish=rework`],
+    ]);
+
+    // One box: the singular. The existing `close` finish does the ticking.
+    const one = merged('One step', { body: '- [ ] one\n' });
+    register(one.jobId, 'decision.md', DECISION);
+    expect(showTicket(store, one.id).finishOptions[1]?.label).toBe('Done: tick box 1 and close');
+    expect(ticketAction(store, one.id, { action: 'done', tickAll: true }).status).toBe('done');
+  });
+
+  it('a fast job marks nothing: its boxes keep the generic options', () => {
+    const t = merged('Fast', { body: '- [ ] two\n' });
+    store.db.update(jobs).set({ mode: 'fast' }).where(eq(jobs.id, t.jobId)).run();
+    register(t.jobId, 'build.md', GAPS);
+    const detail = showTicket(store, t.id);
+    expect(detail.finish?.steps).toEqual([null]);
+    expect(finishLines(t.id, detail.finish)).toEqual(finishLines(t.id));
   });
 });

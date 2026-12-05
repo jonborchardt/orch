@@ -205,6 +205,25 @@ session as a notice in `orch factory next`. A fast job refuses a `resume` to a s
 visits (exit 1): escalate again with valid choices or none. Leave `--choice` out when the question
 has no such answers.
 
+Every escalation of a job with a ticket, at any stage, also carries a brief the person reads in
+the mail, the dashboard, `orch job show`, and `orch status`: what the ticket asked, each of its
+boxes with a status, why the job stopped, and the choices, the first one marked recommended. So
+put the answer you recommend first. `--box` is optional: pass
+`--box "<n>:<met|not-met|cannot>=<evidence>"` for each unticked box this session assessed (`n`
+numbers the ticket's unticked boxes in body order, as `orch ticket split` does; `cannot` means
+the factory cannot do it, such as a manual exercise or a person's decision), with the evidence in
+one line. A box you did not assess shows as `not-assessed`; never guess one.
+
+Five more `--choice` kinds decide the job's ticket, with no suffix: `close` (the ticket is done;
+the boxes recorded `met` are ticked), `split` (done, and every unticked box not `met` moves to a
+follow-up ticket the queue runs), `split:hold` (the same, the follow-up held as a question for a
+person), `drop` (the ticket is dropped), and `question` (the ticket goes back to the queue as a
+question no controller runs). Each ends the job. These ticket decisions appear without being
+recorded: every needs-human job whose ticket is in progress offers them after its other choices,
+and a person answers one on the dashboard or with `orch job answer <job> <n>`. Record one with
+`--choice` only to give it your own label and put it first, for example
+`--choice "split=Close 0371: the code is in, the manual run moves to a follow-up"`.
+
 ### Launching an agent
 
 Use the harness's subagent tool (Claude Code: the `Agent` tool with `subagent_type` set to the
@@ -270,6 +289,14 @@ Launch `factory-spec-challenger` as its own fresh subagent, never the spec write
 yourself, and give it the request, not your summary of the spec. `orch` refuses to leave `spec`
 without a `VERDICT: PASS` bound to the registered `spec.md`.
 
+When the spec writer reports that the request cannot be met by a change to the repository (a
+manual exercise, a decision only a person can make) or is partly or wholly met already, do not
+specify code for it. Escalate with one `--box` per box it assessed, carrying its status and
+evidence, and the ticket decision it recommends as the first `--choice` (`close` when every box
+is met, `split` or `split:hold` when some remain for a person, `question` when a person must
+decide, `drop` when nothing is wanted); never only `resume:spec`, which would send the same
+request round again.
+
 ### Simplify stage
 
 Every completed build (first build, review rework, CI repair, base-integration rework) goes
@@ -327,7 +354,10 @@ verified merge and a follow-up that depends on it becomes ready. A box the appro
 `- [ ] <item> — does not apply: <why>` (the PR shows its condition false or its branch not taken)
 leaves the same way: remove it from the body in that `orch ticket edit` and run
 `orch ticket note <key> "<item>: does not apply: <why>"`; `complete` is refused while it is still
-unchecked in the body or that note is missing. Then complete and follow the
+unchecked in the body or that note is missing. A box marked
+`- [ ] <item> — post-merge step: <step>` stays in the body like any not-delivered box (copy the
+reason with `orch ticket note` as usual): after the merge `orch` asks the person one question for
+it instead of the generic finish menu. Then complete and follow the
 `pr` stage commands.
 `REWORK-BUILD` (the code is less than the spec) or `REWORK-SPEC` (the spec is less than the
 request) is a scope gap, which is rework, not a human decision: run

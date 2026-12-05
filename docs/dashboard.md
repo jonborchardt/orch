@@ -93,7 +93,8 @@ merged and whose blocker is the controller's `runner.stopped` with a code `perso
 step for (for example `workflow-changed`), with that step; every unfinished job that may
 `accept-policy` (`policyDrift`); and every `in-progress` ticket no unfinished job works on, with
 `awaiting integration`, `merged, not closed`, or `in progress` from its newest job, plus the
-`?finish=` links when its PR merged with boxes left. Empty, it reads "Nothing needs you." The
+`finishOptions` entries when its PR merged with boxes left (a `?finish=` link per way to finish;
+a step after the merge links to the ticket page). Empty, it reads "Nothing needs you." The
 Factory status box and Installed build warning above it are the shared ones every section except
 the Tour shows.
 When `orch ui` starts, the server records the modification time of `web/dist/index.html`; while
@@ -769,6 +770,16 @@ per choice labelled with its label (plain text) beside its effect line; the firs
 Opening a `?choose=<n>` link shows the page with choice n's confirm dialog open; it posts nothing,
 and an out-of-range, unavailable, or no longer offered choice opens no dialog (decision
 2026-11-26-choose-link-opens-a-confirm).
+The same view carries the `brief` (`JobDetailView.brief`): the ticket's key and title, every box
+of the ticket with its status (`met`, `not-met`, `cannot`, `not-assessed`) and evidence, and the
+recorded reason. The block shows it between the sentence and the buttons, as `Asked:`, the boxes,
+and `Why:`, and marks the first choice "(recommended)"; the text surfaces print the same fields
+through `briefLines`. While the job's ticket is in progress, the choices end with the ticket
+decisions (`close`, `split`, `split:hold`, `drop`, `question`), recorded or not; each maps to
+Cancel, carries a `command` (`orch job answer <job> <n>`), and its confirm adds a sentence saying
+what the ticket becomes (`effect`, which names the ticket). One whose ticket is no longer in
+progress is listed as not available (decision
+[2026-12-05-escalation-brief-and-ticket-dispositions](decisions/2026-12-05-escalation-brief-and-ticket-dispositions.md)).
 Under the buttons one line, `afterAction`, says what happens after an answer: "the controller
 continues it" only while a queue-mode `orch start` runs, its repository filter covers the job, and
 its session passed the job's ticket over as an escalation (`controllerContinues` in
@@ -941,8 +952,13 @@ Each post carries the revision on screen; a refusal (409) is shown, the ticket i
 and nothing is retried. `#/tickets/<id>?finish=split|close|rework`, the link the controller’s
 stop line and the status mail print per option, shows the page with that confirm open and posts
 nothing; any other value, or a ticket with nothing to finish, opens no dialog (decision
-2026-11-27-finish-a-merged-ticket). The merged job’s own page shows the same boxes and known
-gaps with a link to the ticket. **Edit** turns the title, priority, type,
+2026-11-27-finish-a-merged-ticket). The buttons are the server's `finishOptions` (the same list
+the mail, Home, and the controller's next step use), each `split` option getting the Hold button
+beside it. When every remaining box is marked as a step after the merge, the section lists each
+`Do: <step>, then tick box N and close` line with its box, and the first button is
+**Done: tick box N and close** (the `close` confirm). The merged job’s own page shows the same
+boxes and known gaps, then the same options, each way to finish linking to its confirm on the
+ticket page. **Edit** turns the title, priority, type,
 area, effort, and the Markdown description into one form with Save and Cancel; Save sends a
 single `edit` with only the fields that changed and the revision the form was opened at. The
 description is rendered with the dashboard's Markdown subset; task items (`- [ ]`, `- [x]`) show

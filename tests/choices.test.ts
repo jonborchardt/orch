@@ -303,7 +303,11 @@ describe('needsHuman: what is needed, each choice with its effect (ticket 0174)'
     // No policy drift and no CI verdict to close out: those two are listed, not linked.
     expect(links.map((c) => c.link === null)).toEqual([false, false, false, true, true]);
     expect(v.needed).not.toContain('Close out');
-    expect(choiceLine(links[3] ?? { label: '', effect: '', link: null })).toBe(
+    expect(
+      choiceLine(
+        links[3] ?? { label: '', effect: '', link: null, recommended: false, command: null },
+      ),
+    ).toBe(
       'Close out: the job is closed as delivered without a CI verdict; nothing is merged. (not available now)',
     );
     expect(needsHuman(store, { ...getJob(store.db, id), stage: 'build' })).toBeNull();

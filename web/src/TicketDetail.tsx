@@ -272,13 +272,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export const FINISH_OPTIONS = ['split', 'close', 'rework'] as const;
 export type FinishOption = (typeof FINISH_OPTIONS)[number];
 
-/** The buttons of that section: label, the confirm it opens, and whether "Hold for a person" starts ticked. */
-const FINISH_BUTTONS: readonly (readonly [string, FinishOption, boolean])[] = [
-  ['Move to a follow-up and close', 'split', false],
-  ['Hold a follow-up for a person and close', 'split', true],
-  ['They are done, close', 'close', false],
-  ['Rework', 'rework', false],
-];
+/** The label of the second button a split option gets: the same confirm with "Hold for a person" ticked. */
+const HOLD_LABEL = 'Hold a follow-up for a person and close';
 
 /** Each confirm's title (given the ticket key) and the label of its confirming button. */
 const FINISH_TEXT: Record<FinishOption, { title: (key: string) => string; confirm: string }> = {
@@ -665,20 +660,37 @@ export function TicketDetail({
             merged, but {String(boxCount)} box(es) are not ticked, so the ticket stays in progress.
           </Typography>
           <Remaining finish={left} />
+          {/* The server's `finishOptions`: a step after the merge is text, a way to finish a button. */}
+          <Box component="ul" sx={{ my: 0.5, pl: 3 }} data-testid="finish-steps">
+            {detail.finishOptions.flatMap((o) =>
+              o.finish === null
+                ? [
+                    <li key={o.label}>
+                      {o.label} (box: “{o.item}”)
+                    </li>,
+                  ]
+                : [],
+            )}
+          </Box>
           <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, flexWrap: 'wrap' }}>
-            {FINISH_BUTTONS.map(([label, option, held]) => (
-              <Button
-                key={label}
-                variant="outlined"
-                color="inherit"
-                disabled={busy}
-                onClick={() => {
-                  openFinish(option, held);
-                }}
-              >
-                {label}
-              </Button>
-            ))}
+            {detail.finishOptions.flatMap((o) => {
+              const option = o.finish;
+              if (option === null) return [];
+              const held = option === 'split' ? [false, true] : [false];
+              return held.map((hold) => (
+                <Button
+                  key={hold ? HOLD_LABEL : o.label}
+                  variant={o.recommended ? 'contained' : 'outlined'}
+                  color="inherit"
+                  disabled={busy}
+                  onClick={() => {
+                    openFinish(option, hold);
+                  }}
+                >
+                  {hold ? HOLD_LABEL : o.label}
+                </Button>
+              ));
+            })}
           </Stack>
         </Alert>
       )}

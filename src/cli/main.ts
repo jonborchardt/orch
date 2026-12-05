@@ -174,6 +174,7 @@ export async function main(argv: string[]): Promise<number> {
         replace: bool,
         by: str,
         choice: { type: 'string', multiple: true },
+        box: { type: 'string', multiple: true },
         // job wait
         on: { type: 'string', multiple: true },
         // job notice
@@ -285,6 +286,15 @@ export async function main(argv: string[]): Promise<number> {
       }
       case 'job': {
         const result = await withStore(json, (store) => runJob(store, rest, o));
+        if (rest[0] === 'show' && !json) {
+          // The brief of a waiting job leads, as lines; the key/value dump follows without it.
+          const { needsHuman: view, ...detail } = result as {
+            needsHuman?: { needed: string; text: string[] };
+          };
+          if (view !== undefined) console.log([view.needed, ...view.text, ''].join('\n'));
+          print(detail, json);
+          return 0;
+        }
         if (rest[0] !== 'merge') {
           print(result, json);
           return 0;

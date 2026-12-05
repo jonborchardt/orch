@@ -68,7 +68,13 @@ shows a box's condition is false or its branch was not taken (one side of an eit
 `- [ ] <item> — does not apply: <why>` (exactly `does not apply:`, then a non-empty why); the
 coordinator removes the box from the ticket and runs
 `orch ticket note <key> "<item>: does not apply: <why>"`, so the ticket closes on its merge. Never use it for work left undone: that is a
-plain `- [ ] <item> — <reason>` or a deferral. Any other wording keeps the box and the ticket
+plain `- [ ] <item> — <reason>` or a deferral. When a box is something a person does once the PR
+is merged (run an installer, flip a setting, exercise the feature by hand), and the code for it is
+complete, write `- [ ] <item> — post-merge step: <step>` (exactly `post-merge step:`, then the
+exact commands or clicks as the step, such as ``run `orch install`, then `/factory` on a ticket``).
+The box stays on the ticket; after the merge the person is asked one question, "Done: tick the
+box and close", with that step shown, instead of the generic menu. It is never for undone work:
+a box whose code is missing is a plain reason, a deferral, or a `REWORK-*`. Any other wording keeps the box and the ticket
 stays open. Write `none` when there is no ticket or no box.
 
 A follow-up an agent files (`orch ticket add --from-job <job>`) runs only as orch decides: a `bug`

@@ -665,8 +665,12 @@ failure the skill escalated. End to end:
 5. Continue: `orch do <ticket>` runs the same job from the chosen stage; `orch start` afterwards
    goes on with the queue.
 
-A Cancel returns the job's ticket to open, so the controller gives it a new job on its next pass;
-`orch ticket drop <id>` closes it instead.
+A Cancel returns the job's ticket to open, so the controller gives it a new job on its next pass.
+To decide the ticket instead, answer one of the ticket decisions every needs-human job on an
+in-progress ticket offers, on the dashboard or with `orch job answer <job> <n>` (`orch job show
+<job>` prints the brief and each choice with its number): close it as done, close it and move its
+open boxes to a follow-up, drop it, or turn it into a question. The job is cancelled and the
+ticket decided in one write ([workflow.md](workflow.md)).
 
 ## Recovery budgets
 
