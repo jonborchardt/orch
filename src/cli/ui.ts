@@ -5,8 +5,8 @@ import { isatty } from 'node:tty';
 
 import { UsageError } from '../core/errors.ts';
 import { DEFAULT_PORT, webDistDir } from '../core/paths.ts';
+import { openStoreWithBackup } from '../ops/backup.ts';
 import { startServer } from '../server/http.ts';
-import { openStore } from '../storage/client.ts';
 
 export interface UiOptions {
   port?: string;
@@ -59,7 +59,7 @@ export async function runUi(o: UiOptions): Promise<number> {
       throw new UsageError('--port must be an integer from 0 to 65535 (0 picks a free port)');
     }
   }
-  const store = openStore();
+  const store = openStoreWithBackup();
   const running = await startServer({ store, port });
   console.log(`orch dashboard: ${running.url}`);
   console.log(`database: ${store.file}`);

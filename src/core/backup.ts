@@ -219,14 +219,26 @@ export function artifactMismatches(
   return out;
 }
 
-/** Refuse a snapshot that recorded migrations this installation does not ship. */
+/**
+ * Refuse a snapshot that recorded migrations this installation does not ship. With `database`,
+ * the refusal is worded for opening that live database instead of restoring an archive.
+ */
 export function requireKnownMigrations(
   recorded: readonly string[],
   shipped: readonly string[],
+  database?: string,
 ): void {
   const known = new Set(shipped);
   const unknown = recorded.filter((m) => !known.has(m));
   if (unknown.length) {
+    if (database !== undefined) {
+      throw new ValidationError(
+        `The database at ${database} was created by a newer orch: it has migrations this ` +
+          `installation does not know (${unknown.join(', ')}). Nothing was changed. Upgrade orch, ` +
+          'or restore a pre-migration backup (backups/ in the data directory) into an empty data ' +
+          'directory with this build: orch backup restore <file> --data-dir <dir>.',
+      );
+    }
     throw new ValidationError(
       `This backup was created by a newer orch: its database has migrations this installation ` +
         `does not know (${unknown.join(', ')}). Upgrade orch, then restore again.`,

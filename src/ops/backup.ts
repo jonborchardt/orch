@@ -45,12 +45,15 @@ import {
   installRoot,
   migrationsDir,
   packageInfo,
+  preMigrationBackupPath,
   type RuntimePaths,
+  runtimePaths,
+  shippedMigrations,
   verifyLockPath,
 } from '../core/paths.ts';
 import { decodeTar, encodeTar } from '../core/tar.ts';
 import { inspectSnapshot, snapshotDatabase, type SnapshotFacts } from '../storage/backup.ts';
-import { openStore } from '../storage/client.ts';
+import { openStore, type Store } from '../storage/client.ts';
 import { workerStatus } from './recover.ts';
 import { controllerPid } from './runner-state.ts';
 import { sleep, verifyLockHolder } from './verify-lock.ts';
@@ -236,10 +239,15 @@ const total = (rows: Record<string, number>) => Object.values(rows).reduce((a, b
 export function createBackup(
   paths: RuntimePaths,
   target: string,
-  opts: { force?: boolean | undefined; hooks?: BackupHooks | undefined } = {},
+  opts: {
+    force?: boolean | undefined;
+    hooks?: BackupHooks | undefined;
+    /** orch chose the target itself (the pre-migration backup): the data directory is allowed. */
+    internal?: boolean | undefined;
+  } = {},
 ): BackupResult {
   const out = resolve(target);
-  refuseOutput(out, paths);
+  if (!opts.internal) refuseOutput(out, paths);
   if (existsSync(out)) {
     if (statSync(out).isDirectory())
       throw new ValidationError(`Backup path is a directory: ${out}`);
@@ -324,6 +332,33 @@ export function createBackup(
   }
 }
 
+/**
+ * How every command opens the database: when an existing database lacks shipped migrations, a
+ * validated backup is written under `<data>/backups/` before any is applied. A failed backup
+ * fails the open with nothing migrated (decision 2026-12-05-backup-before-migration).
+ */
+export function openStoreWithBackup(
+  paths: RuntimePaths = runtimePaths(),
+  migrations: string = migrationsDir(),
+  hooks?: BackupHooks,
+): Store {
+  const file = databasePath(paths);
+  return openStore(paths, file, migrations, () => {
+    const target = preMigrationBackupPath(paths);
+    try {
+      createBackup(paths, target, { internal: true, hooks });
+    } catch (err) {
+      throw new ValidationError(
+        `The database at ${file} needs a schema upgrade, and the backup taken first (${target}) ` +
+          `failed: ${(err as Error).message} No migration was applied and the database is ` +
+          'unchanged. Fix the cause and run the command again. If a registered artifact is ' +
+          'missing or changed, put the file back, or run orch job artifact resync with the ' +
+          'previous orch build: this build cannot open the database until the backup succeeds.',
+      );
+    }
+  });
+}
+
 function nonEmptyDir(p: string): boolean {
   try {
     return readdirSync(p).length > 0;
@@ -360,12 +395,6 @@ function refuseActive(paths: RuntimePaths): void {
     throw new ValidationError(
       `Refusing to restore: orch verify runs for ${paths.data} (PID ${String(holder.pid)}).`,
     );
-}
-
-function shippedMigrations(): string[] {
-  return readdirSync(migrationsDir(), { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name);
 }
 
 export function restoreBackup(

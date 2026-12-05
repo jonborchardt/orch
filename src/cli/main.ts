@@ -4,7 +4,8 @@ import { parseArgs } from 'node:util';
 import { UsageError } from '../core/errors.ts';
 import { runtimePaths } from '../core/paths.ts';
 import { packageInfo } from '../core/paths.ts';
-import { openStore, type Store } from '../storage/client.ts';
+import type { Store } from '../storage/client.ts';
+import { openStoreWithBackup } from '../ops/backup.ts';
 import { BACKUP_HELP, runBackup } from './backup.ts';
 import { CHECKOUT_HELP, runCheckout } from './checkout.ts';
 import { formatChecks, runDoctor } from './doctor.ts';
@@ -124,7 +125,7 @@ const bool = { type: 'boolean' } as const;
  * a stderr line in text mode and never changes the result or exit code.
  */
 async function withStore<T>(json: boolean, fn: (store: Store) => T): Promise<T> {
-  const store = openStore();
+  const store = openStoreWithBackup();
   try {
     const mark = mailWatermark(store);
     try {
