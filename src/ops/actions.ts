@@ -102,6 +102,7 @@ export const CHOICE_ACTIONS: Record<ChoiceKind, DashboardAction> = {
   'accept-policy': 'accept-policy',
   'retrigger-ci': 'retrigger-ci',
   cancel: 'cancel',
+  duplicate: 'cancel',
 };
 
 /**
@@ -139,6 +140,8 @@ function choiceEffect(c: Choice): string {
       return 'the PR is closed and reopened so GitHub runs its checks for the same commit (anyone watching the PR is notified), and the job goes back to ci';
     case 'cancel':
       return 'the job ends for good; its branch and worktree are kept';
+    case 'duplicate':
+      return `the job ends for good and its ticket is closed as a duplicate of ${c.of === undefined ? 'the named ticket' : ticketKey(c.of)}; it will not be run again`;
   }
 }
 
@@ -417,6 +420,8 @@ export interface CancelInput {
   source: ActionSource;
   /** The needs-human choice a dashboard answer took, kept on `job.cancelled`. */
   choice?: ChoiceTaken | undefined;
+  /** A `duplicate` answer: close the job's ticket as a duplicate of this one, not reopen it. */
+  duplicateOf?: number | undefined;
   /** Recorded verbatim on the `job.cancelled` event. */
   reason: string;
   /** Take the job from a session whose lease is still live. */
@@ -452,6 +457,7 @@ export function cancelJob(store: Store, id: string, input: CancelInput): ActionR
         reason: input.reason,
         source: input.source,
         choice: input.choice,
+        duplicateOf: input.duplicateOf,
       });
     },
     input.mode ?? 'session',
@@ -722,11 +728,16 @@ function answer(store: Store, id: string, input: ActionInput): ActionResult {
     },
     (current) => {
       const again = pick(current);
-      if (again.kind !== choice.kind || again.to !== choice.to || again.label !== choice.label) {
+      if (
+        again.kind !== choice.kind ||
+        again.to !== choice.to ||
+        again.of !== choice.of ||
+        again.label !== choice.label
+      ) {
         throw new ValidationError('The job was escalated again with other choices; reload it.');
       }
     },
-    { kind: choice.kind, label: choice.label },
+    choice,
   );
   const job = getJob(store.db, id);
   if (TERMINAL_STATUSES.includes(job.status)) {
@@ -749,8 +760,12 @@ function runAction(
   id: string,
   input: ActionInput,
   check: (current: Job) => void = () => undefined,
-  choice?: ChoiceTaken,
+  answered?: Choice,
 ): ActionResult {
+  const choice: ChoiceTaken | undefined = answered && {
+    kind: answered.kind,
+    label: answered.label,
+  };
   const by = { source: 'dashboard', choice } as const;
   const before = getJob(store.db, id);
   if (input.action === 'merge' || input.action === 'refresh-pr') {
@@ -815,6 +830,8 @@ function runAction(
       force: input.force,
       mode: 'dashboard',
       check,
+      // Only a `duplicate` choice carries a ticket (`parseChoices`).
+      duplicateOf: answered?.of,
       ...by,
     });
   }

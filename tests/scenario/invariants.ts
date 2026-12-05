@@ -96,7 +96,11 @@ export function unansweredEscalation(
   job: Job,
   choices: readonly Choice[] | null,
 ): Violation | null {
-  if (job.stage !== 'needs-human' || choices?.some((c) => c.kind !== 'cancel')) return null;
+  if (
+    job.stage !== 'needs-human' ||
+    choices?.some((c) => c.kind !== 'cancel' && c.kind !== 'duplicate')
+  )
+    return null;
   return {
     invariant: INVARIANTS.I3,
     subject: job.id,
