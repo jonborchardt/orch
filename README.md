@@ -231,7 +231,7 @@ plan reports `policy.authorization: required`, and a human accepts or rejects th
 dashboard. A repository with no policy cannot pass the gates until one is committed on the base
 branch. Details: [docs/workflow.md](docs/workflow.md#verification-evidence).
 
-A repository whose GitHub CI runs the full suite can add `"authority": "ci"` to `verification` and
+A repository whose GitHub CI runs the full suite as checks the base branch requires can add `"authority": "ci"` to `verification` and
 list only fast checks (typecheck, lint, format, build): the commit then goes to the draft PR and must
 pass CI before review and approval. The default, `local`, keeps today's order and suits a repository
 without CI. Details: [docs/workflow.md](docs/workflow.md#verification-authority). A PR that changes

@@ -3,7 +3,7 @@
  * src/ops/verify.ts), against a temporary repository that carries a real factory.json policy.
  * Shared by the Phase 5B test files.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { COVERAGE_HEADING, coverageLine } from '../src/core/sensitive.ts';
@@ -23,8 +23,17 @@ export const CI_POLICY = {
   verification: { authority: 'ci', commands: POLICY.verification.commands },
 };
 
-/** Make CI_POLICY the baseline on main (before the job starts). */
+/**
+ * Make CI_POLICY the baseline on main (before the job starts). Under `ci` authority GitHub must
+ * require a check on the base branch (`requiredChecksGate`), so the file's `gh` shim, when there
+ * is one, gets classic protection requiring `test`.
+ */
 export function useCiAuthority(clone: string): void {
+  const state = process.env['ORCH_GH_SHIM_STATE'];
+  if (state) {
+    const shim = JSON.parse(readFileSync(state, 'utf8')) as Record<string, unknown>;
+    writeFileSync(state, JSON.stringify({ ...shim, protection: { contexts: ['test'] } }));
+  }
   const text = JSON.stringify(CI_POLICY, null, 2) + '\n';
   if (readFileSync(join(clone, 'factory.json'), 'utf8') === text) return;
   commitFile(clone, 'factory.json', text, 'authority ci');
