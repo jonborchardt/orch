@@ -1284,8 +1284,18 @@ proposed one is accepted. Nothing is invented.
   to decision 39), and review and approve complete only while `ciStatus` is `passing` with
   `ciHead` equal to HEAD. The second pr/ci pass is today's delivery: it integrates the base if it
   moved, pushes (a no-op when nothing changed), reuses the PR, re-reads GitHub for a fresh verdict,
-  and marks the PR ready. The pre-review pr pass and approve never integrate the base. Use it only
-  where required checks on the base branch run the full suite.
+  and marks the PR ready. The pre-review pr pass and approve never integrate the base.
+
+**`ci` needs GitHub-required checks.** Under `ci`, `orch gh ci` takes a verdict only when GitHub
+requires at least one check on the base branch (classic branch protection or a ruleset). When it
+requires none, or the settings cannot be read, the job escalates to `needs-human` on that
+observation with outcome `unconfirmed`, whatever the reported checks say and before any wait,
+re-run, or rework; the stored rollup is `pending` for the head, so review, approval, the merge,
+and `resume --to completed` stay refused. Two ways out: require the full-suite check(s) on the
+base branch on GitHub, then `resume --to ci`; or set `verification.authority` to `local`. orch
+cannot tell whether the required checks run the full suite; that stays the repository's
+responsibility (decision
+[2026-12-05-ci-authority-needs-required-checks](decisions/2026-12-05-ci-authority-needs-required-checks.md)).
 
 One exception carries the CI pass forward: when HEAD is the result of exactly one clean
 `orch worktree integrate` recorded from `ciHead`, review and approve complete for that merge

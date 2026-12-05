@@ -19,11 +19,13 @@ import {
   evaluateChecks,
   mayRetrigger,
   missingRuns,
+  requiredChecksGate,
   RERUNNABLE,
   waitSeconds,
 } from '../core/ci.ts';
 import { ToolError, ValidationError } from '../core/errors.ts';
 import { jobArtifactDir } from '../core/paths.ts';
+import { authorityOf } from '../core/verification.ts';
 import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
 import { describeRepo } from '../git/repo.ts';
 import { git } from '../git/run.ts';
@@ -71,7 +73,7 @@ import { completeCi, deliverableRefusal, deliveryGate } from './gates.ts';
 import { refreshAs, type RefreshResult } from './merge.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
 import { type Tree, worktreeOf } from './tree.ts';
-import { cap } from './verify.ts';
+import { cap, effectivePolicy } from './verify.ts';
 
 /** The job's worktree, inspected once (worktreeOf checks that the job branch is checked out). */
 function requireWorktree(job: Job): Tree & { branch: string } {
@@ -314,8 +316,17 @@ export interface CiReconcileResult {
    * `base-failing`: every culprit check fails on the base tip too; the job waits in ci for a
    * green base, nothing is spent and no person is needed. `dropped`: the head has no checks though
    * the repository has PR-triggered CI, and the one automatic re-trigger did not help or failed.
+   * `unconfirmed`: under `ci` authority the base branch has no required checks orch could confirm
+   * (`requiredChecksGate`); the job escalates whatever the reported checks say.
    */
-  outcome: CiEvaluation['outcome'] | 'outdated' | 'closed' | 'merged' | 'base-failing' | 'dropped';
+  outcome:
+    | CiEvaluation['outcome']
+    | 'outdated'
+    | 'closed'
+    | 'merged'
+    | 'base-failing'
+    | 'dropped'
+    | 'unconfirmed';
   ciStatus: CiStatus;
   evaluation: CiEvaluation;
   failures: CiFailure[];
@@ -348,7 +359,14 @@ export interface CiReconcileResult {
 const brief = (c: CiCheck) => ({ name: c.name, status: c.status, conclusion: c.conclusion });
 
 /** Outcomes about the PR or the base, not the head's checks: the rollup records the checks. */
-const NOT_A_VERDICT = new Set<string>(['closed', 'outdated', 'merged', 'base-failing', 'dropped']);
+const NOT_A_VERDICT = new Set<string>([
+  'closed',
+  'outdated',
+  'merged',
+  'base-failing',
+  'dropped',
+  'unconfirmed',
+]);
 const isVerdict = (o: string): o is CiOutcome => !NOT_A_VERDICT.has(o);
 
 export interface BaseRead {
@@ -636,6 +654,11 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
   // A human merged the job's own PR at the worktree HEAD (origin/<branch> may be deleted by now).
   const mergedHere = pr.state === 'MERGED' && foreign === null && head === tree.head;
   let mergedByHuman = false;
+  // Read only for an open, own, current head: the branches before it never ask.
+  const gate =
+    pr.state === 'OPEN' && current
+      ? requiredChecksGate(authorityOf(effectivePolicy(job, tree).policy), configured)
+      : 'confirmed';
 
   if (mergedHere) {
     // Decided before any re-run, rework, or escalation, whatever the checks say. The delivery
@@ -668,6 +691,17 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
       `PR head is ${head.slice(0, 7)}, origin/${tree.branch} is ${remote?.slice(0, 7) ?? 'absent'}, ` +
       `worktree HEAD is ${tree.head.slice(0, 7)}: the branch changed outside the job. ` +
       'A human reconciles it (resume --to pr re-pushes an approved HEAD; resume --to ci re-reads checks).';
+  } else if (gate !== 'confirmed') {
+    // Before any wait, re-run, rework, or completion: the reported checks are not a verdict.
+    outcome = 'unconfirmed';
+    action = 'escalate';
+    reason =
+      (gate === 'unreadable'
+        ? `GitHub's required-check settings for ${job.baseBranch} could not be read`
+        : `GitHub requires no checks on ${job.baseBranch}`) +
+      ', and verification.authority is ci: CI is the only full test run, so orch does not take ' +
+      `the checks that happened to report as the verdict. A human requires the full-suite check(s) on ${job.baseBranch} ` +
+      '(branch protection or a ruleset) and resumes --to ci, or sets verification.authority to local.';
   } else {
     // Required checks that did not pass, and whether re-running their workflow runs could help.
     const culprits = [...evaluation.failed, ...evaluation.infrastructure];
@@ -823,8 +857,11 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
     if (rerun?.error) reason += ` Re-run could not be requested: ${rerun.error}.`;
   }
   // The persisted rollup describes the checks; a closed, outdated, or merged PR still records what
-  // they said.
-  const ciStatus = ciStatusOf(isVerdict(outcome) ? outcome : evaluation.outcome);
+  // they said; except `unconfirmed`, where what they said is not a verdict: always pending.
+  const ciStatus =
+    outcome === 'unconfirmed'
+      ? 'pending'
+      : ciStatusOf(isVerdict(outcome) ? outcome : evaluation.outcome);
 
   recordCi(store, id, {
     ...tok,

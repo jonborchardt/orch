@@ -58,7 +58,8 @@ describe('authority ci: a pre-review pass that does not pass never reaches revie
     const d = toPreReviewCi();
     checks('*', []);
     for (let i = 1; i < CI_GRACE_POLLS; i++) reconcile(d);
-    expect(reconcile(d)).toMatchObject({ outcome: 'none', action: 'escalate' });
+    // The base branch requires `test` (ci authority needs that), so it "never reported".
+    expect(reconcile(d)).toMatchObject({ outcome: 'infrastructure', action: 'escalate' });
     expect(job(d).stage).toBe('needs-human');
     expect(ghCalls('ready')).toHaveLength(0);
   });
