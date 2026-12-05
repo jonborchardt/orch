@@ -10,7 +10,7 @@ The manual path stays and is assembled only from existing commands: a person run
 `/factory <job>` in an interactive Claude session and can talk to that session while the job
 runs. The job is one `orch do` created or stopped, or one started with
 `orch factory start ... --ticket <id>`. Once it is `completed`, the person merges with
-`orch do <ticket>` (`runTicket` merges a completed job) or `orch job merge <job>`.
+`orch do <ticket>` (`runTicket` (now `begin` and `step`, ticket 0350) merges a completed job) or `orch job merge <job>`.
 
 What only dotodo did:
 

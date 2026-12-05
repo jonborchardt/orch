@@ -7,7 +7,7 @@ fourth bounded wait, and
 with the question it asks.
 
 **Decision.** Before a queue session (`orch start`, or `orch resume` of one) ends because no ticket
-is ready, `runQueue` in `src/ops/run.ts` asks the pure rule `waitsFor` in `src/core/retake.ts`
+is ready, `runQueue` (now `runLoop`, ticket 0350) in `src/ops/run.ts` asks the pure rule `waitsFor` in `src/core/retake.ts`
 about every ticket it passed over and `retake` does not take now. The rule names what a ticket
 waits for when that changes without a person:
 

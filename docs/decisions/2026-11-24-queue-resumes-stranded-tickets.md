@@ -1,10 +1,10 @@
 # The queue resumes stranded in-progress tickets before ready ones
 
-**Decision.** Between tickets, `runQueue` in `src/ops/run.ts` first looks at the in-progress
+**Decision.** Between tickets, `runQueue` (now `runLoop`, ticket 0350) in `src/ops/run.ts` first looks at the in-progress
 tickets in its scope, ranked by `orderTickets` as if open, and takes the first one not passed
 over this session whose active job is `pending`, `running`, `failed`, or `interrupted`, not in `needs-human` or
 `completed`, and unowned or past its lease (`stranded`, read from the job row, never from
-`runner.*` events). It continues that job through `runTicket`, the way `orch do` does. Only when
+`runner.*` events). It continues that job through `runTicket` (now `begin` and `step`), the way `orch do` does. Only when
 there is none does it read the ready view. The merge opt-in check and the passed-over set apply
 to both picks, so a stranded ticket that ends again without finishing is passed over once and not
 tried again in the session, across `orch resume` too. How the ticket was taken is

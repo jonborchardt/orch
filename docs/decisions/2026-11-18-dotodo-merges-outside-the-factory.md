@@ -23,3 +23,6 @@ factory job that supersedes the first. `orch` learns of the merge only when the 
 **Superseded 2026-11-20** by `2026-11-20-orch-job-merge.md`. The skill no longer runs `gh` or
 holds merge conditions: it calls `orch job merge`, which enforces them in TypeScript and merges
 only where the repository is opted in. The limit above ("the conditions are prose") is gone.
+
+Note: the `dotodo` skill (`.claude/skills/dotodo`) has since been removed (decision
+2026-11-23-manual-and-autonomous-ticket-runs).

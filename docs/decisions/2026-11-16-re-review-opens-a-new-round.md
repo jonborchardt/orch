@@ -15,5 +15,5 @@ intact without a schema change. The board's previous-round blocking fallback mad
 rework was under review look blocked, so it was removed; the findings stay in the Findings tab.
 
 **Limits.** A session resumed after an escalation mid-review re-runs every reviewer in the new
-round instead of reusing partial verdicts. `rejectedBefore` counts the extra round only if it
+round instead of reusing partial verdicts. `rejectedBefore` (since removed) counts the extra round only if it
 rejected, so a passing re-review spends nothing from `maxRounds`.

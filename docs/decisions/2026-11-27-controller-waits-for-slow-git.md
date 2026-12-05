@@ -9,7 +9,7 @@ neither reads nor writes the timeout memo of the polled list. A lookup that stil
 `CheckoutTimeoutError`, distinct from the `ValidationError` of a missing checkout ("not available
 here") or a wrong target ("another repository"). Nothing is created in any of the three.
 
-The factory controller (`runTicket` in `src/ops/run.ts`) treats that error as the machine's state,
+The factory controller (`runTicket`, now `begin` since ticket 0350, in `src/ops/run.ts`) treats that error as the machine's state,
 not the ticket's: it keeps the same ticket, waits inside its foreground command, and dispatches
 again. `CHECKOUT_WAITS`: 15, 30, 60, then every 120 seconds, at most 30 minutes of waiting in a
 row. Past the bound the run stops resumably with `checkout-timeout` (in `RUN_ENDING_CODES` and
@@ -24,7 +24,7 @@ check (`run.environment()`) runs before any new dispatch.
 
 The dashboard's polled list (`views()`, `listTickets`) is unchanged: 2 seconds per read shared by
 all checkouts, a 60-second memo of timeouts, and a timed-out checkout blocks its tickets, never
-readies them. So is the controller's own ready read in `runQueue`; a ticket it misses is simply not
+readies them. So is the controller's own ready read in `runQueue` (now `runLoop`); a ticket it misses is simply not
 ready on that pass.
 
 **Why.** Right after a merge, removing the worktree keeps the disk busy, and

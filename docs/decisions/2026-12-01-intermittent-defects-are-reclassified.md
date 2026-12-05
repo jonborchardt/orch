@@ -46,6 +46,8 @@ test), 1, 2, or 3.
 | 0232   | mortal-doctrine | e2e `game.spec.ts:78` times out (colour poll at `e2e/canvas.ts:72`) under full-suite load. Failed in `orch verify` run 467, passed in run 468 on the same HEAD, and passed 15/15 with `--repeat-each=3`.                                            | No. 15 isolated runs showed no failure.                                                                                                                        | 1                                                                             |
 | 0255   | mortal-doctrine | `scripts/dev.test.ts`: the exit-code test's 5 s timeout and the 10 s `afterEach` hook fail under extreme load on Windows.                                                                                                                           | No. Load only.                                                                                                                                                 | 1                                                                             |
 
+Paths in mortal-doctrine rows (`e2e/...`, `scripts/dev.test.ts`) are in that repository, not this one.
+
 None of the thirteen met the gate. mortal-doctrine's `factory.json` sets no
 `verification.regression`, so its nine tickets were never asked for a red. orch has had the gate
 only since ticket 0270, after its four were closed.
