@@ -74,12 +74,9 @@ export function inFlightSetting(
   if (mode === 'queue' && repo !== null && scope !== undefined) {
     return { limit: settings[scope] ?? 1, ignored: null };
   }
-  const at2 =
-    mode === 'ticket'
-      ? scope !== undefined && settings[scope] === 2
-        ? [scope]
-        : []
-      : Object.keys(settings).filter((k) => settings[k] === 2);
+  const at2 = Object.keys(settings).filter(
+    (k) => settings[k] === 2 && (mode === 'queue' || k === scope),
+  );
   if (at2.length === 0) return { limit: 1, ignored: null };
   const who = mode === 'ticket' ? 'orch do' : 'a whole-queue controller';
   return {
