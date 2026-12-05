@@ -223,20 +223,74 @@ const covered = (ms: number | null, d: { n: number; of: number }) =>
     ? UNAVAILABLE
     : duration(ms) + (d.n < d.of ? ` (${String(d.n)} of ${String(d.of)})` : '');
 
-const HEADLINE_ROWS: [string, keyof RunsHeadline['definitions'], (h: RunsHeadline) => string][] = [
+const STOPPED = 'runner-stopped';
+interface Cause {
+  name: string;
+  n: number;
+  members?: Record<string, number>;
+}
+/** Count descending, then name ascending, so the order holds across polls. */
+const byCount = (a: Cause, b: Cause) =>
+  b.n - a.n || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+/**
+ * One entry per cause, name left and count right, sorted for display only. At the top level the
+ * `runner-stopped:*` causes sit under one heading, placed by their largest count; it shows no
+ * total, because a job may have several causes.
+ */
+function Causes({ counts, nested = false }: { counts: Record<string, number>; nested?: boolean }) {
+  const rows: Cause[] = [];
+  const stopped: Record<string, number> = {};
+  for (const [name, n] of Object.entries(counts)) {
+    if (!nested && name.startsWith(`${STOPPED}:`)) stopped[name.slice(STOPPED.length + 1)] = n;
+    else rows.push({ name, n });
+  }
+  const members = Object.values(stopped);
+  if (members.length > 0) rows.push({ name: STOPPED, n: Math.max(...members), members: stopped });
+  if (rows.length === 0) return 'None';
+  return (
+    <Box
+      component="ul"
+      sx={{
+        display: nested ? 'block' : 'inline-block',
+        listStyle: 'none',
+        m: 0,
+        p: 0,
+        pl: nested ? 2 : 0,
+      }}
+    >
+      {rows.sort(byCount).map((c) =>
+        c.members ? (
+          <Box component="li" key={`${c.name}:`} sx={{ textAlign: 'left' }}>
+            {c.name}
+            <Causes counts={c.members} nested />
+          </Box>
+        ) : (
+          <Box
+            component="li"
+            key={c.name}
+            sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}
+          >
+            <span>{c.name}</span>
+            <span>{c.n}</span>
+          </Box>
+        ),
+      )}
+    </Box>
+  );
+}
+
+const HEADLINE_ROWS: [
+  string,
+  keyof RunsHeadline['definitions'],
+  (h: RunsHeadline) => React.ReactNode,
+][] = [
   [
     'Unattended rate',
     'unattended',
     (h) => rate(h.unattended.rate, h.unattended.n, h.unattended.of),
   ],
-  [
-    'Interventions by cause',
-    'interventions',
-    (h) =>
-      Object.entries(h.interventions)
-        .map(([cause, n]) => `${cause}: ${String(n)}`)
-        .join(', ') || 'None',
-  ],
+  ['Interventions by cause', 'interventions', (h) => <Causes counts={h.interventions} />],
   ['Time to merge (median)', 'timeToMerge', (h) => covered(h.timeToMerge.medianMs, h.timeToMerge)],
   ['Time to merge (P90)', 'timeToMerge', (h) => covered(h.timeToMerge.p90Ms, h.timeToMerge)],
   [

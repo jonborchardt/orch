@@ -92,11 +92,61 @@ async function mount() {
     </ThemeProvider>,
   );
   const table = await screen.findByRole('table', { name: 'Headline metrics' });
-  return (label: string) => {
-    const row = within(table).getByRole('rowheader', { name: label }).closest('tr');
-    return within(row as HTMLElement).getAllByRole('cell')[0]?.textContent;
-  };
+  return (label: string) => cell(table, label).textContent;
 }
+
+function cell(table: HTMLElement, label: string) {
+  const row = within(table).getByRole('rowheader', { name: label }).closest('tr');
+  return within(row as HTMLElement).getByRole('cell');
+}
+
+/** Each entry of a cause list as [name, count], read from its two separate elements. */
+const entries = (list: Element | null | undefined) =>
+  [...(list?.children ?? [])].map((li) => [...li.children].map((e) => e.textContent));
+
+async function causes(interventions: RunsHeadline['interventions']) {
+  headline = { ...EMPTY, interventions };
+  await mount();
+  const value = cell(
+    screen.getByRole('table', { name: 'Headline metrics' }),
+    'Interventions by cause',
+  );
+  expect(value.textContent).not.toContain(', ');
+  // The outer list comes first; a runner-stopped group nests a second one.
+  const [list] = within(value).getAllByRole('list');
+  if (!list) throw new Error('no cause list');
+  return list;
+}
+
+it('lists each cause with its count, by count descending and then by name', async () => {
+  const list = await causes({ resumed: 12, 'policy-authorized': 3, merge: 12 });
+  expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+  expect(entries(list)).toEqual([
+    ['merge', '12'],
+    ['resumed', '12'],
+    ['policy-authorized', '3'],
+  ]);
+});
+
+it('groups the runner-stopped causes under one heading, placed by their largest count', async () => {
+  const list = await causes({
+    'runner-stopped:ticket-open': 9,
+    resume: 18,
+    'runner-stopped:needs-human': 20,
+    'needs-human': 20,
+  });
+  const top = [...list.children];
+  expect(top.map((li) => li.firstChild?.textContent)).toEqual([
+    'needs-human',
+    'runner-stopped',
+    'resume',
+  ]);
+  expect(entries(top[1]?.querySelector('ul'))).toEqual([
+    ['needs-human', '20'],
+    ['ticket-open', '9'],
+  ]);
+  expect(list.textContent).not.toContain('runner-stopped:');
+});
 
 it('reads Unavailable for every rate and duration of an empty store', async () => {
   const value = await mount();
@@ -120,7 +170,7 @@ it("shows the server's values, and the covered count only for a partly covered m
   headline = POPULATED;
   const value = await mount();
   expect(value('Unattended rate')).toBe('83.9% (130 of 155)');
-  expect(value('Interventions by cause')).toBe('resumed: 12, policy-authorized: 3');
+  expect(value('Interventions by cause')).toBe('resumed12policy-authorized3');
   expect(value('Time to merge (median)')).toBe('2h 0m');
   expect(value('Time to merge (P90)')).toBe('5h 0m');
   expect(value('Repeat build rate')).toBe('25.0% (5 of 20)');
