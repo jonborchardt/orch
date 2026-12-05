@@ -292,9 +292,9 @@ export function ticketTransition(status: TicketStatus, action: LifecycleAction):
  * whether the merged code covered it.
  */
 export function uncheckedItems(body: string): string[] {
-  return [...body.matchAll(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[ \][ \t]*(.*)$/gm)].map((m) =>
-    (m[1] ?? '').trim(),
-  );
+  return checklistItems(body)
+    .filter((b) => !b.ticked)
+    .map((b) => b.item);
 }
 
 /** Every Markdown task item of a ticket body in order, ticked or not, with its text. */

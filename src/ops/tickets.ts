@@ -526,7 +526,7 @@ export function finishOptions(
   const split = way('split', 'Move to a follow-up and close');
   const rework = way('rework', 'Rework');
   const steps = finish?.steps ?? [];
-  if (finish === null || steps.length === 0 || steps.some((s) => s === null)) {
+  if (finish === null || steps.length === 0 || !steps.every((s): s is string => s !== null)) {
     return [split, way('close', 'They are done, close'), rework];
   }
   const numbers = steps.map((_, i) => String(i + 1));
@@ -534,7 +534,7 @@ export function finishOptions(
   return [
     ...steps.map((step, i) => ({
       finish: null,
-      label: `Do: ${step ?? ''}, then tick box ${String(i + 1)} and close`,
+      label: `Do: ${step}, then tick box ${String(i + 1)} and close`,
       command: null,
       item: finish.remaining[i] ?? '',
       recommended: false,
