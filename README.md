@@ -1,51 +1,103 @@
 # orch
 
-**A local software factory for Claude Code.** Unattended, not unchecked: `orch` works the one
-ticket queue of all your repositories without supervision, has independent Claude Code sessions
-specify each ticket, build it in its own Git worktree, and review it, and merges only the changes
-it has proven. What stops a wrong merge:
+**Give Claude Code a backlog. Get verified merges.** `orch` takes a backlog of small tickets
+from the one queue of all your repositories through to verified merges on those where you enabled
+unattended merge. For each ticket, independent Claude Code sessions write a spec, build it in its
+own Git worktree, and review it. `orch` runs your repository's committed checks itself, waits for
+GitHub's required checks on the exact PR head, merges that head, and records a receipt of what it
+checked.
 
-- **Stages enforced in code.** A one-shot CLI over one SQLite database decides which of eight
-  stages, `spec` to `completed`, is legal next and validates every artifact; Claude Code changes
-  state only through it ([docs/workflow.md](docs/workflow.md#the-ticket-lifecycle-end-to-end)).
-- **Evidence `orch` executed.** It runs the repository's own committed checks itself and pins the
-  result to the commit; every gate recomputes it instead of taking an agent's word.
-- **An exact-head merge.** GitHub's required checks must pass on the exact PR head; `orch` merges
-  that head only, and a second read of GitHub confirms it.
+Unattended, not unchecked.
+
+**Who it's for:** a solo developer with GitHub repositories, Claude Code signed in, a backlog of
+tractable tickets, and checks they trust. You also need Node.js 24+, Git, and the GitHub CLI
+([Install](#install)).
+
+**Off by default:** auto-merge is off for every repository until you turn it on for that
+repository in your own user config (`orch factory config merge enable`). Without it, `orch` still
+works a ticket up to a ready PR with CI passing, and the merge is yours. One ticket taken to a
+CI-passing PR is a complete first run.
+
+**Try it:** [docs/getting-started.md](docs/getting-started.md) goes from clone to a first ticket
+on one of your repositories. A real run is [below](#a-real-run-ticket-0370-to-pr-296).
 
 It builds itself: as of 2026-11-25, `orch` had merged 117 of this repository's PRs from its
-`factory/` branches, and 120 of its tickets were done.
+`factory/` branches, and 120 of its tickets were done. Of the 155 jobs the controller ran to an
+end on one machine, over this repository and one other, up to 2026-11-29 02:15 UTC, 130 ended in
+a verified merge with no person stepping in (`orch metrics --until 2026-11-29T02:15:00Z`;
+definition and cut-off in [docs/metrics.md](docs/metrics.md#baseline)).
 
-```mermaid
-flowchart LR
-    A["Tickets"] --> B["Spec, build, verify"] --> C["Review + CI"] --> D["Verified merge"]
-    D -->|"Next ready ticket"| A
+## What orch checks, and what it does not
+
+The evidence is only as good as the repository's checks and its GitHub settings. Four things are
+kept apart:
+
+- **What `orch` executes.** The workflow: a one-shot CLI over one SQLite database decides which of
+  eight stages, `spec` to `completed`, is legal next and validates every artifact; Claude Code
+  changes state only through it
+  ([docs/workflow.md](docs/workflow.md#the-ticket-lifecycle-end-to-end)). The verification: the
+  checks committed in `factory.json`, pinned to the commit. GitHub's result: the required checks
+  for the exact PR head, which is the only head it merges. The evidence: the recorded merge and
+  its receipt. Details: [What orch automates and enforces](#what-orch-automates-and-enforces).
+- **What agents judge.** The spec, the reviews, and the approval are Claude Code sessions'
+  judgments. `orch` checks that they exist, have the required structure, describe the verified
+  commit, and that reviewers did not edit the code; it cannot check that they are right.
+- **What GitHub enforces.** The base branch's required checks, and its rule that a branch be up to
+  date before it merges. With that rule the receipt says `prevented`; without it, `detected`
+  ([what each means](#a-real-run-ticket-0370-to-pr-296)).
+- **What a person decides.** Turning on unattended merge per repository, merging a PR that
+  changes `.github/workflows/` ([Configure](#configure-a-repository)), and the decisions in
+  [What still needs a human](#what-still-needs-a-human).
+
+## A real run: ticket 0370 to PR #296
+
+The ticket queue is local SQLite, so there is no public ticket page; the public evidence is the
+PR, its checks, and the receipt in its description.
+
+1. **Queue.** Ticket 0370, "Make repository readiness report what orch actually verified", a P2
+   bug in this repository, was filed on 2026-12-05 at 05:02 UTC.
+2. **Job.** The controller (`orch start`) took it and created job `job-2e3aa97b` at 14:55 UTC.
+   Agents wrote the spec and the build; `orch` ran the committed checks (typecheck, lint, format,
+   build) on `45797fc`, which passed as verification run 808, with a regression check red at the
+   base and green at the head.
+3. **PR.** [PR #296](https://github.com/jonborchardt/orch/pull/296) went up as a draft. GitHub's
+   required checks passed on `45797fc`; one review round of six reviewers passed, with no CI
+   repairs.
+4. **Merge.** The controller merged `45797fc` at 15:51:36 UTC and recorded this receipt in the PR:
+
+```text
+Merged head `45797fc953c429e251bcfd29e55650ff32a7cbd8`, merge commit `6df4b2557783e3bbd0365d5b0d8fb6a9083f48e5`, verified: yes
+- Trees match: yes
+Assurance prevented: the base branch required an up-to-date head, so the merged tree was the checked one.
 ```
 
-New here? [docs/getting-started.md](docs/getting-started.md) goes from clone to a first merged
-ticket.
+`prevented` means this repository's `main` requires a PR to be up to date before it merges, so the
+tree GitHub merged is the tree the checks ran on. On a repository without that rule the receipt
+says `detected`: the base could have moved between the check and the merge, and `orch` found out
+afterwards by comparing trees; a mismatch is recorded as an unverified merge and the ticket stays
+open.
 
-## Who it's for, and who it isn't
+## Who it isn't for
 
-For a developer with several repositories, a backlog, and a Claude plan, but no time to review
-every agent PR. Choose something else for parallel tickets within one repository (`orch` works one
-ticket at a time per repository, two with opt-in CI overlap), live steering (it never messages a running session), a team
-tracker (the queue is local and single-user), other agents or hosts (Claude Code and GitHub only),
-a weak test suite (the evidence is only as good as the checks), or large, ambiguous work (tickets
-must be small enough to specify).
+Choose something else for parallel tickets within one repository (`orch` works one ticket at a
+time per repository, two with opt-in CI overlap), live steering (it never messages a running
+session), a team tracker (the queue is local and single-user), other agents or hosts (Claude Code
+and GitHub only), a weak test suite (the evidence is only as good as the checks), or large,
+ambiguous work (tickets must be small enough to specify).
 
-| category                   | who decides the steps   | who runs the checks        | what stops a wrong merge                  | what runs unattended            |
-| -------------------------- | ----------------------- | -------------------------- | ----------------------------------------- | ------------------------------- |
-| Cloud, tracker, OSS agents | the agent               | the agent, then CI         | branch protection and human review        | one task, up to a PR            |
-| Claude Code, worktree GUIs | the person and agent    | the agent                  | human review                              | the sessions a person watches   |
-| Spec frameworks            | a written procedure     | the agent                  | human review                              | one feature's steps             |
-| Review bots                | (comment only)          | an LLM reading the diff    | a person acting on comments               | a review per PR                 |
-| Merge queues               | (merge only)            | CI, on the merged result   | the queue's test of the merged result     | merging approved PRs            |
-| Gas Town                   | agents, from procedures | the merging agent          | the merging agent's judgement             | a daemon and supervising agents |
-| AO                         | an orchestrating agent  | GitHub                     | a person asks for each merge              | many sessions, under a daemon   |
-| `orch`                     | code                    | `orch`, pinned to a commit | code: exact-head merge, verified evidence | a backlog, drained to merged    |
+| category                   | who decides the steps   | who runs the checks                     | what stops a wrong merge                  | what runs unattended             |
+| -------------------------- | ----------------------- | --------------------------------------- | ----------------------------------------- | -------------------------------- |
+| Cloud, tracker, OSS agents | the agent               | the agent, then CI                      | branch protection and human review        | one task, up to a PR             |
+| Claude Code, worktree GUIs | the person and agent    | the agent, or the person                | human review                              | the sessions a person watches    |
+| Spec frameworks            | a written procedure     | the agent                               | human review                              | one feature's steps              |
+| Review bots                | (comment only)          | an LLM reading the diff                 | a person acting on comments               | a review per PR                  |
+| Merge queues               | (merge only)            | CI, on the merged result                | the queue's test of the merged result     | merging approved PRs             |
+| Gas Town                   | agents, from procedures | the merging agent                       | the merging agent's judgement             | a daemon and supervising agents  |
+| AO                         | an orchestrating agent  | GitHub                                  | a person asks for each merge              | many sessions, under a daemon    |
+| `orch`                     | code                    | `orch`, pinned to a commit, then GitHub | code: exact-head merge, verified evidence | a backlog, to merged if opted in |
 
-Dated, sourced, and per category: [docs/landscape.md](docs/landscape.md).
+Dated (2026-11-20 to 2026-11-25), sourced, marked demonstrated or claimed, and per category:
+[docs/landscape.md](docs/landscape.md).
 
 ## Key capabilities
 
@@ -54,7 +106,8 @@ Dated, sourced, and per category: [docs/landscape.md](docs/landscape.md).
   readiness ([docs/tickets.md](docs/tickets.md)).
 - **Autonomous ticket execution.** `orch start` works the ready queue in the foreground, one
   ticket at a time (one controller per repository may run at once), continuing a stranded
-  in-progress ticket (its job released) before a new one, launching `claude -p "/factory <job>"` for each job.
+  in-progress ticket (its job released) before a new one, launching `claude -p "/factory <job>"`
+  for each job.
 - **Independent review and rework.** A spec challenger, a simplifier, three always-on reviewers
   (security, correctness, code quality) plus three UI reviewers when the diff renders UI, and an
   approver; findings send the job back to build, within a budget.
@@ -130,9 +183,9 @@ flowchart TD
     M -->|"repository not opted in to merging: not-authorized"| H
     M --> O{"Ticket outcome"}
     O -->|"done, or claimed by another process"| N
-    O -->|"needs-human, blocked, refused"| H["Release the job, runner.stopped on it; pass over, report at the end"]
+    O -->|"ticket-local: needs-human, blocked, refused, merge-no-answer, a GitHub refusal that is not transient, one claude failure"| H["Release the job, runner.stopped on it; pass over, report at the end"]
     H --> N
-    O -->|"run-ending: Claude limit or outage, claude failing twice, GitHub down, rebuilt orch, bad factory.json; over one repository, GitHub unreadable or checkout timeout"| X["End the run with the reason; runner.stopped on the job"]
+    O -->|"run-ending: Claude limit or outage, claude failing twice, GitHub failing transiently at merge, rebuilt orch, bad factory.json; over one repository, GitHub unreadable or checkout timeout"| X["End the run with the reason; runner.stopped on the job"]
     O -->|"stopped by orch stop"| Z["Exit; orch resume continues"]
 ```
 
@@ -152,27 +205,24 @@ What the code guarantees (`drive` and `runLoop` in `src/ops/run.ts`):
   passing and stop at `needs-human` / `not-authorized`, with a link to the job's Merge on the
   dashboard; a merge made directly on GitHub is recorded by `orch do <ticket>`; once you enable
   the opt-in, the running session takes the ticket again and merges it;
-- a ticket outcome of `done` continues to the next ready ticket; in queue mode every other
-  outcome that concerns only its ticket (`needs-human`, `claimed`, and any `blocked` or `refused`,
-  for example a merge that left a checklist box open) releases the job, passes the ticket over,
-  and continues; the session takes it again only once its condition changed (a lease released,
-  merging enabled, a decided escalation; the list is in `docs/operations.md`), at most three
-  attempts per ticket per session (tickets that depend on it stay unready; the
-  end-of-session summary lists it with its next step and the exit status is 1); only an outcome
-  that would hit every ticket ends the run with that reason: a Claude limit or outage past the
-  controller's wait, claude failing to start on two tickets in a row, or GitHub failing
-  transiently at merge past the backoff (`endsRun` in `src/core/workflow.ts`); GitHub that
-  cannot be read, or a checkout that does not answer Git, ends a run over that one repository,
-  while `orch start` over every repository leaves that repository alone for the session and goes
-  on; a rebuilt `orch` or an invalid `factory.json` also ends it, resumably, and
-  after a rebuild the controller continues it under the new build in the same terminal;
-  `stopped` ends it as a resumable stop; `orch stop next` ends it before
-  the next ticket, and so does an empty ready queue;
+- a ticket outcome of `done` continues to the next ready ticket; every other outcome does what
+  the table below says (`endsRun` in `src/core/workflow.ts`); a passed-over ticket is taken again
+  only once its condition changed (a lease released, merging enabled, a decided escalation; the
+  list is in `docs/operations.md`), at most three attempts per ticket per session (tickets that
+  depend on it stay unready; the end-of-session summary lists it with its next step and the exit
+  status is 1); `orch stop next` ends the run before the next ticket, and so does an empty ready
+  queue;
 - before an empty queue ends the session, it waits for passed-over tickets that clear without a
   person (CI still running, or a job another session holds), reading CI once per tick, at most 60
   minutes in a row; tickets that wait for a person never hold it (`docs/operations.md`);
 - `orch do <ticket>` runs that one ticket and exits, whatever its outcome;
 - it is not a daemon: nothing keeps running after the command exits.
+
+| effect                                                                                            | ticket outcomes                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| in queue mode, release the job, pass the ticket over, and continue                                | `needs-human`, `claimed`, any `blocked` or `refused` (for example a merge that left a checklist box open), `merge-no-answer`, a `github-refused` that is not transient, a single `claude-failed`                                                                                                                                                                                       |
+| end the run with that reason                                                                      | `usage-limit` or `api-unreachable` (a Claude limit or outage past the controller's wait), `claude-failed` on two tickets in a row, a transient `github-refused` (GitHub failing at merge past the backoff), `orch-rebuilt` and `bad-config` (an invalid `factory.json`), both resumable, the controller continuing under a new build in the same terminal; `stopped`, a resumable stop |
+| end a run over one repository; `orch start` over every repository leaves it alone for the session | `github-unreadable` (GitHub cannot be read), `checkout-timeout` (a checkout that does not answer Git)                                                                                                                                                                                                                                                                                  |
 
 ## Install
 
@@ -234,22 +284,20 @@ plan reports `policy.authorization: required`, and a human accepts or rejects th
 dashboard. A repository with no policy cannot pass the gates until one is committed on the base
 branch. Details: [docs/workflow.md](docs/workflow.md#verification-evidence).
 
-A repository whose GitHub CI runs the full suite as checks the base branch requires can add `"authority": "ci"` to `verification` and
-list only fast checks (typecheck, lint, format, build): the commit then goes to the draft PR and must
-pass CI before review and approval. The default, `local`, keeps today's order and suits a repository
-without CI. Details: [docs/workflow.md](docs/workflow.md#verification-authority). A PR that changes
+A repository whose GitHub CI runs the full suite as checks the base branch requires can add
+`"authority": "ci"` to `verification` and list only fast checks (typecheck, lint, format, build):
+the commit then goes to the draft PR and must pass CI before review and approval. The default,
+`local`, keeps today's order and suits a repository without CI. Details:
+[docs/workflow.md](docs/workflow.md#verification-authority). A PR that changes
 `.github/workflows/` is merged only by a human's click on the dashboard.
 
-The merge opt-in is off by default, per repository, and kept in your own `<config>/factory.json`,
-never in a repository. It decides only whether `orch` merges a verified PR without your click: a
-repository without it is still worked by `orch start` and `orch do`, up to a ready PR with CI
-passing, and the merge is yours (Merge on the dashboard). To keep `orch` off a repository's work,
-leave its tickets `blocked` or drop them. Model overrides, `maxRounds`, `maxCiRepairs`, and the session permissions go in
-the same file (`orch factory config` prints it). `models.<role>` is a model (`opus`, `sonnet`,
-`haiku`, `fable`, `inherit`) or a pool, a non-empty array of distinct ones such as
-`{"builder": ["opus", "fable"]}`: orch draws one model per role when it creates a job, keeps it for
-the whole job, and records it on the job and on every review. You maintain the pools; orch never
-prunes them. The controller's Claude session gets
+The merge opt-in lives in your own `<config>/factory.json`, never in a repository. To keep `orch`
+off a repository's work, leave its tickets `blocked` or drop them. Model overrides, `maxRounds`,
+`maxCiRepairs`, and the session permissions go in the same file (`orch factory config` prints
+it). `models.<role>` is a model (`opus`, `sonnet`, `haiku`, `fable`, `inherit`) or a pool, a
+non-empty array of distinct ones such as `{"builder": ["opus", "fable"]}`: orch draws one model per
+role when it creates a job, keeps it for the whole job, and records it on the job and on every
+review. You maintain the pools; orch never prunes them. The controller's Claude session gets
 `--permission-mode auto` plus an allow-list for `orch`, `git`, `npm`, `npx`, `node`, and `cd`,
 never a permission bypass. A repository whose builder needs other tools (`pnpm`, `cargo`,
 `pytest`) gets them from `"extraAllowedTools"` (every repository) or `"repoAllowedTools"` (keyed by
@@ -308,15 +356,14 @@ controller run, is in [docs/operations.md](docs/operations.md). A job that stops
 itself (`runner.stopped`, next to a `runner.session` event per Claude session); decide a job that
 needs a person on the dashboard, then `orch do <ticket>` continues the same job.
 
-For a small, low-risk ticket you choose, `orch do <ticket> --fast` creates a fast job: one agent
-builds, verifies, and writes `build.md`, then PR, CI, and merge as usual, with no spec, simplify,
-review, or approval. The gates still hold (verification, `build.md`'s HEAD binds delivery, CI,
-merge rules), and a fast build that touches `factory.json`, CI, test configuration, dependencies,
-or disables a test is refused and escalates. Nothing classifies tickets for you, and a fast job
-never turns into a full one: cancel it instead, which reopens the ticket for a new full job
-([docs/workflow.md](docs/workflow.md#fast-jobs)).
+For a small, low-risk ticket you choose (nothing classifies tickets for you),
+`orch do <ticket> --fast` creates a fast job: one agent builds, verifies, and writes `build.md`,
+then PR, CI, and merge as usual, with no spec, simplify, review, or approval. The gates still hold,
+a risky diff is refused and escalates, and a fast job never turns into a full one. Refusals,
+gates, and cancel: [docs/workflow.md](docs/workflow.md#fast-jobs).
 
-Optional email reports when a job needs a person or merged, and of each controller session's end: [docs/operations.md](docs/operations.md#email-reports).
+Optional email reports when a job needs a person or merged, and of each controller session's end:
+[docs/operations.md](docs/operations.md#email-reports).
 
 ## What `orch` automates and enforces
 
@@ -331,9 +378,9 @@ Optional email reports when a job needs a person or merged, and of each controll
   recomputed from HEAD, tree, and policy fingerprint at every gate.
 - Review rounds: security, correctness, and code-quality must all report, against the commit
   `build.md` describes; reviewers are read-only (fingerprint-checked); blocking findings or
-  `CHANGES` return the job to build, until a rejection in round `maxRounds` escalates. Base-integration
-  rework, CI repairs, and a human's resume to build, simplify, or review raise `maxRounds` by one
-  instead of using it up.
+  `CHANGES` return the job to build, until a rejection in round `maxRounds` escalates.
+  Base-integration rework, CI repairs, and a human's resume to build, simplify, or review raise
+  `maxRounds` by one instead of using it up.
 - Delivery: only an approved commit (plus clean base merges) is pushed or counts as delivered; the
   draft PR is created or reused, never duplicated; the job completes only inside `orch gh ci` after
   GitHub reports passing required checks for that exact head on the job's own PR, and `orch` then
@@ -343,9 +390,10 @@ Optional email reports when a job needs a person or merged, and of each controll
 - Merging, where you opted in: `gh pr merge --merge --match-head-commit <ciHead>`, confirmed by a
   second read of GitHub, and only when GitHub's compare says `ciHead` contains the base's current
   tip; a base that moved after CI passed is merged into the branch and the job reopened into `pr`
-  (outcome `base-moved`; at most twice per job, then `base-moving` waits for a person; a job that
-  cannot be reopened is `reopen-refused`); a conflict becomes one re-land job; the ticket closes
-  only on a verified merge with no unchecked checklist item.
+  (outcome `base-moved`; at most twice for an external move and six times for a move made only of
+  `orch`'s own verified merges, then `base-moving` waits for a person; a job that cannot be
+  reopened is `reopen-refused`); a conflict becomes one re-land job; the ticket closes only on a
+  verified merge with no unchecked checklist item.
 - Sensitive changes (tests, CI, dependencies, the policy, and files the policy's commands run
   directly) are labelled and must be named in the consolidated review and the PR body; each
   disabled, removed, or deleted test must also be justified with a reason in the consolidated
@@ -389,9 +437,9 @@ orch status                     # one block per controller
 orch stop --repo ~/src/api      # stop, stop next, and resume take --repo when several exist
 ```
 
-Each still works one ticket at a time (two with CI overlap on for its repository), and a second controller for the same repository (another
-clone or a worktree included) is refused, as is `orch start` for the whole queue while any other
-runs. What changes when two run (decision
+Each still works one ticket at a time (two with CI overlap on for its repository), and a second
+controller for the same repository (another clone or a worktree included) is refused, as is
+`orch start` for the whole queue while any other runs. What changes when two run (decision
 [2026-11-25-one-controller-per-repository](docs/decisions/2026-11-25-one-controller-per-repository.md)):
 
 - Both use one Claude account, so a long run reaches its usage limit sooner; each controller then
@@ -409,23 +457,23 @@ runs. What changes when two run (decision
 
 Each limit is the price of a guarantee ([why](docs/operations.md#intentional-limitations)): one
 ticket (two with CI overlap, opt-in) and one headless `claude -p` session at a time per
-repository, never steered, keeps evidence pinned to each job's own head; no daemon means no hidden state outlives a command; bounded retries and no adoption of
-surviving processes make every stop explicit; GitHub only, through `gh`, gives one source for
-checks and the merge (one automatic re-run per commit, so a run Actions never started costs a repair
-cycle); a loopback-only, single-user dashboard needs no login and cannot start the controller.
+repository, never steered, keeps evidence pinned to each job's own head; no daemon means no
+hidden state outlives a command; bounded retries and no adoption of surviving processes make
+every stop explicit; GitHub only, through `gh`, gives one source for checks and the merge (one
+automatic re-run per commit, so a run Actions never started costs a repair cycle); a
+loopback-only, single-user dashboard needs no login and cannot start the controller.
 
 Still open: the base can move between the compare read and `gh pr merge` (`--match-head-commit`
-pins only the head), and orch does not close that window. It detects it after the fact: once GitHub
-confirms a merge, orch compares the merge commit's tree with the verified head's tree, and a
-mismatch (or a commit it cannot read) is recorded as an unverified merge, the ticket stays open, and
-the controller reports `unverified-merge`. GitHub's "require branches to be up to date" rule, or a
-merge queue rule, prevents it (orch does not merge through a queue: decision
-[2026-12-03-no-merge-queue-support](docs/decisions/2026-12-03-no-merge-queue-support.md)); the merge records which applied (`assurance`: `prevented` or
-`detected`). GitHub's free plan hides a private repository's required
-checks (HTTP 403), so every reported check must pass there. Ownership is advisory on the
-filesystem: a write outside the worktree is not counted as progress, but it is not prevented.
-No cost accounting: token
-counts come from Claude Code's undocumented transcript format (the dashboard's Usage section).
+pins only the head), and orch does not close that window. It is detected after the fact (a merge
+commit it cannot read counts as a mismatch, and the controller reports `unverified-merge`); the
+merge records `assurance` (`prevented` or `detected`), see
+[A real run](#a-real-run-ticket-0370-to-pr-296). GitHub's "require branches to be up to date"
+rule, or a merge queue rule, prevents it (orch does not merge through a queue: decision
+[2026-12-03-no-merge-queue-support](docs/decisions/2026-12-03-no-merge-queue-support.md)).
+GitHub's free plan hides a private repository's required checks (HTTP 403), so every reported
+check must pass there. Ownership is advisory on the filesystem: a write outside the worktree is
+not counted as progress, but it is not prevented. No cost accounting: token counts come from
+Claude Code's undocumented transcript format (the dashboard's Usage section).
 
 ## Where things live
 
