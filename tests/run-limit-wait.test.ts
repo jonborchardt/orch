@@ -6,6 +6,8 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { describe, expect, it } from 'vitest';
 
 import { summaryExitCode } from '../src/cli/run.ts';
@@ -24,6 +26,7 @@ import {
   clone,
   done,
   eventsOf,
+  evidence,
   exiting,
   idle,
   jobsOf,
@@ -36,6 +39,7 @@ import {
   status,
   store,
   ticket,
+  waitLines,
 } from './run-fixture.ts';
 
 const failing = (text: string): ChildExit => ({
@@ -254,6 +258,51 @@ describe('an unreachable API waits instead of passing tickets over (AC7)', () =>
   );
 });
 
+describe('a wait is on the session log (ticket 0368)', () => {
+  it('one start and one end with the time it took, however many polls', async () => {
+    const id = ticket('Waited out');
+    const l = failsThenDone(1, failing('5-hour limit reached ∙ resets 3pm'));
+
+    await startSession(
+      store,
+      { mode: 'ticket', ticket: id },
+      opts(l, { sleep: (ms) => delay(ms), pollMs: 50, limitWaits: { probeSeconds: 1 } }),
+    );
+
+    const jobId = jobsOf(id)[0]?.id;
+    const [start, end, ...more] = evidence().filter((e) => e.kind === 'wait');
+    expect(more).toEqual([]);
+    const same = { wait: 'probe', reason: 'the next usage limit probe', ticket: id, job: jobId };
+    expect(start).toMatchObject({ ...same, phase: 'start', session: lastSession()?.id });
+    expect(end).toMatchObject({ ...same, phase: 'end', outcome: 'elapsed' });
+    // The same moment, read from the clock twice.
+    expect(Date.parse(end?.startedAt ?? '')).toBeLessThanOrEqual(Date.parse(start?.at ?? ''));
+    expect(end?.until).toBe(start?.until);
+    // A real sleep of one second, in twenty polls.
+    expect(end?.elapsedSeconds).toBeGreaterThanOrEqual(0.5);
+    expect(end?.elapsedSeconds).toBeLessThan(10);
+    expect(status(id)).toBe('done');
+  });
+
+  it('names a rate limit and an unreachable API, one pair per wait', async () => {
+    const id = ticket('Two kinds');
+    const l = exiting(
+      launcher(idle, idle, done),
+      failing('API Error: 429 rate_limit_error'),
+      failing("API Error: Can't reach the API server at api.anthropic.com (ENOTFOUND)"),
+    );
+
+    await startSession(store, { mode: 'ticket', ticket: id }, opts(l, { sleep: sleeper().sleep }));
+
+    expect(waitLines()).toEqual([
+      'rate start',
+      'rate end elapsed',
+      'outage start',
+      'outage end elapsed',
+    ]);
+  });
+});
+
 describe('a wait ends on a stop or a changed environment', () => {
   const LIMIT = failing('5-hour limit reached ∙ resets 3pm');
   const live = () => runnerSlots(store.paths).filter((x) => x.pid !== null);
@@ -279,6 +328,7 @@ describe('a wait ends on a stop or a changed environment', () => {
       );
 
       expect(after).toBe(0); // no further poll once the stop was there
+      expect(waitLines()).toEqual(['probe start', 'probe end stopped']); // ticket 0368
       expect(l.calls).toHaveLength(1);
       expect(s.tickets[0]).toMatchObject({ ticketId: id, outcome: 'stopped' });
       const jobId = jobsOf(id)[0]?.id ?? '';

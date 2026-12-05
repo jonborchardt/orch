@@ -136,6 +136,10 @@ append-only session log (`sessions.jsonl`, decision 2026-11-29-controller-sessio
 `waitedMs` and `load` on verification events (decision 2026-11-29-verification-wait-and-load).
 Nothing earlier is back-filled or estimated: a value whose field was not recorded is not covered.
 
+The session log also holds `wait`, `take`, and `admission` lines (decision
+[2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)).
+`orch metrics` does not read them yet; `readSessionEvidence` in `src/ops/runner-state.ts` does.
+
 ### Units
 
 - **Run:** within one slot's session log, a `start` or `resume` entry together with the next

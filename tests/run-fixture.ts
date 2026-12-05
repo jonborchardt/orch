@@ -19,9 +19,11 @@ import {
   startSession,
 } from '../src/ops/run.ts';
 import {
+  readSessionEvidence,
   requestStop,
   type RunnerSession,
   runnerSlots,
+  type SessionEvidenceEntry,
   writeSession,
 } from '../src/ops/runner-state.ts';
 import { addTicket, showTicket } from '../src/ops/tickets.ts';
@@ -126,6 +128,17 @@ export function lastSession(): RunnerSession | null {
   const all = runnerSlots(store.paths).flatMap((s) => (s.session === null ? [] : [s.session]));
   return all.sort((a, b) => b.beatAt.localeCompare(a.beatAt))[0] ?? null;
 }
+
+/** The `wait`, `admission`, and `take` lines of every controller slot's session log (ticket 0368). */
+export const evidence = (): SessionEvidenceEntry[] =>
+  runnerSlots(store.paths).flatMap((s) => readSessionEvidence(store.paths, s.key));
+/** Its `wait` lines, as `start` or `end <outcome>` with which wait. */
+export const waitLines = (): string[] =>
+  evidence().flatMap((e) =>
+    e.kind === 'wait'
+      ? [`${e.wait} ${e.phase === 'end' ? `end ${e.outcome ?? '?'}` : e.phase}`]
+      : [],
+  );
 
 const inAnHour = () => new Date(Date.now() + 3600_000).toISOString();
 

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ADMISSION_REFUSALS,
   type AdmissionFacts,
+  type AdmissionRefusal,
+  admissionRefusal,
   admits,
   type AreaTicket,
   inFlightSetting,
@@ -44,6 +47,39 @@ describe('CI-overlap admission (ticket 0289)', () => {
     ['a limit, outage, or checkout wait is under way', { waiting: true }],
   ])('refuses when %s', (_, change) => {
     expect(admits({ ...OK, ...change })).toBe(false);
+  });
+
+  // Ticket 0368: the name of the first failing condition, persisted on the session log.
+  const ONLY: [AdmissionRefusal, Partial<AdmissionFacts>][] = [
+    ['setting', { setting: 1 }],
+    ['repoQueue', { repoQueue: false }],
+    ['inFlight', { inFlight: 2 }],
+    ['job', { job: null }],
+    ['job.stage', { job: { stage: 'build', status: 'running', prUrl: 'u' } }],
+    ['job.status', { job: { stage: 'ci', status: 'pending', prUrl: 'u' } }],
+    ['job.prUrl', { job: { stage: 'ci', status: 'running', prUrl: null } }],
+    ['lastCi', { lastCi: null }],
+    ['childAlive', { childAlive: true }],
+    ['waiting', { waiting: true }],
+    ['stop.next', { stop: { next: true, now: false } }],
+    ['stop.now', { stop: { next: false, now: true } }],
+    ['environmentOk', { environmentOk: false }],
+  ];
+  it.each(ONLY)('names %s when only that condition fails', (name, change) => {
+    const facts = { ...OK, ...change };
+    expect(admissionRefusal(facts)).toBe(name);
+    expect(admits(facts)).toBe(false);
+  });
+
+  it('names every condition once, in the order checked, and nothing when all hold', () => {
+    expect(ONLY.map(([name]) => name)).toEqual([...ADMISSION_REFUSALS]);
+    expect(admissionRefusal(OK)).toBeNull();
+    expect(admits(OK)).toBe(true);
+    // With everything failing, the first in order is the one named.
+    const all = Object.assign({}, OK, ...ONLY.map(([, change]) => change).reverse(), {
+      setting: 1,
+    }) as AdmissionFacts;
+    expect(admissionRefusal(all)).toBe('setting');
   });
 
   it('reads the costly fact only once every cheaper one holds', () => {

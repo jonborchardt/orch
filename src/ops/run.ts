@@ -21,7 +21,7 @@ import {
 } from '../core/errors.ts';
 import {
   type AdmissionFacts,
-  admits,
+  admissionRefusal,
   inFlightSetting,
   type InFlightSetting,
   type OutOfOrder,
@@ -94,6 +94,7 @@ import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts
 import { runnerScope, scopesOverlap, ticketRunnerScope } from './repo.ts';
 import {
   acquireRunnerLock,
+  appendSessionEvidence,
   appendSessionLog,
   attemptsOf,
   childIdentity,
@@ -108,6 +109,8 @@ import {
   type RunnerSession,
   type RunnerSlot,
   runnerSlots,
+  type SessionEvidence,
+  type WaitOutcome,
   slotName,
   slotOpen,
   slotPid,
@@ -343,6 +346,12 @@ interface Run {
    */
   assertOwned(): void;
   save(): void;
+  /**
+   * Append a `wait`, `admission`, or `take` line to the slot's session log (decision
+   * 2026-12-04-controller-records-waits-and-admission). Evidence only: never throws, writes
+   * nothing after a lost lock, and nothing reads it back.
+   */
+  record(evidence: SessionEvidence): void;
   stopNow(): boolean;
   /** Wait `seconds`, returning early once a stop-now request is seen. */
   wait(seconds: number): Promise<void>;
@@ -410,7 +419,8 @@ interface Entry {
    * The current `ci` visit: the lease it holds, its reads, and its GitHub failures in a row (the
    * transient ones apart). `token` is null in a visit that began with two tickets in flight:
    * each read then claims and releases on its own (`stepCi`). `last` is what its last read said,
-   * for admission (`admits`). Null outside a visit.
+   * for admission (`admits`). `refusedBy` and `admitted` are what admission did during the visit,
+   * for its one `admission` line (`endVisit`). Null outside a visit.
    */
   ci: {
     token: string | null;
@@ -418,6 +428,8 @@ interface Entry {
     failures: number;
     transient: number;
     last: AdmissionFacts['lastCi'];
+    refusedBy: string[];
+    admitted: boolean;
   } | null;
   /** The merge under way: `mergeJob` calls, mergeability waits, and transient retries. */
   merge: { attempts: number; waits: number; retries: number } | null;
@@ -739,6 +751,17 @@ function endVisit(run: Run, e: Entry): void {
   if (ci === null || jobId === null) return;
   e.ci = null;
   if (ci.token !== null) releaseIfHeld(run, jobId, ci.token);
+  // Once per visit, never per read; a run that may hold one ticket has no admission to record.
+  if (run.maxJobsInFlight === 2) {
+    run.record({
+      kind: 'admission',
+      ticket: e.ticketId,
+      job: jobId,
+      reads: ci.reads,
+      admitted: ci.admitted,
+      refusedBy: ci.refusedBy,
+    });
+  }
 }
 
 /** The controller's claim on a job it reads CI for: under its own name, with the worktree there. */
@@ -773,27 +796,64 @@ function stepCi(run: Run, e: Entry, jobId: string, ci: NonNullable<Entry['ci']>)
 /**
  * Wait `seconds` for a limit or an outage with `wait` on the session record, checking every
  * `pollMs` for `orch stop`, `orch stop next`, and Ctrl+C. True when one ended it. The record is
- * cleared however it ends.
+ * cleared however it ends. `of` names the wait for its two `wait` lines on the session log (start,
+ * and end unless an error ended it); the empty-queue wait passes none, since `runLoop` records its
+ * ticks as one wait.
  */
 async function waitOut(
   run: Run,
   wait: NonNullable<RunnerSession['wait']>,
   seconds: number,
+  of?: WaitOf,
 ): Promise<boolean> {
   const stop = () => run.stopNow() || stopRequests(run.store.paths, run.slot).next;
   run.session.wait = wait;
   run.save();
+  const started = of === undefined ? null : waitStarted(run, of, wait);
+  let stopped: boolean | null = null;
   try {
     for (let left = seconds * 1000; left > 0; left -= run.pollMs) {
-      if (stop()) return true;
+      if (stop()) return (stopped = true);
       stepOthers(run, Math.min(left, run.pollMs));
       await run.pause(Math.min(left, run.pollMs));
     }
-    return stop();
+    return (stopped = stop());
   } finally {
     run.session.wait = null;
     if (run.owned()) run.save();
+    if (stopped !== null) started?.(stopped ? 'stopped' : 'elapsed');
   }
+}
+
+/** What a limit or outage wait is for, as `runner.json` and the session log say it. */
+const LIMIT_WAIT_REASONS = {
+  outage: 'the next try at reaching the Claude API',
+  rate: 'the next try after a rate limit',
+  limit: 'the usage limit to reset',
+  probe: 'the next usage limit probe',
+} as const;
+
+/** Which wait a `wait` line is about, and the ticket and job it holds up, when there is one. */
+type WaitOf = Pick<Extract<SessionEvidence, { kind: 'wait' }>, 'wait' | 'ticket' | 'job'>;
+
+/** Record that a wait started; the returned function records its end, with the time it took. */
+function waitStarted(
+  run: Run,
+  of: WaitOf,
+  wait: NonNullable<RunnerSession['wait']>,
+): (outcome: WaitOutcome) => void {
+  const at = Date.now();
+  const line = { kind: 'wait', ...of, reason: wait.reason, until: wait.until } as const;
+  run.record({ ...line, phase: 'start' });
+  return (outcome) => {
+    run.record({
+      ...line,
+      phase: 'end',
+      startedAt: new Date(at).toISOString(),
+      elapsedSeconds: Math.round((Date.now() - at) / 100) / 10,
+      outcome,
+    });
+  };
 }
 
 /**
@@ -950,15 +1010,10 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
       }
       return;
     }
+    const what =
+      unreachable !== null ? 'outage' : rate ? 'rate' : until !== null ? 'limit' : 'probe';
     const wait = {
-      reason:
-        unreachable !== null
-          ? 'the next try at reaching the Claude API'
-          : rate
-            ? 'the next try after a rate limit'
-            : until !== null
-              ? 'the usage limit to reset'
-              : 'the next usage limit probe',
+      reason: LIMIT_WAIT_REASONS[what],
       until: new Date(
         (until === null ? Date.now() : Date.parse(until)) +
           (until === null ? seconds : ws.marginSeconds) * 1000,
@@ -967,7 +1022,7 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
     run.log(
       `  claude: ${unreachable ?? limitLine(exit)}; waiting for ${wait.reason} at ${wait.until}`,
     );
-    if (await waitOut(run, wait, seconds)) {
+    if (await waitOut(run, wait, seconds, { wait: what, ticket: e.ticketId, job: jobId })) {
       endStopped(run, e, jobId);
       return;
     }
@@ -1265,7 +1320,9 @@ async function begin(run: Run, e: Entry): Promise<void> {
             until: new Date(Date.now() + seconds * 1000).toISOString(),
           };
           run.log(`  ticket ${key}: ${err.message} Waiting until ${wait.until}`);
-          if (await waitOut(run, wait, seconds)) {
+          if (
+            await waitOut(run, wait, seconds, { wait: 'checkout', ticket: ticketId, job: null })
+          ) {
             out(
               run,
               e,
@@ -1383,7 +1440,7 @@ function place(run: Run, e: Entry, jobId: string): Job | null {
   // With two tickets in flight each read claims on its own (`stepCi`), so a job with no child is
   // unheld between steps; a session with one keeps the visit-long lease it always had.
   const token = session.inFlight.length > 1 ? null : claimForCi(run, jobId);
-  e.ci = { token, reads: 0, failures: 0, transient: 0, last: null };
+  e.ci = { token, reads: 0, failures: 0, transient: 0, last: null, refusedBy: [], admitted: false };
   return null;
 }
 
@@ -1708,6 +1765,7 @@ async function take(
   pick: InFlight['pick'],
   how: Entry['how'],
   counted = true,
+  why: { admitted?: boolean; reason?: string; outOfOrder?: OutOfOrder | null | undefined } = {},
 ): Promise<void> {
   const { store, session } = run;
   if (how !== 'first' && run.entries.length >= run.maxJobsInFlight) {
@@ -1725,10 +1783,21 @@ async function take(
     };
   }
   run.save();
+  run.record({
+    kind: 'take',
+    ticket: ticketId,
+    how,
+    pick,
+    admitted: why.admitted === true,
+    reason: why.reason ?? null,
+    outOfOrder: why.outOfOrder ?? null,
+  });
   // Admitted beside a job in a `ci` visit: its visit-long lease goes back, and the visit goes on
-  // per read (`stepCi`), so that job is unheld between steps (docs/ci-overlap.md).
+  // per read (`stepCi`), so that job is unheld between steps (docs/ci-overlap.md). Marked here,
+  // before `begin`, whose waits may end that visit.
   if (how !== 'first') {
     for (const o of run.entries) {
+      if (o.ci) o.ci.admitted = true;
       const jobId = jobOf(run, o);
       if (o.ci?.token == null || jobId === null) continue;
       releaseIfHeld(run, jobId, o.ci.token);
@@ -1820,7 +1889,7 @@ async function takeNext(
   if (again !== null) {
     run.log(`ticket ${ticketKey(again.ticketId)} taken again${as}: ${again.reason}`);
     session.skipped = session.skipped.filter((s) => s.ticketId !== again.ticketId);
-    await take(run, again.ticketId, 'resume', 'again');
+    await take(run, again.ticketId, 'resume', 'again', true, { admitted, reason: again.reason });
     return null;
   }
   const { passed, resume, next, outOfOrder } = queueNext(store, session);
@@ -1835,7 +1904,10 @@ async function takeNext(
       ? `ticket ${next.key}: new from ready${as}`
       : `ticket ${next.key}: resuming in-progress job ${resume.activeJob ?? '?'}${as}`,
   );
-  await take(run, next.id, resume === undefined ? 'ready' : 'resume', 'next');
+  await take(run, next.id, resume === undefined ? 'ready' : 'resume', 'next', true, {
+    admitted,
+    outOfOrder,
+  });
   return null;
 }
 
@@ -1843,6 +1915,7 @@ async function takeNext(
  * Whether the admission rule (`admits`) lets the loop take a second ticket now, from the facts of
  * this run; the environment check runs only once every other fact holds. The
  * check is not a stop: `run.halted` is left as it was. A run that may hold one reads nothing.
+ * The first condition that failed is kept on the first entry's `ci` visit, for `endVisit`.
  */
 function admitting(run: Run): boolean {
   if (run.maxJobsInFlight === 1) return false;
@@ -1867,7 +1940,14 @@ function admitting(run: Run): boolean {
       return run.environmentBlock() === null;
     },
   };
-  return admits(facts);
+  const refusal = admissionRefusal(facts);
+  if (refusal !== null) refused(e, refusal);
+  return refusal === null;
+}
+
+/** Keep why admission did not happen on the entry's `ci` visit, once per distinct reason. */
+function refused(e: Entry | undefined, why: string): void {
+  if (e?.ci && !e.ci.refusedBy.includes(why)) e.ci.refusedBy.push(why);
 }
 
 /**
@@ -1891,6 +1971,12 @@ async function runLoop(
   // The empty-queue wait in a row: seconds waited, and when its budget ends. A take resets it.
   let waited = 0;
   let until: string | null = null;
+  // Its `wait` lines: one start at its first tick and one end, however many ticks it takes.
+  let queueWaitEnds: ((outcome: WaitOutcome) => void) | null = null;
+  const endQueueWait = (outcome: WaitOutcome) => {
+    queueWaitEnds?.(outcome);
+    queueWaitEnds = null;
+  };
   try {
     for (;;) {
       for (const e of [...run.entries]) {
@@ -1919,14 +2005,23 @@ async function runLoop(
         continue;
       }
       if (run.entries.length === 0) {
-        if (run.stopNow()) return null;
-        if (stopRequests(store.paths, run.slot).next)
+        if (run.stopNow()) {
+          endQueueWait('stopped');
+          return null;
+        }
+        if (stopRequests(store.paths, run.slot).next) {
+          endQueueWait('stopped');
           return 'stopped after the current ticket (orch stop next)';
+        }
         // Before any ticket is taken.
         const env = run.environment();
-        if (env !== null) return env.reason;
+        if (env !== null) {
+          endQueueWait('halted');
+          return env.reason;
+        }
         const passed = await takeNext(run, ciWaitSeconds);
         if (passed === null) {
+          endQueueWait('taken');
           waited = 0;
           until = null;
           continue;
@@ -1943,14 +2038,24 @@ async function runLoop(
         const tick = observeCi(run);
         if (nextRetake(store, session, ciWaitSeconds) !== null) continue;
         const waiting = queueWait(store, session);
-        if (waiting === null) return reason;
+        if (waiting === null) {
+          endQueueWait('nothing-to-wait-for');
+          return reason;
+        }
         const { boundSeconds, tickSeconds } = run.queueWaits;
         if (waited >= boundSeconds) {
+          endQueueWait('bound');
           return `${reason}; waited ${String(Math.round(waited / 60))} min for ${waiting}`;
         }
         const seconds = Math.min(tick ?? tickSeconds, boundSeconds - waited);
         until ??= new Date(Date.now() + (boundSeconds - waited) * 1000).toISOString();
         if (waited === 0) run.log(`waiting for ${waiting} until ${until} at the latest`);
+        // Once per wait in a row, also when a tick of no seconds leaves `waited` at 0.
+        queueWaitEnds ??= waitStarted(
+          run,
+          { wait: 'queue', ticket: null, job: null },
+          { reason: waiting, until },
+        );
         // A stop ends it; the top of the loop answers it, and checks the environment after a tick.
         await waitOut(run, { reason: waiting, until }, seconds);
         waited += seconds;
@@ -1975,7 +2080,11 @@ async function runLoop(
         continue;
       }
       // CI overlap: while the one job waits for its verdict, a second ticket may be taken.
-      if (admitting(run) && (await takeNext(run, ciWaitSeconds, true)) === null) continue;
+      if (admitting(run)) {
+        const [waitingForCi] = run.entries;
+        if ((await takeNext(run, ciWaitSeconds, true)) === null) continue;
+        refused(waitingForCi, 'no-ticket');
+      }
       // Count down to the earliest due entry as `run.wait` always did: in `pollMs` slices, ended
       // early only by a stop-now request, which the entry's next step answers.
       const seconds = Math.max(0, Math.min(...run.entries.map((e) => e.due)));
@@ -2139,6 +2248,7 @@ async function drive(
   // ponytail: a starter can take the next generation between a check and the write after it;
   // the next check stops this controller. Closing that gap needs a real mutex (a lock redesign).
   const inFlight = maxJobsInFlight(store, session);
+  let unrecorded = false;
   const run: Run = {
     store,
     session,
@@ -2160,6 +2270,12 @@ async function drive(
     save: () => {
       run.assertOwned();
       write();
+    },
+    record: (evidence) => {
+      if (appendSessionEvidence(paths, slot, lock, session, evidence) || unrecorded) return;
+      // Said once: a log that cannot be written fails every line the same way.
+      unrecorded = true;
+      run.log('  session log: evidence lines are not being appended');
     },
     stopNow: () => {
       run.assertOwned();

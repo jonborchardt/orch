@@ -291,6 +291,11 @@ the mode is not used again until it is fixed.
 Whether 2 becomes the default is not decided here. Ticket 0291 decides it from at least 20 merged
 jobs under each setting, by the measures in the decision record.
 
+Why a second ticket was not admitted during a CI wait, and how long each wait lasted, are on the
+slot's `sessions.jsonl` after the controller has exited: one `admission` line per CI visit
+(`admitted`, `refusedBy`), `wait` start and end lines, and a `take` line per ticket (decision
+[2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)).
+
 ## What would justify a second Claude child later
 
 Not designed here. Ticket 0291 answers it from recorded data. A second child would need all of:
