@@ -493,14 +493,13 @@ export function transitionJob(
         if (job.ticketId === null) {
           throw new ValidationError('The job has no ticket to mark as a duplicate.');
         }
-        const actor = job.ownerSession;
         closeTicketAsDuplicateForCancel(
           tx,
           job.ticketId,
           opts.duplicateOf,
           id,
           opts.reason,
-          actor,
+          job.ownerSession,
           ts,
         );
       } else if (job.ticketId !== null) {
