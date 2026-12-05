@@ -233,14 +233,20 @@ Claude requests an action; `orch job transition <id> <action>` validates and app
 | `rework`   | stage `approve` with `decision.md` saying `REWORK-BUILD` or `REWORK-SPEC` (scope gap)       | stage `build` or `spec`, status `pending`; `scopeReworks` + 1; the second scope gap goes to `needs-human` instead                                                            |
 | `cancel`   | any job not already finished                                                                | status `cancelled`                                                                                                                                                           |
 
-`escalate` takes up to five `--choice "<kind>[:<stage>]=<label>"` values: answers a human can pick
+`escalate` takes up to five `--choice "<kind>[:<stage>|:<ticket>]=<label>"` values: answers a human can pick
 in the dashboard's Choices block (decision 2026-11-23-needs-human-choices). `<kind>` is
 `resume:<stage>` (spec through ci), `rework`, `review`, `accept-delivery`, `accept-policy`,
-`retrigger-ci`, or `cancel`, the dashboard actions Resume at, Request rework, Request review
-round, Accept delivery, Accept policy, Re-trigger CI, and Cancel.
+`retrigger-ci`, `cancel`, or `duplicate:<ticket>`, the dashboard actions Resume at, Request
+rework, Request review round, Accept delivery, Accept policy, Re-trigger CI, and Cancel (for both
+`cancel` and `duplicate`). A `cancel` answer returns the job's ticket to `open`, so it gets a new
+job; a `duplicate:<ticket>` answer cancels the job and, in the same transaction, marks its
+in-progress ticket `duplicate` of the named one (`ticket.duplicate-marked`), so it is never
+dispatched again (decision 2026-12-05-duplicate-choice-closes-the-ticket). The named ticket is
+checked when the answer is applied: the job's own ticket, a missing one, or one that is itself a
+duplicate refuses the answer and writes nothing.
 Labels are trimmed, non-blank, unique, at most 120 characters, and free of control characters; a
 bad choice, or `--choice` on any other action, is a usage error (exit 2). The choices are kept on
-the `job.blocked` event (`choices: [{ kind, to?, label }]`); only the newest `job.blocked` counts,
+the `job.blocked` event (`choices: [{ kind, to?, of?, label }]`); only the newest `job.blocked` counts,
 and only while the job is in `needs-human`, so escalating again replaces them. A fast job's
 escalate is refused (exit 1, nothing written) when a `resume` choice names a stage outside build,
 pr, ci, and completed: its mode never changes, so such a choice could never be answered.

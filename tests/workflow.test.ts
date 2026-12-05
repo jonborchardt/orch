@@ -1582,6 +1582,10 @@ describe('needs-human choices (escalate --choice)', () => {
     expect(parseChoices(['retrigger-ci=Re-trigger CI'])).toEqual([
       { kind: 'retrigger-ci', label: 'Re-trigger CI' },
     ]);
+    // Ticket 0365: duplicate names the ticket that already did the work.
+    expect(parseChoices(['duplicate:0208=Close it'])).toEqual([
+      { kind: 'duplicate', of: 208, label: 'Close it' },
+    ]);
   });
 
   it.each([
@@ -1593,6 +1597,10 @@ describe('needs-human choices (escalate --choice)', () => {
     ['resume to an unknown stage', ['resume:deploy=Deploy']],
     ['a stage on another kind', ['cancel:build=Drop']],
     ['a stage on retrigger-ci', ['retrigger-ci:ci=Again']],
+    ['duplicate with no ticket', ['duplicate=Close it']],
+    ['duplicate of a non-number', ['duplicate:abc=x']],
+    ['duplicate of ticket 0', ['duplicate:0=x']],
+    ['a ticket on another kind', ['cancel:0208=x']],
     ['a blank label', ['cancel=   ']],
     ['a duplicate label', ['cancel=Same', 'rework=Same']],
     ['an over-long label', [`cancel=${'x'.repeat(121)}`]],

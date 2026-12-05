@@ -189,11 +189,15 @@ the same way. So file a blocker this job will `orch job wait --on` as `bug` or `
 job waits, the blocker sorts where the job's ticket would.
 
 When an escalation's question has a few concrete answers, offer them: add one
-`--choice "<kind>[:<stage>]=<label>"` per answer (1 to 5) to the escalate command. `<kind>` is
+`--choice "<kind>[:<stage>|:<ticket>]=<label>"` per answer (1 to 5) to the escalate command. `<kind>` is
 `resume:<stage>`, `rework`, `review`, `accept-delivery`, `accept-policy`, `retrigger-ci` (close
-and reopen the PR, then resume at ci), or `cancel`, and the label is a short
-line for the human, for example
-`--choice "resume:approve=Approve as is" --choice "cancel=Drop the ticket"`. The dashboard shows
+and reopen the PR, then resume at ci), `cancel`, or `duplicate:<ticket>`, and the label is a
+short line for the human, for example
+`--choice "resume:approve=Approve as is" --choice "cancel=Stop this job"`. `cancel` ends the job
+and returns its ticket to the queue, where it gets a new job. When the request is already done by
+another ticket, offer `duplicate:<ticket>` instead (for example
+`--choice "duplicate:0208=Close 0210: fixed by 0208"`): it ends the job and closes its ticket as a
+duplicate of that one, so it is not run again. The dashboard shows
 them as a Choices block; the human's pick runs that action, and the answer reaches the next
 session as a notice in `orch factory next`. A fast job refuses a `resume` to a stage it never
 visits (exit 1): escalate again with valid choices or none. Leave `--choice` out when the question

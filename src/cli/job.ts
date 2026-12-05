@@ -94,10 +94,13 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             needs-human; the controller continues it once every dependency is done
   resume <id> --session <name> [--to <stage>] [--force]
   transition <id> <${ACTIONS.join('|')}> --token <t> [--to <stage>] [--reason <r>]
-            [--revision <n>] [--choice "<kind>[:<stage>]=<label>" ...]
+            [--revision <n>] [--choice "<kind>[:<stage>|:<ticket>]=<label>" ...]
             --choice (escalate only, 1 to ${String(MAX_CHOICES)}): an answer the human can pick in
             the dashboard's Choices block; <kind> is ${CHOICE_KINDS.join(', ')} (resume
-            names its stage, e.g. resume:approve=Approve as is). A fast job refuses a
+            names its stage, e.g. resume:approve=Approve as is; duplicate names the ticket
+            that already did the work, e.g. duplicate:0208=Close: fixed by 0208, and closes
+            the job's ticket as its duplicate, where cancel returns it to the queue). A fast
+            job refuses a
             resume to a stage it never visits. Without a choice that continues the job, the
             default ones the reason implies go first
   artifact add <id> <relative-path> --token <t> [--replace]

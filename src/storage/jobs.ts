@@ -90,6 +90,7 @@ import {
   claimTicketForJob,
   getTicket,
   type MergeSource,
+  closeTicketAsDuplicateForCancel,
   releaseTicketForCancel,
   settleTicketForMerge,
   type TicketMergeOutcome,
@@ -443,6 +444,8 @@ export interface TransitionOptions extends Auth {
   source?: ActionSource | undefined;
   /** See `TransitionContext.choice`. */
   choice?: ChoiceTaken | undefined;
+  /** `cancel` only: close the job's ticket as a duplicate of this one instead of reopening it. */
+  duplicateOf?: number | undefined;
 }
 
 export function transitionJob(
@@ -479,8 +482,24 @@ export function transitionJob(
       choice: opts.choice,
     });
     // Same transaction as the cancel: a cancelled job never leaves its ticket in progress.
-    if (decided.patch.status === 'cancelled' && job.ticketId !== null) {
-      releaseTicketForCancel(tx, job.ticketId, id, opts.reason, job.ownerSession, ts);
+    if (decided.patch.status === 'cancelled') {
+      if (opts.duplicateOf !== undefined) {
+        if (job.ticketId === null) {
+          throw new ValidationError('The job has no ticket to mark as a duplicate.');
+        }
+        const actor = job.ownerSession;
+        closeTicketAsDuplicateForCancel(
+          tx,
+          job.ticketId,
+          opts.duplicateOf,
+          id,
+          opts.reason,
+          actor,
+          ts,
+        );
+      } else if (job.ticketId !== null) {
+        releaseTicketForCancel(tx, job.ticketId, id, opts.reason, job.ownerSession, ts);
+      }
     }
     return decided;
   });

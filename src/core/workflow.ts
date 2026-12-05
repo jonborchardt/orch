@@ -9,6 +9,7 @@ import { SPEC_REVIEW_PATH } from './artifact-rules.ts';
 import { UsageError, WorkflowError } from './errors.ts';
 import { DEFAULT_PORT } from './paths.ts';
 import { ROLES } from './roles.ts';
+import { parseTicketId } from './tickets.ts';
 import type { Authority } from './verification.ts';
 import type { Artifact, Integration, Job, Review } from '../storage/schema.ts';
 
@@ -95,7 +96,9 @@ export type Action = (typeof ACTIONS)[number];
 
 /**
  * What a session escalating with `--choice` may offer the human: each kind is one existing
- * dashboard decision (decision 2026-11-23-needs-human-choices). `resume` names its stage.
+ * dashboard decision (decision 2026-11-23-needs-human-choices). `resume` names its stage;
+ * `duplicate` names the ticket that already did the work, and is the one cancel that closes the
+ * job's ticket instead of reopening it (decision 2026-12-05-duplicate-choice-closes-the-ticket).
  */
 export const CHOICE_KINDS = [
   'resume',
@@ -105,12 +108,15 @@ export const CHOICE_KINDS = [
   'accept-policy',
   'retrigger-ci',
   'cancel',
+  'duplicate',
 ] as const;
 export type ChoiceKind = (typeof CHOICE_KINDS)[number];
 export interface Choice {
   kind: ChoiceKind;
   /** `resume` only: the stage the job returns to. */
   to?: Stage;
+  /** `duplicate` only: the ticket the job's ticket duplicates. */
+  of?: number;
   label: string;
 }
 /**
@@ -140,8 +146,9 @@ const CHOICE_STAGES: readonly Stage[] = STAGES.filter(
 const CONTROL_CHAR = /[\u0000-\u001f\u007f-\u009f]/;
 
 /**
- * Parse `--choice "<kind>[:<stage>]=<label>"` values; undefined when none were given. Refuses
- * (UsageError) an unknown kind, a stage on anything but resume or a missing or undeliverable one,
+ * Parse `--choice "<kind>[:<stage>|:<ticket>]=<label>"` values; undefined when none were given.
+ * Refuses (UsageError) an unknown kind, a stage on anything but resume or a missing or
+ * undeliverable one, a ticket on anything but duplicate or a missing or malformed one,
  * and a blank, over-long, control-character, or duplicate label, and more than MAX_CHOICES.
  */
 export function parseChoices(values: readonly string[] | undefined): Choice[] | undefined {
@@ -165,16 +172,28 @@ export function parseChoices(values: readonly string[] | undefined): Choice[] | 
     if (kind === 'resume' && !CHOICE_STAGES.includes(stage as Stage)) {
       bad(`resume needs :<stage>, one of ${CHOICE_STAGES.join(', ')}`);
     }
-    if (kind !== 'resume' && stage !== undefined) bad(`only resume takes a :<stage>`);
+    let of: number | undefined;
+    if (kind === 'duplicate') {
+      try {
+        of = parseTicketId(stage);
+      } catch {
+        bad('duplicate needs :<ticket>, the ticket this one duplicates (a number such as 85)');
+      }
+    } else if (kind !== 'resume' && stage !== undefined) {
+      bad('only resume takes a :<stage> and only duplicate a :<ticket>');
+    }
     if (label === '') bad('the label is blank');
     if (label.length > CHOICE_LABEL_MAX) {
       bad(`the label is longer than ${String(CHOICE_LABEL_MAX)} characters`);
     }
     if (CONTROL_CHAR.test(label)) bad('the label contains control characters');
     if (out.some((c) => c.label === label)) bad('the label is used by another choice');
-    out.push(
-      kind === 'resume' ? { kind, to: stage as Stage, label } : { kind: kind as ChoiceKind, label },
-    );
+    out.push({
+      kind: kind as ChoiceKind,
+      ...(kind === 'resume' ? { to: stage as Stage } : {}),
+      ...(of === undefined ? {} : { of }),
+      label,
+    });
   }
   return out;
 }
