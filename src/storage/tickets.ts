@@ -40,7 +40,13 @@ import {
   validateFields,
   waitsOn,
 } from '../core/tickets.ts';
-import { now, TERMINAL_STATUSES } from '../core/workflow.ts';
+import {
+  type BoxNote,
+  briefBoxes,
+  type DispositionKind,
+  now,
+  TERMINAL_STATUSES,
+} from '../core/workflow.ts';
 import type { Db, Store } from './client.ts';
 import {
   events,
@@ -483,7 +489,9 @@ function assertDuplicateTarget(tx: Db, id: number, of: number): void {
 /**
  * Move a ticket through its status machine. A ticket is not closed while a job is still working
  * on it (finish or cancel the job first), and never by a job finishing: closing is this explicit
- * call. `start` refuses a ticket with an unfinished dependency or a question, as the claim does
+ * call, a merge `recordMerge` records, or a person's disposition answer on a needs-human
+ * escalation (`close`, `split`, `split:hold`: `disposeTicketForCancel`, decision
+ * 2026-12-05-escalation-brief-and-ticket-dispositions). `start` refuses a ticket with an unfinished dependency or a question, as the claim does
  * (decision 2026-12-04-ticket-start-refuses-a-blocked-ticket).
  */
 export function ticketLifecycle(
@@ -532,6 +540,34 @@ export function ticketLifecycle(
   });
 }
 
+/** The follow-up ticket that takes `items` over from `ticket`, as a split files it. */
+function insertFollowUp(
+  tx: Db,
+  ticket: Ticket,
+  items: readonly string[],
+  prUrl: string | null,
+  input: Pick<SplitInput, 'hold' | 'area' | 'priority' | 'repo' | 'repoPath' | 'actor'>,
+  ts: string,
+): LinkedTicket {
+  return insertTicket(
+    tx,
+    {
+      title: `Follow-up of ${ticketKey(ticket.id)}: ${ticket.title}`,
+      repo: input.repo ?? ticket.repo,
+      repoPath: input.repoPath ?? ticket.repoPath,
+      type: input.hold ? 'question' : ticket.type,
+      area: input.area ?? ticket.area,
+      priority: input.priority ?? ticket.priority,
+      body: followUpBody(ticket, prUrl, items),
+      related: [ticket.id],
+      actor: input.actor,
+      // orch writes the follow-up's text, whoever asked for the split.
+      origin: { origin: 'orch' },
+    },
+    ts,
+  );
+}
+
 export interface SplitInput extends TicketWrite {
   /** Unticked boxes to move, numbered 1..n in body order; every one when absent. */
   boxes?: readonly number[] | undefined;
@@ -570,23 +606,7 @@ export function splitTicket(
       const { numbers, items } = pickBoxes(ticket.body, input.boxes);
       const prUrl = ticketJobs(tx, id).findLast((j) => j.prUrl !== null)?.prUrl ?? null;
       const ts = now();
-      const followUp = insertTicket(
-        tx,
-        {
-          title: `Follow-up of ${ticketKey(id)}: ${ticket.title}`,
-          repo: input.repo ?? ticket.repo,
-          repoPath: input.repoPath ?? ticket.repoPath,
-          type: input.hold ? 'question' : ticket.type,
-          area: input.area ?? ticket.area,
-          priority: input.priority ?? ticket.priority,
-          body: followUpBody(ticket, prUrl, items),
-          related: [id],
-          actor: input.actor,
-          // orch writes the follow-up's text, whoever asked for the split.
-          origin: { origin: 'orch' },
-        },
-        ts,
-      );
+      const followUp = insertFollowUp(tx, ticket, items, prUrl, input, ts);
       const key = ticketKey(followUp.id);
       const note = [
         input.note?.trim(),
@@ -847,6 +867,108 @@ export function closeTicketAsDuplicateForCancel(
     payload: { from: 'in-progress', to: 'duplicate', of, job: jobId, note },
   };
   applyTicket(tx, ticket, { status: 'duplicate', duplicateOf: of }, [event], actor, ts);
+}
+
+/**
+ * Inside the transaction that cancels `jobId` on a person's disposition answer: decide its
+ * in-progress ticket instead of reopening it (decision
+ * 2026-12-05-escalation-brief-and-ticket-dispositions). `close` ticks the unticked boxes the
+ * escalation recorded as met and closes it; `split` and `split:hold` also move every other
+ * unticked box to a follow-up (a `question` when held), as `splitTicket` does; `drop` drops it;
+ * `question` returns it to `open` as a question no controller takes. Boxes are matched by item
+ * text against the body as it is now. Unlike `duplicate`, a ticket that is not in progress
+ * refuses: the answer is a decision about the ticket, not about the job. A refusal throws, and
+ * the cancel rolls back.
+ */
+export function disposeTicketForCancel(
+  tx: Db,
+  ticketId: number,
+  kind: DispositionKind,
+  by: {
+    notes: readonly BoxNote[];
+    jobId: string;
+    reason: string | undefined;
+    actor: string | null;
+    ts: string;
+  },
+): void {
+  const ticket = getTicket(tx, ticketId);
+  const key = ticketKey(ticketId);
+  if (ticket.status !== 'in-progress') {
+    throw new ValidationError(
+      `Ticket ${key} is ${ticket.status}, not in-progress, so "${kind}" cannot decide it. ` +
+        'Use plain Cancel to end the job.',
+    );
+  }
+  const open = briefBoxes(ticket.body, by.notes).filter((b) => !b.ticked);
+  const met = open.filter((b) => b.status === 'met');
+  const rest = open.filter((b) => b.status !== 'met');
+  const why = `job ${by.jobId} was cancelled on the answer "${kind}"${by.reason ? `: ${by.reason}` : ''}`;
+  // `cancelledJob`, not `job`: `job` on ticket.completed names the job whose merge closed it.
+  const base = { from: ticket.status, disposition: kind, cancelledJob: by.jobId };
+  const ticked = tickBoxes(
+    ticket.body,
+    met.flatMap((b) => (b.n === null ? [] : [b.n])),
+  );
+  let patch: Partial<Ticket>;
+  let event: TicketEventInput;
+  if (kind === 'drop') {
+    const to = ticketTransition(ticket.status, 'drop');
+    patch = { status: to };
+    event = { type: 'ticket.dropped', payload: { ...base, to, note: why } };
+  } else if (kind === 'question') {
+    const to = ticketTransition(ticket.status, 'reopen');
+    patch = { status: to, type: 'question', classified: 'user' };
+    event = {
+      type: 'ticket.reopened',
+      payload: { ...base, to, type: { from: ticket.type, to: 'question' }, note: why },
+    };
+  } else if (kind === 'close') {
+    if (open.length > 0 && met.length === 0) {
+      throw new ValidationError(
+        `Ticket ${key} has ${String(open.length)} unticked box(es) and none is recorded as met, ` +
+          'so it cannot be closed as done: answer drop or split instead.',
+      );
+    }
+    const to = ticketTransition(ticket.status, 'done');
+    patch = { status: to, body: ticked };
+    event = {
+      type: 'ticket.completed',
+      payload: { ...base, to, ticked: met.map((b) => b.item), note: why },
+    };
+  } else {
+    if (rest.length === 0) {
+      throw new ValidationError(
+        `Ticket ${key} has no unticked box left to move to a follow-up` +
+          (met.length > 0 ? ': answer close instead.' : ': answer close or drop instead.'),
+      );
+    }
+    const to = ticketTransition(ticket.status, 'done');
+    const items = rest.map((b) => b.item);
+    const followUp = insertFollowUp(
+      tx,
+      ticket,
+      items,
+      null,
+      { hold: kind === 'split:hold', actor: by.actor ?? undefined },
+      by.ts,
+    );
+    const moved = `${String(items.length)} unticked box(es) moved to follow-up ${ticketKey(followUp.id)}`;
+    // The met boxes are ticked already, so every box still unticked is one that moves.
+    patch = { status: to, body: tickBoxes(ticked, 'all', ` (moved to ${ticketKey(followUp.id)})`) };
+    event = {
+      type: 'ticket.completed',
+      payload: {
+        ...base,
+        to,
+        followUp: followUp.id,
+        ticked: met.map((b) => b.item),
+        moved: items,
+        note: `${why}; ${moved}`,
+      },
+    };
+  }
+  applyTicket(tx, ticket, { duplicateOf: null, ...patch }, [event], by.actor, by.ts);
 }
 
 /**

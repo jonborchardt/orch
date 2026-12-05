@@ -265,6 +265,50 @@ otherwise the default primary goes in front of them. `currentChoices` applies th
 older `job.blocked` that recorded none, so every job waiting in `needs-human` offers at least one
 answer that continues it.
 
+**The brief and the ticket decisions** (decision
+[2026-12-05-escalation-brief-and-ticket-dispositions](decisions/2026-12-05-escalation-brief-and-ticket-dispositions.md)).
+`escalate` also takes optional `--box "<n>:<met|not-met|cannot>=<evidence>"` values: what the
+session found of unticked box `n` of the job's ticket (numbered in body order, as
+`orch ticket split` numbers them; `cannot` means the factory cannot do it). An unknown status,
+blank evidence, a non-integer or repeated `n`, or `--box` on another action is a usage error
+(exit 2); an `n` that is not an unticked box, or any `--box` on a job with no ticket, exits 1.
+The notes are kept by item text on `job.blocked` (`boxes: [{ item, status, evidence }]`).
+`needsHuman` (`src/ops/actions.ts`) builds the brief from them: the ticket's key and title (the
+job's title with no ticket), every box in body order (a ticked one is `met`, an assessed one
+carries its status and evidence, the rest are `not-assessed`), the recorded reason, and the first
+choice as the recommended one. `briefLines` prints it the same way on every text surface (the
+status mail, `orch job show`, `orch status`, the controller's stop line and summary): `Asked:`,
+`Boxes:`, `Why:`, then `Choices:` with one line per choice, its `?choose=` link, and for a ticket
+decision `orch job answer <job> <n>`.
+
+Five more choice kinds decide the job's ticket and take no suffix: `close`, `split`, `split:hold`,
+`drop`, and `question`. They map to Cancel, and the ticket changes in the cancel's transaction:
+
+| Kind         | The ticket becomes                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `close`      | `done`; only the unticked boxes recorded `met` are ticked                                       |
+| `split`      | `done`; met boxes ticked, every other unticked box `(moved to NNNN)` on a follow-up of its type |
+| `split:hold` | the same, the follow-up a `question` no controller takes                                        |
+| `drop`       | `dropped`                                                                                       |
+| `question`   | `open` with type `question`, so it is not ready until a person retypes it                       |
+
+Boxes are matched by item text against the ticket's body when the answer is applied. An answer is
+refused (exit 1, the job still waiting with its choices, no ticket created) when the ticket is not
+`in-progress` (plain Cancel still ends the job), when `split` or `split:hold` has no unticked box
+that is not met, and when `close` has unticked boxes and none met. Recording one with `--choice`
+on a job with no ticket exits 1. They need not be recorded: `currentChoices` appends, after the
+recorded or default choices and without moving an index, each kind none of them has while the
+ticket is `in-progress`, in the order `close` (only when an unticked box is recorded met or none
+is unticked), `split` and `split:hold` (only when an unticked box exists), `drop`, `question`, so
+the round limit, a scope gap, the CI repair limit, and recovery offer them too. `--choice` is for
+giving one a label and putting it first; when a recorded list holds one and no choice that
+continues the job, the default primary is added after it, not in front. `needed` names the
+recorded or default labels, then "or decide ticket NNNN". `orch job answer <job> <n> [--note
+<text>] [--session <name>] [--force]` answers ticket decision `n` (numbered from 0, as printed)
+from a terminal, as `orch factory cancel` claims: source `cli`, reason `cli: answer "<label>"`,
+exit 4 when another session holds the job with a live lease unless `--force`. Any other choice
+keeps its own command or the dashboard, and `orch job answer` refuses it (exit 1).
+
 Required artifacts, relative to the job's artifact directory and registered with
 `orch job artifact add`: `spec.md`, `build.md`, `round-N/simplify.md` (with
 `round-N/simplify-review.md`), `round-N/consolidated.md`, `decision.md`, `pr.md`.

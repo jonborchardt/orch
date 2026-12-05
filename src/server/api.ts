@@ -52,7 +52,7 @@ import { gradedReadiness } from '../ops/init.ts';
 import { mergeView } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
-import { jobFinish } from '../ops/tickets.ts';
+import { finishOptions, jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
 import { ENDS, visits } from '../ops/usage.ts';
 import { currentFlakes, runFailures } from '../ops/verify.ts';
@@ -1085,6 +1085,7 @@ export function detail(store: Store, id: string): JobDetailView {
     mergeRecordedFor(store.db, [id]).has(id),
   );
   const human = needsHuman(store, job, actions);
+  const finish = jobFinish(store, job);
   // Uncapped: on a long job the push falls out of the timeline window (ticket 0079).
   const pushes = eventsOfTypes(store.db, id, ['branch.pushed']);
   return {
@@ -1110,8 +1111,11 @@ export function detail(store: Store, id: string): JobDetailView {
     actions,
     choices: human?.choices ?? null,
     needed: human?.needed ?? null,
+    brief: human?.brief ?? null,
     afterAction: human === null ? null : afterAction(store, job),
-    finish: jobFinish(store, job),
+    finish,
+    finishOptions:
+      finish === null || job.ticketId === null ? [] : finishOptions(job.ticketId, finish),
     filedTickets: ticketsFiledBy(store.db, id).map((t) => ({ ...t, key: ticketKey(t.id) })),
     conflicts,
     links: {

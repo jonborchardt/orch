@@ -313,9 +313,23 @@ export function JobDetail({
             with {String(detail.finish.remaining.length)} box(es) not ticked.
           </Typography>
           <Remaining finish={detail.finish} />
-          <Link href={ticketHref(job.ticketId)} color="inherit">
-            Finish ticket {ticketKey(job.ticketId)}: move the boxes to a follow-up, close, or rework
-          </Link>
+          <Box component="ul" sx={{ my: 0.5, pl: 3 }} aria-label="Ways to finish the ticket">
+            {detail.finishOptions.map((o) => (
+              <li key={o.label}>
+                {o.finish === null ? (
+                  o.label
+                ) : (
+                  <Link
+                    href={`${ticketHref(job.ticketId ?? 0)}?finish=${o.finish}`}
+                    color="inherit"
+                  >
+                    {o.label}
+                    {o.recommended ? ' (recommended)' : ''}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </Box>
         </Alert>
       )}
 

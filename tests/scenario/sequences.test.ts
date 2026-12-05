@@ -116,6 +116,35 @@ describe('cross-feature sequences', () => {
     expect(job(id)).toMatchObject({ stage: 'build', status: 'running' });
   });
 
+  it('a person answers a ticket decision: the job is cancelled and the ticket decided in one write (0374 AC17)', () => {
+    const s = scenario(store, clone);
+    const pick = (id: string, kind: string) =>
+      currentChoices(store, job(id))?.findIndex((c) => c.kind === kind) ?? -1;
+    const escalated = (t: number) => {
+      const id = s.createJob(t);
+      s.claim(id);
+      s.start(id);
+      // No choice recorded: the escalation still offers the ticket decisions.
+      s.escalate(id, 'this is a manual exercise, not a code change');
+      return id;
+    };
+
+    const split = s.addTicket('A manual exercise', {
+      body: '- [x] written\n- [ ] run it by hand\n',
+    });
+    const first = escalated(split);
+    s.answer(first, pick(first, 'split'));
+    expect(job(first).status).toBe('cancelled');
+    expect(showTicket(store, split).ticket.status).toBe('done');
+    expect(body(split)).toMatch(/- \[x\] run it by hand \(moved to \d{4}\)/);
+
+    const asked = s.addTicket('A decision');
+    const second = escalated(asked);
+    s.answer(second, pick(second, 'question'));
+    expect(showTicket(store, asked).ticket).toMatchObject({ status: 'open', type: 'question' });
+    expect(listTickets(store, { view: 'ready' }).tickets.map((x) => x.id)).not.toContain(asked);
+  });
+
   it('a controller pass escalates with choices, a person answers on the dashboard, and the job continues (AC5 c)', async () => {
     const s = scenario(store, clone);
     const t = s.addTicket('Two designs');
@@ -132,9 +161,13 @@ describe('cross-feature sequences', () => {
 
     expect(summary.tickets.map((r) => r.outcome)).toEqual(['needs-human']);
     const id = jobsOf(t)[0]?.id ?? '';
+    // The recorded choices keep their indexes; the ticket decisions follow (ticket 0374).
     expect(currentChoices(store, job(id))?.map((c) => c.label)).toEqual([
       'Rewrite the spec',
       'Drop the job',
+      `Close ticket ${ticketKey(t)} as done`,
+      `Drop ticket ${ticketKey(t)}`,
+      `Make ticket ${ticketKey(t)} a question for a person`,
     ]);
 
     s.answer(id, 0);

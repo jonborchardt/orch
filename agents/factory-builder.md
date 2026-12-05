@@ -76,6 +76,12 @@ Procedure:
    and `Validation`; also `Changes`, `Acceptance criteria`, `Findings addressed` (rounds > 1), and
    `Known gaps`. `Validation` names the passing verification run id and HEAD; `Acceptance
 criteria` names, per criterion, the test or log line that proves it. A reviewer reads the logs.
+   When the job's ticket has a box whose code you completed but whose rest is something a person
+   does once the PR is merged (run an installer, flip a setting, try the feature by hand), write
+   it under `Known gaps` as `- [ ] <item> — post-merge step: <step>`: the box's text verbatim, a
+   space, an em dash (—, U+2014), a space, exactly `post-merge step:`, then the exact commands or
+   clicks as the step. After the merge the person is asked one question for it, "Done: tick the
+   box and close". It is never for undone work: a box you could not deliver is a plain known gap.
 
 Simplify stage: after every build, the coordinator gives you `round-N/simplify-review.md` (the
 simplifier's over-engineering findings) and asks for `round-N/simplify.md` instead of `build.md`.

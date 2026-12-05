@@ -12,6 +12,9 @@ import { ValidationError } from '../core/errors.ts';
 import { DEFAULT_PORT, jobArtifactDir } from '../core/paths.ts';
 import {
   type ActionSource,
+  type BoxNote,
+  briefBoxes,
+  type BriefBox,
   cannotAcceptDelivery,
   cannotMerge,
   cannotRefreshPr,
@@ -21,6 +24,9 @@ import {
   type ChoiceTaken,
   type Completion,
   defaultChoices,
+  dispositionChoices,
+  type DispositionKind,
+  isDisposition,
   MAX_CI_REPAIRS_REASON,
   MAX_ROUNDS_REASON,
   SCOPE_GAP_REASON,
@@ -28,7 +34,7 @@ import {
   TERMINAL_STATUSES,
   withDefaultChoice,
 } from '../core/workflow.ts';
-import type { ChoiceView } from '../server/types.ts';
+import type { Brief, ChoiceView } from '../server/types.ts';
 import { viewPr } from '../integrations/github.ts';
 import type { Store } from '../storage/client.ts';
 import { findArtifact } from '../storage/artifacts.ts';
@@ -44,8 +50,8 @@ import {
   supersedeJob,
   transitionJob,
 } from '../storage/jobs.ts';
-import { allTickets } from '../storage/tickets.ts';
-import type { Event, Job } from '../storage/schema.ts';
+import { allTickets, getTicket } from '../storage/tickets.ts';
+import type { Event, Job, Ticket } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
 import { repoCheckout } from './repo.ts';
 import { terminalAt } from './stats.ts';
@@ -103,28 +109,65 @@ export const CHOICE_ACTIONS: Record<ChoiceKind, DashboardAction> = {
   'retrigger-ci': 'retrigger-ci',
   cancel: 'cancel',
   duplicate: 'cancel',
+  close: 'cancel',
+  split: 'cancel',
+  'split:hold': 'cancel',
+  drop: 'cancel',
+  question: 'cancel',
 };
 
 /**
  * The choices a human may answer while the job waits in needs-human, null otherwise: the newest
- * `job.blocked` event's, with the default primary in front when none of them continues the job
- * (`withDefaultChoice`), so an event that recorded none still offers `defaultChoices`. Every
- * reader of choices uses this rule.
+ * `job.blocked` event's, with the default primary added when none of them continues the job
+ * (`withDefaultChoice`), so an event that recorded none still offers `defaultChoices`; then,
+ * while the job's ticket is in progress, the ticket decisions none of them is
+ * (`dispositionChoices`), so an escalation orch wrote itself offers them too. Existing indexes
+ * never move. Every reader of choices uses this rule.
  */
 export function currentChoices(store: Store, job: Job): Choice[] | null {
   return blocked(store, job)?.choices ?? null;
 }
 
-function blocked(store: Store, job: Job): { choices: Choice[]; reason: string | null } | null {
+interface Blocked {
+  choices: Choice[];
+  /** How many of `choices`, at the end, are derived ticket decisions. */
+  derived: number;
+  reason: string | null;
+  ticket: Ticket | null;
+  boxes: BriefBox[];
+}
+
+function blocked(store: Store, job: Job): Blocked | null {
   if (job.stage !== 'needs-human' || TERMINAL_STATUSES.includes(job.status)) return null;
   const payload = eventsOfTypes(store.db, job.id, ['job.blocked'])[0]?.payload ?? {};
   const recorded = Array.isArray(payload['choices']) ? (payload['choices'] as Choice[]) : [];
   const reason = typeof payload['reason'] === 'string' ? payload['reason'] : null;
-  return { choices: withDefaultChoice(recorded, defaultChoices(job, reason)), reason };
+  const own = withDefaultChoice(recorded, defaultChoices(job, reason));
+  const ticket = job.ticketId === null ? null : getTicket(store.db, job.ticketId);
+  const notes = Array.isArray(payload['boxes']) ? (payload['boxes'] as BoxNote[]) : [];
+  const boxes = ticket === null ? [] : briefBoxes(ticket.body, notes);
+  const derived = ticket?.status === 'in-progress' ? dispositionChoices(ticket.id, boxes, own) : [];
+  return { choices: [...own, ...derived], derived: derived.length, reason, ticket, boxes };
 }
 
+/** What a ticket decision does to the job's ticket, in words that name it. */
+const DISPOSITION_EFFECT: Record<DispositionKind, (ticket: string) => string> = {
+  close: (t) => `${t} is closed as done, with the boxes recorded as met ticked`,
+  split: (t) =>
+    `${t} is closed as done; its boxes not met move to a new follow-up ticket the queue runs`,
+  'split:hold': (t) =>
+    `${t} is closed as done; its boxes not met move to a follow-up question held for a person`,
+  drop: (t) => `${t} is dropped; it will not be run again`,
+  question: (t) =>
+    `${t} goes back to open as a question for a person; no controller runs it until it is retyped`,
+};
+
 /** What picking a choice of each kind does, in one line (the dialog in Actions.tsx says more). */
-function choiceEffect(c: Choice): string {
+function choiceEffect(c: Choice, ticket: string | null): string {
+  if (isDisposition(c.kind)) {
+    const t = ticket === null ? 'its ticket' : `ticket ${ticket}`;
+    return `the job ends for good and ${DISPOSITION_EFFECT[c.kind](t)}`;
+  }
   switch (c.kind) {
     case 'resume':
       return `the job goes back to ${c.to ?? 'its stage'} and carries on from there`;
@@ -170,6 +213,8 @@ export interface NeedsHuman {
   needed: string;
   /** `currentChoices` in order (the index is the `answer` choice), each with its effect. */
   choices: ChoiceView[];
+  /** What was asked, each ticket box with its status, and why the job stopped. */
+  brief: Brief;
 }
 
 /**
@@ -194,17 +239,39 @@ export function needsHuman(
       true,
       mergeRecordedFor(store.db, [job.id]).has(job.id),
     );
-  const choices = b.choices.map((c) => {
+  const key = b.ticket === null ? null : ticketKey(b.ticket.id);
+  const choices = b.choices.map((c, n): ChoiceView => {
     const action = CHOICE_ACTIONS[c.kind];
-    return { ...c, action, available: allowed.includes(action), effect: choiceEffect(c) };
+    const decides = isDisposition(c.kind);
+    return {
+      ...c,
+      action,
+      // A ticket decision applies only to a ticket still in progress (`disposeTicketForCancel`).
+      available: allowed.includes(action) && (!decides || b.ticket?.status === 'in-progress'),
+      effect: choiceEffect(c, key),
+      ...(decides ? { command: `orch job answer ${job.id} ${String(n)}` } : {}),
+    };
   });
-  const open = choices.filter((c) => c.available);
-  const labels = (open.length > 0 ? open : choices).map((c) => `"${c.label}"`);
+  // The sentence names the recorded or default answers; the derived ticket decisions are one clause.
+  const own = choices.slice(0, choices.length - b.derived);
+  const open = own.filter((c) => c.available);
+  const labels = (open.length > 0 ? open : own).map((c) => `"${c.label}"`);
   const list =
     labels.length <= 1
       ? (labels[0] ?? '')
       : `${labels.slice(0, -1).join(', ')} or ${labels.at(-1) ?? ''}`;
-  return { needed: `${situation(job, b.reason)}: pick ${list}.`, choices };
+  const decide = b.derived > 0 && key !== null ? `, or decide ticket ${key}` : '';
+  return {
+    needed: `${situation(job, b.reason)}: pick ${list}${decide}.`,
+    choices,
+    brief: {
+      ticket: key,
+      title: b.ticket?.title ?? job.title,
+      boxes: b.boxes,
+      reason: b.reason,
+      recommended: 0,
+    },
+  };
 }
 
 /** Whether the job's factory.json changed so a person must accept it (`accept-policy`). */
@@ -226,6 +293,10 @@ export interface ChoiceLink {
   effect: string;
   /** `chooseLink` for an available choice; null when its action is not allowed now. */
   link: string | null;
+  /** The first choice: the one the escalation recommends. */
+  recommended: boolean;
+  /** `orch job answer <job> <n>` for an available ticket decision; null otherwise. */
+  command: string | null;
 }
 
 /** The choices as text surfaces print them: label, effect, and link by `currentChoices` index. */
@@ -234,12 +305,37 @@ export function choiceLinks(jobId: string, view: NeedsHuman): ChoiceLink[] {
     label: c.label,
     effect: c.effect,
     link: c.available ? chooseLink(jobId, n) : null,
+    recommended: n === view.brief.recommended,
+    command: c.available ? (c.command ?? null) : null,
   }));
 }
 
 /** One line per choice for mail and terminal. */
 export function choiceLine(c: ChoiceLink): string {
-  return `${c.label}: ${c.effect}. ${c.link ?? '(not available now)'}`;
+  const how = c.link ?? '(not available now)';
+  return (
+    `${c.label}${c.recommended ? ' (recommended)' : ''}: ${c.effect}. ${how}` +
+    (c.command === null ? '' : ` (or ${c.command})`)
+  );
+}
+
+/**
+ * The brief as every text surface prints it (status mail, `orch job show`, `orch status`, the
+ * controller's stop line and summary): what was asked, each ticket box with its status and
+ * evidence, why the job stopped, then one line per choice.
+ */
+export function briefLines(jobId: string, view: NeedsHuman): string[] {
+  const { brief } = view;
+  return [
+    `Asked: ${brief.ticket === null ? '' : `ticket ${brief.ticket} `}${brief.title}`,
+    ...(brief.boxes.length === 0 ? [] : ['Boxes:']),
+    ...brief.boxes.map(
+      (b) => `  [${b.status}] ${b.item}${b.evidence === null ? '' : `: ${b.evidence}`}`,
+    ),
+    `Why: ${brief.reason ?? 'no reason was recorded'}`,
+    'Choices:',
+    ...choiceLinks(jobId, view).map((c) => `  ${choiceLine(c)}`),
+  ];
 }
 
 export interface ActionInput {
@@ -422,6 +518,8 @@ export interface CancelInput {
   choice?: ChoiceTaken | undefined;
   /** A `duplicate` answer: close the job's ticket as a duplicate of this one, not reopen it. */
   duplicateOf?: number | undefined;
+  /** A ticket decision answered: applied to the job's ticket in the cancel's transaction. */
+  disposition?: DispositionKind | undefined;
   /** Recorded verbatim on the `job.cancelled` event. */
   reason: string;
   /** Take the job from a session whose lease is still live. */
@@ -458,6 +556,7 @@ export function cancelJob(store: Store, id: string, input: CancelInput): ActionR
         source: input.source,
         choice: input.choice,
         duplicateOf: input.duplicateOf,
+        disposition: input.disposition,
       });
     },
     input.mode ?? 'session',
@@ -695,11 +794,35 @@ export function dashboardAction(store: Store, id: string, input: ActionInput): A
 }
 
 /**
+ * `orch job answer`: answer ticket decision `choice` from a terminal, through the dashboard's
+ * `answer` but claiming as `orch factory cancel` does (`session`, lease mode `session`, source
+ * `cli`). Any other kind of choice is refused: those keep their own commands or the dashboard.
+ */
+export function answerFromCli(
+  store: Store,
+  id: string,
+  input: {
+    choice: number;
+    note?: string | undefined;
+    session: string;
+    force?: boolean | undefined;
+  },
+): ActionResult {
+  return answer(
+    store,
+    id,
+    { action: 'answer', choice: input.choice, reason: input.note, force: input.force },
+    input.session,
+  );
+}
+
+/**
  * Answer a needs-human choice: run exactly the action it maps to, with that action's refusals,
  * after checking inside its lease that the job still offers the same choice. An unfinished job
- * then carries the answer to its next session as a notice.
+ * then carries the answer to its next session as a notice. `cli` is the session of a terminal
+ * caller (`answerFromCli`); absent, the dashboard answers.
  */
-function answer(store: Store, id: string, input: ActionInput): ActionResult {
+function answer(store: Store, id: string, input: ActionInput, cli?: string): ActionResult {
   const pick = (job: Job): Choice => {
     if (TERMINAL_STATUSES.includes(job.status)) {
       throw new ValidationError(`Job is already ${job.status}.`);
@@ -715,6 +838,12 @@ function answer(store: Store, id: string, input: ActionInput): ActionResult {
     return c;
   };
   const choice = pick(getJob(store.db, id));
+  if (cli !== undefined && !isDisposition(choice.kind)) {
+    throw new ValidationError(
+      `Choice ${String(input.choice)} "${choice.label}" is not a ticket decision, so orch job ` +
+        `answer does not take it: answer it on the dashboard, ${chooseLink(id, input.choice ?? 0)}`,
+    );
+  }
   const note = input.reason?.trim() ?? '';
   const said = `"${choice.label}"${note === '' ? '' : `: ${note}`}`;
   const r = runAction(
@@ -738,10 +867,20 @@ function answer(store: Store, id: string, input: ActionInput): ActionResult {
       }
     },
     choice,
+    cli,
   );
   const job = getJob(store.db, id);
   if (TERMINAL_STATUSES.includes(job.status)) {
-    return { ...r, message: `Answered "${choice.label}": ${r.message}` };
+    const ticket =
+      isDisposition(choice.kind) && job.ticketId !== null
+        ? getTicket(store.db, job.ticketId)
+        : null;
+    const decided =
+      ticket === null
+        ? ''
+        : ` Ticket ${ticketKey(ticket.id)} is now ${ticket.status}` +
+          (choice.kind === 'question' ? ' as a question.' : '.');
+    return { ...r, message: `Answered "${choice.label}": ${r.message}${decided}` };
   }
   // Outside the transition's transaction: if this fails the job has moved, and the note is still
   // in the recorded reason.
@@ -761,12 +900,14 @@ function runAction(
   input: ActionInput,
   check: (current: Job) => void = () => undefined,
   answered?: Choice,
+  /** The session of a terminal caller (`answerFromCli`), which only ever reaches Cancel. */
+  cli?: string,
 ): ActionResult {
   const choice: ChoiceTaken | undefined = answered && {
     kind: answered.kind,
     label: answered.label,
   };
-  const by = { source: 'dashboard', choice } as const;
+  const by = { source: cli === undefined ? 'dashboard' : 'cli', choice } as const;
   const before = getJob(store.db, id);
   if (input.action === 'merge' || input.action === 'refresh-pr') {
     return prAction(store, before, input);
@@ -822,16 +963,17 @@ function runAction(
     if (refused) throw new ValidationError(`Cannot re-trigger CI: ${refused}.`);
   }
   const text = input.reason?.trim();
-  const reason = `dashboard: ${text !== undefined && text !== '' ? text : input.action}`;
+  const reason = `${by.source}: ${text !== undefined && text !== '' ? text : input.action}`;
   if (input.action === 'cancel') {
     return cancelJob(store, id, {
-      session: DASHBOARD_SESSION,
+      session: cli ?? DASHBOARD_SESSION,
       reason,
       force: input.force,
-      mode: 'dashboard',
+      mode: cli === undefined ? 'dashboard' : 'session',
       check,
       // Only a `duplicate` choice carries a ticket (`parseChoices`).
       duplicateOf: answered?.of,
+      disposition: answered && isDisposition(answered.kind) ? answered.kind : undefined,
       ...by,
     });
   }

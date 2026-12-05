@@ -292,9 +292,17 @@ export function ticketTransition(status: TicketStatus, action: LifecycleAction):
  * whether the merged code covered it.
  */
 export function uncheckedItems(body: string): string[] {
-  return [...body.matchAll(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[ \][ \t]*(.*)$/gm)].map((m) =>
-    (m[1] ?? '').trim(),
-  );
+  return checklistItems(body)
+    .filter((b) => !b.ticked)
+    .map((b) => b.item);
+}
+
+/** Every Markdown task item of a ticket body in order, ticked or not, with its text. */
+export function checklistItems(body: string): { item: string; ticked: boolean }[] {
+  return [...body.matchAll(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]*(.*)$/gm)].map((m) => ({
+    item: (m[2] ?? '').trim(),
+    ticked: m[1] !== ' ',
+  }));
 }
 
 const UNCHECKED_LINE = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+\[) (\][ \t]*.*)$/gm;
@@ -379,9 +387,17 @@ export function unaccountedItems(body: string, decision: string): string[] {
   return [...new Set(uncheckedItems(body))].filter((item) => !accounted.has(item));
 }
 
-/** `- [ ] <item> — <reason>` lines (non-empty reason) under decision.md's `## Ticket checklist`. */
-function notDelivered(decision: string): { item: string; reason: string }[] {
-  const section = /^## Ticket checklist[ \t]*\r?$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(decision);
+const NOT_DELIVERED_SECTIONS = {
+  'Ticket checklist': /^## Ticket checklist[ \t]*\r?$([\s\S]*?)(?=^## |(?![\s\S]))/m,
+  'Known gaps': /^## Known gaps[ \t]*\r?$([\s\S]*?)(?=^## |(?![\s\S]))/m,
+};
+
+/** `- [ ] <item> — <reason>` lines (non-empty reason) under `## <heading>` (decision.md's `## Ticket checklist`). */
+function notDelivered(
+  decision: string,
+  heading: keyof typeof NOT_DELIVERED_SECTIONS = 'Ticket checklist',
+): { item: string; reason: string }[] {
+  const section = NOT_DELIVERED_SECTIONS[heading].exec(decision);
   const lines: { item: string; reason: string }[] = [];
   for (const line of uncheckedItems(section?.[1] ?? '')) {
     const at = line.indexOf(CHECKLIST_DELIMITER);
@@ -415,6 +431,23 @@ export function inapplicableItems(decision: string): { item: string; why: string
   return notDelivered(decision).flatMap(({ item, reason }) => {
     const why = /^does not apply:(.*)$/.exec(reason)?.[1]?.trim() ?? '';
     return why === '' ? [] : [{ item, why }];
+  });
+}
+
+/**
+ * Boxes that are a person's step after the merge, never undone work: a not-delivered line whose
+ * reason is `post-merge step: <what to do>` with a non-empty step, under decision.md's
+ * `## Ticket checklist` (the approver) or build.md's `## Known gaps` (the full workflow's
+ * builder). Such a line accounts for its box at approval like any not-delivered reason (decision
+ * 2026-12-05-escalation-brief-and-ticket-dispositions).
+ */
+export function postMergeItems(
+  markdown: string,
+  heading: 'Ticket checklist' | 'Known gaps' = 'Ticket checklist',
+): { item: string; step: string }[] {
+  return notDelivered(markdown, heading).flatMap(({ item, reason }) => {
+    const step = /^post-merge step:(.*)$/.exec(reason)?.[1]?.trim() ?? '';
+    return step === '' ? [] : [{ item, step }];
   });
 }
 

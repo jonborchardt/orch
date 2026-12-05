@@ -283,13 +283,21 @@ number of jobs over time (a cancelled attempt, a re-land), and jobs without a ti
   so to stop the work for good, `orch ticket drop` it
   (decision 2026-11-24-cancel-returns-ticket-to-open). The one exception is a needs-human
   `duplicate:<ticket>` choice answered in the dashboard: that cancel marks the ticket `duplicate`
-  of the named one instead (decision 2026-12-05-duplicate-choice-closes-the-ticket).
+  of the named one instead (decision 2026-12-05-duplicate-choice-closes-the-ticket). The others
+  are the ticket decisions a person answers on a needs-human job, on the dashboard or with
+  `orch job answer <job> <n>`: `close` and `split` / `split:hold` close the ticket as done (the
+  boxes the escalation recorded as met ticked; with a split, the other unticked boxes moved to a
+  follow-up, held as a question with `split:hold`), `drop` drops it, and `question` returns it to
+  `open` as a question. Each writes one ticket event carrying `disposition` and `cancelledJob`
+  ([workflow.md](workflow.md), decision
+  [2026-12-05-escalation-brief-and-ticket-dispositions](decisions/2026-12-05-escalation-brief-and-ticket-dispositions.md)).
 - A re-land (created by `orch job merge` or the dashboard's Fix merge conflicts when the PR
   conflicts) keeps the ticket of the job it replaces.
-- A job finishing never closes its ticket: the factory completes before the PR is merged. Three
+- A job finishing never closes its ticket: the factory completes before the PR is merged. Four
   things close one: the explicit `orch ticket done`, a verified merge recorded by
-  `orch job merge` or the dashboard's Merge, and a merge a person made on GitHub that Refresh PR
-  (or `orch gh pr status <job> --record`) found on a finished job. The merge closes the ticket in the transaction that
+  `orch job merge` or the dashboard's Merge, a merge a person made on GitHub that Refresh PR
+  (or `orch gh pr status <job> --record`) found on a finished job, and a person's `close`,
+  `split`, or `split:hold` answer on a needs-human job (above). The merge closes the ticket in the transaction that
   records it (`ticket.completed` with the job, PR, head, and merge commit) only when the merged
   head is the CI-verified one, the job was not superseded, no other job is working on the ticket,
   and the body has no unchecked task item (`- [ ]`). Otherwise the status is left alone and a
@@ -304,7 +312,7 @@ number of jobs over time (a cancelled attempt, a re-land), and jobs without a ti
   ([workflow.md](workflow.md#verified-integration-and-reconciliation)).
 - A ticket left in progress that way (its newest job finished with a merged PR, boxes still
   unticked, no job working on it) needs a person, and `showTicket` says so in `finish`:
-  `{ jobId, prUrl, remaining, knownGaps }`, the unticked boxes in order and the `## Known gaps`
+  `{ jobId, prUrl, remaining, knownGaps, steps }`, the unticked boxes in order and the `## Known gaps`
   section of that job's registered `build.md` (null when there is none or it cannot be read).
   There are three ways to finish it, each one revision-checked transaction (decision
   2026-11-27-finish-a-merged-ticket):
@@ -321,6 +329,19 @@ number of jobs over time (a cancelled attempt, a re-land), and jobs without a ti
   - `orch ticket done <id> --tick-all` ticks every unticked box and closes, in one write.
   - `orch ticket reopen <id>` is rework: the ticket is open again with its boxes, and
     `orch start` or `orch do <id>` gives it a new job as for any open ticket.
+
+  `finishOptions` in `src/ops/tickets.ts` is the one ordered list of these that every surface
+  shows (`orch ticket show`'s `finishOptions`, the ticket page, the job detail, the status mail,
+  Home's Needs you, and the controller's `ticket-open` next step). A box can be marked as a step
+  a person takes after the merge: `- [ ] <item> — post-merge step: <step>` under `decision.md`'s
+  `## Ticket checklist` (the approver) or `build.md`'s `## Known gaps` (the full workflow's
+  builder; a fast job marks nothing), read by `postMergeItems` into `finish.steps`, one per
+  remaining box. When every remaining box is marked, the list asks one question: a
+  `Do: <step>, then tick box N and close` line per box, then `Done: tick box N and close`
+  (recommended; `orch ticket done <id> --tick-all`), then split and rework. With any unmarked box
+  it is the generic three (decision
+  [2026-12-05-escalation-brief-and-ticket-dispositions](decisions/2026-12-05-escalation-brief-and-ticket-dispositions.md)).
+
 - The factory's approve stage ticks the boxes: the approver's `decision.md` lists every unchecked
   box under `## Ticket checklist`, item text verbatim, as `- [x] <item> — <evidence>` (delivered)
   or `- [ ] <item> — <reason>` (not delivered), and the factory session ticks the delivered ones

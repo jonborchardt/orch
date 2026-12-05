@@ -4,11 +4,18 @@ import type { ReadinessGrade } from '../core/readiness.ts';
 import type { DrawnModels } from '../core/roles.ts';
 import type { SessionLinks, SessionRef } from '../core/session.ts';
 import type { TicketStatus } from '../core/tickets.ts';
-import type { Choice, Completion, JobMode, PrPhase, SpecChallengeState } from '../core/workflow.ts';
+import type {
+  BriefBox,
+  Choice,
+  Completion,
+  JobMode,
+  PrPhase,
+  SpecChallengeState,
+} from '../core/workflow.ts';
 import type { DashboardAction } from '../ops/actions.ts';
 import type { Plan } from '../ops/factory.ts';
 import type { MergeView } from '../ops/merge-view.ts';
-import type { TicketFinish } from '../ops/tickets.ts';
+import type { FinishOption, TicketFinish } from '../ops/tickets.ts';
 import type { RunFailure, VerificationStatus } from '../ops/verify.ts';
 import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
 
@@ -20,6 +27,7 @@ import type { Metrics } from '../ops/metrics.ts';
 export type { Metrics };
 export type { ControllerStatus, RunnerStatus } from '../ops/run.ts';
 export type {
+  FinishOption,
   TicketDetail,
   TicketFinish,
   TicketJob,
@@ -279,6 +287,8 @@ export interface JobDetailView {
   choices: ChoiceView[] | null;
   /** While choices are offered: what is needed, in one plain sentence (`needsHuman`); else null. */
   needed: string | null;
+  /** While choices are offered: what was asked, the ticket's boxes, and why it stopped; else null. */
+  brief: Brief | null;
   /**
    * While choices are offered: what happens after an answer (`afterAction`), "the controller
    * continues it" or the command a person runs; null otherwise.
@@ -289,6 +299,8 @@ export interface JobDetailView {
    * what is left; the ticket page finishes it. Null otherwise.
    */
   finish: TicketFinish | null;
+  /** `finishOptions` for `finish`, in order; empty when there is nothing to finish. */
+  finishOptions: FinishOption[];
   /** The tickets this job filed (`orch ticket add --from-job`, or `ORCH_JOB`), by id. */
   filedTickets?: { id: number; key: string; title: string; status: TicketStatus }[];
   /**
@@ -425,6 +437,22 @@ export interface ChoiceView extends Choice {
   available: boolean;
   /** What picking it does, in one line (`needsHuman`). */
   effect: string;
+  /** For a ticket decision only: the `orch job answer <job> <n>` that answers it. */
+  command?: string;
+}
+
+/** What a needs-human job's escalation says besides its choices (`needsHuman`). */
+export interface Brief {
+  /** The key of the job's ticket; null for a job with none. */
+  ticket: string | null;
+  /** What was asked: the ticket's title, or the job's. */
+  title: string;
+  /** Every box of the ticket in body order, with its status and evidence; empty with no ticket. */
+  boxes: BriefBox[];
+  /** Why the job stopped, as the escalation recorded it. */
+  reason: string | null;
+  /** The index of the recommended choice: always the first. */
+  recommended: number;
 }
 
 export interface ActionResponse {
@@ -731,7 +759,10 @@ export interface NeedsItem {
   text: string;
   /** For `needs-human`: each choice, with `chooseLink` when it is available now. */
   choices: { label: string; effect: string; link: string | null }[];
-  /** For a merged ticket with boxes left: each finish option's `?finish=` hash. */
+  /**
+   * For a merged ticket with boxes left: each `finishOptions` entry, with its `?finish=` hash (a
+   * step links to the ticket page).
+   */
   finish: { label: string; href: string }[];
 }
 

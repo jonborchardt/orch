@@ -6,7 +6,6 @@
 import { outOfOrderLine } from '../core/admission.ts';
 import { BASE_FAILING } from '../core/retake.ts';
 import { ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
-import { choiceLine } from './actions.ts';
 import type { MergedTicket, RunSummary, WaitingJob } from './run.ts';
 import type { TokenCounts } from '../server/types.ts';
 
@@ -46,7 +45,7 @@ function merged(m: MergedTicket): string[] {
 
 /** A waiting job as the stop line and the summary print it, unindented: what is needed first. */
 export function needsHumanLines(w: WaitingJob, reason: string): string[] {
-  return [`needs-human: ${w.needed}`, ...w.choices.map(choiceLine), `reason: ${reason}`];
+  return [`needs-human: ${w.needed}`, ...w.brief, `reason: ${reason}`];
 }
 
 export function formatSummary(s: RunSummary): string {

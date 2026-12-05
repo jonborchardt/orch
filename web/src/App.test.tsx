@@ -246,8 +246,10 @@ function detail(over: Partial<JobDetailView> = {}): JobDetailView {
     actions: ['approve', 'request-review', 'request-rework', 'cancel'],
     choices: null,
     needed: null,
+    brief: null,
     afterAction: null,
     finish: null,
+    finishOptions: [],
     conflicts: null,
     links: {
       vscode: 'vscode://file//wt/g',
@@ -1334,7 +1336,32 @@ describe('Job detail', () => {
         prUrl: 'https://github.com/acme/alpha/pull/3',
         remaining: ['run the benchmark', 'tell support'],
         knownGaps: 'Not measured on Windows.',
+        steps: ['run npm run bench', 'mail support'],
       },
+      // As `finishOptions` gives them when every box is a step after the merge.
+      finishOptions: [
+        {
+          finish: null,
+          label: 'Do: run npm run bench, then tick box 1 and close',
+          command: null,
+          item: 'run the benchmark',
+          recommended: false,
+        },
+        {
+          finish: 'close',
+          label: 'Done: tick boxes 1, 2 and close',
+          command: 'orch ticket done 0085 --tick-all',
+          item: null,
+          recommended: true,
+        },
+        {
+          finish: 'rework',
+          label: 'Rework',
+          command: 'orch ticket reopen 0085',
+          item: null,
+          recommended: false,
+        },
+      ],
     });
     window.location.hash = `#/jobs/${detail().job.id}`;
     mount();
@@ -1343,9 +1370,14 @@ describe('Job detail', () => {
     expect(section).toHaveTextContent('“run the benchmark”');
     expect(section).toHaveTextContent('“tell support”');
     expect(within(section).getByTestId('known-gaps')).toHaveTextContent('Not measured on Windows.');
-    expect(within(section).getByRole('link', { name: /^Finish ticket 0085/ })).toHaveAttribute(
+    // The server's finish options, in order: a step is text, a way to finish links to its confirm.
+    expect(section).toHaveTextContent('Do: run npm run bench, then tick box 1 and close');
+    expect(
+      within(section).getByRole('link', { name: 'Done: tick boxes 1, 2 and close (recommended)' }),
+    ).toHaveAttribute('href', '#/tickets/85?finish=close');
+    expect(within(section).getByRole('link', { name: 'Rework' })).toHaveAttribute(
       'href',
-      '#/tickets/85',
+      '#/tickets/85?finish=rework',
     );
 
     cleanup();

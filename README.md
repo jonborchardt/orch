@@ -413,7 +413,15 @@ Optional email reports when a job needs a person or merged, and of each controll
   two re-runs.
 - Accepting a verification policy a job proposed, or onboarding a repository that has none.
 - Deciding on an approver's `ESCALATE`, a review round that still requests changes at the limit, a
-  spent CI repair budget, a second merge conflict, a PR closed or moved outside the job.
+  spent CI repair budget, a second merge conflict, a PR closed or moved outside the job. The
+  mail, the dashboard, `orch job show <job>`, and `orch status` give the same brief: what the
+  ticket asked, each of its boxes with a status and evidence, why the job stopped, and the
+  choices, the first one recommended. Besides continuing or cancelling the job you can decide its
+  ticket in one answer, on the dashboard or with `orch job answer <job> <n>`: close it as done,
+  close it and move its open boxes to a follow-up (run by the queue, or held for you), drop it,
+  or turn it into a question.
+- Doing a step a ticket leaves for after the merge (running an installer, trying the feature by
+  hand): the ticket then asks one question, "Done: tick box N and close", with the step shown.
 - Restarting after a stop: `orch do <ticket>` or `orch resume` for the controller, `/factory <id>`
   in any session otherwise. The opt-in recovery worker (`orch recover start`) continues only the
   `ci` stage on its own.

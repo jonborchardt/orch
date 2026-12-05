@@ -74,7 +74,7 @@ import {
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { ticketJobs, waitingOn } from '../storage/tickets.ts';
-import { type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
+import { briefLines, type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
 import { needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
 import { loadConfig, resumeFactoryJob, specResumeSteps } from './factory.ts';
@@ -120,7 +120,7 @@ import {
   type TicketResult,
   writeSession,
 } from './runner-state.ts';
-import { finishLines, listTickets, showTicket } from './tickets.ts';
+import { finishLines, listTickets, showTicket, ticketFinish } from './tickets.ts';
 import { jobSeconds, jobTokens, recordSession } from './token-usage.ts';
 import { sleep } from './verify-lock.ts';
 
@@ -290,6 +290,8 @@ export interface WaitingJob {
   jobId: string;
   needed: string;
   choices: ChoiceLink[];
+  /** The brief as text (`briefLines`): asked, boxes, why, then one line per choice. */
+  brief: string[];
 }
 
 /** The job's needs-human view, or null; never throws, so it never stops the controller. */
@@ -297,7 +299,13 @@ export function waitingJob(store: Store, ticketId: number, jobId: string): Waiti
   try {
     const view = needsHuman(store, getJob(store.db, jobId));
     if (view === null) return null;
-    return { ticketId, jobId, needed: view.needed, choices: choiceLinks(jobId, view) };
+    return {
+      ticketId,
+      jobId,
+      needed: view.needed,
+      choices: choiceLinks(jobId, view),
+      brief: briefLines(jobId, view),
+    };
   } catch {
     return null;
   }
@@ -1067,7 +1075,7 @@ function stepMerge(run: Run, e: Entry, jobId: string, m: NonNullable<Entry['merg
     // Merged and verified: nothing is left to retry, only the boxes the merge left open.
     const next =
       code === 'ticket-open'
-        ? `finish the ticket on the dashboard (orch ui), one of: ${finishLines(e.ticketId).join('; ')}`
+        ? `finish the ticket on the dashboard (orch ui), one of: ${finishLines(e.ticketId, ticketFinish(run.store, e.ticketId)).join('; ')}`
         : `orch do ${key} tries again`;
     out(run, e, 'blocked', reason, jobId, next, code);
   };

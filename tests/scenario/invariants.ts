@@ -23,6 +23,7 @@ import {
 import {
   type Choice,
   ciCarriesThroughIntegration,
+  isDisposition,
   now,
   type ReviewedHeadFacts,
   reviewedHeadRefusal,
@@ -90,7 +91,7 @@ function verifiedMerge(store: Store, job: Job): boolean {
 
 /**
  * I3 on a needs-human job's choice list: at least one answer continues the job (any kind but
- * cancel). Applied to `currentChoices`; history.test.ts applies it to a pre-fix view too.
+ * cancel, duplicate, and the ticket decisions, which all end it). Applied to `currentChoices`; history.test.ts applies it to a pre-fix view too.
  */
 export function unansweredEscalation(
   job: Job,
@@ -98,7 +99,7 @@ export function unansweredEscalation(
 ): Violation | null {
   if (
     job.stage !== 'needs-human' ||
-    choices?.some((c) => c.kind !== 'cancel' && c.kind !== 'duplicate')
+    choices?.some((c) => c.kind !== 'cancel' && c.kind !== 'duplicate' && !isDisposition(c.kind))
   )
     return null;
   return {

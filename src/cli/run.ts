@@ -8,7 +8,6 @@ import { resolve } from 'node:path';
 import { UsageError } from '../core/errors.ts';
 import { findProjectRoot } from '../core/paths.ts';
 import { parseTicketId, ticketKey } from '../core/tickets.ts';
-import { choiceLine } from '../ops/actions.ts';
 import {
   type ControllerStatus,
   handOff,
@@ -140,7 +139,7 @@ export function formatStatus(s: RunnerStatus): string {
   // What waits for a person comes first, with a link per choice; the internal detail follows.
   const waiting = s.waiting.flatMap((w) => [
     `needs you   ${ticketKey(w.ticketId)}: ${w.needed}`,
-    ...w.choices.map((c) => `              ${choiceLine(c)}`),
+    ...w.brief.map((l) => `              ${l}`),
     `              job ${w.jobId}`,
   ]);
   // A job parked on other tickets needs nobody: it continues once they are done.

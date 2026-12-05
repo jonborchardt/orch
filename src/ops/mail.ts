@@ -34,7 +34,7 @@ import {
 import type { Event, Job } from '../storage/schema.ts';
 import { waitingOn } from '../storage/tickets.ts';
 import { latestRun } from '../storage/verification.ts';
-import { allowedActions, choiceLine, choiceLinks, needsHuman } from './actions.ts';
+import { allowedActions, briefLines, needsHuman } from './actions.ts';
 import { planJob } from './factory.ts';
 import type { RunSummary } from './run.ts';
 import { costLine, formatSummary, runSubject } from './run-report.ts';
@@ -58,7 +58,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 /**
  * What the job needs now, from the dashboard's own derivations (as `jobDetail` in server/api.ts
  * calls them), or null when it needs nothing (running, completed). A needs-human job leads with
- * `needsHuman`: what is needed, then each choice with its `?choose=` link.
+ * `needsHuman`: what is needed, then the brief (`briefLines`), each choice with its `?choose=` link.
  */
 function neededOf(store: Store, job: Job): Needed | null {
   let plan = null;
@@ -90,10 +90,7 @@ function neededOf(store: Store, job: Job): Needed | null {
       mergeRecordedFor(store.db, [job.id]).has(job.id),
     );
     const view = needsHuman(store, job, actions);
-    if (view) {
-      const options = choiceLinks(job.id, view).map((c) => `  ${choiceLine(c)}`);
-      lead = [view.needed, 'Options:', ...options];
-    }
+    if (view) lead = [view.needed, ...briefLines(job.id, view)];
     next.push(
       `Dashboard: run orch ui, then open http://127.0.0.1:${String(DEFAULT_PORT)}/#/jobs/${job.id}`,
     );
@@ -119,7 +116,7 @@ function finishNeeded(store: Store, job: Job): Needed | null {
       `Merged, but ticket ${key} stays in-progress: ${String(finish.remaining.length)} unticked box(es) remain:`,
       ...finish.remaining.map((b) => `  - [ ] ${b}`),
       'Options:',
-      ...finishLines(job.ticketId).map((l) => `  ${l}`),
+      ...finishLines(job.ticketId, finish).map((l) => `  ${l}`),
     ],
     summary: `Ticket ${key} needs a person to finish it (run orch ui for the links above)`,
     detail: null,
