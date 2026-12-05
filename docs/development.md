@@ -234,6 +234,14 @@ applies any migrations not yet recorded in `__drizzle_migrations`. A fresh machi
 database on first use; an existing database is upgraded in place. Nothing ever deletes, resets, or
 recreates a database, and `drizzle-kit push` is never used.
 
+Before either, `openStore` refuses (exit 1, nothing written) a database that records a migration
+this build does not ship. The CLI opens the database through `openStoreWithBackup` in
+`src/ops/backup.ts`, which archives an existing database to
+`<data>/backups/pre-migration-<UTC time>-<pid>.tar.gz` before a pending migration is applied and
+fails the open, with nothing migrated, if that backup fails (decision
+[2026-12-05-backup-before-migration](decisions/2026-12-05-backup-before-migration.md)). Open the
+database with `openStoreWithBackup` in a new command, never `openStore` directly.
+
 Tables:
 
 | Table                   | Purpose                                                                                                                    |

@@ -29,7 +29,10 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   subprocess helpers). No I/O beyond `paths.ts` and `exec.ts`.
 - `src/storage/` is the only module that imports `node:sqlite` or the Drizzle driver. Schema in
   `schema.ts`; every job mutation goes through `jobs.ts`, which wraps a pure `core/` decision in
-  one immediate transaction. Nothing else writes to the database.
+  one immediate transaction. Nothing else writes to the database. `openStore` refuses a database
+  newer than the build; commands open it through `openStoreWithBackup` in `src/ops/backup.ts`,
+  which backs it up before a migration (decision
+  [2026-12-05-backup-before-migration](docs/decisions/2026-12-05-backup-before-migration.md)).
 - `src/git/` wraps Git (`run.ts` argument-array runner, `repo.ts` queries, `worktree.ts` worktree
   operations) and knows nothing about jobs. `src/integrations/` wraps Claude Code (the installer)
   and the `gh` CLI (`github.ts`, honouring `ORCH_GH_SHIM` for tests).
