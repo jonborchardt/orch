@@ -1,8 +1,8 @@
 # The queue passes over a ticket that needs a person
 
 **Decision.** In queue mode (`orch start`, `orch start repo`, and `orch resume` of a queue
-session), a ticket whose job ends in `needs-human` no longer ends the run. `runTicket` releases
-the job and writes `runner.stopped` (`code: needs-human`) as before; `runQueue` then adds the
+session), a ticket whose job ends in `needs-human` no longer ends the run. `runTicket` (now `begin` and `step`, ticket 0350) releases
+the job and writes `runner.stopped` (`code: needs-human`) as before; `runQueue` (now `runLoop`) then adds the
 ticket to the session's passed-over set and takes the next ready ticket. The ticket stays passed
 over for the rest of the session, `orch resume` included (the set is rebuilt from
 `session.results`), even if a person decides it meanwhile; a new session picks it up again. The

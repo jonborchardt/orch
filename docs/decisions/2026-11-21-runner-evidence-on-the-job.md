@@ -5,7 +5,7 @@ job it was working on, through the existing `recordEvent`, as session `orch-runn
 `runner.session` when a Claude process it started has ended (outcome, exit code, signal, seconds,
 whether the job moved), and `runner.stopped` when a ticket ends blocked or waiting for a person
 (outcome, a code for what stopped it, the reason, the job's stage and status, the next command).
-`runner.stopped` is a reported event, so the status mail carries it. Every way out of `runTicket`
+`runner.stopped` is a reported event, so the status mail carries it. Every way out of `runTicket` (now `out`, ticket 0350)
 passes one place, which records the stop and releases the job; a job waiting in `needs-human` is
 released there too, where it used to keep the runner's lease until it lapsed.
 

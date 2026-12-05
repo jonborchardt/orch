@@ -14,7 +14,7 @@ not in `needs-human`, and its ticket has a dependency that is not `done` (`waits
 `src/core/tickets.ts`, read by `waitingOn`). There is no status, stage, table, column, or
 migration: ticket dependencies are the only state, as decision
 2026-11-28-base-failures-wait-not-escalate reused a released job and an observation. Every
-consumer reads the same rule: `runJob` returns `waiting-on-ticket` before any CI read or child
+consumer reads the same rule: `runJob` (now `place`, ticket 0350) returns `waiting-on-ticket` before any CI read or child
 launch, `stranded` skips the job, the queue takes the ticket again once it no longer waits, the
 recovery worker gives it no episode, the plan's step is `waiting` with no stage command, and the
 summary, `orch status`, the dashboard blocker, and the ticket chip say "waiting on NNNN".

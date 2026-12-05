@@ -5,7 +5,7 @@ in anything but `done` or `stopped` is reported with its next step, recorded as 
 on its job, passed over for the rest of the session (across `orch resume` too), and the
 controller takes the next ready ticket. Only an outcome that would hit every ticket ends the run.
 Those are named once, as stop codes, in `RUN_ENDING_CODES` with the predicate `endsRun` in
-`src/core/workflow.ts`, which `runQueue` and the resumed-ticket check in `drive`
+`src/core/workflow.ts`, which `runQueue` (now `runLoop`, ticket 0350) and the resumed-ticket check in `drive`
 (`src/ops/run.ts`) both decide through:
 
 - `claude-failed`: claude cannot start;

@@ -2,7 +2,7 @@
 
 **Decision.** When a headless `/factory` child exits and what it left (its `stderrTail`, or its
 `result` text when the result is an error) matches a known Claude Code usage or rate limit
-message (`claudeLimit` in `src/core/claude-limit.ts`), `runJob` returns `blocked` with code
+message (`claudeLimit` in `src/core/claude-limit.ts`), `runJob` (now `launchOnce`, ticket 0350) returns `blocked` with code
 `usage-limit` at once, before the exit counts toward `MAX_IDLE_LAUNCHES`. `usage-limit` is one of
 `RUN_ENDING_CODES`. Unlike `claude-failed`, the session is left the way `orch stop` leaves it:
 `finished` stays null and the ticket and job stay in flight, so `orch resume` continues the same
