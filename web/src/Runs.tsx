@@ -331,7 +331,7 @@ function Titled({
   title: string;
   definition: string;
   head: string[];
-  rows: [string, React.ReactNode[]][];
+  rows: React.ReactNode[][];
   empty: string;
 }) {
   return (
@@ -354,8 +354,8 @@ function Titled({
                 <TableCell colSpan={head.length}>{empty}</TableCell>
               </TableRow>
             )}
-            {rows.map(([key, cells]) => (
-              <TableRow key={key}>
+            {rows.map((cells, r) => (
+              <TableRow key={r}>
                 {cells.map((v, i) => (
                   <TableCell key={head[i]}>{v}</TableCell>
                 ))}
@@ -379,10 +379,7 @@ function Attribution({ headline: h }: { headline: RunsHeadline }) {
         head={['Class', 'Incidents', 'Per job']}
         rows={CLASSES.map((k) => {
           const c = h.incidentsByClass[k];
-          return [
-            k,
-            [k, String(c.incidents), c.perJob === null ? UNAVAILABLE : c.perJob.toFixed(2)],
-          ];
+          return [k, String(c.incidents), c.perJob === null ? UNAVAILABLE : c.perJob.toFixed(2)];
         })}
         empty="No incidents."
       />
@@ -390,7 +387,7 @@ function Attribution({ headline: h }: { headline: RunsHeadline }) {
         title="Incidents by cause"
         definition={d.incidentsByCause}
         head={CAUSE_COLUMNS.map(([name]) => name)}
-        rows={h.incidentsByCause.map((c) => [c.cause, CAUSE_COLUMNS.map(([, f]) => f(c))])}
+        rows={h.incidentsByCause.map((c) => CAUSE_COLUMNS.map(([, f]) => f(c)))}
         empty="No incidents."
       />
       <Titled
@@ -399,7 +396,7 @@ function Attribution({ headline: h }: { headline: RunsHeadline }) {
         head={['Week (UTC Monday)', ...CLASSES]}
         rows={Object.entries(h.incidentTrend).map(([week, by]) => [
           week,
-          [week, ...CLASSES.map((k) => String(by[k]))],
+          ...CLASSES.map((k) => String(by[k])),
         ])}
         empty="No incidents."
       />

@@ -12,7 +12,6 @@ import {
   type Cause,
   classOf,
   INTERVENTION_CLASSES,
-  type Intervention,
   type InterventionClass,
 } from '../core/intervention.ts';
 import type { TicketType } from '../core/tickets.ts';
@@ -743,9 +742,9 @@ const perClass = () =>
  */
 function attribution(
   store: Store,
-  runs: readonly { job: Job; finish: number; events: readonly Event[] }[],
-): { attribution: Attribution; incidents: Map<string, Intervention[]> } {
-  const incidents = new Map<string, Intervention[]>();
+  runs: readonly { job: Job; attended: boolean; finish: number; events: readonly Event[] }[],
+): { attribution: Attribution; excluded: number } {
+  let excluded = 0;
   const byClass = perClass();
   const trend: Record<string, Record<InterventionClass, number>> = {};
   const byCause = new Map<
@@ -760,9 +759,11 @@ function attribution(
       jobs: Map<string, number>;
     }
   >();
-  for (const { job, finish, events } of runs) {
+  for (const { job, attended, finish, events } of runs) {
     const ivs = attributeInterventions(job, events, RUNNER_SESSION);
-    incidents.set(job.id, ivs);
+    if (attended && ivs.length > 0 && ivs.every((iv) => iv.class === 'inherently-human')) {
+      excluded += 1;
+    }
     const week = Number.isNaN(finish) ? null : weekOf(new Date(finish).toISOString());
     for (const iv of ivs) {
       byClass[iv.class] += 1;
@@ -800,7 +801,7 @@ function attribution(
   const recent = (x: number) => (Number.isNaN(x) ? -Infinity : x);
   const of = runs.length;
   return {
-    incidents,
+    excluded,
     attribution: {
       byClass: Object.fromEntries(
         INTERVENTION_CLASSES.map((k) => [
@@ -959,25 +960,22 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     db,
     controlled.map((j) => j.id),
   );
+  let unattended = 0;
   const attributed = attribution(
     store,
-    controlled.map((job) => ({
-      job,
-      finish: finishedAt(job, eventsOf(job)) ?? NaN,
-      events: full.get(job.id) ?? [],
-    })),
+    controlled.map((job) => {
+      const why = interventions(eventsOf(job));
+      if (why.size === 0) unattended += 1;
+      for (const c of why) bump(causes, c);
+      return {
+        job,
+        attended: why.size > 0,
+        finish: finishedAt(job, eventsOf(job)) ?? NaN,
+        events: full.get(job.id) ?? [],
+      };
+    }),
   );
-  let unattended = 0;
-  let excluded = 0;
-  for (const j of controlled) {
-    const why = interventions(eventsOf(j));
-    if (why.size === 0) unattended += 1;
-    for (const c of why) bump(causes, c);
-    const ivs = attributed.incidents.get(j.id) ?? [];
-    if (why.size > 0 && ivs.length > 0 && ivs.every((iv) => iv.class === 'inherently-human')) {
-      excluded += 1;
-    }
-  }
+  const { excluded } = attributed;
   const adjustedOf = controllerRun - excluded;
 
   const perVisit = new Map<Stage, (number | null)[]>();
