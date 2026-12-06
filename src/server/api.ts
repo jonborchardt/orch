@@ -200,7 +200,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
       pr: {
         url: httpUrl(job.prUrl),
         state: job.prState,
-        phase: prPhase(job, ci.completion),
+        phase: prPhase(job, ci.completion, ci.outcome),
         refreshable: cannotRefreshPr(job, mergeRecorded.has(job.id)) === null,
       },
       supersededBy: job.supersededBy,
@@ -1112,7 +1112,7 @@ export function detail(store: Store, id: string): JobDetailView {
     // Uncapped, oldest first: the first stage survives any number of later events.
     timeline: timelineOf(eventsOfTypes(store.db, id, TIMELINE_TYPES).reverse()),
     flake: plan ? plan.flake : (currentFlakes(store).get(id) ?? null),
-    prPhase: prPhase(job, ci.completion),
+    prPhase: prPhase(job, ci.completion, ci.outcome),
     actions,
     choices: human?.choices ?? null,
     needed: human?.needed ?? null,

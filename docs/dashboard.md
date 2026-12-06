@@ -880,7 +880,8 @@ Nothing polls GitHub: the board's periodic refresh re-reads the database only.
 
 **PR phase.** The board's PR / CI column and the detail header's second line show a chip (glyph and label) for
 where the PR stands, from recorded fields only (`prPhase` in `src/core/workflow.ts`): `no PR`,
-`draft` (CI not passing yet), `CI running`, `CI failing`, `ready to merge` (completed on GitHub's
+`draft` (CI not passing yet), `CI running` (never for an `unconfirmed` outcome: the phase reads
+`draft` and the CI chip reads `CI unconfirmed`), `CI failing`, `ready to merge` (completed on GitHub's
 verdict, marked ready, CI passing), `ready marking failed` (completed on the verdict but the PR is
 still a draft: run `gh pr ready`, then Refresh PR), `merged`, and `closed`. `ready to merge` is
 orch's record; GitHub's live mergeability is checked only when Merge is clicked. On the board,
