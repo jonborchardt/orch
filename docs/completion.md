@@ -192,7 +192,8 @@ no criterion and sets no threshold.
   - `orch metrics --until 2026-11-29T22:30:00Z --json` → `correctives` (dimension 5's first
     reading).
   - Per-run end reasons, which `sessions.rows` does not carry:
-    `orch metrics --since <a> --until <b>` over a window holding exactly one run's end (the windows are listed under dimension 2).
+    `orch metrics --since <a> --until <b>` over a window holding exactly one run's end (the windows are
+    listed under dimension 2).
   - Delivered set **D**: `orch ticket list --status done --json --limit 2000`, kept where
     `updatedAt >= 2026-11-29T22:30:00Z` (93), each confirmed by a `pr.merged` event with `ok` inside
     the period in `orch job events <job> --json --limit 5000` for each of `orch ticket jobs <id>`.
