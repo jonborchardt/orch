@@ -466,7 +466,9 @@ describe('the ticket', () => {
       const job = completed(t === undefined ? {} : { ticket: t });
       if (head !== SHA) githubMerged(job, head);
       const { reason, ...r } = { ...merge(job), jobId: '', prUrl: '' };
-      return { job, r, reason: reason.replace(/\d{4}/g, 'N').replaceAll(job.prUrl ?? '', 'PR') };
+      // These jobs register no pr.md, so the reason also names the refused receipt and the job id.
+      const text = reason.replaceAll(job.id, 'JOB').replace(/\d{4}/g, 'N');
+      return { job, r, reason: text.replaceAll(job.prUrl ?? '', 'PR') };
     };
     const plain = run(ticket());
     // The shim's merge commit has a base this clone does not hold: Git cannot diff from it.

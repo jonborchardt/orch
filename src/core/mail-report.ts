@@ -35,6 +35,7 @@ const EVENT_EMOJI: Record<string, string> = {
   'stage.failed': EMOJI.failure,
   'recovery.failed': EMOJI.failure,
   'job.interrupted': EMOJI.failure,
+  'receipt.failed': EMOJI.failure,
   'job.blocked': EMOJI.waiting,
   'runner.stopped': EMOJI.waiting,
   'stage.completed': EMOJI.success,
@@ -85,6 +86,7 @@ export const REPORTED_EVENTS: readonly string[] = [
   'verification.flaky',
   'runner.stopped',
   'pr.merged',
+  'receipt.failed',
 ];
 
 /** The thread's subject without the configured prefix, which `sendReport` adds. */

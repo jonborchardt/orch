@@ -512,10 +512,55 @@ function recordConfirmed(
     overlapOf(store, job, m),
     source,
   );
-  if (recorded) writeReceipt(store, getJob(store.db, job.id), ghCwd(job)); // best effort
+  const receipt = recorded ? receiptAfterMerge(store, job, auth.token, source ?? 'merge') : '';
   if (recorded && merge.verified) inferCauses(store, job, merge, auth.token); // best effort
   const after = merge.verified ? cleanUp(store, job, auth.token) : '';
-  return merged(job, pr, merge, outcome, ticket, after);
+  return merged(job, pr, merge, outcome, ticket, receipt + after);
+}
+
+/**
+ * Write the PR body's merge receipt after a first record. The merge never fails because of it: a
+ * refusal is recorded as `receipt.failed` (ticket 0377). One sentence (with a leading space), or
+ * empty when the receipt was written.
+ */
+function receiptAfterMerge(store: Store, job: Job, token: string, source: string): string {
+  const why = writeReceipt(store, getJob(store.db, job.id), ghCwd(job));
+  if (why === null) return '';
+  recordEvent(store, job.id, { token }, 'receipt.failed', { reason: why, source });
+  return ` The merge receipt was not written: ${why.replace(/\.$/, '')}. Once that is fixed, run orch job receipt ${job.id}.`;
+}
+
+/**
+ * `orch job receipt`: write the PR body's merge receipt again once the cause of a refusal is
+ * fixed. Refused until the merge is recorded; records `receipt.written` or `receipt.failed`, and
+ * a refusal is a validation error once the lease is released.
+ */
+export function retryReceipt(
+  store: Store,
+  id: string,
+  input: Pick<MergeInput, 'session' | 'force'>,
+): { jobId: string; written: true; prUrl: string | null } {
+  const before = getJob(store.db, id);
+  if (!mergeRecordedFor(store.db, [id]).has(id)) {
+    throw new ValidationError(
+      `Job ${id} has no recorded merge; the receipt is written once the merge is recorded.`,
+    );
+  }
+  const why = withLease(
+    store,
+    before,
+    input.session,
+    input.force,
+    (token) => {
+      const failed = writeReceipt(store, getJob(store.db, id), ghCwd(before));
+      if (failed === null) recordEvent(store, id, { token }, 'receipt.written', {});
+      else recordEvent(store, id, { token }, 'receipt.failed', { reason: failed, source: 'retry' });
+      return failed;
+    },
+    'session',
+  );
+  if (why !== null) throw new ValidationError(`The merge receipt was not written: ${why}`);
+  return { jobId: id, written: true, prUrl: before.prUrl };
 }
 
 /** Replace the conflicting job with a re-land job, as the holder of `token`. */

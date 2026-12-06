@@ -4270,6 +4270,7 @@ describe('Job detail: tab counts, empty, and unavailable tabs (todo 0015)', () =
           commits: [],
           changedFiles: [],
           outstanding: null,
+          receiptError: null,
         },
         artifacts: [art(1, 'pr.md')],
       }),
@@ -4862,6 +4863,7 @@ describe('Job detail: Git tab', () => {
       commits: [],
       changedFiles: [],
       outstanding: [],
+      receiptError: null,
       ...over,
     };
   }
@@ -4935,6 +4937,17 @@ describe('Job detail: Git tab', () => {
     expect(within(tab).getByRole('link', { name: pr })).toBeInTheDocument();
     expect(tab).toHaveTextContent(/No worktree on disk/);
     expect(tab).not.toHaveTextContent(/Nothing outstanding/);
+  });
+
+  it('warns when the merge receipt failed to write, and names the retry (ticket 0377)', async () => {
+    show(null, merge({ receiptError: 'pr.md changed on disk since it was registered.' }));
+    const tab = await gitTab();
+    const alert = within(tab).getByTestId('receipt-failed');
+    expect(alert).toHaveTextContent('pr.md changed on disk since it was registered.');
+    expect(alert).toHaveTextContent('orch job receipt job-00000003');
+    cleanup();
+    show(null, merge());
+    expect(within(await gitTab()).queryByTestId('receipt-failed')).toBeNull();
   });
 
   it('still warns about uncommitted files on a merged job (AC8)', async () => {

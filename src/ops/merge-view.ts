@@ -26,6 +26,8 @@ export interface MergeView {
   changedFiles: string[];
   /** Worktree commits beyond the merged head; null without a known head or a worktree. */
   outstanding: Commit[] | null;
+  /** Why the PR body's merge receipt failed to write, while no later write succeeded; else null. */
+  receiptError: string | null;
 }
 
 /** Only full or abbreviated hex SHAs reach Git as revisions. */
@@ -38,6 +40,17 @@ export function mergedHead(store: Store, id: string): string | null {
   const merged = events.find((e) => e.type === 'pr.merged' && e.payload['ok'] === true);
   const observed = events.find((e) => e.type === 'pr.observed' && e.payload['state'] === 'merged');
   return sha(merged?.payload['head']) ?? sha(observed?.payload['head']);
+}
+
+/**
+ * The merge receipt's outstanding write failure: the newest `receipt.failed` unless a
+ * `receipt.written` came after it (ticket 0377). Null when the receipt was never refused.
+ */
+export function receiptFailure(store: Store, id: string): { reason: string; at: string } | null {
+  const [last] = eventsOfTypes(store.db, id, ['receipt.failed', 'receipt.written']);
+  if (last?.type !== 'receipt.failed') return null;
+  const reason = last.payload['reason'];
+  return { reason: typeof reason === 'string' ? reason : 'unknown', at: last.createdAt };
 }
 
 /** Null unless `job.prState` is `merged`. `worktree` is the inspected worktree, if one exists. */
@@ -72,5 +85,6 @@ export function mergeView(
     commits: commits && changes ? commits : [],
     changedFiles: commits && changes ? changes.map((c) => c.path) : [],
     outstanding: head && worktree && wtHead ? commitsBetween(worktree.path, head, wtHead) : null,
+    receiptError: receiptFailure(store, job.id)?.reason ?? null,
   };
 }
