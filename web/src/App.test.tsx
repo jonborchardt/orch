@@ -1329,6 +1329,39 @@ describe('Job detail', () => {
     expect(screen.queryByTestId('choices')).not.toBeInTheDocument();
   });
 
+  it("a duplicate answer's dialog says what it does to the ticket, not the generic cancel warning", async () => {
+    const f = mockFetch();
+    const effect =
+      'the job ends for good and its ticket is closed as a duplicate of 0208; it will not be run again';
+    data.detail = detail({
+      actions: ['answer', 'cancel'],
+      choices: [
+        {
+          kind: 'duplicate',
+          of: 208,
+          label: 'Close as a duplicate of 0208',
+          action: 'cancel',
+          available: true,
+          effect,
+        },
+        { kind: 'cancel', label: 'Drop it', action: 'cancel', available: true, effect: 'e' },
+      ],
+    });
+    window.location.hash = '#/jobs/job-00000003';
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Close as a duplicate of 0208' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Close as a duplicate of 0208' });
+    expect(dialog).toHaveTextContent(effect);
+    expect(dialog).not.toHaveTextContent('a cancelled job is never resumed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    });
+    const calls = f.mock.calls as [RequestInfo | URL, RequestInit | undefined][];
+    const posted = calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(posted?.[1]?.body as string)).toMatchObject({ action: 'answer', choice: 0 });
+  });
+
   it('a merged job whose ticket has boxes left shows them, the known gaps, and a link to the ticket', async () => {
     mockFetch();
     data.detail = detail({
@@ -1803,6 +1836,18 @@ describe('Job detail', () => {
     expect(screen.getByText('CI failing @abcdef0')).toBeInTheDocument();
     expect(screen.getByText('not current HEAD')).toBeInTheDocument();
     expect(screen.queryByText(/repairs/)).not.toBeInTheDocument();
+  });
+
+  it('the CI chip reads unconfirmed, not pending, for an unconfirmed base; data-ci stays stored', () => {
+    const view = (outcome: string) =>
+      noCi({ status: 'pending', head: 'abcdef0123456789', outcome, current: true });
+    const { container } = render(<CiChip ci={view('unconfirmed')} compact />);
+    expect(screen.getByText('CI unconfirmed @abcdef0')).toBeInTheDocument();
+    expect(screen.queryByText(/CI pending/)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-ci]')).toHaveAttribute('data-ci', 'pending');
+    cleanup();
+    render(<CiChip ci={view('pending')} compact />);
+    expect(screen.getByText('CI pending @abcdef0')).toBeInTheDocument();
   });
 
   it('Markdown renders headings, lists, code, markers, and never HTML', () => {

@@ -33,8 +33,9 @@ The factory controller: a foreground process that takes ready tickets from the g
 each one's job with the /factory skill in a headless Claude Code session (claude -p), reads CI,
 merges through orch job merge's operation, and goes on to the next ticket. It runs only while this
 command runs; nothing is left behind when it exits. One controller per repository may run at a
-time, each in its own terminal and each one ticket at a time; a controller for the whole queue
-runs alone.
+time, each in its own terminal and each one ticket at a time (a repository-scoped start with
+maxJobsInFlight 2 may hold two tickets in flight, still with one Claude child); a controller for
+the whole queue runs alone.
 
   start           Work the whole queue, best ready ticket first, one at a time. A ticket whose job
                   needs a person, or whose merge only a person can unblock, is released, passed

@@ -100,7 +100,7 @@ export function CiChip({
       ? 'human close-out'
       : ci.completion === 'merged'
         ? `merged before CI (was ${ci.status ?? 'not observed'})${at}`
-        : `CI ${ci.status ?? 'not observed'}${at}`;
+        : `CI ${ci.outcome === 'unconfirmed' ? 'unconfirmed' : (ci.status ?? 'not observed')}${at}`;
   const color = ci.completion === 'human' ? 'warning' : ciColor(ci.status);
   return (
     <Stack

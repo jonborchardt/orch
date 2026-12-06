@@ -644,6 +644,10 @@ export function Actions({
                     Saving does not move the job or start any Claude session; answer the
                     resume-to-spec choice afterwards.
                   </Alert>
+                ) : picked?.kind === 'duplicate' ? (
+                  <Alert severity="warning" variant="outlined">
+                    This cannot be undone: {picked.effect}.
+                  </Alert>
                 ) : shown === 'cancel' ? (
                   <Alert severity="warning" variant="outlined">
                     This cannot be undone: a cancelled job is never resumed.
