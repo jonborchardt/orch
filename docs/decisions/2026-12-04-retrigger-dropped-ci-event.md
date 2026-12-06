@@ -32,8 +32,8 @@ person to reopen it on GitHub and resume at ci, and offers no `retrigger-ci` cho
 classified `dropped`: one useless re-trigger and a different reason, nothing else. The dashboard's
 Re-trigger CI control stays offered on any ci escalation with no checks, even in a repository
 without CI: the job row cannot tell the two apart (`ciStatus` `none`, open PR, either way), and a
-reference lookup GitHub did not answer records a dropped event as `none`, where the control is the
-only one-click recovery. Without CI it costs one close and reopen and the same escalation again.
+reference lookup GitHub did not answer records a dropped event as `none`. Without CI it costs one
+close and reopen.
 
 **Bounds.** One automatic re-trigger per head, counted from every `ci.retriggered` event for it
 whatever its source or result (`mayRetrigger`). No polling of GitHub's status page, no wait

@@ -95,12 +95,13 @@ export function CiChip({
   secondary?: boolean;
 }) {
   const at = ci.head ? ` @${sha7(ci.head)}` : '';
+  const shown = ci.outcome === 'unconfirmed' ? 'unconfirmed' : (ci.status ?? 'not observed');
   const label =
     ci.completion === 'human'
       ? 'human close-out'
       : ci.completion === 'merged'
         ? `merged before CI (was ${ci.status ?? 'not observed'})${at}`
-        : `CI ${ci.outcome === 'unconfirmed' ? 'unconfirmed' : (ci.status ?? 'not observed')}${at}`;
+        : `CI ${shown}${at}`;
   const color = ci.completion === 'human' ? 'warning' : ciColor(ci.status);
   return (
     <Stack
