@@ -71,6 +71,15 @@ describe('orch ticket and acceptance items', () => {
     expect(run('job', 'accept', none, 'a1').code).toBe(3);
     expect(run('job', 'reject', none, 'a1').code).toBe(2);
     expect(run('job', 'reject', none, 'a1', '--note', 'no').code).toBe(3);
+    // Inside a factory session (the controller sets ORCH_JOB for its child): refused, exit 4.
+    for (const args of [
+      ['job', 'accept', none, 'a1'],
+      ['job', 'reject', none, 'a1', '--note', 'no', '--force'],
+    ]) {
+      const refused = orch(home, repo, [...args, '--json'], { ORCH_JOB: none });
+      expect(refused.code).toBe(4);
+      expect(error(refused).message).toContain('decided by a person, not by a factory session');
+    }
     expect(run('job', 'acceptance', 'remove', none).code).toBe(2);
     expect(
       run('job', 'acceptance', 'propose', none, '--kind', 'poem', '--instruction', 'x').code,

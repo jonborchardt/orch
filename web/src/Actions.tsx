@@ -412,7 +412,7 @@ export function Actions({
                     Merge
                   </Button>
                   <Typography id="merge-awaiting" variant="body2" data-testid="merge-awaiting">
-                    {awaiting}: accept each in the panel above first.
+                    {awaiting}: {detail.acceptance?.step}.
                   </Typography>
                 </Stack>
               ))}

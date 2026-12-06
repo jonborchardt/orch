@@ -399,6 +399,26 @@ export function awaitingText(entries: readonly Pick<AcceptanceEntry, 'id' | 'sta
 }
 
 /**
+ * What a person does about unaccepted entries: decide the ones with evidence; a missing one has
+ * nothing to accept, the job produces it. Home and the Merge button say it after `awaitingText`.
+ */
+export function awaitingStep(entries: readonly Pick<AcceptanceEntry, 'id' | 'state'>[]): string {
+  const missing = entries.filter((e) => e.state === 'missing').map((e) => e.id);
+  const one = missing.length === 1;
+  return [
+    ...(missing.length < entries.length
+      ? ['look at each in the panel and accept or reject it']
+      : []),
+    ...(missing.length > 0
+      ? [
+          `${missing.join(', ')} ${one ? 'is' : 'are'} not produced for this head yet: the job must ` +
+            `produce ${one ? 'it' : 'them'}, and there is nothing to accept until then`,
+        ]
+      : []),
+  ].join('; ');
+}
+
+/**
  * The entries a completed job's merge waits for, judged for its CI-verified head as
  * `mergeDecision` is fed them; none for a job that is not completed on an open PR.
  */

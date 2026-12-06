@@ -127,6 +127,7 @@ const view = (over: Partial<AcceptanceView> = {}): AcceptanceView => ({
   awaiting: 6,
   waiting:
     '6 items await acceptance (a1 pending, a2 pending, a3 pending, a4 pending, a6 stale, a7 missing)',
+  step: 'look at each in the panel and accept or reject it; a7 is not produced for this head yet: the job must produce it, and there is nothing to accept until then',
   open: true,
   ...over,
 });
@@ -192,7 +193,7 @@ describe('acceptance panel', () => {
     mount(null);
     expect(screen.queryByTestId('acceptance')).not.toBeInTheDocument();
     cleanup();
-    mount(view({ items: [], awaiting: 0, waiting: null }));
+    mount(view({ items: [], awaiting: 0, waiting: null, step: null }));
     expect(screen.queryByTestId('acceptance')).not.toBeInTheDocument();
   });
 
@@ -223,8 +224,13 @@ describe('acceptance panel', () => {
         'Waits for your decision.',
       );
       expect(card('a5').getByText('accepted')).toBeInTheDocument();
+      // When, as an age; the exact time is the title.
       expect(card('a5').getByTestId('acceptance-state')).toHaveTextContent(
-        'Accepted by dashboard at 2026-12-05T10:00:00.000Z; note: fine.',
+        /^Accepted by dashboard .+ ago; note: fine.$/,
+      );
+      expect(card('a5').getByTestId('acceptance-state')).toHaveAttribute(
+        'title',
+        '2026-12-05T10:00:00.000Z',
       );
       expect(card('a6').getByText('stale')).toBeInTheDocument();
       expect(card('a6').getByTestId('acceptance-state')).toHaveTextContent(
@@ -276,6 +282,9 @@ describe('acceptance panel', () => {
     await card('a3').findByRole('heading', { name: 'Export' });
     expect(card('a3').getByText('New wording.')).toBeInTheDocument();
     expect(await card('a3').findByTestId('acceptance-diff')).toHaveTextContent('-Old wording.');
+    // Focusable scrolling text is a named region (a bare <pre> may not carry aria-label).
+    expect(card('a3').getByTestId('acceptance-diff')).toHaveAttribute('role', 'region');
+    expect(card('a3').getByTestId('acceptance-diff')).toHaveAccessibleName(/^Diff of /);
 
     // A question: the proposed answer and its evidence.
     await card('a4').findByRole('heading', { name: 'Proposed answer' });
@@ -345,6 +354,35 @@ describe('acceptance panel', () => {
     expect(await card('a1').findByRole('status')).toHaveTextContent('Recorded.');
   });
 
+  it('keeps focus in the card after a decision removes the button that opened the dialog', async () => {
+    mockFetch();
+    const ui = (v: AcceptanceView) => (
+      <ThemeProvider theme={theme}>
+        <AcceptancePanel view={v} onDone={vi.fn()} />
+      </ThemeProvider>
+    );
+    const { rerender } = render(ui(view()));
+    const opener = card('a1').getByRole('button', { name: 'Accept' });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog', { name: 'Accept a1?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Accept' }));
+    await card('a1').findByRole('status');
+    const title = screen.getByRole('heading', { name: 'a1: Accept the empty state' });
+    await waitFor(() => {
+      expect(title).toHaveFocus();
+    });
+    // The poll brings the new state: Accept is gone, and focus is still inside the card.
+    rerender(
+      ui(view({ items: ITEMS.map((i) => (i.id === 'a1' ? { ...i, state: 'accepted' } : i)) })),
+    );
+    expect(card('a1').queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-item="a1"]')).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it('Reject needs a note; a question may take your own answer instead', async () => {
     const posts = mockFetch();
     mount(view());
@@ -381,7 +419,9 @@ describe('acceptance panel', () => {
 
   it('says so when every item is accepted', () => {
     mockFetch();
-    mount(view({ items: ITEMS.filter((i) => i.id === 'a5'), awaiting: 0, waiting: null }));
+    mount(
+      view({ items: ITEMS.filter((i) => i.id === 'a5'), awaiting: 0, waiting: null, step: null }),
+    );
     expect(screen.getByRole('region', { name: 'Acceptance' })).toBeInTheDocument();
     expect(screen.getByTestId('acceptance-summary')).toHaveTextContent('Every item is accepted');
   });

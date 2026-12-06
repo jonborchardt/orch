@@ -14,12 +14,13 @@ import {
   type AcceptanceEntry,
   acceptanceFile,
   acceptanceOf,
+  awaitingStep,
   awaitingText,
   isImage,
   unaccepted,
   viewHead,
 } from '../core/acceptance.ts';
-import { NotFoundError, ValidationError } from '../core/errors.ts';
+import { NotFoundError, OwnershipError, ValidationError } from '../core/errors.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { type ActionSource, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { baseRef, blobAt, fileDiff } from '../git/repo.ts';
@@ -87,6 +88,8 @@ export interface AcceptanceView {
   awaiting: number;
   /** "N items await acceptance (...)"; null when every item is accepted. */
   waiting: string | null;
+  /** What the person does about them (`awaitingStep`); null when every item is accepted. */
+  step: string | null;
   /** A person can still decide: the job is not cancelled, superseded, or merged. */
   open: boolean;
 }
@@ -124,6 +127,7 @@ export function acceptanceView(store: Store, job: Job): AcceptanceView | null {
     })),
     awaiting: left.length,
     waiting: left.length === 0 ? null : awaitingText(left),
+    step: left.length === 0 ? null : awaitingStep(left),
     open: job.status !== 'cancelled' && job.prState !== 'merged' && job.supersededBy === null,
   };
 }
@@ -230,6 +234,29 @@ export interface DecideInput {
   source: ActionSource;
   force?: boolean | undefined;
   mode?: LeaseMode | undefined;
+  /** The caller's `ORCH_JOB`: set only in a factory session the controller started. */
+  factoryJob?: string | undefined;
+}
+
+/**
+ * A decision from the terminal is a person's: refused inside a factory session (the controller
+ * sets `ORCH_JOB` for its child) and for the session that holds the job, so a job cannot accept
+ * or reject its own evidence. The dashboard is behind its CSRF token instead.
+ */
+function assertPerson(store: Store, id: string, input: DecideInput): void {
+  if (input.source !== 'cli') return;
+  const factory = input.factoryJob?.trim();
+  // Before the job is read: a factory session is refused whatever it names.
+  const who = factory
+    ? `inside the session of ${factory} (ORCH_JOB)`
+    : getJob(store.db, id).ownerSession === input.session
+      ? `for ${input.session}, the session that holds ${id}`
+      : null;
+  if (who === null) return;
+  throw new OwnershipError(
+    `Acceptance items are decided by a person, not by a factory session: refused ${who}. ` +
+      'The person decides on the dashboard panel or from their own terminal.',
+  );
 }
 
 function checkText(input: DecideInput): void {
@@ -259,6 +286,7 @@ function decidedView(store: Store, id: string, itemId: string, message: string):
 
 /** `orch job accept` and the panel's Accept: record that a person accepts the item's evidence. */
 export function acceptItem(store: Store, id: string, input: DecideInput): DecideResult {
+  assertPerson(store, id, input);
   checkText(input);
   if (input.answer !== undefined) {
     throw new ValidationError('An answer of your own goes with a reject, not an accept.');
@@ -288,6 +316,7 @@ export function acceptItem(store: Store, id: string, input: DecideInput): Decide
  * answer to a question) as a notice for the job's next session.
  */
 export function rejectItem(store: Store, id: string, input: DecideInput): DecideResult {
+  assertPerson(store, id, input);
   checkText(input);
   const before = getJob(store.db, id);
   if (!input.note?.trim() && !input.answer?.trim()) {
@@ -301,13 +330,12 @@ export function rejectItem(store: Store, id: string, input: DecideInput): Decide
     );
   }
   if (before.status === 'cancelled') throw new ValidationError(`Job is already ${before.status}.`);
-  const answer = { ...input, source: input.source };
   withLease(
     store,
     before,
     input.session,
     input.force,
-    (token) => rejectAcceptance(store, id, { token }, answer),
+    (token) => rejectAcceptance(store, id, { token }, input),
     input.mode ?? 'dashboard',
   );
   const job = getJob(store.db, id);

@@ -67,6 +67,14 @@ ticket `needs-human` with a step naming the panel and `orch job accept`, and the
 (`endsRun` is false). A PR GitHub already merged is still only recorded, as with every other
 gate; the receipt then shows the items that were not accepted.
 
+**A session is not the person.** `orch job accept` and `orch job reject` take no token, so
+`assertPerson` in `src/ops/acceptance.ts` refuses them (exit 4, nothing recorded) where the
+caller is known to be a factory session: `ORCH_JOB` is set (the controller sets it for its
+child), or the acting session is the one that holds the job. The dashboard's actions stay behind
+its CSRF token. This is the one check orch can make without a person identity; a session that
+clears its own environment is outside it, as is any process that can read the dashboard's token.
+Without `--session` an accept records `cli:<OS user>`, never an invented name.
+
 **Serving the bytes.** `GET /api/jobs/<id>/artifacts/acceptance/...` reads only a path with an
 artifact row, only inside the job's real artifact directory, and only while the file still has
 the registered hash. Images, video, Markdown, and plain text are sent inline (Markdown as

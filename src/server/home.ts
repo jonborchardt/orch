@@ -3,7 +3,7 @@
  * repository, and one row per known repository. Display only; every rule is an existing one in
  * `ops/` or `core/`, and nothing here writes.
  */
-import { awaitingText, unaccepted } from '../core/acceptance.ts';
+import { awaitingStep, awaitingText, unaccepted } from '../core/acceptance.ts';
 import { ROLES, poolFor } from '../core/roles.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { personMergeStep, TERMINAL_STATUSES } from '../core/workflow.ts';
@@ -61,7 +61,7 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
       kind: 'awaiting-acceptance',
       ...base(j),
       href: `${jobHref(j.id)}?panel=acceptance`,
-      text: `${awaitingText(left)}: look at each and accept or reject it; the merge waits until then.`,
+      text: `${awaitingText(left)}: ${awaitingStep(left)}; the merge waits until then.`,
     });
   }
   const stops = latestEventsByJob(

@@ -1,5 +1,7 @@
 /** `orch job ...` handlers: parse options, call storage, return data for printing. */
 
+import { userInfo } from 'node:os';
+
 import { ACCEPTANCE_KINDS, MAX_PROPOSALS } from '../core/acceptance.ts';
 import { UsageError } from '../core/errors.ts';
 import { jobArtifactDir } from '../core/paths.ts';
@@ -106,7 +108,8 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             a person accepts acceptance item <item> (a1, a2, ...; show lists them with their
             state) as its evidence is registered now. Refused for an item that is not produced
             for the job's current head, or when --digest is not its current digest. The merge
-            waits until every item is accepted
+            waits until every item is accepted. accept and reject are refused (exit 4) inside
+            a factory session ($ORCH_JOB set) and for the session that holds the job
   reject <id> <item> --note <text> [--answer <text>] [--digest <sha256>] [--session <name>] [--force]
             a person rejects the item: the decision is recorded and the job returns to build
             (pending) in one write, with the note as the rework reason and a notice for its next
@@ -284,8 +287,10 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
         item: need(rest[1], '<item>'),
         digest: o.digest,
         note: o.note,
-        session: session ?? 'human',
+        // No person identity in orch: the OS account, never an invented name.
+        session: session ?? `cli:${userInfo().username}`,
         source: 'cli',
+        factoryJob: env['ORCH_JOB'],
       });
       return { jobId: r.job.id, message: r.message, item: r.item };
     }
@@ -306,6 +311,7 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
         source: 'cli',
         force: o.force,
         mode: 'session',
+        factoryJob: env['ORCH_JOB'],
       });
       return { ...summary(r.job, store), session: as, message: r.message, item: r.item };
     }

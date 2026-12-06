@@ -1264,8 +1264,11 @@ job to `build`/`pending`: an unfinished job as Request rework does (`job.blocked
 `job.resumed` to build), a job completed on CI with an open PR by `reopenForRejection`
 (`job.reopened` with `kind: rejected`, which no base-move budget counts). A merged, superseded,
 or cancelled job refuses. The note, or your answer marked as yours, is the rework reason and a
-notice for the job's next session. Exit codes: 1 refusal, 2 usage, 3 unknown job or item, 4
-another session's live lease. Every decision is on the merge receipt: item, kind, who, when, the
+notice for the job's next session. Both commands are a person's: they are refused (exit 4) inside
+a factory session the controller started (`ORCH_JOB` is set there) and for the session that holds
+the job, so a job cannot decide its own evidence; without `--session` an accept records
+`cli:<OS user>` as who decided. Exit codes: 1 refusal, 2 usage, 3 unknown job or item, 4
+another session's live lease or a factory session. Every decision is on the merge receipt: item, kind, who, when, the
 digest, the head, and the note, with each item's state at the merged head.
 
 ### Verified integration and reconciliation

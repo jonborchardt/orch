@@ -29,7 +29,7 @@ import type {
 } from '../../src/server/types.ts';
 import { Markdown } from './Markdown.tsx';
 import { failureText, fetchAcceptanceDiff, fetchText, postAction } from './api.ts';
-import type { ChipColor } from './format.ts';
+import { ago, type ChipColor } from './format.ts';
 import { fonts, textSize, weight } from './theme.ts';
 
 type State = AcceptanceItemView['state'];
@@ -98,6 +98,7 @@ function TextFile({ file, markdown }: { file: AcceptanceFileView; markdown: bool
     <Box
       component="pre"
       tabIndex={0}
+      role="region"
       aria-label={file.name}
       sx={{ m: 0, p: 1, overflowX: 'auto', fontSize: textSize.code, fontFamily: fonts.mono }}
     >
@@ -190,6 +191,7 @@ function DocumentDiff({ jobId, item }: { jobId: string; item: AcceptanceItemView
       <Box
         component="pre"
         tabIndex={0}
+        role="region"
         aria-label={`Diff of ${diff.target} against the base`}
         data-testid="acceptance-diff"
         sx={{ m: 0, p: 1, overflowX: 'auto', fontSize: textSize.code, fontFamily: fonts.mono }}
@@ -214,10 +216,10 @@ function Evidence({ item }: { item: AcceptanceItemView }) {
     <Stack spacing={1}>
       {ordered.length > 0 && (
         <Stack
-          direction="row"
+          // A light and dark pair side by side; one above the other on a phone.
+          direction={{ xs: 'column', sm: 'row' }}
           spacing={1}
           useFlexGap
-          sx={{ flexWrap: 'wrap' }}
           data-testid="acceptance-images"
         >
           {ordered.map((f) => (
@@ -256,12 +258,12 @@ function Evidence({ item }: { item: AcceptanceItemView }) {
   );
 }
 
-/** "accepted by dashboard at ...", "rejected by ...: note", or what the state means. */
+/** "accepted by dashboard 5m ago", "rejected by ...: note", or what the state means. */
 function stateLine(item: AcceptanceItemView): string {
   const d = item.decision;
   const base = STATE_TEXT[item.state].describe;
   if (d === null) return base;
-  const who = `${d.decision === 'accept' ? 'Accepted' : 'Rejected'} by ${d.actor ?? 'unknown'} at ${d.at}`;
+  const who = `${d.decision === 'accept' ? 'Accepted' : 'Rejected'} by ${d.actor ?? 'unknown'} ${ago(d.at)}`;
   const note =
     (d.answer === null ? '' : `; own answer: ${d.answer}`) +
     (d.note === null ? '' : `; note: ${d.note}`);
@@ -284,6 +286,13 @@ function Card({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const title = useRef<HTMLHeadingElement | null>(null);
+  // After a decision the button that opened the dialog goes away with the item's old state, so
+  // focus moves to the card's title instead of falling to the page. Runs after the dialog's own
+  // focus restore (a child's effect).
+  useEffect(() => {
+    if (done !== null && open === null) title.current?.focus();
+  }, [done, open]);
   const state = STATE_TEXT[item.state];
   const titleId = `acceptance-${view.jobId}-${item.id}`;
   const decidable = view.open && item.state !== 'missing' && item.digest !== null;
@@ -293,6 +302,7 @@ function Card({
     setNote('');
     setAnswer('');
     setError(null);
+    setDone(null);
     setOpen(a);
   };
   const submit = async () => {
@@ -332,8 +342,15 @@ function Card({
           useFlexGap
           sx={{ alignItems: 'center', flexWrap: 'wrap' }}
         >
-          <Chip label={state.label} color={state.color} variant="outlined" />
-          <Typography id={titleId} component="h3" sx={{ fontWeight: weight.semibold }}>
+          {/* Filled: the theme's contrast text meets AA on every role, an outlined warning does not. */}
+          <Chip label={state.label} color={state.color} />
+          <Typography
+            id={titleId}
+            ref={title}
+            tabIndex={-1}
+            component="h3"
+            sx={{ fontWeight: weight.semibold }}
+          >
             {item.id}: {item.instruction}
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -342,7 +359,7 @@ function Card({
             {item.source === 'agent' ? ' · proposed by the job' : ''}
           </Typography>
         </Stack>
-        <Typography variant="body2" data-testid="acceptance-state">
+        <Typography variant="body2" data-testid="acceptance-state" title={item.decision?.at}>
           {stateLine(item)}
         </Typography>
         {item.files.length === 0 ? (

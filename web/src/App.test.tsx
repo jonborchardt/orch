@@ -3616,6 +3616,7 @@ describe('PR phase, Merge, and Refresh PR', () => {
       head,
       awaiting: 1,
       waiting,
+      step: 'a1 is not produced for this head yet: the job must produce it, and there is nothing to accept until then',
       open: true,
       items: [
         {
@@ -3644,13 +3645,16 @@ describe('PR phase, Merge, and Refresh PR', () => {
     ).toBeVisible();
     const merge = screen.getByRole('button', { name: 'Merge' });
     expect(merge).toBeDisabled();
-    expect(merge).toHaveAccessibleDescription(`${waiting}: accept each in the panel above first.`);
+    // A missing item has no Accept: the text says who produces it, not "accept".
+    expect(merge).toHaveAccessibleDescription(
+      `${waiting}: a1 is not produced for this head yet: the job must produce it, and there is nothing to accept until then.`,
+    );
     expect(screen.getByTestId('merge-awaiting')).toHaveTextContent(waiting);
     cleanup();
 
     // Every item accepted: Merge is enabled as before, and the panel stays as the record.
     data.detail = readyDetail({
-      acceptance: { ...acceptance, awaiting: 0, waiting: null, items: [] },
+      acceptance: { ...acceptance, awaiting: 0, waiting: null, step: null, items: [] },
     });
     mount();
     await screen.findByRole('heading', { name: 'Gamma blocked' });

@@ -5,6 +5,7 @@
  * dashboard does. Fast jobs on a real repository, SQLite store, and the `gh` shim.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -91,9 +92,23 @@ describe('rejecting an acceptance item', () => {
     };
     expect(accepted.message).toContain('1 item awaits acceptance (a2 pending)');
     expect(events(c, 'acceptance.decided').at(-1)).toMatchObject({
-      actor: 'human',
+      // No --session: the OS account, not an invented name.
+      actor: `cli:${userInfo().username}`,
       payload: { item: 'a1', decision: 'accept', head: h1, note: 'fine', source: 'cli' },
     });
+    // A factory session is not the person: inside the controller's child (ORCH_JOB, whatever job
+    // it names) both commands are refused (exit 4) and nothing is recorded.
+    const decisions = events(c, 'acceptance.decided').length;
+    const revision = job(c).revision;
+    for (const env of [{ ORCH_JOB: c.id }, { ORCH_JOB: 'job-00000000', ORCH_SESSION: 'x' }]) {
+      expect(() => runJob(store, ['accept', c.id, 'a2'], {}, env)).toThrow(OwnershipError);
+      expect(() => runJob(store, ['reject', c.id, 'a2'], { note: 'no', force: true }, env)).toThrow(
+        /decided by a person, not by a factory session/,
+      );
+    }
+    expect(events(c, 'acceptance.decided')).toHaveLength(decisions);
+    expect(job(c)).toMatchObject({ revision, stage: 'completed' });
+    expect(states(c)).toEqual({ a1: 'accepted', a2: 'pending' });
     // Usage 2, unknown item 3, refusal 1.
     expect(() => runJob(store, ['accept', c.id], {})).toThrow(UsageError);
     expect(() => runJob(store, ['accept', c.id, 'a9'], {})).toThrow(NotFoundError);
@@ -185,6 +200,18 @@ describe('rejecting an acceptance item', () => {
   it('a new head makes an acceptance stale; an unfinished job reworks; proposals only add', () => {
     let { c } = inPr('## Acceptance items\n\n- screenshot: Look at it\n');
     produce(c, 'acceptance/a1/light.png', 'PNG-1');
+    // The session that holds the job cannot decide its own evidence, by name or from its environment.
+    for (const [o, env] of [
+      [{ session: SESSION }, {}],
+      [{}, { ORCH_SESSION: SESSION }],
+    ] as const) {
+      expect(() => runJob(store, ['accept', c.id, 'a1'], o, env)).toThrow(OwnershipError);
+      expect(() => runJob(store, ['reject', c.id, 'a1'], { ...o, note: 'no' }, env)).toThrow(
+        /the session that holds/,
+      );
+    }
+    expect(events(c, 'acceptance.decided')).toEqual([]);
+    expect(job(c).stage).toBe('pr');
     // A person may decide while the job is still being delivered.
     runJob(store, ['accept', c.id, 'a1'], {});
     expect(states(c)).toEqual({ a1: 'accepted' });

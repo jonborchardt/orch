@@ -10,6 +10,7 @@ import {
   acceptanceOf,
   answerProblem,
   awaitingMerge,
+  awaitingStep,
   awaitingText,
   digestOf,
   expectedPaths,
@@ -326,6 +327,17 @@ describe('the merge gate', () => {
       { id: 'a3', state: 'stale' as const },
     ];
     expect(awaitingText(left)).toBe('2 items await acceptance (a1 pending, a3 stale)');
+    // The step never tells a person to accept an item that has no evidence yet.
+    const accept = 'look at each in the panel and accept or reject it';
+    expect(awaitingStep(left)).toBe(accept);
+    expect(awaitingStep([{ id: 'a6', state: 'missing' }])).toBe(
+      'a6 is not produced for this head yet: the job must produce it, and there is nothing to accept until then',
+    );
+    expect(
+      awaitingStep([...left, { id: 'a6', state: 'missing' }, { id: 'a7', state: 'missing' }]),
+    ).toBe(
+      `${accept}; a6, a7 are not produced for this head yet: the job must produce them, and there is nothing to accept until then`,
+    );
     for (const byHuman of [true, false]) {
       expect(mergeDecision(job, pr, { ...facts, byHuman, unaccepted: left })).toMatchObject({
         code: 'awaiting-acceptance',
