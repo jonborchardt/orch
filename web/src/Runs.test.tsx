@@ -2,7 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
-import { usePolled } from './Runs.tsx';
+import { usePolled } from './polled.tsx';
 
 it('drops a response from a superseded fetcher and polls nothing while disabled', async () => {
   const slow = Promise.withResolvers<string>();

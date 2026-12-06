@@ -18,7 +18,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import type { TokenCounts, UsageBucket, UsageRange, UsageView } from '../../src/server/types.ts';
-import { Polled } from './Runs.tsx';
+import { Polled } from './polled.tsx';
 import { fetchUsage } from './api.ts';
 import { WEIGHTS, w, weight } from './format.ts';
 

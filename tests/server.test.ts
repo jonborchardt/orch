@@ -546,7 +546,15 @@ describe('seeded board and detail', () => {
     expect(index.headers.get('content-security-policy')).toContain("default-src 'self'");
     expect(index.headers.get('x-content-type-options')).toBe('nosniff');
     expect(await index.text()).toContain('shell');
-    expect((await api('/assets/app.js')).headers.get('content-type')).toContain('javascript');
+    const asset = await api('/assets/app.js');
+    expect(asset.headers.get('content-type')).toContain('javascript');
+    // A hashed chunk (the entry or a lazy page, ticket 0380) is cached for good and carries the
+    // shell's guards.
+    expect(asset.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(asset.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(asset.headers.get('content-security-policy')).toBe(
+      index.headers.get('content-security-policy'),
+    );
     expect((await api('/#/jobs/x')).status).toBe(200);
     expect((await api('/jobs/some/route')).status).toBe(200); // SPA fallback
     expect((await api('/missing.js')).status).toBe(404);

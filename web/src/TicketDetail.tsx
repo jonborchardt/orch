@@ -41,7 +41,7 @@ import type {
 import { Markdown } from './Markdown.tsx';
 import { TicketFlow } from './Progress.tsx';
 import { AcceptancePanel } from './Acceptance.tsx';
-import { usePolled } from './Runs.tsx';
+import { usePolled } from './polled.tsx';
 import { ApiFailure, errorText, fetchTicket, fetchTicketHistory, ticketAction } from './api.ts';
 import { ago, httpsHref } from './format.ts';
 import { EFFORTS, PRIORITIES, TYPES, ticketHref, ticketKey, ticketState } from './ticketState.ts';

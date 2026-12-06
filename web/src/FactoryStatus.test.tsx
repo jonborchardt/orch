@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { RunnerStatus } from '../../src/server/types.ts';
 import { FactoryStatus } from './FactoryStatus.tsx';
-import { usePolled } from './Runs.tsx';
+import { usePolled } from './polled.tsx';
 
 const IDLE: RunnerStatus = {
   controllers: [],
