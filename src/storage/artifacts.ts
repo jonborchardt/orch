@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { and, eq, inArray } from 'drizzle-orm';
 
+import { acceptanceFile, isAcceptancePath, MAX_ACCEPTANCE_BYTES } from '../core/acceptance.ts';
 import { checkArtifact } from '../core/artifact-rules.ts';
 import { ValidationError } from '../core/errors.ts';
 import type { Db } from './client.ts';
@@ -20,6 +21,8 @@ export interface CheckedArtifact {
 /**
  * The file must live inside the job artifact directory (no traversal, no absolute paths), be a
  * non-empty Markdown file, and satisfy the structure rule for its path (core/artifact-rules.ts).
+ * The one exception is `acceptance/<item>/<file>` (core/acceptance.ts): any file type up to
+ * `MAX_ACCEPTANCE_BYTES`, hashed over its bytes; `registerArtifact` checks it against its item.
  */
 export function validateArtifact(artifactDir: string, relPath: string): CheckedArtifact {
   if (path.isAbsolute(relPath) || /^[a-zA-Z]:/.test(relPath)) {
@@ -30,7 +33,16 @@ export function validateArtifact(artifactDir: string, relPath: string): CheckedA
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) {
     throw new ValidationError(`Artifact must be inside ${artifactDir}: ${relPath}`);
   }
-  if (path.extname(abs) !== '.md') throw new ValidationError(`Artifact must be a .md file: ${rel}`);
+  const normalized = rel.split(path.sep).join('/');
+  const acceptance = isAcceptancePath(normalized);
+  if (acceptance && acceptanceFile(normalized) === null) {
+    throw new ValidationError(
+      `An acceptance artifact is acceptance/<item>/<file> (item a1, a2, ...): ${normalized}`,
+    );
+  }
+  if (!acceptance && path.extname(abs) !== '.md') {
+    throw new ValidationError(`Artifact must be a .md file: ${rel}`);
+  }
   let st;
   try {
     st = statSync(abs);
@@ -45,7 +57,15 @@ export function validateArtifact(artifactDir: string, relPath: string): CheckedA
   if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
     throw new ValidationError(`Artifact must be inside ${artifactDir} (not a link out): ${rel}`);
   }
-  const normalized = rel.split(path.sep).join('/');
+  if (acceptance) {
+    if (st.size > MAX_ACCEPTANCE_BYTES) {
+      throw new ValidationError(
+        `Acceptance artifact is larger than ${String(MAX_ACCEPTANCE_BYTES / (1024 * 1024))} MB: ${rel}`,
+      );
+    }
+    const sha256 = createHash('sha256').update(readFileSync(abs)).digest('hex');
+    return { path: normalized, bytes: st.size, sha256, marker: null };
+  }
   const content = readFileSync(abs, 'utf8');
   const marker = checkArtifact(normalized, content);
   return {

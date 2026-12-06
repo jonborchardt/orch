@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+import { unaccepted } from '../core/acceptance.ts';
 import { MergeConflictError, ToolError, ValidationError, WorkflowError } from '../core/errors.ts';
 import {
   baseMoveKind,
@@ -45,6 +46,7 @@ import type { ReadinessGrade } from '../core/readiness.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
 import {
+  acceptanceEntries,
   type Auth,
   baseReopens,
   type ConfirmedMerge,
@@ -313,6 +315,8 @@ function look(store: Store, job: Job, input: MergeInput): Seen {
     baseContained,
     baseReopens: baseReopens(store.db, job.id),
     baseMove,
+    // For the verified head only: an acceptance of other evidence, or of none, does not count.
+    unaccepted: unaccepted(acceptanceEntries(store.db, job, job.ciHead)),
   });
   return { pr, step };
 }

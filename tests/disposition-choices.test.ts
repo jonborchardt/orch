@@ -161,6 +161,7 @@ describe('--box and the brief (AC1, AC2)', () => {
       ],
       reason: 'not a code change',
       recommended: 0,
+      acceptance: [],
     });
 
     // A job with no ticket: its own title, no boxes, and no ticket decision.
@@ -173,6 +174,7 @@ describe('--box and the brief (AC1, AC2)', () => {
       boxes: [],
       reason: 'which way',
       recommended: 0,
+      acceptance: [],
     });
     expect(plain?.needed).toBe(
       'The spec needs a decision from a person: pick "Send back to spec" or "Cancel".',

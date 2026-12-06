@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { acceptanceFile, isAcceptancePath } from '../core/acceptance.ts';
 import { NotFoundError, ValidationError } from '../core/errors.ts';
 import {
   attributedFindings,
@@ -15,7 +16,7 @@ import {
   type FindingAnswer,
 } from '../core/findings.ts';
 import { jobArtifactDir } from '../core/paths.ts';
-import { baseRef } from '../git/repo.ts';
+import { baseRef, blobAt, hashFile } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
 import { containsRef, editedMerges, parseNameStatus } from '../git/worktree.ts';
 import {
@@ -47,6 +48,7 @@ import {
 import { findArtifact, listArtifacts, validateArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import {
+  acceptanceItems,
   authorize,
   checkResync,
   getJob,
@@ -256,7 +258,12 @@ export function addArtifact(
   const job = authorize(store, id, opts);
   const rel = relPath.split('\\').join('/');
   let info: Tree | null;
-  if (CODE_EVIDENCE.test(rel)) {
+  if (isAcceptancePath(rel)) {
+    // Evidence a person accepts describes one commit, like the code evidence.
+    info = requireWorktree(job, rel);
+    requireClean(info, `${rel} must describe a committed state.`);
+    requireDocumentCopy(store, job, info, rel);
+  } else if (CODE_EVIDENCE.test(rel)) {
     info = requireWorktree(job, rel);
     requireClean(info, `${rel} must describe a committed state.`);
   } else if (SUMMARIES.test(rel)) {
@@ -276,6 +283,34 @@ export function addArtifact(
     head: info?.head ?? null,
     ...(answers ? { answers } : {}),
   });
+}
+
+/**
+ * A `document` item's file is the target as it is at HEAD, byte for byte: orch compares the two
+ * blob ids, so what the person reads is what would merge. Other kinds and unknown items are
+ * `registerArtifact`'s to judge.
+ */
+function requireDocumentCopy(store: Store, job: Job, info: Tree, rel: string): void {
+  const id = acceptanceFile(rel)?.id;
+  const item = acceptanceItems(store.db, job.id).find((i) => i.id === id);
+  if (item?.kind !== 'document' || item.target === null) return;
+  const atHead = blobAt(info.path, 'HEAD', item.target);
+  if (atHead === undefined) {
+    throw new ValidationError(
+      `${rel}: ${item.target} is not a file at HEAD ${info.head.slice(0, 7)}, so there is no document to copy.`,
+    );
+  }
+  let copy: string;
+  try {
+    copy = hashFile(info.path, join(jobArtifactDir(job.id, store.paths), rel));
+  } catch {
+    return; // a missing file is validateArtifact's refusal
+  }
+  if (copy !== atHead) {
+    throw new ValidationError(
+      `${rel} differs from ${item.target} at HEAD ${info.head.slice(0, 7)}; copy the committed file again, byte for byte.`,
+    );
+  }
 }
 
 /**
@@ -695,8 +730,14 @@ export function transitionGuarded(
     }
     if (job.stage === 'approve') requireChecklistAccounted(store, job);
     if (job.stage === 'pr') {
-      const pass = deliveryGate(store, job, requireWorktree(job, 'completing pr'));
-      return transitionJob(store, id, action, { ...opts, authority: pass.authority });
+      const tree = requireWorktree(job, 'completing pr');
+      const pass = deliveryGate(store, job, tree);
+      // The head the job's acceptance items must be produced for (`transition`'s pr rule).
+      return transitionJob(store, id, action, {
+        ...opts,
+        authority: pass.authority,
+        head: tree.head,
+      });
     }
     if (job.stage === 'simplify' || job.stage === 'review' || job.stage === 'approve') {
       // The authority decides where simplify leads, and whether review and approve need CI first.

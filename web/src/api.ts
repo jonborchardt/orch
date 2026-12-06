@@ -1,6 +1,7 @@
 /** Typed fetch wrappers. State changes carry the CSRF token from /api/session. */
 import type { BulkArchiveResult } from '../../src/ops/actions.ts';
 import type {
+  AcceptanceDiff,
   ActionRequest,
   ActionResponse,
   AgentsView,
@@ -82,6 +83,15 @@ export const fetchMetrics = (window?: { since: string; until: string }) =>
   );
 export const fetchUsage = (hours: UsageRange) =>
   getJson<UsageView>(`/api/usage?hours=${String(hours)}`);
+/** A document item's diff against the base, read when its card is shown. */
+export const fetchAcceptanceDiff = (id: string, item: string) =>
+  getJson<AcceptanceDiff>(`/api/jobs/${id}/acceptance/${encodeURIComponent(item)}/diff`);
+/** The text of a registered acceptance file (Markdown or plain text), from its `url`. */
+export async function fetchText(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new ApiFailure(res.status, 'HttpError', `${String(res.status)} ${url}`);
+  return res.text();
+}
 export const fetchReadiness = (id: string) => getJson<ReadinessView>(`/api/jobs/${id}/readiness`);
 export const fetchSessionLog = (id: string) =>
   getJson<SessionLogView>(`/api/jobs/${id}/session-log`);

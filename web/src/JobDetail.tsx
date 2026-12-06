@@ -26,6 +26,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { JobDetailView } from '../../src/server/types.ts';
+import { AcceptancePanel } from './Acceptance.tsx';
 import { Actions } from './Actions.tsx';
 import { CiChip, CiPanel, PrPhaseChip } from './Ci.tsx';
 import { LogRef, PrLink, PrText, commitRef } from './Links.tsx';
@@ -75,6 +76,7 @@ export type DetailActivity = 'loading' | 'refreshing' | 'idle';
 export function JobDetail({
   id,
   choose = null,
+  panel = null,
   tab: linked = 'Overview',
   round = null,
   reviewer = null,
@@ -84,6 +86,8 @@ export function JobDetail({
   id: string;
   /** `#/jobs/<id>?choose=<n>`: open choice n's confirm dialog (it acts only on Confirm). */
   choose?: number | null;
+  /** `#/jobs/<id>?panel=acceptance` (the status mail's link): scroll to the acceptance panel. */
+  panel?: 'acceptance' | null;
   /** The URL's tab (`#/jobs/<id>/<tab>`); a click pushes the new tab's URL. */
   tab?: TabName;
   /** `#/jobs/<id>/reviews/<round>[/<reviewer>]`: scroll to that round and expand that reviewer. */
@@ -192,6 +196,14 @@ export function JobDetail({
         detail={detail}
         part="choices"
         choose={choose}
+        onDone={() => {
+          void polled.reload();
+        }}
+      />
+      {/* Evidence a person accepts before the merge; nothing for a job without items. */}
+      <AcceptancePanel
+        view={detail.job.id === id ? detail.acceptance : null}
+        focus={panel === 'acceptance'}
         onDone={() => {
           void polled.reload();
         }}

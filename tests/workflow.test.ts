@@ -1118,6 +1118,7 @@ describe('mergeDecision: workflow changes need a human', () => {
     baseContained: true,
     baseReopens: { expected: 0, external: 0 },
     baseMove: 'external' as const,
+    unaccepted: [],
   };
 
   it('blocks changesWorkflows without byHuman, after head-changed and before not-authorized', () => {
@@ -1203,6 +1204,7 @@ describe('mergeDecision: the verified head must contain the current base', () =>
     baseContained: true as boolean | null,
     baseReopens: { expected: 0, external: 0 },
     baseMove: 'external' as BaseMoveKind,
+    unaccepted: [],
   };
   const moved = { ...facts, baseContained: false };
 

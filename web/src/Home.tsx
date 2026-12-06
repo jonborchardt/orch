@@ -22,6 +22,7 @@ export const DOCS = [
 
 const KIND = {
   'needs-human': { label: 'needs a decision', color: statusColor.needsHuman },
+  'awaiting-acceptance': { label: 'awaiting acceptance', color: 'warning' },
   'person-merge': { label: 'merge by a person', color: 'warning' },
   'accept-policy': { label: 'accept policy', color: 'warning' },
   ticket: { label: 'ticket', color: 'default' },

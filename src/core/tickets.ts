@@ -3,6 +3,7 @@
  * proposed order, and why a ticket is not ready. Pure; storage/tickets.ts applies them inside a
  * transaction and ops/tickets.ts supplies the facts that need the filesystem.
  */
+import { parseAcceptanceItems } from './acceptance.ts';
 import { ValidationError, WorkflowError } from './errors.ts';
 
 export const TICKET_STATUSES = ['open', 'in-progress', 'done', 'dropped', 'duplicate'] as const;
@@ -244,7 +245,7 @@ export interface TicketFields {
   body?: string | undefined;
 }
 
-/** Reject a value outside the allowed sets. `areas` is every known area name. */
+/** Reject a value outside the allowed sets, or a malformed `## Acceptance items` section. `areas` is every known area name. */
 export function validateFields(f: TicketFields, areas: readonly string[]): void {
   const oneOf = (value: string | undefined, allowed: readonly string[], name: string) => {
     if (value !== undefined && !allowed.includes(value)) {
@@ -261,6 +262,8 @@ export function validateFields(f: TicketFields, areas: readonly string[]): void 
   if (f.effort !== undefined && !EFFORTS.includes(f.effort)) {
     throw new ValidationError(`effort is days, one of ${EFFORTS.join(', ')}`);
   }
+  // A declaration a job could not snapshot is refused where it is written (core/acceptance.ts).
+  if (f.body !== undefined) parseAcceptanceItems(f.body);
 }
 
 export const LIFECYCLE_ACTIONS = ['start', 'done', 'drop', 'reopen', 'duplicate'] as const;

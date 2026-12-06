@@ -119,6 +119,15 @@ export function ticketState(
         'items or an unverified merge; see History). Close it with Done once the work is finished.',
     );
   }
+  // The server counted the items the merge waits for (`BoardRow.awaitingAcceptance`).
+  if (job?.liveness === 'completed' && job.awaitingAcceptance > 0) {
+    return s(
+      'awaiting acceptance',
+      'warning',
+      'outlined',
+      `Job ${job.id} finished; ${String(job.awaitingAcceptance)} acceptance item(s) wait for a person before its PR merges.`,
+    );
+  }
   if (job?.liveness === 'completed') {
     return s(
       'awaiting integration',

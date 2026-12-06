@@ -88,6 +88,7 @@ function row(over: Partial<BoardRow>): BoardRow {
     ci: noCi(),
     progress: progress(1, 'current', 'Build'),
     flake: null,
+    awaitingAcceptance: 0,
     ...over,
   };
 }
@@ -268,6 +269,7 @@ function detail(over: Partial<JobDetailView> = {}): JobDetailView {
     supersedes: [],
     flake: null,
     merge: null,
+    acceptance: null,
     ...over,
   };
 }
