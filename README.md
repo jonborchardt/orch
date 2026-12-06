@@ -193,10 +193,10 @@ What the code guarantees (`drive` and `runLoop` in `src/ops/run.ts`):
 
 - one controller per repository, enforced by a lock per repository; a second one for the same
   repository is refused, and a controller for the whole queue (`orch start`) runs alone;
-- one Claude session at a time in each controller, and one ticket at a time unless you opt a
-  repository into CI overlap (`"maxJobsInFlight": { "<identity>": 2 }`): its `orch start --repo`
-  then takes the next ticket while one job waits for CI, never more than two
-  ([decision](docs/decisions/2026-12-03-ci-overlap-mode.md), [design](docs/ci-overlap.md));
+- one Claude session at a time in each controller, and one ticket at a time. CI overlap, a
+  second ticket built while one job waits for CI, is opt-in per repository, off by default, and
+  not recommended by the measurement so far
+  ([why you would or would not](docs/operations.md#running-two-tickets-at-once-ci-overlap));
 - a global queue across repositories, or one repository with `orch start --repo <path>` (or
   `orch start repo` for the current directory's);
 - dependencies decide readiness: the queue is `orch ticket ready`;
@@ -302,11 +302,10 @@ review. You maintain the pools; orch never prunes them. The controller's Claude 
 never a permission bypass. A repository whose builder needs other tools (`pnpm`, `cargo`,
 `pytest`) gets them from `"extraAllowedTools"` (every repository) or `"repoAllowedTools"` (keyed by
 repository identity), added to the defaults; `orch init --check` names any check executable the
-list does not cover. `"maxJobsInFlight"` (keyed by repository identity, 1 or 2, default 1) turns
-on CI overlap for that repository's `orch start --repo`; the first use is a watched run
-([docs/operations.md](docs/operations.md#ci-overlap)). It stays opt-in; no second Claude session is
-built ([decision](docs/decisions/2026-12-05-ci-overlap-stays-opt-in.md),
-[report](docs/ci-overlap-report.md)). A Windows
+list does not cover. `"maxJobsInFlight"` (keyed by repository identity) is CI overlap: opt-in,
+off by default (absent is 1), and not recommended by the measurement so far; what it trades and
+how to turn it on and off are in
+[docs/operations.md](docs/operations.md#running-two-tickets-at-once-ci-overlap). A Windows
 `claude.cmd` shim is refused, because the prompt cannot be passed through `cmd.exe` safely.
 Details and an example: [docs/workflow.md](docs/workflow.md#claude-code-configuration).
 
