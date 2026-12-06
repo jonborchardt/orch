@@ -226,13 +226,17 @@ verification wait (median and P90), and verification failure rate, all from
 `metrics(store, { repo, since, until })`. Two selects above the table filter it: **Repository**
 (`/api/repos`, or all repositories) sends `repo`, and **Period** (all history, last 7 days, last 30
 days) sends `since`, taken at each request; the route also accepts `until`, and refuses a bad
-instant with 400 as `GET /api/metrics` does. The period applies to the headline only, by when a job
+instant with 400 as `GET /api/metrics` does. The period applies to the headline and the incident tables only, by when a job
 finished; the repository applies to the whole view. The two rates `metrics()` has only as counts
 (repeat build visits over build visits, failed verification runs over runs) are divided on the
 server; the client computes no value. A rate shows its counts, a duration whose samples were not
 all recorded shows "n of m" after it, and a value with nothing to measure reads "Unavailable".
 Each label's tooltip, on hover or focus, is its definition from the response, the same sentence as
 in [metrics.md](metrics.md#headline-metrics-dashboard).
+The adjusted unattended rate sits beside the unattended rate, and three tables follow the headline:
+incidents by class, incidents by cause (each job id a link to `#/jobs/<id>`), and the incident
+trend by finish week, all narrowed by the same repository and period
+([metrics.md](metrics.md#attribution-readings)).
 
 Below the headline, the older tables are unchanged. The view (`GET /api/runs`, `runs` in
 `src/server/api.ts`) aggregates every job in every repository,

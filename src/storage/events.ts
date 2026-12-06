@@ -94,18 +94,22 @@ export function eventsAfter(
     .all();
 }
 
-/** Every event of the listed types per job, oldest first, in one query with no per-job limit. */
+/**
+ * Every event of the listed types (every type when `types` is absent) per job, oldest first, in
+ * one query with no per-job limit.
+ */
 export function eventsByJob(
   db: Db,
   jobIds: readonly string[],
-  types: readonly string[],
+  types?: readonly string[],
 ): Map<string, Event[]> {
   const out = new Map<string, Event[]>(jobIds.map((id) => [id, []]));
-  if (jobIds.length === 0 || types.length === 0) return out;
+  if (jobIds.length === 0 || types?.length === 0) return out;
+  const ofJobs = inArray(events.jobId, [...jobIds]);
   const rows = db
     .select()
     .from(events)
-    .where(and(inArray(events.jobId, [...jobIds]), inArray(events.type, [...types])))
+    .where(types === undefined ? ofJobs : and(ofJobs, inArray(events.type, [...types])))
     .orderBy(events.id)
     .all();
   for (const e of rows) out.get(e.jobId)?.push(e);

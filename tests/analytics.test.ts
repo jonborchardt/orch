@@ -86,6 +86,17 @@ const NO_TRUST: RunsView['trust']['full'] = {
 const NO_DIST = { medianMs: null, p90Ms: null, n: 0, of: 0 };
 const NO_HEADLINE: RunsHeadline = {
   unattended: { n: 0, of: 0, rate: null },
+  adjustedUnattended: { n: 0, of: 0, rate: null, excluded: 0 },
+  incidentsByClass: {
+    'inherently-human': { incidents: 0, perJob: null },
+    recoverable: { incidents: 0, perJob: null },
+    unnecessary: { incidents: 0, perJob: null },
+    'system-defect': { incidents: 0, perJob: null },
+    external: { incidents: 0, perJob: null },
+    unknown: { incidents: 0, perJob: null },
+  },
+  incidentsByCause: [],
+  incidentTrend: {},
   interventions: {},
   timeToMerge: NO_DIST,
   repeatBuildRate: { repeats: 0, visits: 0, rate: null },
@@ -194,6 +205,10 @@ describe('GET /api/runs', () => {
       const { failed, runs } = m.verification;
       return {
         unattended: { n: m.unattended.n, of: m.unattended.of, rate: m.unattended.rate },
+        adjustedUnattended: m.unattended.adjusted,
+        incidentsByClass: m.attribution.byClass,
+        incidentsByCause: m.attribution.byCause,
+        incidentTrend: m.attribution.trend,
         interventions: m.unattended.interventions,
         timeToMerge: m.timeToMerge,
         repeatBuildRate: { repeats, visits, rate: visits === 0 ? null : repeats / visits },
@@ -360,7 +375,13 @@ describe('GET /api/metrics', () => {
     const text = await res.text();
     expect(text).not.toContain('NaN');
     const m = JSON.parse(text) as Metrics;
-    expect(m.unattended).toEqual({ n: 0, of: 0, rate: null, interventions: {} });
+    expect(m.unattended).toEqual({
+      n: 0,
+      of: 0,
+      rate: null,
+      interventions: {},
+      adjusted: { n: 0, of: 0, rate: null, excluded: 0 },
+    });
     expect(m.verification).toMatchObject({ runs: 0, failed: 0 });
     for (const s of m.stages) expect(s.totalMs).toBeNull();
   });

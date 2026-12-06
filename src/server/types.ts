@@ -537,6 +537,11 @@ type Dist = Metrics['timeToMerge'];
 /** The headline of `orch metrics` for the request's repository and window (docs/metrics.md). */
 export interface RunsHeadline {
   unattended: { n: number; of: number; rate: number | null };
+  /** `metrics().unattended.adjusted`: shown beside the raw rate, never instead of it. */
+  adjustedUnattended: Metrics['unattended']['adjusted'];
+  incidentsByClass: Metrics['attribution']['byClass'];
+  incidentsByCause: Metrics['attribution']['byCause'];
+  incidentTrend: Metrics['attribution']['trend'];
   /** Jobs per intervention cause. */
   interventions: Record<string, number>;
   timeToMerge: Dist;

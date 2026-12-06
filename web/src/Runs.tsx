@@ -206,6 +206,16 @@ const HEADLINE_ROWS: [
     'unattended',
     (h) => rate(h.unattended.rate, h.unattended.n, h.unattended.of),
   ],
+  [
+    'Adjusted unattended rate',
+    'adjustedUnattended',
+    (h) => {
+      const a = h.adjustedUnattended;
+      return a.rate === null
+        ? UNAVAILABLE
+        : `${rate(a.rate, a.n, a.of)}, ${String(a.excluded)} excluded`;
+    },
+  ],
   ['Interventions by cause', 'interventions', (h) => <Causes counts={h.interventions} />],
   ['Time to merge (median)', 'timeToMerge', (h) => covered(h.timeToMerge.medianMs, h.timeToMerge)],
   ['Time to merge (P90)', 'timeToMerge', (h) => covered(h.timeToMerge.p90Ms, h.timeToMerge)],
@@ -236,6 +246,21 @@ const HEADLINE_ROWS: [
   ],
 ];
 
+/** A label whose tooltip is its definition, shown on hover and on keyboard focus. */
+function Defined({ label, definition }: { label: string; definition: string }) {
+  return (
+    <Tooltip title={definition} describeChild>
+      <Box
+        component="span"
+        tabIndex={0}
+        sx={{ cursor: 'help', textDecoration: 'underline dotted' }}
+      >
+        {label}
+      </Box>
+    </Tooltip>
+  );
+}
+
 function Headline({ headline }: { headline: RunsHeadline }) {
   return (
     <TableContainer>
@@ -244,15 +269,7 @@ function Headline({ headline }: { headline: RunsHeadline }) {
           {HEADLINE_ROWS.map(([label, key, f]) => (
             <TableRow key={label}>
               <TableCell component="th" scope="row">
-                <Tooltip title={headline.definitions[key]} describeChild>
-                  <Box
-                    component="span"
-                    tabIndex={0}
-                    sx={{ cursor: 'help', textDecoration: 'underline dotted' }}
-                  >
-                    {label}
-                  </Box>
-                </Tooltip>
+                <Defined label={label} definition={headline.definitions[key]} />
               </TableCell>
               <TableCell align="right">{f(headline)}</TableCell>
             </TableRow>
@@ -260,6 +277,133 @@ function Headline({ headline }: { headline: RunsHeadline }) {
         </TableBody>
       </Table>
     </TableContainer>
+  );
+}
+
+const CLASSES = [
+  'inherently-human',
+  'recoverable',
+  'unnecessary',
+  'system-defect',
+  'external',
+  'unknown',
+] as const satisfies readonly (keyof RunsHeadline['incidentsByClass'])[];
+const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'None' : xs.join(', '));
+type CauseRow = RunsHeadline['incidentsByCause'][number];
+const CAUSE_COLUMNS: [string, (c: CauseRow) => React.ReactNode][] = [
+  ['Cause', (c) => c.cause],
+  ['Class', (c) => c.class],
+  ['Incidents', (c) => String(c.incidents)],
+  ['Repositories', (c) => list(c.repos)],
+  ['Stages', (c) => list(c.stages)],
+  [
+    'Resolution',
+    (c) =>
+      [
+        ...Object.entries(c.resolution.choices).map(([k, v]) => `${k} ${String(v)}`),
+        `unchanged ${String(c.resolution.unchanged)}`,
+        `unresolved ${String(c.resolution.unresolved)}`,
+      ].join(', '),
+  ],
+  ['Corrective tickets', (c) => list(c.correctiveTickets)],
+  [
+    'Jobs',
+    (c) =>
+      c.jobs.length === 0
+        ? 'None'
+        : c.jobs.map((id, i) => (
+            <span key={id}>
+              {i > 0 && ', '}
+              <Link href={`#/jobs/${id}`}>{id}</Link>
+            </span>
+          )),
+  ],
+];
+
+/** One table under a heading whose tooltip is its headline definition. */
+function Titled({
+  title,
+  definition,
+  head,
+  rows,
+  empty,
+}: {
+  title: string;
+  definition: string;
+  head: string[];
+  rows: [string, React.ReactNode[]][];
+  empty: string;
+}) {
+  return (
+    <>
+      <Typography variant="subtitle1" component="h2" sx={{ mt: 3 }}>
+        <Defined label={title} definition={definition} />
+      </Typography>
+      <TableContainer>
+        <Table aria-label={title}>
+          <TableHead>
+            <TableRow>
+              {head.map((h) => (
+                <TableCell key={h}>{h}</TableCell>
+              ))}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={head.length}>{empty}</TableCell>
+              </TableRow>
+            )}
+            {rows.map(([key, cells]) => (
+              <TableRow key={key}>
+                {cells.map((v, i) => (
+                  <TableCell key={head[i]}>{v}</TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </>
+  );
+}
+
+/** Incidents by class, by cause (with links to their jobs), and by finish week. */
+function Attribution({ headline: h }: { headline: RunsHeadline }) {
+  const d = h.definitions;
+  return (
+    <>
+      <Titled
+        title="Incidents by class"
+        definition={d.incidentsByClass}
+        head={['Class', 'Incidents', 'Per job']}
+        rows={CLASSES.map((k) => {
+          const c = h.incidentsByClass[k];
+          return [
+            k,
+            [k, String(c.incidents), c.perJob === null ? UNAVAILABLE : c.perJob.toFixed(2)],
+          ];
+        })}
+        empty="No incidents."
+      />
+      <Titled
+        title="Incidents by cause"
+        definition={d.incidentsByCause}
+        head={CAUSE_COLUMNS.map(([name]) => name)}
+        rows={h.incidentsByCause.map((c) => [c.cause, CAUSE_COLUMNS.map(([, f]) => f(c))])}
+        empty="No incidents."
+      />
+      <Titled
+        title="Incident trend"
+        definition={d.incidentTrend}
+        head={['Week (UTC Monday)', ...CLASSES]}
+        rows={Object.entries(h.incidentTrend).map(([week, by]) => [
+          week,
+          [week, ...CLASSES.map((k) => String(by[k]))],
+        ])}
+        empty="No incidents."
+      />
+    </>
   );
 }
 
@@ -319,9 +463,10 @@ export function RunsPage({ refreshMs = 4000 }: { refreshMs?: number }) {
         />
       </Box>
       {data && <Headline headline={data.headline} />}
+      {data && <Attribution headline={data.headline} />}
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1, mb: 3 }}>
-        The period applies to the headline metrics above, by when a job finished. The tables below
-        cover the whole history of the chosen repository.
+        The period applies to the headline metrics and incident tables above, by when a job
+        finished. The tables below cover the whole history of the chosen repository.
       </Typography>
       <TableContainer>
         <Table aria-label="Runs">
