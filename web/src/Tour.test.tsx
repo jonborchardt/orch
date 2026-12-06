@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import rolesSource from '../../src/core/roles.ts?raw';
 import { App } from './App.tsx';
-import { STAGES } from './Help.tsx';
+import { STAGES } from './format.ts';
 import resultsSource from './Results.tsx?raw';
 import tourSource from './Tour.tsx?raw';
 import iconsSource from './tourIcons.tsx?raw';
@@ -144,13 +144,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount() {
+/** Renders the App; on the Tour, waits for its lazy chunk. */
+async function mount() {
   render(
     <ThemeProvider theme={theme} defaultMode="light">
       <App refreshMs={50} />
     </ThemeProvider>,
   );
-  return screen.getByRole('main');
+  const main = screen.getByRole('main');
+  if (window.location.hash === '#/tour') {
+    await within(main).findByRole('heading', { level: 1, name: 'Tour' });
+  }
+  return main;
 }
 const next = () => screen.getByRole('button', { name: 'Next' });
 const previous = () => screen.getByRole('button', { name: 'Previous' });
@@ -176,8 +181,8 @@ function walk(main: HTMLElement) {
 }
 
 describe('Tour (ticket 0348)', () => {
-  it('opens on section 1 inside the app shell, with no current Sections tab (AC1, AC2)', () => {
-    const main = mount();
+  it('opens on section 1 inside the app shell, with no current Sections tab (AC1, AC2)', async () => {
+    const main = await mount();
     expect(within(main).getByRole('heading', { level: 1, name: 'Tour' })).toBeInTheDocument();
     expect(shown(main)).toEqual({ title: TITLES[0], position: `1 of 10: ${TITLES[0] ?? ''}` });
     const nav = screen.getByRole('navigation', { name: 'Sections' });
@@ -191,12 +196,12 @@ describe('Tour (ticket 0348)', () => {
 
   it('is linked from Home', async () => {
     window.location.hash = '#/';
-    mount();
+    await mount();
     expect(await screen.findByRole('link', { name: /^Tour/ })).toHaveAttribute('href', '#/tour');
   });
 
-  it('moves one section at a time with Next and Previous, disabled at the ends (AC3, AC4)', () => {
-    const main = mount();
+  it('moves one section at a time with Next and Previous, disabled at the ends (AC3, AC4)', async () => {
+    const main = await mount();
     expect(previous()).toBeDisabled();
     TITLES.forEach((title, i) => {
       if (i > 0) fireEvent.click(next());
@@ -212,8 +217,8 @@ describe('Tour (ticket 0348)', () => {
     expect(next()).toBeEnabled();
   });
 
-  it('moves with the arrow keys, stops at both ends, and keeps focus off the body (AC4, AC5)', () => {
-    const main = mount();
+  it('moves with the arrow keys, stops at both ends, and keeps focus off the body (AC4, AC5)', async () => {
+    const main = await mount();
     const key = (k: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
       fireEvent.keyDown(target, { key: k, ...init });
     // Opening the page moves no focus: the first Tab starts from the top of the document.
@@ -248,7 +253,7 @@ describe('Tour (ticket 0348)', () => {
   });
 
   it('ignores the arrow keys while the Help dialog is open (AC5)', async () => {
-    const main = mount();
+    const main = await mount();
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     const dialog = await screen.findByRole('dialog', { name: 'Help' });
     fireEvent.keyDown(dialog, { key: 'ArrowRight' });
@@ -261,8 +266,8 @@ describe('Tour (ticket 0348)', () => {
     expect(shown(main).position).toMatch(/^2 of 10/);
   });
 
-  it('has one named, described diagram on every section but the results (AC6, AC7; ticket 0360 AC3)', () => {
-    const main = mount();
+  it('has one named, described diagram on every section but the results (AC6, AC7; ticket 0360 AC3)', async () => {
+    const main = await mount();
     const diagrams: { labels: string[]; desc: string }[] = [];
     TITLES.forEach((title, i) => {
       if (i > 0) fireEvent.click(next());
@@ -309,8 +314,8 @@ describe('Tour (ticket 0348)', () => {
     }
   });
 
-  it('states all six non-goals, and no ticket number in what is next (AC8)', () => {
-    const sections = walk(mount());
+  it('states all six non-goals, and no ticket number in what is next (AC8)', async () => {
+    const sections = walk(await mount());
     for (const nonGoal of [
       /uncoordinated parallelism/i,
       /live steering/i,
@@ -342,8 +347,8 @@ describe('Tour (ticket 0348)', () => {
     expect(sections[9]?.text.replace('10 of 10', '')).not.toMatch(/\d/);
   });
 
-  it('says what orch records, why, and where to read it, in text and in the diagram (ticket 0360 AC2)', () => {
-    const main = mount();
+  it('says what orch records, why, and where to read it, in text and in the diagram (ticket 0360 AC2)', async () => {
+    const main = await mount();
     const at = TITLES.indexOf('What orch records, and why');
     expect(at).toBe(4);
     for (let i = 0; i < at; i++) fireEvent.click(next());
@@ -377,7 +382,7 @@ describe('Tour (ticket 0348)', () => {
   });
 
   it('gives every list item, diagram box, and chart title one decorative icon, never one icon for two things (ticket 0360 AC4, AC5)', async () => {
-    const main = mount();
+    const main = await mount();
     /** The path of the one icon under `el`: an svg hidden from assistive technology. */
     const iconOf = (el: Element, selector: string) => {
       const icons = el.querySelectorAll(selector);
@@ -452,7 +457,7 @@ describe('Tour (ticket 0348)', () => {
   });
 
   it('names nothing specific, links nowhere, and reads the same for any database (AC9, AC10)', async () => {
-    const main = mount();
+    const main = await mount();
     const full = walk(main);
     expect(full).toHaveLength(10);
     for (const s of full) {
@@ -484,11 +489,11 @@ describe('Tour (ticket 0348)', () => {
 
     cleanup();
     populated = false;
-    expect(walk(mount()).map((s) => s.text)).toEqual(full.map((s) => s.text));
+    expect(walk(await mount()).map((s) => s.text)).toEqual(full.map((s) => s.text));
   });
 
   it('shows the Factory status box again on leaving the tour', async () => {
-    mount();
+    await mount();
     window.location.hash = '#/';
     const box = await screen.findByRole('region', { name: 'Factory status' });
     await waitFor(() => {
@@ -600,8 +605,8 @@ describe('Tour: Results so far (ticket 0349)', () => {
     });
     vi.stubGlobal('fetch', fetched);
   }
-  function open() {
-    const main = mount();
+  async function open() {
+    const main = await mount();
     expect(fetched).not.toHaveBeenCalled(); // nothing is read on page open
     for (let i = 0; i < TITLES.indexOf('Results so far'); i++) fireEvent.click(next());
     expect(shown(main).title).toBe('Results so far');
@@ -617,7 +622,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
 
   it('draws five described charts with period, sample size, median and P90 on a seeded store (AC3, AC5, AC6)', async () => {
     serve(seeded);
-    const main = open();
+    const main = await open();
     const charts = await within(main).findAllByRole('img');
     expect(charts.map((c) => c.querySelector('title')?.textContent)).toEqual(CHARTS);
     for (const c of charts) {
@@ -698,7 +703,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
     'says "Not enough data yet" for every chart on %s, without an error (AC4, AC5)',
     async (_, answer) => {
       serve(answer);
-      const main = open();
+      const main = await open();
       expect(await within(main).findAllByText('Not enough data yet (0 of 5 needed)')).toHaveLength(
         5,
       );
@@ -719,7 +724,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
 
   it('shows a chart under the minimum as text, never a figure (AC4)', async () => {
     serve((path, query) => (path === '/api/runs' ? seeded(path, query) : emptyStore(path)));
-    const main = open();
+    const main = await open();
     expect(await within(main).findAllByRole('img')).toHaveLength(1);
     expect(within(main).getAllByText('Not enough data yet (0 of 5 needed)')).toHaveLength(4);
   });
@@ -734,7 +739,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
         stages: [{ stage: 'spec', totalMs: MINUTE, perVisit: dist(1, 1) }],
       };
     });
-    const main = open();
+    const main = await open();
     expect(await within(main).findAllByText('Not enough data yet (3 of 5 needed)')).toHaveLength(1);
     expect(within(main).queryAllByRole('img')).toHaveLength(0);
     expect(main.textContent).toContain('All merged tickets. 3 tickets.');
@@ -744,7 +749,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
 
   it('says so when the read fails', async () => {
     serve(() => ({ error: { type: 'HttpError', message: 'no answer' } }), 500);
-    open();
+    await open();
     expect(await screen.findByRole('alert')).toHaveTextContent('no answer');
   });
 });

@@ -9,9 +9,8 @@ import { Alert, Box, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import type { AgentsView, Metrics, RunsView } from '../../src/server/types.ts';
-import { STAGES } from './Help.tsx';
 import { errorText, fetchAgents, fetchMetrics, fetchRuns } from './api.ts';
-import { elapsed } from './format.ts';
+import { elapsed, STAGES } from './format.ts';
 import { Icon, type IconName } from './tourIcons.tsx';
 
 export const RESULTS_TITLE = 'Results so far';

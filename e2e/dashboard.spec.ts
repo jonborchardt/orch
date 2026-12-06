@@ -485,6 +485,24 @@ test('the board loads without a 404 or console error and has an inline icon', as
   expect(errors).toEqual([]);
 });
 
+test('deep links load: the Tour fetches its lazy chunk, a ticket renders (ticket 0380)', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  const chunk = page.waitForResponse((r) => /\/assets\/Tour-[^/]*\.js$/.test(r.url()));
+  await page.goto('/#/tour');
+  expect((await chunk).status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1, name: 'Tour' })).toBeVisible();
+  await page.goto('about:blank');
+  await page.goto('/#/tickets/2');
+  await expect(page.getByRole('heading', { name: 'Seeded ticket two' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('board controls appear only on the board', async ({ page }) => {
   const { ids } = state();
   await page.goto('/#/jobs');

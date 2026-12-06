@@ -32,7 +32,7 @@ import { CiChip, CiPanel, PrPhaseChip } from './Ci.tsx';
 import { LogRef, PrLink, PrText, commitRef } from './Links.tsx';
 import { Markdown, blockingLines, section } from './Markdown.tsx';
 import { ProgressSection, ProgressStrip, RoundIndicator, When } from './Progress.tsx';
-import { usePolled } from './Runs.tsx';
+import { usePolled } from './polled.tsx';
 import { Pick } from './TicketDetail.tsx';
 import { SessionLog } from './SessionLog.tsx';
 import {

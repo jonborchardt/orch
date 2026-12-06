@@ -28,7 +28,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Area, BoardRow, TicketSummary, TicketView } from '../../src/server/types.ts';
-import { usePolled } from './Runs.tsx';
+import { usePolled } from './polled.tsx';
 import { type FinishOption, Pick, Reasons, TicketDetail, TicketFields } from './TicketDetail.tsx';
 import {
   createTicket,
