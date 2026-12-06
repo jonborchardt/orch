@@ -177,8 +177,7 @@ prose for an agent to follow and at most made visible afterwards; nothing preven
 
 ## Completion review (2026-12-06)
 
-Ticket 0296. This section judges observed behaviour against the eight dimensions above. It rewords
-no criterion and sets no threshold.
+Ticket 0296. This section judges observed behaviour against the eight dimensions above.
 
 - **Period:** from `2026-11-29T22:30:00Z` (the `--until` of every baseline above, so no job is
   counted twice) to **T = `2026-12-06T15:58:00Z`**, about seven days, short.
@@ -208,10 +207,9 @@ no criterion and sets no threshold.
     `createdAt` is in the period, with `orch ticket jobs <id>` and `orch ticket history <id> --json`
     (dimension 7).
   - `orch ticket list --json --limit 5000`, first `createdAt` per `repo` (dimension 8).
-  - `orch ticket ready --json --limit 2000` and `orch ticket blocked --json --limit 2000`, read at
-    2026-12-06T16:11:00Z, shortly after T; these show the queue at the time they run, not at T.
-- **Result:** 1 `met` (dimension 4), 0 `not met`, 7 `not yet observable`. No ticket was filed,
-  because no verdict is `not met`.
+  - `orch ticket ready --json --limit 2000` and `orch ticket blocked --json --limit 2000`
+    (dimension 2).
+- **Result:** 1 `met` (dimension 4), 0 `not met`, 7 `not yet observable`. No ticket was filed.
 
 ### 1. Unattended execution (review)
 
@@ -226,8 +224,7 @@ Verdict: not yet observable
   `runner-stopped:orch-rebuilt` 2, `cancel` 1, `not-merged-by-controller` 1, `policy-acceptance` 1.
 - Interventions by source (`interventions`): 7 events, 7 of 7 with a source; dashboard 6, cli 1;
   6 of the 7 carry a choice: resume 4, accept-policy 2.
-- No absolute part fails. What would have to happen: the user accepts (or sets) a threshold for
-  this dimension, recorded under Recorded changes; the rate above can then be judged against it.
+- No absolute part fails. What would have to happen: a threshold for this dimension is decided.
 
 ### 2. Queue liveness (review)
 
@@ -259,9 +256,10 @@ Verdict: not yet observable
   - ticket-open 3 (merged, a box left unchecked): job-d1c8cd5f (0253), job-74550136 (0358),
     job-6d52099d (0364).
   - orch-rebuilt 2: the rebuild ends above, not caused by a ticket.
-- At 2026-12-06T16:11:00Z: 0 orch tickets ready; 32 mortal-doctrine tickets ready and 5 blocked
-  (3 on open dependencies, 2 questions). No mortal-doctrine controller has run since its session
-  ended on a person's `orch stop next` at 2026-12-01T09:34:07Z.
+- At 2026-12-06T16:11:00Z, shortly after T (the queue when read, not at T): 0 orch tickets ready;
+  32 mortal-doctrine tickets ready and 5 blocked (3 on open dependencies, 2 questions). No
+  mortal-doctrine controller has run since its session ended on a person's `orch stop next` at
+  2026-12-01T09:34:07Z.
 - Not observable: whether a controller sat idle while an eligible ticket was ready (no command
   computes it; the session log's `wait` and `take` lines are read by none), and the history of
   tickets that sat untaken. The threshold is "to be set from the first baseline". What would have
@@ -344,8 +342,8 @@ Verdict: not yet observable
   - re-verifications after a base move 85, 6.3 hours: 0.96 (baseline 185, 0.95);
   - repeat visits 171, 51.9 hours: 1.92 (baseline 370, 1.90);
   - discarded jobs 1, 6.2 seconds: 0.01 (baseline 14, 0.07).
-- What would have to happen: the user accepts (or sets) a throughput threshold; until then the
-  measured rate, which is below the proposed 1.0, is a reading and not a verdict.
+- What would have to happen: a throughput threshold is decided; the measured rate is below the
+  proposed 1.0.
 
 ### 7. Autonomous management of discovered work (review)
 
