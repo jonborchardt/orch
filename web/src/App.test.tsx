@@ -5911,6 +5911,8 @@ describe('App help', () => {
       expect(button).not.toHaveFocus();
     });
     const help = await screen.findByRole('dialog', { name: 'Help' });
+    // The glossary is a lazy chunk: wait for it before reading it.
+    await within(help).findByRole('heading', { name: 'Stages' });
     for (const name of [
       'Stages',
       'Statuses',

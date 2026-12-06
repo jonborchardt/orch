@@ -21,7 +21,7 @@ import type {
   StageRow,
   TokenCounts,
 } from '../../src/server/types.ts';
-import { duration, Polled, UNAVAILABLE, usePolled } from './Runs.tsx';
+import { duration, Polled, UNAVAILABLE, usePolled } from './polled.tsx';
 import { fetchAgents } from './api.ts';
 import { w, weight } from './format.ts';
 

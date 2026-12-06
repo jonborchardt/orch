@@ -12,7 +12,7 @@ import { Box, Button, Stack, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import type { StepId } from '../../src/server/types.ts';
-import { STAGES } from './Help.tsx';
+import { STAGES } from './format.ts';
 import { Results, RESULTS_TITLE } from './Results.tsx';
 import { DrawnIcon, Icon, type IconName } from './tourIcons.tsx';
 

@@ -3,10 +3,26 @@ import type {
   BoardRow,
   JobDetailView,
   Liveness,
+  StepId,
   TokenCounts,
   Verdict,
 } from '../../src/server/types.ts';
 import { statusColor } from './theme.ts';
+
+/**
+ * The workflow steps as `STEPS` in `src/server/status.ts` labels them (web/ cannot import it);
+ * keyed by `StepId` so a new step fails the typecheck here.
+ */
+export const STAGES: Record<StepId, string> = {
+  spec: 'Spec',
+  build: 'Build',
+  simplify: 'Simplify',
+  review: 'Review',
+  approve: 'Approve',
+  pr: 'PR',
+  ci: 'CI',
+  done: 'Done',
+};
 
 /** Approximate API price ratios, in plain-input-token equivalents. Not real prices. */
 export const WEIGHTS: TokenCounts = { input: 1, cacheCreation: 1.25, cacheRead: 0.1, output: 5 };

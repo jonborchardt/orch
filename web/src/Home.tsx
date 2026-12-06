@@ -6,7 +6,7 @@
 import { Alert, Box, Chip, Link, List, ListItem, Stack, Typography } from '@mui/material';
 
 import type { NeedsItem } from '../../src/server/types.ts';
-import { Polled, usePolled } from './Runs.tsx';
+import { Polled, usePolled } from './polled.tsx';
 import { fetchHome } from './api.ts';
 import { statusColor } from './theme.ts';
 

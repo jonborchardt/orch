@@ -39,7 +39,7 @@ import type {
   TicketList,
 } from '../../src/server/types.ts';
 import { CiChip, PrPhaseChip } from './Ci.tsx';
-import { UNAVAILABLE } from './Runs.tsx';
+import { UNAVAILABLE } from './polled.tsx';
 import { toClipboard } from './Status.tsx';
 import {
   errorText,
