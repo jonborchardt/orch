@@ -53,7 +53,7 @@ describe('orch status: the effective maxJobsInFlight (AC3, AC4)', () => {
     expect(whole?.maxJobsInFlight).toBe(1);
     expect(whole?.maxJobsInFlightIgnored).toContain('orch start --repo');
     const text = formatStatus(status).split('\n');
-    expect(text).toContain('in flight   1 of 2');
+    expect(text).toContain('in flight   1 of 2 (CI overlap, opt-in)');
     expect(text).toContain(
       'in flight   1 (whole queue: maxJobsInFlight applies to orch start --repo)',
     );
