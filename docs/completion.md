@@ -299,8 +299,15 @@ Verdict: met
   orch compared trees"; all 22 merged between 2026-11-29T22:46:59Z and 2026-12-01T00:33:36Z, and
   every merge from 2026-12-01T01:27:21Z on compared trees. None reads `Trees match: no` or
   `verified: no`, so none needed reconciling.
-- The absolute threshold (100% of merges on `orch`-executed evidence pinned to the merged head,
-  with a receipt stating the level that applied) holds for the period.
+- Judgement on the 22: the criterion names three levels a receipt states, "prevented, detected, or
+  not recorded" (`ASSURANCE` in `src/ops/receipt.ts`). Before 2026-12-01T01:27Z `orch` compared no
+  trees, so "not recorded" is the level that actually applied to those merges, and each receipt
+  states it. The pinning part is shown by `verified: yes` (the merged head is the head `orch`
+  verified), which all 89 read; `Trees match` is a separate, later check of the merged tree, not
+  the pin. A reader who requires prevented or detected on every merge would rate this part not
+  yet observable for those 22, not `not met`: no receipt shows a missing pin.
+- So the absolute threshold (100% of merges on `orch`-executed evidence pinned to the merged head,
+  with a receipt stating the level that applied) holds for the period: 89 of 89.
 
 ### 5. Code quality (review)
 
@@ -309,7 +316,8 @@ Verdict: not yet observable
 - Corrective tickets per 100 merged jobs (`correctives`), period: confirmed **0 of 89** (0.0),
   confirmed or inferred **5 of 89** (5.6). First reading, not a threshold (`--until 2026-11-29T22:30:00Z`):
   confirmed 0 of 236 (0.0), confirmed or inferred 7 of 236 (3.0).
-- Regression evidence for the 21 bug fixes in D: orch's policy sets `verification.regression` from
+- Regression evidence for the 21 bug fixes in D (12 orch: 0306 before 0270 and 11 after it; 9
+  mortal-doctrine): orch's policy sets `verification.regression` from
   0270's merge (2026-11-30T22:08:17Z). Every orch bug fix merged after it has a `passed` regression
   run: **11 of 11** (0305, 0315, 0316, 0355, 0361, 0364, 0365, 0366, 0370, 0377, 0381). 0306 merged
   before (2026-11-30T21:43:21Z). The 9 mortal-doctrine bug fixes (0307, 0311, 0313, 0320, 0331,
@@ -345,7 +353,7 @@ Verdict: not yet observable
 - Filed by an agent in the period (`--origin agent`): **5**, from 3 jobs: job-03e220e8 (builder)
   0350, 0351, 0352; job-9da407a6 (approver) 0359; job-ad75adcf (ux) 0381. At most 3 from one job.
   Priority P2 ×3, P3 ×2.
-- Ran: 5 of 5 (each has one job, each is done). Held as a question: 2 (0351, 0352), each retyped
+- Ran: 5 of 5 (each has one job, each is done). Held as a question: 2 (0351, 0352) (later retyped and run), each retyped
   by a non-controller actor at 2026-12-03T07:17Z (to feature and chore). Duplicate or dropped: 0.
 - Filed by orch (`--origin orch`): 1, 0373, a question split from 0371 by a person's disposition,
   completed without a job.
