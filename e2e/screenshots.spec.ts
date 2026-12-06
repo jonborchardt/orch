@@ -75,15 +75,15 @@ for (const scheme of ['light', 'dark'] as const) {
 
       // The Tour, one shot per section; the results charts once they have drawn or said why not.
       await open('#/tour', (p) => expect(p.getByRole('heading', { name: 'Tour' })).toBeVisible());
-      for (let section = 1; section <= 10; section++) {
+      for (let section = 1; section <= 11; section++) {
         await expect(page.getByRole('main').getByRole('status').first()).toContainText(
-          `${String(section)} of 10`,
+          `${String(section)} of 11`,
         );
-        if (section === 8) {
+        if (section === 9) {
           await expect(page.getByRole('heading', { level: 3 })).toHaveCount(5);
         }
         await shot(`tour-${String(section)}`);
-        if (section < 10) await page.getByRole('button', { name: 'Next' }).click();
+        if (section < 11) await page.getByRole('button', { name: 'Next' }).click();
       }
     });
   }

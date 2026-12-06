@@ -29,6 +29,7 @@ const TITLES = [
   'The roles and their models',
   'What orch records, and why',
   'The gates and the evidence',
+  'How it differs from other AI coding tools',
   'Day to day',
   'Results so far',
   'What it deliberately does not do',
@@ -184,7 +185,7 @@ describe('Tour (ticket 0348)', () => {
   it('opens on section 1 inside the app shell, with no current Sections tab (AC1, AC2)', async () => {
     const main = await mount();
     expect(within(main).getByRole('heading', { level: 1, name: 'Tour' })).toBeInTheDocument();
-    expect(shown(main)).toEqual({ title: TITLES[0], position: `1 of 10: ${TITLES[0] ?? ''}` });
+    expect(shown(main)).toEqual({ title: TITLES[0], position: `1 of 11: ${TITLES[0] ?? ''}` });
     const nav = screen.getByRole('navigation', { name: 'Sections' });
     expect(within(nav).getAllByRole('link')).toHaveLength(7);
     expect(nav.querySelector('[aria-current]')).toBeNull();
@@ -205,7 +206,7 @@ describe('Tour (ticket 0348)', () => {
     expect(previous()).toBeDisabled();
     TITLES.forEach((title, i) => {
       if (i > 0) fireEvent.click(next());
-      expect(shown(main)).toEqual({ title, position: `${String(i + 1)} of 10: ${title}` });
+      expect(shown(main)).toEqual({ title, position: `${String(i + 1)} of 11: ${title}` });
     });
     expect(next()).toBeDisabled();
     // Next became disabled under the focus: focus moved to the heading, never the body (AC5).
@@ -224,32 +225,32 @@ describe('Tour (ticket 0348)', () => {
     // Opening the page moves no focus: the first Tab starts from the top of the document.
     expect(document.activeElement).toBe(document.body);
     key('ArrowLeft');
-    expect(shown(main).position).toMatch(/^1 of 10/);
+    expect(shown(main).position).toMatch(/^1 of 11/);
     TITLES.slice(1).forEach((title, i) => {
       key('ArrowRight');
-      expect(shown(main)).toEqual({ title, position: `${String(i + 2)} of 10: ${title}` });
+      expect(shown(main)).toEqual({ title, position: `${String(i + 2)} of 11: ${title}` });
       expect(document.activeElement).not.toBe(document.body);
       expect(document.activeElement).toBe(within(main).getByRole('heading', { level: 2 }));
     });
     key('ArrowRight');
-    expect(shown(main).position).toMatch(/^10 of 10/);
+    expect(shown(main).position).toMatch(/^11 of 11/);
     key('ArrowLeft');
-    expect(shown(main).position).toMatch(/^9 of 10/);
+    expect(shown(main).position).toMatch(/^10 of 11/);
     // The new section's title and position are announced politely.
     const status = within(main).getByRole('status');
-    expect(status).toHaveTextContent(`9 of 10: ${TITLES[8] ?? ''}`);
+    expect(status).toHaveTextContent(`10 of 11: ${TITLES[9] ?? ''}`);
     // A modifier leaves the key to the browser.
     for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
       key('ArrowLeft', { [mod]: true });
       key('ArrowRight', { [mod]: true });
     }
-    expect(shown(main).position).toMatch(/^9 of 10/);
+    expect(shown(main).position).toMatch(/^10 of 11/);
     // So does a text field with the focus.
     const field = document.createElement('input');
     document.body.append(field);
     key('ArrowLeft', {}, field);
     field.remove();
-    expect(shown(main).position).toMatch(/^9 of 10/);
+    expect(shown(main).position).toMatch(/^10 of 11/);
   });
 
   it('ignores the arrow keys while the Help dialog is open (AC5)', async () => {
@@ -257,13 +258,13 @@ describe('Tour (ticket 0348)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     const dialog = await screen.findByRole('dialog', { name: 'Help' });
     fireEvent.keyDown(dialog, { key: 'ArrowRight' });
-    expect(shown(main).position).toMatch(/^1 of 10/);
+    expect(shown(main).position).toMatch(/^1 of 11/);
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => {
       expect(document.querySelector('[role="dialog"]')).toBeNull(); // gone after its fade
     });
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-    expect(shown(main).position).toMatch(/^2 of 10/);
+    expect(shown(main).position).toMatch(/^2 of 11/);
   });
 
   it('has one named, described diagram on every section but the results (AC6, AC7; ticket 0360 AC3)', async () => {
@@ -285,7 +286,7 @@ describe('Tour (ticket 0348)', () => {
         diagrams.push({ labels, desc });
       }
     });
-    expect(diagrams).toHaveLength(9);
+    expect(diagrams).toHaveLength(10);
     const [, architecture, stages, roles] = diagrams;
     for (const part of [
       'CLI',
@@ -314,8 +315,9 @@ describe('Tour (ticket 0348)', () => {
     }
   });
 
-  it('states all six non-goals, and no ticket number in what is next (AC8)', async () => {
+  it('states all six non-goals with the measured overlap, and what is in place and next (AC8; ticket 0389 AC4, AC5)', async () => {
     const sections = walk(await mount());
+    const boundary = sections[TITLES.indexOf('What it deliberately does not do')]?.text ?? '';
     for (const nonGoal of [
       /uncoordinated parallelism/i,
       /live steering/i,
@@ -324,27 +326,125 @@ describe('Tour (ticket 0348)', () => {
       /more AI-judged reviewers/i,
       /gate-skipping flags/i,
     ]) {
-      expect(sections[8]?.text).toMatch(nonGoal);
+      expect(boundary).toMatch(nonGoal);
     }
-    const coming = sections[9]?.text ?? '';
-    // Measured parallelism is in place, not next (ticket 0360 AC8).
+    expect(boundary).not.toMatch(/more is added only in measured steps/);
+    expect(boundary).toMatch(
+      /Overlap, a second ticket starting while the first waits for CI, was measured and is kept opt-in and off by default because quality fell \(provisional, small samples\), and two builders at once was rejected\./,
+    );
+    const at = TITLES.indexOf('What is next');
+    expect(at).toBe(TITLES.length - 1);
+    const coming = sections[at]?.text ?? '';
+    // Measured parallelism is in place, not next (ticket 0360 AC8), and so is its measurement.
     expect(coming).not.toMatch(/Measured parallelism: more than one ticket/);
+    expect(coming).not.toMatch(/Next: measure that overlap|Next: judge observed behaviour/);
     for (const stated of [
-      /The first step of measured parallelism is in place: a second ticket of a repository may start while the first waits for CI/,
-      /It is opt-in/,
-      /Next: measure that overlap on real work, one ticket in flight against two, then decide whether a bounded mode with two builders at once is built/,
-      /Next: judge observed behaviour against the written definition of finished/,
-      /The test for new work/,
-      /Proves more/,
-      /Interrupts less/,
-      /Shows the receipt/,
-      /Lowers intake friction/,
-      /Delivers more/,
+      /In place: CI overlap, a second ticket starting while the first waits for CI, was measured on real work\. It stays off by default because quality fell, a provisional result on small samples\./,
+      /tickets per active hour 0\.50 one at a time, 0\.74 with overlap/,
+      /Counted in jobs, 27 one at a time and 25 or 26 with overlap/,
+      /corrective tickets, fixes to work already merged, 0 of 27 one at a time, 3 of 25 with overlap/,
+      /unattended completion fell from 25 of 27 one at a time to 22 of 26 with overlap/,
+      /jobs with a blocking finding 4 of 27 one at a time, 7 of 25 with overlap/,
+      /Two builders at once was rejected\./,
+      /In place: a written definition of finished with eight dimensions, and the first review against it\./,
+      /Next: orch learns from its own interventions\. Attributing each stop for a person to a cause has started; filing corrective work for recurring, preventable stops comes next\./,
+      /Next: measure queue liveness and recovery cost\./,
+      /Next: onboard a second repository using only the documentation\./,
+      // The fit test, word for word.
+      /The test for new work: it is taken on only when it does at least one of these\./,
+      /Proves more: more of what a merge rests on is executed or checked by code\./,
+      /Interrupts less: a person is needed for fewer decisions, or less often\./,
+      /Shows the receipt: the evidence behind a step or a merge is easier to see\./,
+      /Lowers intake friction: getting work into the queue is easier\./,
+      /Delivers more: more verified work per hour, measured, and never by running a gate less\./,
     ]) {
       expect(coming).toMatch(stated);
     }
-    // Only the position's own digits.
-    expect(sections[9]?.text.replace('10 of 10', '')).not.toMatch(/\d/);
+    // Its digits are the position and the measured figures, never a ticket key.
+    expect(coming).not.toMatch(/(?<![\d.])\d{4}(?![\d.])/);
+  });
+
+  it('says how orch differs from other AI coding tools, after the gates and before day to day (ticket 0389 AC1-AC3)', async () => {
+    const main = await mount();
+    const at = TITLES.indexOf('How it differs from other AI coding tools');
+    expect(at).toBe(6);
+    expect(TITLES[at - 1]).toBe('The gates and the evidence');
+    expect(TITLES[at + 1]).toBe('Day to day');
+    for (let i = 0; i < at; i++) fireEvent.click(next());
+    expect(shown(main).position).toBe(`7 of 11: ${TITLES[at] ?? ''}`);
+    const diagrams = within(main).getAllByRole('img');
+    expect(diagrams).toHaveLength(1);
+    expect(diagrams[0]).toHaveAccessibleName('What stops a wrong merge, by kind of tool');
+    const desc = diagrams[0]?.querySelector('desc')?.textContent ?? '';
+    for (const row of [
+      'Cloud agents: branch protection, and a person reviewing the pull request',
+      "Claude Code's own features: human review",
+      'Worktree GUIs: human review',
+      'Spec frameworks: human review',
+      'Review bots: nothing by themselves: a person acts on their comments',
+      'Merge queues: the queue tests the merged result, but writes no code',
+      'orch: enforced in code: it runs the checks itself, pins them to one commit, and merges only that commit',
+    ]) {
+      expect(desc).toContain(row);
+    }
+    // One box per kind of tool.
+    expect(diagrams[0]?.querySelectorAll('rect')).toHaveLength(7);
+    const prose = main.querySelector('section ul')?.textContent ?? '';
+    for (const stated of [
+      /other tools buy autonomy by leaving assurance to branch protection and human review\. orch enforces it in code\./,
+      /What orch gives up for that: one person, one machine, about one ticket at a time, Claude Code and GitHub only\./,
+      /Source: survey of about 45 tools, 2026-11-24; claimed, not verified, for other tools\./,
+      /Cloud agents, for example Copilot coding agent, Devin and Cursor,/,
+    ]) {
+      expect(prose).toMatch(stated);
+    }
+    // No ranking or score of a product.
+    expect(main.textContent).not.toMatch(/\b(?:best|better|worse|worst|rank\w*|scor\w*)\b/i);
+  });
+
+  it('says a stop comes with a brief and answers, and evidence can be asked for, in day to day (ticket 0389 AC6)', async () => {
+    const main = await mount();
+    for (let i = 0; i < TITLES.indexOf('Day to day'); i++) fireEvent.click(next());
+    const prose = main.querySelector('section ul')?.textContent ?? '';
+    expect(prose).toMatch(/A stop comes with a brief and one-click answers\./);
+    expect(prose).toMatch(
+      /A ticket can also ask a person to accept evidence before it merges: a screenshot, video, document or question\./,
+    );
+    expect(prose).toMatch(/Everything else proceeds without you\./);
+    const desc = within(main).getByRole('img').querySelector('desc')?.textContent ?? '';
+    expect(desc).toContain(
+      'Needs you a stop: a brief, one-click answers; evidence to accept before it merges',
+    );
+    expect(desc).toContain('Everything else proceeds without you');
+  });
+
+  it('says "a person", and defines CI and commit once, before their first use (ticket 0389 AC9)', async () => {
+    const main = await mount();
+    // The leads and list items of each section, without the drawings.
+    const prose = TITLES.map((_, i) => {
+      if (i > 0) fireEvent.click(next());
+      return [...main.querySelectorAll('section > p, section li')]
+        .map((e) => e.textContent)
+        .join(' ');
+    });
+    const all = prose.join(' ');
+    expect(all).not.toMatch(/\bthe user\b/i);
+    const DEFINED = {
+      CI: /CI, the automated checks on GitHub,/g,
+      commit: /A commit is one exact version of the code/g,
+    };
+    for (const [word, definition] of Object.entries(DEFINED)) {
+      expect(all.match(definition), word).toHaveLength(1);
+      const defined = prose.findIndex((p) => definition.test(p));
+      definition.lastIndex = 0;
+      const used = prose.findIndex((p) => new RegExp(`\\b${word}`).test(p));
+      expect(used, word).toBe(defined);
+      // Within the defining section, nothing before the definition uses the word.
+      const section = prose[defined] ?? '';
+      expect(section.slice(0, section.search(definition)), word).not.toMatch(
+        new RegExp(`\\b${word}`),
+      );
+    }
   });
 
   it('says what orch records, why, and where to read it, in text and in the diagram (ticket 0360 AC2)', async () => {
@@ -459,19 +559,14 @@ describe('Tour (ticket 0348)', () => {
   it('names nothing specific, links nowhere, and reads the same for any database (AC9, AC10)', async () => {
     const main = await mount();
     const full = walk(main);
-    expect(full).toHaveLength(10);
+    expect(full).toHaveLength(11);
     for (const s of full) {
       for (const text of [s.text, ...s.hrefs]) {
-        for (const pattern of [
-          /job-[0-9a-f]{8}/,
-          /github\.com\//,
-          /#\d+/,
-          /ticket \d+/i,
-          /(?<!\d)\d{4}(?!\d)/,
-          /@\w/,
-        ]) {
+        for (const pattern of [/job-[0-9a-f]{8}/, /github\.com\//, /#\d+/, /ticket \d+/i, /@\w/]) {
           expect(text).not.toMatch(pattern);
         }
+        // A date is shown (ticket 0389); a ticket key never is.
+        expect(text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, '')).not.toMatch(/(?<!\d)\d{4}(?!\d)/);
         for (const value of NAMED) expect(text).not.toContain(value);
       }
       expect(s.hrefs.filter((h) => !h.startsWith('#'))).toEqual([]);
@@ -530,6 +625,18 @@ describe('Tour: Results so far (ticket 0349)', () => {
     'Review: objections and confirmed catches',
     'Verification: runs, failures, flaky runs',
   ];
+  /** The dated evidence under the charts (ticket 0389 AC7): the same for any database. */
+  const SOURCE = 'Source: Completion review, 2026-11-29 to 2026-12-06, docs/completion.md.';
+  const REVIEWED = [
+    `89 of 89 merges were of the exact commit orch verified. ${SOURCE}`,
+    'prevented 27 (',
+    'detected 40 (',
+    'not recorded 22 (',
+    `70 of those 89 delivered tickets were changes to orch itself. ${SOURCE}`,
+    'Scorecard against thresholds a person set on 2026-12-06: 3 met: unattended execution, 85.6% against at least 84% (target 90%); merge assurance; useful throughput, 0.59 against at least 0.5 tickets per active hour.',
+    '1 not met: code quality, 5.6 corrective tickets per 100 merged jobs against at most 3.0, under review.',
+    `4 not yet observable: queue liveness, recovery, discovered work, daily usability. ${SOURCE}`,
+  ];
   const dayOf = (iso: string) =>
     new Date(iso).toLocaleDateString(undefined, {
       month: 'short',
@@ -558,6 +665,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
           { stage: 'build', totalMs: 180 * MINUTE, perVisit: dist(4, 5) },
         ],
         sessions: { rows: [{ scope: REPO, session: SESSION }] },
+        delivered: { tickets: 12, covered: 12, activeHours: 20, perActiveHour: 0.6 },
       };
     }
     if (path === '/api/runs') {
@@ -640,10 +748,13 @@ describe('Tour: Results so far (ticket 0349)', () => {
       `${WEEKLY}. 4 of 8 jobs.`,
       'All merged tickets. 7 tickets.',
       'Median 1h 30m, P90 30h 0m',
+      '12 tickets delivered by a merge of the exact commit orch verified',
+      'Merges made before verification are not counted.',
       'All recorded jobs. 7 of 8 stage visits.',
       'All recorded reviews. 9 reviews.',
       'confirmed by a fix. All 2 reviewer role and model pairs',
       `${WEEKLY}. 3 of 13 runs failed, 1 flagged flaky.`,
+      ...REVIEWED,
     ]) {
       expect(text).toContain(stated);
     }
@@ -717,6 +828,11 @@ describe('Tour: Results so far (ticket 0349)', () => {
       expect(main.textContent).toContain(`${WEEKLY}. 0 of 0 jobs.`);
       expect(main.textContent).toContain('All merged tickets. 0 tickets.');
       expect(main.textContent).toContain('All recorded reviews. 0 reviews.');
+      expect(main.textContent).toContain(
+        '0 tickets delivered by a merge of the exact commit orch verified',
+      );
+      expect(main.textContent).toContain('Merges made before verification are not counted.');
+      for (const dated of REVIEWED) expect(main.textContent).toContain(dated);
       expect(main.textContent).not.toContain('All 0');
       expect(main.textContent).not.toMatch(/NaN|undefined|null/);
     },
