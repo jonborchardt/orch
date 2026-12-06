@@ -45,8 +45,9 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   identity for another clone. Never compare `describeRepo().identity` to `job.repo` elsewhere.
 - A `question` ticket's brief and options are one pure rule, `questionState` and
   `questionOptions` in `core/question.ts`, stored as the latest `ticket.brief` event and shown
-  by `questionLines` in `ops/tickets.ts` on every surface; each option is an existing ticket
-  operation, never a new way to complete a ticket (decision
+  by `questionLines` in `ops/tickets.ts` on the text surfaces and from the same fields on the
+  ticket page; each option is an existing ticket operation, never a new way to complete a ticket
+  (decision
   [2026-12-05-question-tickets-carry-a-brief](docs/decisions/2026-12-05-question-tickets-carry-a-brief.md)).
 - Tickets are the global queue (`docs/tickets.md`): rules in `core/tickets.ts` (values, status
   machine, cycle check, order, block reasons), every ticket mutation in `storage/tickets.ts`, and
