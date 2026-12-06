@@ -420,7 +420,7 @@ describe('pr completion and the rejection reopen', () => {
         ],
       }),
     ).toThrow(
-      /acceptance item\(s\) a1 \(screenshot\), a3 \(question\) are not produced for HEAD.*escalate --reason/,
+      /acceptance item\(s\) a1 \(screenshot\), a3 \(question\) are not produced for HEAD.*escalate --cause acceptance-item --reason/,
     );
   });
 

@@ -102,6 +102,7 @@ function recordFailure(
     transitionGuarded(store, id, 'escalate', {
       ...auth,
       reason: `${RECOVERY_EXHAUSTED_REASON}: ${reason}`,
+      cause: 'recovery-budget',
     });
     action = 'escalated';
   }

@@ -25,7 +25,7 @@ const add = (c: Ctx, rel: string, replace = false) =>
   `orch job artifact add ${c.id} ${rel}${replace ? ' --replace' : ''} --token <token>`;
 const THRICE = 'spec challenger requested changes three times; see spec-review-3.md';
 const escalate = (c: Ctx) =>
-  `orch job transition ${c.id} escalate --reason "${THRICE}" --token <token>`;
+  `orch job transition ${c.id} escalate --cause spec-challenge-budget --reason "${THRICE}" --token <token>`;
 
 /** A job for a ticket, so the steps end in `orch do <key>`. */
 function ticketJob(): Ctx & { key: string } {

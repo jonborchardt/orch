@@ -13,6 +13,9 @@ import { go, head, start, toCi } from './drive.ts';
 import { gitIn } from './helpers.ts';
 import { store, clone, bare, shim, run, checks, reconcile, job, observed } from './ci-fixture.ts';
 
+const blocked = (c: { id: string }) =>
+  listEvents(store.db, c.id, 1000).findLast((e) => e.type === 'job.blocked');
+
 describe('ci stage: GitHub answers that are not verdicts', () => {
   it('a green rollup at PR creation or from pr status is not a verdict; only orch gh ci is', () => {
     // Phase 1 validation (A06, issue I-06): `gh pr view` reports a rollup for whatever the head is,
@@ -142,6 +145,7 @@ describe('ci stage: GitHub answers that are not verdicts', () => {
     expect(r).toMatchObject({ outcome: 'none', action: 'escalate', ciStatus: 'none' });
     expect(r.reason).toContain('resume --to completed');
     expect(job(c)).toMatchObject({ stage: 'needs-human', returnStage: 'ci' });
+    expect(blocked(c)?.payload['cause']).toBe('ci-not-reported');
     const done = resumeFactoryJob(store, c.id, {
       source: 'cli',
       session: 'human-decided',
@@ -177,6 +181,7 @@ describe('ci stage: GitHub answers that are not verdicts', () => {
     shim.write({ prs: st.prs });
     expect(reconcile(c)).toMatchObject({ outcome: 'closed', action: 'escalate' });
     expect(job(c)).toMatchObject({ stage: 'needs-human', prState: 'closed' });
+    expect(blocked(c)?.payload['cause']).toBe('outside-change');
     expect(gitIn(bare, 'rev-parse', `refs/heads/${job(c).branch ?? ''}`)).toBe(head(c.wt));
     // A closed PR is not a delivery a human can accept, whatever its checks said.
     expect(() =>
