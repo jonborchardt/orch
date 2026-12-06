@@ -171,7 +171,7 @@ const PARTS = [
   { name: 'Dashboard', icon: 'monitor', does: 'orch ui: watch and decide', x: 5, y: 145 },
   { name: 'SQLite', icon: 'database', does: 'the one local record', x: 285, y: 145 },
   { name: 'Git', icon: 'branch', does: 'its own branch for each job', x: 565, y: 75 },
-  { name: 'GitHub', icon: 'cloud', does: 'pull request, CI checks, merge', x: 565, y: 145 },
+  { name: 'GitHub', icon: 'cloud', does: 'pull request, checks, merge', x: 565, y: 145 },
 ] as const;
 const LINKS: [from: [number, number], to: [number, number]][] = [
   [
@@ -575,7 +575,9 @@ const ORCH: BoxSpec = {
   h: 66,
   icon: 'lock',
   title: 'orch',
-  lines: ['code: it runs the checks itself, pins them to one commit, and merges only that commit'],
+  lines: [
+    'enforced in code: it runs the checks itself, pins them to one commit, and merges only that commit',
+  ],
 };
 
 function Differs() {
@@ -697,7 +699,7 @@ const IN_PLACE = across({ ...NEXT_ROW, y: 5 }, [
   {
     icon: 'bars',
     title: 'Measured: CI overlap',
-    lines: ['off by default,', 'because quality fell'],
+    lines: ['off by default because', 'quality fell (provisional)'],
   },
   { icon: 'ban', title: 'Rejected', lines: ['two builders at once'] },
   {
@@ -986,7 +988,8 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
           <Point icon="parallel">
             Uncoordinated parallelism: one controller per repository. Overlap, a second ticket
             starting while the first waits for CI, was measured and is kept opt-in and off by
-            default because quality fell, and two builders at once was rejected.
+            default because quality fell (provisional, small samples), and two builders at once was
+            rejected.
           </Point>
           <Point icon="chat">Live steering: orch never messages a running session.</Point>
           <Point icon="cloud">
@@ -1015,14 +1018,17 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
       <>
         <Lead>
           In place: CI overlap, a second ticket starting while the first waits for CI, was measured
-          on real work. It stays off by default because quality fell.
+          on real work. It stays off by default because quality fell, a provisional result on small
+          samples.
         </Lead>
         <Next />
         <Points>
           <Point icon="bars">
-            One ticket at a time against overlap: tickets per active hour 0.50 to 0.74; corrective
-            tickets, fixes to work already merged, 0 of 27 to 3 of 25; unattended completion 25 of
-            27 to 22 of 26; jobs with a blocking finding 4 of 27 to 7 of 25.
+            One ticket at a time, then with overlap: tickets per active hour 0.50 one at a time,
+            0.74 with overlap. Counted in jobs, 27 one at a time and 25 or 26 with overlap:
+            corrective tickets, fixes to work already merged, 0 of 27 one at a time, 3 of 25 with
+            overlap; unattended completion fell from 25 of 27 one at a time to 22 of 26 with
+            overlap; jobs with a blocking finding 4 of 27 one at a time, 7 of 25 with overlap.
           </Point>
           <Point icon="ban">Two builders at once was rejected.</Point>
           <Point icon="doc">

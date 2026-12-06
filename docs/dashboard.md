@@ -136,9 +136,9 @@ Images, video, Markdown, and plain text are sent inline (Markdown as `text/plain
 sections, one per screen, moved with Previous and Next or the left and right arrow keys, with
 ten static diagrams, one on every section but the results (the problem, architecture, stage
 flow, roles, the record, the proofs pinned to one commit, what stops a wrong merge by kind of
-tool, a day with orch, what is kept and left out, what is in place and next). Every list item, every box of a diagram, and every chart title carries a
-decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive technology; no
-icon package). It is reached from the link on Home, not from a Sections tab, and always opens on
+tool, a day with orch, what is kept and left out, what is in place and next). Every list item,
+every box of a diagram, and every chart title carries a decorative icon from
+`web/src/tourIcons.tsx` (inline paths, hidden from assistive technology; no icon package). It is reached from the link on Home, not from a Sections tab, and always opens on
 its first section. It names no repository, job, ticket, or person, so the Factory status box and
 the Installed build warning are not rendered on it and the runner poll rests. Help stays. Ten
 sections are static and read nothing from `/api`. Dates and measured figures are shown as text;

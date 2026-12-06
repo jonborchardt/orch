@@ -330,7 +330,7 @@ describe('Tour (ticket 0348)', () => {
     }
     expect(boundary).not.toMatch(/more is added only in measured steps/);
     expect(boundary).toMatch(
-      /Overlap, a second ticket starting while the first waits for CI, was measured and is kept opt-in and off by default because quality fell, and two builders at once was rejected\./,
+      /Overlap, a second ticket starting while the first waits for CI, was measured and is kept opt-in and off by default because quality fell \(provisional, small samples\), and two builders at once was rejected\./,
     );
     const at = TITLES.indexOf('What is next');
     expect(at).toBe(TITLES.length - 1);
@@ -339,11 +339,12 @@ describe('Tour (ticket 0348)', () => {
     expect(coming).not.toMatch(/Measured parallelism: more than one ticket/);
     expect(coming).not.toMatch(/Next: measure that overlap|Next: judge observed behaviour/);
     for (const stated of [
-      /In place: CI overlap, a second ticket starting while the first waits for CI, was measured on real work\. It stays off by default because quality fell\./,
-      /tickets per active hour 0\.50 to 0\.74/,
-      /corrective tickets, fixes to work already merged, 0 of 27 to 3 of 25/,
-      /unattended completion 25 of 27 to 22 of 26/,
-      /jobs with a blocking finding 4 of 27 to 7 of 25/,
+      /In place: CI overlap, a second ticket starting while the first waits for CI, was measured on real work\. It stays off by default because quality fell, a provisional result on small samples\./,
+      /tickets per active hour 0\.50 one at a time, 0\.74 with overlap/,
+      /Counted in jobs, 27 one at a time and 25 or 26 with overlap/,
+      /corrective tickets, fixes to work already merged, 0 of 27 one at a time, 3 of 25 with overlap/,
+      /unattended completion fell from 25 of 27 one at a time to 22 of 26 with overlap/,
+      /jobs with a blocking finding 4 of 27 one at a time, 7 of 25 with overlap/,
       /Two builders at once was rejected\./,
       /In place: a written definition of finished with eight dimensions, and the first review against it\./,
       /Next: orch learns from its own interventions\. Attributing each stop for a person to a cause has started; filing corrective work for recurring, preventable stops comes next\./,
@@ -382,7 +383,7 @@ describe('Tour (ticket 0348)', () => {
       'Spec frameworks: human review',
       'Review bots: nothing by themselves: a person acts on their comments',
       'Merge queues: the queue tests the merged result, but writes no code',
-      'orch: code: it runs the checks itself, pins them to one commit, and merges only that commit',
+      'orch: enforced in code: it runs the checks itself, pins them to one commit, and merges only that commit',
     ]) {
       expect(desc).toContain(row);
     }
