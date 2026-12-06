@@ -443,7 +443,12 @@ Then, the same way, it rewrites the PR body once as the registered `pr.md` plus 
 built read-only from recorded evidence (`src/ops/receipt.ts`; result `receipt: updated | failed`).
 A `pr.md` that is not registered, or whose file no longer matches its registered hash, is never
 published: the result is `receipt: failed` with an error naming the drift, and the PR body stays
-as it was (the receipt write after a merge skips it the same way, silently).
+as it was. The receipt write after a merge skips it the same way, and records the refusal as a
+`receipt.failed` event (`reason`, `source`: `merge`, `refresh-pr`, or `retry`): the merge stays
+recorded, `orch job show` prints `receiptFailed`, the dashboard's Git tab shows an alert, and the
+status mail lists it. Once the cause is fixed (for drift, `orch job artifact resync <id> pr.md`),
+`orch job receipt <id>` writes the PR body again and records `receipt.written`, or records another
+`receipt.failed` and exits 1; it is refused until the merge is recorded.
 The PR state can be updated later (ready → merged, `orch gh pr status`) without changing the
 job's stage, status, or CI verdict. `closed` means GitHub reported the PR closed
 without merging; it is recorded from `orch gh pr status` or `orch gh ci`, never inferred from the
@@ -463,6 +468,7 @@ Every accepted change appends events (`job.created`, `job.claimed`, `job.release
 `stage.started`, `stage.completed`, `stage.failed`, `artifact.registered`, `artifact.replaced`, `artifact.resynced`,
 `review.recorded`, `job.blocked`, `job.resumed`, `job.interrupted`, `job.cancelled`,
 `job.completed`, `job.superseded`, `worktree.created`, `worktree.adopted`, `worktree.removed`, `worktree.kept`,
+`receipt.failed`, `receipt.written`,
 `integration.started`, `integration.completed`, `verification.started`,
 `verification.completed`, `verification.flaky`, `verification.regression`, `policy.authorized`, `job.reworked`, `branch.pushed`, `pr.recorded`,
 `ci.observed`, `pr.ready`) in the same transaction. A `ci.observed` event from `orch gh ci` carries the head,
@@ -1111,7 +1117,8 @@ ticket on an unverified merge: a merge a person made on GitHub that Refresh PR (
 [2026-12-04-refresh-pr-records-a-merge](decisions/2026-12-04-refresh-pr-records-a-merge.md)).
 `orch job merge`, `orch do`, and `orch start` still leave the ticket open on an unverified merge.
 After a merge is newly recorded,
-the PR body is rewritten once more with the receipt (best effort; a failure changes nothing).
+the PR body is rewritten once more with the receipt. A failure never undoes the merge: it is
+recorded as `receipt.failed`, named in the result's reason, and retried with `orch job receipt <id>`.
 
 The merge is `gh pr merge <url> --merge --match-head-commit <ciHead>`: a merge commit GitHub
 refuses if the head moved. There is no `--admin`, `--auto`, squash, rebase, or branch deletion, so

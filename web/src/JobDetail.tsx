@@ -990,6 +990,12 @@ function GitTab({ detail }: { detail: JobDetailView }) {
           {merge.verified === false && <> (not verified)</>}
         </Typography>
       )}
+      {merge?.receiptError && (
+        <Alert severity="warning" data-testid="receipt-failed">
+          The merge receipt was not written to the PR body: {merge.receiptError} Once that is fixed,
+          run <code>orch job receipt {job.id}</code>.
+        </Alert>
+      )}
       {worktree ? (
         <Typography variant="body2">
           Worktree <code>{worktree.path}</code> on <code>{worktree.branch ?? '(detached)'}</code>,

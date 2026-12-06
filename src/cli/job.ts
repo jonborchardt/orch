@@ -28,7 +28,8 @@ import { acceptanceLines, acceptanceView, acceptItem, rejectItem } from '../ops/
 import { answerFromCli, briefLines, needsHuman, postNotice, supersede } from '../ops/actions.ts';
 import { addArtifact, recordVerdict, resyncArtifact, transitionGuarded } from '../ops/gates.ts';
 import { loadConfig } from '../ops/factory.ts';
-import { mergeJob, type MergeResult } from '../ops/merge.ts';
+import { mergeJob, type MergeResult, retryReceipt } from '../ops/merge.ts';
+import { receiptFailure } from '../ops/merge-view.ts';
 import { reportLimit } from '../ops/model-limit.ts';
 import { findJobs, jobRepository } from '../ops/repo.ts';
 import { jobUsage } from '../ops/usage.ts';
@@ -169,6 +170,10 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             merged into the branch and the job reopened in pr), blocked, or error; exit 0 only
             for the first two, and only when the merged head is the CI-verified one and the
             merge commit's tree is its tree (verified: true)
+  receipt <id> [--session <name>] [--force]
+            write the PR body's merge receipt again after it failed to write (show prints
+            receiptFailed with the reason); refused until the merge is recorded. Records
+            receipt.written, or receipt.failed and exits 1 while the cause remains
   session attach <id> --provider <${SESSION_PROVIDERS.join('|')}> --ref <link|uuid> [--cwd <dir>] [--token <t>]
             record the execution session driving the job (metadata; the owner's token is
             required while the job is claimed, none while it is unowned)
@@ -273,6 +278,7 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
       const job = getJob(store.db, id());
       const view = needsHuman(store, job);
       const acceptance = acceptanceView(store, job);
+      const receiptFailed = receiptFailure(store, job.id);
       return {
         ...jobDetail(store, id()),
         next: describeNext(job),
@@ -280,6 +286,8 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
         ...(view === null ? {} : { needsHuman: { ...view, text: briefLines(job.id, view) } }),
         // Only for a job with acceptance items.
         ...(acceptance === null ? {} : { acceptance }),
+        // Only while the PR body's merge receipt failed to write and no retry succeeded.
+        ...(receiptFailed === null ? {} : { receiptFailed }),
       };
     }
     case 'accept': {
@@ -433,6 +441,11 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
       // A name of its own per process, so two merges of one job never share a lease.
       return mergeJob(store, id(), {
         session: session ?? `orch-merge-${String(process.pid)}`,
+        force: o.force,
+      });
+    case 'receipt':
+      return retryReceipt(store, id(), {
+        session: session ?? `orch-receipt-${String(process.pid)}`,
         force: o.force,
       });
     case 'session': {
