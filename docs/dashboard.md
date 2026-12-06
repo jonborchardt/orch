@@ -132,16 +132,17 @@ nosniff`, `Cache-Control: no-store`, and `Content-Security-Policy: default-src '
 Images, video, Markdown, and plain text are sent inline (Markdown as `text/plain`); `.html`,
 `.svg`, and every unknown type are attachments.
 
-**Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: ten
+**Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: eleven
 sections, one per screen, moved with Previous and Next or the left and right arrow keys, with
-nine static diagrams, one on every section but the results (the problem, architecture, stage
-flow, roles, the record, the proofs pinned to one commit, a day with orch, what is kept and left
-out, what is next). Every list item, every box of a diagram, and every chart title carries a
+ten static diagrams, one on every section but the results (the problem, architecture, stage
+flow, roles, the record, the proofs pinned to one commit, what stops a wrong merge by kind of
+tool, a day with orch, what is kept and left out, what is in place and next). Every list item, every box of a diagram, and every chart title carries a
 decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive technology; no
 icon package). It is reached from the link on Home, not from a Sections tab, and always opens on
 its first section. It names no repository, job, ticket, or person, so the Factory status box and
-the Installed build warning are not rendered on it and the runner poll rests. Help stays. Nine
-sections are static and read nothing from `/api`.
+the Installed build warning are not rendered on it and the runner poll rests. Help stays. Ten
+sections are static and read nothing from `/api`. Dates and measured figures are shown as text;
+ticket keys are not, and the Tour links nowhere.
 
 The fifth, **What orch records, and why**, is the telemetry section, and is static like the rest:
 every accepted change appends an event to the job's history in the same transaction, each gate
@@ -150,7 +151,15 @@ verdicts, CI results, merge evidence, controller actions, ticket history), and t
 local SQLite file that is sent nowhere; it names the job's Events and Artifacts tabs,
 `orch job events`, and `orch metrics` as the places to read it.
 
-The eighth, **Results so far** (`web/src/Results.tsx`), draws five charts of aggregates, read
+The seventh, **How it differs from other AI coding tools**, is built from
+[landscape.md](landscape.md): one box per kind of tool (cloud agents, Claude Code's own features,
+worktree GUIs, spec frameworks, review bots, merge queues, and orch) with what stops a wrong merge
+there, the study's finding (others leave assurance to branch protection and human review; orch
+enforces it in code), what orch gives up for it, and the source line (a survey of about 45 tools,
+2026-11-24, claimed and not verified for other tools). It names products only as examples of
+cloud agents and ranks none.
+
+The ninth, **Results so far** (`web/src/Results.tsx`), draws five charts of aggregates, read
 once when the section is first shown and never polled: `GET /api/metrics` (`metrics` in
 `src/ops/metrics.ts`, what `orch metrics --json` prints; optional `since` and `until` instants
 select jobs finished in `[since, until)`, and an unparsable instant or `since >= until` is a 400)
@@ -167,7 +176,16 @@ as an empty gap, never a rate. Each chart is an SVG image whose description hold
 drawn. Every label has a line and a column to itself: under a weekly chart the counts sit in rows
 named once in the left margin, a date names its month only where the month changes, and a stage's
 bar sits beside its name. `e2e/dashboard.spec.ts` serves a worst case (three-digit counts, a long
-model name) and fails if two labels of a chart touch or one leaves its chart.
+model name) and fails if two labels of a chart touch or one leaves its chart; it runs the same
+label check on the diagrams of the seventh, eighth, and eleventh sections. Under the charts, one
+live line counts the tickets delivered by a merge of the exact commit orch verified
+(`delivered.tickets` of the whole-history reply, 0 when absent), then dated text from the
+Completion review of [completion.md](completion.md) (2026-11-29 to 2026-12-06), each line naming
+that source: 89 of 89 merges of the verified commit, the assurance levels (prevented 27, detected
+40, not recorded 22), 70 of the 89 delivered tickets being changes to orch itself, and the
+scorecard against the thresholds a person set on 2026-12-06 (3 met, 1 not met, 4 not yet
+observable). No read model aggregates receipts by assurance level, so this text is the same for
+any database and asks for nothing more from `/api`.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in

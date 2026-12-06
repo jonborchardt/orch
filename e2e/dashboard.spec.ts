@@ -971,9 +971,36 @@ for (const width of [800, 1440]) {
     await page.goto('/#/tour');
     const main = page.getByRole('main');
     const status = main.getByRole('status').first();
+    /** Fails if a label of the drawing touches another or leaves it; `least` labels at minimum. */
+    const checkLabels = async (drawing: Locator, least: number): Promise<void> => {
+      const name = (await drawing.locator('title').textContent()) ?? '';
+      const frame = must(await drawing.boundingBox());
+      const labels: { text: string; box: Box }[] = [];
+      for (const label of await drawing.locator('text').all()) {
+        // Half a pixel of slack for rounding; anything more is a collision or a clip.
+        const box = must(await label.boundingBox());
+        labels.push({
+          text: (await label.textContent()) ?? '',
+          box: { x: box.x + 0.5, y: box.y + 0.5, width: box.width - 1, height: box.height - 1 },
+        });
+      }
+      // Every drawing drew its labels: none passes for want of text.
+      expect(labels.length, name).toBeGreaterThanOrEqual(least);
+      const problems: string[] = [];
+      labels.forEach((l, i) => {
+        const inside = union(frame, l.box);
+        if (inside.width > frame.width || inside.height > frame.height) {
+          problems.push(`"${l.text}" leaves the drawing`);
+        }
+        for (const other of labels.slice(i + 1)) {
+          if (overlaps(l.box, other.box)) problems.push(`"${l.text}" touches "${other.text}"`);
+        }
+      });
+      expect(problems, name).toEqual([]);
+    };
     for (let section = 1; ; section++) {
-      await expect(status).toContainText(`${String(section)} of 10`);
-      if (section === 8) {
+      await expect(status).toContainText(`${String(section)} of 11`);
+      if (section === 9) {
         await expect(main.getByRole('heading', { level: 2, name: 'Results so far' })).toBeVisible();
         await expect(main.getByRole('img')).toHaveCount(5);
       }
@@ -981,33 +1008,12 @@ for (const width of [800, 1440]) {
         await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
         `section ${String(section)} fits the width`,
       ).toBe(true);
-      if (section === 8) {
-        for (const chart of await main.getByRole('img').all()) {
-          const name = (await chart.locator('title').textContent()) ?? '';
-          const frame = must(await chart.boundingBox());
-          const labels: { text: string; box: Box }[] = [];
-          for (const label of await chart.locator('text').all()) {
-            // Half a pixel of slack for rounding; anything more is a collision or a clip.
-            const box = must(await label.boundingBox());
-            labels.push({
-              text: (await label.textContent()) ?? '',
-              box: { x: box.x + 0.5, y: box.y + 0.5, width: box.width - 1, height: box.height - 1 },
-            });
-          }
-          // Every chart drew its labels: none passes for want of text.
-          expect(labels.length, name).toBeGreaterThanOrEqual(14);
-          const problems: string[] = [];
-          labels.forEach((l, i) => {
-            const inside = union(frame, l.box);
-            if (inside.width > frame.width || inside.height > frame.height) {
-              problems.push(`"${l.text}" leaves the chart`);
-            }
-            for (const other of labels.slice(i + 1)) {
-              if (overlaps(l.box, other.box)) problems.push(`"${l.text}" touches "${other.text}"`);
-            }
-          });
-          expect(problems, name).toEqual([]);
-        }
+      // How it differs, Day to day, and What is next (ticket 0389): their diagrams' labels.
+      if (section === 7 || section === 8 || section === 11) {
+        await checkLabels(main.getByRole('img'), 10);
+      }
+      if (section === 9) {
+        for (const chart of await main.getByRole('img').all()) await checkLabels(chart, 14);
         // Opt-in, as e2e/screenshots.spec.ts: the worst case as drawn, for a person to read.
         const shots = process.env['ORCH_SCREENSHOT_DIR'];
         if (shots) {
@@ -1017,7 +1023,7 @@ for (const width of [800, 1440]) {
           });
         }
       }
-      if (section === 10) break;
+      if (section === 11) break;
       await main.getByRole('button', { name: 'Next' }).click();
     }
   });

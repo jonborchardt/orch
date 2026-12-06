@@ -3,7 +3,10 @@
  * from read models orch already has: `GET /api/metrics` (what `orch metrics --json` prints, once
  * for the whole history and once per week), `/api/runs`, and `/api/agents`. Read once, when the
  * section is first shown; never polled. Only aggregates are drawn: nothing here names a job, a
- * ticket, a pull request, a repository, or a person.
+ * ticket, a pull request, a repository, or a person. Under the charts (ticket 0389): the live count
+ * of tickets delivered by a merge of the verified commit (`delivered.tickets` of the whole-history
+ * reply), then dated text from the completion review of `docs/completion.md`, the same for any
+ * database, since no read model aggregates receipts by assurance level.
  */
 import { Alert, Box, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -503,6 +506,54 @@ function Charts({ data }: { data: Data }) {
   );
 }
 
+const SOURCE = 'Source: Completion review, 2026-11-29 to 2026-12-06, docs/completion.md.';
+/** Dated text: what the completion review found, the same for any database. */
+const REVIEWED: [icon: IconName, text: string][] = [
+  ['check', '89 of 89 merges were of the exact commit orch verified.'],
+  [
+    'shield',
+    'Assurance level of those merges: prevented 27 (GitHub required an up-to-date branch, so ' +
+      'the merged code was the checked code); detected 40 (the base could move first, so the ' +
+      'merged code was compared with the verified code after the merge); not recorded 22 ' +
+      '(merged before orch compared them).',
+  ],
+  ['loop', '70 of those 89 delivered tickets were changes to orch itself.'],
+  [
+    'target',
+    'Scorecard against thresholds a person set on 2026-12-06: 3 met: unattended execution, ' +
+      '85.6% against at least 84% (target 90%); merge assurance; useful throughput, 0.59 against ' +
+      'at least 0.5 tickets per active hour. 1 not met: code quality, 5.6 corrective tickets per ' +
+      '100 merged jobs against at most 3.0, under review. 4 not yet observable: queue liveness, ' +
+      'recovery, discovered work, daily usability.',
+  ],
+];
+
+/** What the merges rest on: one live count, then the dated review. */
+function Evidence({ delivered }: { delivered: number }) {
+  return (
+    <Box
+      component="ul"
+      sx={{ listStyle: 'none', mt: 3, mb: 0, pl: 0, '& li': { display: 'flex', gap: 1.5, mb: 1 } }}
+    >
+      <li>
+        <Icon name="merge" />
+        <span>
+          {plural(delivered, 'ticket')} delivered by a merge of the exact commit orch verified, in
+          this machine&apos;s whole record.
+        </span>
+      </li>
+      {REVIEWED.map(([icon, text]) => (
+        <li key={icon}>
+          <Icon name={icon} />
+          <span>
+            {text} {SOURCE}
+          </span>
+        </li>
+      ))}
+    </Box>
+  );
+}
+
 /** Rendered by the Tour on every section; draws, and reads, only once `shown`. */
 export function Results({ shown }: { shown: boolean }) {
   const [data, setData] = useState<Data | { error: string } | null>(null);
@@ -525,6 +576,7 @@ export function Results({ shown }: { shown: boolean }) {
         one, with fewer than {String(MIN_SAMPLE)} samples shows no figure.
       </Typography>
       <Charts data={data} />
+      <Evidence delivered={data.all.delivered?.tickets ?? 0} />
     </>
   );
 }

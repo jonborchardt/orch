@@ -4,9 +4,11 @@
  * nothing that names a repository, job, ticket, or person. One section, "Results so far"
  * (`Results.tsx`, ticket 0349), draws aggregate charts read from `/api` when it is first shown
  * instead of a diagram; everything else reads nothing. Every list item and every box of a diagram
- * carries an icon from `tourIcons.tsx` (ticket 0360). The roles, gates, non-goals, and next steps
- * are prose (web/ cannot import `src/core`): `docs/workflow.md`, `docs/completion.md`, and
+ * carries an icon from `tourIcons.tsx` (ticket 0360). The roles, gates, comparison, non-goals,
+ * and next steps are prose (web/ cannot import `src/core`): `docs/workflow.md`,
+ * `docs/completion.md`, `docs/landscape.md`, `docs/ci-overlap-report.md`, and
  * `docs/decisions/2026-11-24-positioning-and-non-goals.md` are the sources to keep it true to.
+ * Dates and the measured figures are shown as text; no ticket key is (ticket 0389).
  */
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -533,18 +535,85 @@ function Proofs() {
   );
 }
 
+/** A box of a title and two lines, tall enough that no two of its rows touch. */
+const TALL = 78;
+
+// --- How it differs ---
+
+/** One box per kind of tool, with what stops a wrong merge there (docs/landscape.md). */
+const KIND_BOXES: Omit<BoxSpec, 'x' | 'y' | 'w' | 'h'>[] = [
+  {
+    icon: 'cloud',
+    title: 'Cloud agents',
+    lines: ['branch protection, and a person', 'reviewing the pull request'],
+  },
+  { icon: 'sparkle', title: "Claude Code's own features", lines: ['human review'] },
+  { icon: 'layout', title: 'Worktree GUIs', lines: ['human review'] },
+  { icon: 'doc', title: 'Spec frameworks', lines: ['human review'] },
+  {
+    icon: 'chat',
+    title: 'Review bots',
+    lines: ['nothing by themselves: a person', 'acts on their comments'],
+  },
+  {
+    icon: 'merge',
+    title: 'Merge queues',
+    lines: ['the queue tests the merged result,', 'but writes no code'],
+  },
+];
+/** Two to a row, three rows. */
+const KINDS = [0, 1, 2].flatMap((row) =>
+  across(
+    { x: 5, y: 5 + row * (TALL + 8), w: 390, h: TALL, pitch: 400 },
+    KIND_BOXES.slice(row * 2, row * 2 + 2),
+  ),
+);
+const ORCH: BoxSpec = {
+  x: 5,
+  y: 5 + 3 * (TALL + 8),
+  w: 790,
+  h: 66,
+  icon: 'lock',
+  title: 'orch',
+  lines: ['code: it runs the checks itself, pins them to one commit, and merges only that commit'],
+};
+
+function Differs() {
+  return (
+    <Diagram
+      name="What stops a wrong merge, by kind of tool"
+      desc={`${[...KINDS, ORCH].map((b) => `${b.title ?? ''}: ${(b.lines ?? []).join(' ')}`).join('; ')}.`}
+      height={ORCH.y + ORCH.h + 5}
+    >
+      <Cards boxes={[...KINDS, ORCH]} />
+    </Diagram>
+  );
+}
+
 // --- Day to day ---
 
-const DAY = across({ x: STEP.x, y: 5, w: STEP.w, h: STEP.h, pitch: STEP.pitch }, [
-  { icon: 'list', title: 'File tickets', lines: ['a title and criteria,', 'one local queue'] },
-  { icon: 'terminal', title: 'orch start', lines: ['the controller works', 'the queue'] },
-  { icon: 'monitor', title: 'Dashboard', lines: ['the queue, each stage,', 'its evidence'] },
-  { icon: 'bell', title: 'Needs you', lines: ['a decision, or', 'a Merge click'], dashed: true },
-]);
+const DAY: BoxSpec[] = [
+  ...across({ x: STEP.x, y: 5, w: STEP.w, h: TALL, pitch: STEP.pitch }, [
+    { icon: 'list', title: 'File tickets', lines: ['a title and criteria,', 'one local queue'] },
+    { icon: 'terminal', title: 'orch start', lines: ['the controller works', 'the queue'] },
+    { icon: 'monitor', title: 'Dashboard', lines: ['the queue, each stage,', 'its evidence'] },
+  ]),
+  // As tall as the drawing: a stop's brief and answers, and evidence to accept.
+  {
+    x: STEP.x + 3 * STEP.pitch,
+    y: 5,
+    w: STEP.w,
+    h: 120,
+    icon: 'bell',
+    title: 'Needs you',
+    lines: ['a stop: a brief,', 'one-click answers;', 'evidence to accept', 'before it merges'],
+    dashed: true,
+  },
+];
 const REST: BoxSpec = {
   x: STEP.x,
-  y: 83,
-  w: 776,
+  y: 95,
+  w: 2 * STEP.pitch + STEP.w,
   h: 30,
   icon: 'arrow',
   lines: ['Everything else proceeds without you'],
@@ -555,7 +624,7 @@ function Day() {
     <Diagram
       name="A day with orch"
       desc={`${DAY.map(said).join(', then ')}. ${said(REST)}.`}
-      height={118}
+      height={130}
     >
       <Chain boxes={DAY} />
       <Card {...REST} />
@@ -623,39 +692,45 @@ function Boundary() {
 
 // --- What is next ---
 
-const NEXT_ROW = { x: 5, w: 250, h: 50, pitch: 270 };
-const OVERLAP = across({ ...NEXT_ROW, y: 5 }, [
-  { icon: 'checkCircle', title: 'In place', lines: ['CI overlap, opt-in'] },
-  { icon: 'bars', title: 'Next: measure', lines: ['one in flight against two'] },
-  { icon: 'scale', title: 'Then decide', lines: ['two builders at once, or not'], dashed: true },
+const NEXT_ROW = { x: 5, w: 250, h: TALL, pitch: 270 };
+const IN_PLACE = across({ ...NEXT_ROW, y: 5 }, [
+  {
+    icon: 'bars',
+    title: 'Measured: CI overlap',
+    lines: ['off by default,', 'because quality fell'],
+  },
+  { icon: 'ban', title: 'Rejected', lines: ['two builders at once'] },
+  {
+    icon: 'doc',
+    title: 'Written and reviewed',
+    lines: ['the definition of finished,', 'eight dimensions'],
+  },
 ]);
-const FINISHED = across({ ...NEXT_ROW, y: 67 }, [
-  { icon: 'doc', title: 'Written', lines: ['the definition of finished'] },
-  { icon: 'magnifier', title: 'Next: judge', lines: ['observed behaviour against it'] },
+const NEXT_STEPS = across({ ...NEXT_ROW, y: 13 + TALL }, [
+  { icon: 'loop', title: 'Next: learn', lines: ['each stop to a cause,', 'then corrective work'] },
+  { icon: 'clock', title: 'Next: measure', lines: ['queue liveness,', 'recovery cost'] },
+  { icon: 'branch', title: 'Next: onboard', lines: ['a second repository', 'from the docs alone'] },
 ]);
 const ALWAYS: BoxSpec = {
-  x: 545,
-  y: 67,
-  w: 250,
-  h: 50,
+  x: 5,
+  y: 21 + 2 * TALL,
+  w: 790,
+  h: 30,
   icon: 'lock',
-  title: 'Always',
-  lines: ['the fit test, every gate kept'],
+  lines: ['Always: the fit test, and every gate kept'],
 };
 
 function Next() {
   return (
     <Diagram
-      name="What is in place, and the two next steps"
+      name="What is in place, and what is next"
       desc={
-        `${OVERLAP.map(said).join(', then ')}. ` +
-        `${FINISHED.map(said).join(', then ')}. ${said(ALWAYS)}.`
+        `In place: ${IN_PLACE.map(said).join('; ')}. ` +
+        `${NEXT_STEPS.map(said).join('; ')}. ${said(ALWAYS)}.`
       }
-      height={122}
+      height={ALWAYS.y + ALWAYS.h + 5}
     >
-      <Chain boxes={OVERLAP} />
-      <Chain boxes={FINISHED} />
-      <Card {...ALWAYS} />
+      <Cards boxes={[...IN_PLACE, ...NEXT_STEPS, ALWAYS]} />
     </Diagram>
   );
 }
@@ -748,7 +823,8 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
       <>
         <Lead>
           Every ticket takes the same seven stages. Each stage names its gate: what orch requires
-          before the work may move on.
+          before the work may move on. A commit is one exact version of the code, and each gate
+          judges one commit; CI, the automated checks on GitHub, is the last of them.
         </Lead>
         <StageFlow />
         <Points>
@@ -833,11 +909,40 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
             still valid.
           </Point>
           <Point icon={STAGE_ICON.ci}>
-            CI, the automated checks on GitHub, must pass for the exact commit that was approved.
+            CI must pass on GitHub for the exact commit that was approved.
           </Point>
           <Point icon={MERGED.icon}>
             The merge happens only at that verified commit, and counts only once a second read
             confirms it.
+          </Point>
+        </Points>
+      </>
+    ),
+  },
+  {
+    title: 'How it differs from other AI coding tools',
+    body: (
+      <>
+        <Lead>
+          Many tools write code with AI agents. Where they differ most is what stops a wrong change
+          from being merged.
+        </Lead>
+        <Differs />
+        <Points>
+          <Point icon="scale">
+            The finding: other tools buy autonomy by leaving assurance to branch protection and
+            human review. orch enforces it in code.
+          </Point>
+          <Point icon="cloud">
+            Cloud agents, for example Copilot coding agent, Devin and Cursor, run one task up to a
+            pull request; branch protection and a person reviewing it decide the merge.
+          </Point>
+          <Point icon="ban">
+            What orch gives up for that: one person, one machine, about one ticket at a time, Claude
+            Code and GitHub only.
+          </Point>
+          <Point icon="magnifier">
+            Source: survey of about 45 tools, 2026-11-24; claimed, not verified, for other tools.
           </Point>
         </Points>
       </>
@@ -860,8 +965,10 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
             Open the dashboard to see the queue, each job&apos;s stage, and its evidence.
           </Point>
           <Point icon="bell">
-            Answer the &quot;needs you&quot; items on Home: a decision the work stopped for, such as
-            a policy change to accept, or a merge left to a person.
+            Answer the &quot;needs you&quot; items on Home: a decision the work stopped for, or a
+            merge left to a person. A stop comes with a brief and one-click answers. A ticket can
+            also ask a person to accept evidence before it merges: a screenshot, video, document or
+            question.
           </Point>
           <Point icon="arrow">Everything else proceeds without you.</Point>
         </Points>
@@ -877,9 +984,9 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
         <Boundary />
         <Points>
           <Point icon="parallel">
-            Uncoordinated parallelism: one controller per repository. A second ticket may start only
-            while the first waits for CI, and only where that is switched on; more is added only in
-            measured steps that keep every gate.
+            Uncoordinated parallelism: one controller per repository. Overlap, a second ticket
+            starting while the first waits for CI, was measured and is kept opt-in and off by
+            default because quality fell, and two builders at once was rejected.
           </Point>
           <Point icon="chat">Live steering: orch never messages a running session.</Point>
           <Point icon="cloud">
@@ -907,17 +1014,28 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
     body: (
       <>
         <Lead>
-          The first step of measured parallelism is in place: a second ticket of a repository may
-          start while the first waits for CI. It is opt-in, and every gate is kept.
+          In place: CI overlap, a second ticket starting while the first waits for CI, was measured
+          on real work. It stays off by default because quality fell.
         </Lead>
         <Next />
         <Points>
           <Point icon="bars">
-            Next: measure that overlap on real work, one ticket in flight against two, then decide
-            whether a bounded mode with two builders at once is built.
+            One ticket at a time against overlap: tickets per active hour 0.50 to 0.74; corrective
+            tickets, fixes to work already merged, 0 of 27 to 3 of 25; unattended completion 25 of
+            27 to 22 of 26; jobs with a blocking finding 4 of 27 to 7 of 25.
           </Point>
-          <Point icon="magnifier">
-            Next: judge observed behaviour against the written definition of finished.
+          <Point icon="ban">Two builders at once was rejected.</Point>
+          <Point icon="doc">
+            In place: a written definition of finished with eight dimensions, and the first review
+            against it.
+          </Point>
+          <Point icon="loop">
+            Next: orch learns from its own interventions. Attributing each stop for a person to a
+            cause has started; filing corrective work for recurring, preventable stops comes next.
+          </Point>
+          <Point icon="clock">Next: measure queue liveness and recovery cost.</Point>
+          <Point icon="branch">
+            Next: onboard a second repository using only the documentation.
           </Point>
         </Points>
         <Lead>The test for new work: it is taken on only when it does at least one of these.</Lead>
