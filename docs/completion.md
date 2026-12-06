@@ -175,6 +175,200 @@ prose for an agent to follow and at most made visible afterwards; nothing preven
 | A session records itself on its job                                                                                             | cooperative             | [2026-11-20-session-tab-reads-transcripts](decisions/2026-11-20-session-tab-reads-transcripts.md): the `/factory` skill records it                                                                                 |
 | A session edits only a checkout no other live session holds                                                                     | cooperative             | [060](decisions/060-checkout-ownership-is-a-per-checkout-lease.md): the hook refuses Edit and Write; Bash writes and any process that does not ask are not stopped                                                 |
 
+## Completion review (2026-12-06)
+
+Ticket 0296. This section judges observed behaviour against the eight dimensions above. It rewords
+no criterion and sets no threshold.
+
+- **Period:** from `2026-11-29T22:30:00Z` (the `--until` of every baseline above, so no job is
+  counted twice) to **T = `2026-12-06T15:58:00Z`**, about seven days, short.
+- **Verdict rule:** `met` only when every absolute part of the intended outcome holds and every
+  threshold-dependent part has an accepted threshold that holds; `not met` when an absolute or an
+  accepted threshold fails; otherwise `not yet observable`. A proposed threshold is printed next to
+  the value, never used as the verdict. A merged ticket is never evidence.
+- **Commands** (read-only, no `--repo`, matching the baselines; `P` is
+  `--since 2026-11-29T22:30:00Z --until 2026-12-06T15:58:00Z`):
+  - `orch metrics P --json` and `orch metrics P` (dimensions 1, 2, 3, 5, 6).
+  - `orch metrics --until 2026-11-29T22:30:00Z --json` → `correctives` (dimension 5's first
+    reading).
+  - Per-run end reasons, which `sessions.rows` does not carry: `orch metrics --since <a> --until <b>`
+    over a window holding exactly one run's end (the windows are listed under dimension 2).
+  - Delivered set **D**: `orch ticket list --status done --json --limit 2000`, kept where
+    `updatedAt >= 2026-11-29T22:30:00Z` (93), each confirmed by a `pr.merged` event with `ok` inside
+    the period in `orch job events <job> --json --limit 5000` for each of `orch ticket jobs <id>`.
+    D has **89** tickets (70 orch, 19 mortal-doctrine; 46 feature, 22 chore, 21 bug); the 4
+    removed are three questions completed without a job (0254, 0294, 0373) and 0371, whose only job
+    was cancelled. D equals `delivered.tickets` (89).
+  - For each ticket in D: `orch ticket show <id> --json` → `receipt.markdown`, and
+    `orch job show <job> --json` → `receiptFailed` (dimension 4); the `verification.regression`
+    events in its job's events (dimension 5; `orch verify show` answers "job has no worktree" for a
+    finished job).
+  - `orch ticket list --origin agent --json --limit 2000` and `--origin orch`, kept where
+    `createdAt` is in the period, with `orch ticket jobs <id>` and `orch ticket history <id> --json`
+    (dimension 7).
+  - `orch ticket list --json --limit 5000`, first `createdAt` per `repo` (dimension 8).
+  - `orch ticket ready --json --limit 2000` and `orch ticket blocked --json --limit 2000`, read at
+    2026-12-06T16:11:00Z, shortly after T; these show the queue at the time they run, not at T.
+- **Result:** 1 `met` (dimension 4), 0 `not met`, 7 `not yet observable`. No ticket was filed,
+  because no verdict is `not met`.
+
+### 1. Unattended execution (review)
+
+Verdict: not yet observable
+
+- Unattended completion (`unattended`): **77 of 90** finished controller-run jobs (85.6%). Baseline
+  152 of 181 (84.0%); proposed threshold at least 84% (proposed, not accepted). Jobs: 90 finished
+  (89 completed, 1 cancelled), all controller-run.
+- Causes on the 13 attended jobs (`unattended.interventions`, jobs per cause, a job can carry
+  several): `needs-human` 6, `runner-stopped:needs-human` 6, `resume` 5,
+  `runner-stopped:ticket-open` 3, `runner-stopped:waiting-on-ticket` 3,
+  `runner-stopped:orch-rebuilt` 2, `cancel` 1, `not-merged-by-controller` 1, `policy-acceptance` 1.
+- Interventions by source (`interventions`): 7 events, 7 of 7 with a source; dashboard 6, cli 1;
+  by choice: resume 4, accept-policy 2.
+- No absolute part fails. What would have to happen: the user accepts (or sets) a threshold for
+  this dimension, recorded under Recorded changes; the rate above can then be judged against it.
+
+### 2. Queue liveness (review)
+
+Verdict: not yet observable
+
+- Controller sessions (`sessions`): 13 sessions, 17 runs (1 open: the controller running at T,
+  started 2026-12-06T15:52:25Z), 16 ends. By code: finished 12, orch-rebuilt 3, stopped 1.
+- Every end and its reason (window `--since`/`--until` that isolates it):
+  - Empty queue, all in sessions scoped to orch, 6: 2026-11-30T23:49:45Z "no ready ticket is left
+    that can be started (14 passed over)" (`2026-11-30T23:30:00Z`–`23:55:00Z`);
+    2026-12-04T12:51:04Z "no ready ticket is left" (`12:40:00Z`–`13:00:00Z`); 2026-12-05T03:11:09Z
+    "... (1 passed over)" (`03:00:00Z`–`03:20:00Z`); 2026-12-05T03:42:16Z, 2026-12-06T12:09:19Z,
+    and 2026-12-06T15:49:29Z "no ready ticket is left" (`03:41:00Z`–`03:45:00Z`,
+    `12:00:00Z`–`12:15:00Z`, `15:45:00Z`–`15:50:00Z`).
+  - A person's request, 7: "stopped after the current ticket (orch stop next)" at
+    2026-12-01T01:27:26Z and 2026-12-01T09:34:07Z (mortal-doctrine), 2026-12-01T15:27:59Z,
+    2026-12-04T01:46:29Z, and 2026-12-06T03:40:58Z (orch), 2026-12-04T03:25:15Z (every repository);
+    "stopped on request" at 2026-12-04T02:35:29Z (every repository; window `2026-12-04T02:30:00Z`–
+    `03:30:00Z` holds both of that session's ends).
+  - A rebuild of orch, 3: 2026-12-01T00:33:40Z, 2026-12-05T16:14:12Z, 2026-12-06T01:54:55Z; each
+    session continued in a new run 2 to 3 seconds later.
+- No end was caused by one ticket or one repository. Tickets given up (`runner.stopped` events on
+  the 90 finished jobs, 15 events on 13 jobs), each passed over while the session went on:
+  - needs-human 6: job-94fc6817 (0270, policy acceptance), job-31b23366 (0334, approver),
+    job-ec57e77b (0349) and job-805a5415 (0375, max review rounds), job-7dbd59f9 (0292, no CI
+    checks reported), job-ce1c2f83 (0371, a watched manual exercise; cancelled by a person).
+  - waiting-on-ticket 4 events on 3 mortal-doctrine jobs: job-9bd40207 (0319, on 0313),
+    job-1cb4a55b (0331, on 0333, then 0334 and 0335), job-74bd7cf1 (0335, on 0334 and 0336).
+  - ticket-open 3 (merged, a box left unchecked): job-d1c8cd5f (0253), job-74550136 (0358),
+    job-6d52099d (0364).
+  - orch-rebuilt 2: the rebuild ends above, not caused by a ticket.
+- At 2026-12-06T16:11:00Z: 0 orch tickets ready; 32 mortal-doctrine tickets ready and 5 blocked
+  (3 on open dependencies, 2 questions). No mortal-doctrine controller has run since its session
+  ended on a person's `orch stop next` at 2026-12-01T09:34:07Z.
+- Not observable: whether a controller sat idle while an eligible ticket was ready (no command
+  computes it; the session log's `wait` and `take` lines are read by none), and the history of
+  tickets that sat untaken. The threshold is "to be set from the first baseline". What would have
+  to happen: a command reports controller runs that ended or sat idle while an eligible ticket was
+  ready, and the user sets a threshold from its first reading.
+
+### 3. Recovery (review)
+
+Verdict: not yet observable
+
+- Ends coded `interrupted`: **0** of 16 (baseline 0 of 3). No `job.interrupted` event on any of
+  the 90 finished jobs.
+- Interruptions and what continued them (17 runs minus 13 sessions = 4 continuations):
+  - `stopped` at 2026-12-04T02:35:29Z (SIGTERM to job-7dbd59f9's child in review); the same
+    session continued 40 seconds later (one `orch resume`), took the job again, and it merged at
+    2026-12-04T03:25:02Z as the ticket's only job.
+  - `orch-rebuilt` ×3 (above): each continued by the controller's own hand-off with no command;
+    the jobs in flight (job-33281dce, job-805a5415) each merged as their ticket's only job.
+- Duplicated work: **0**. Every ticket in D has exactly one job (89 of 89).
+- No resume needed more than one command.
+- Not observable: work lost (no command measures it), waits for a usage limit (session-log `wait`
+  lines only), and any machine interruption (none recorded). What would have to happen: a command
+  counts each interruption with what it lost; with the absolute threshold already stated (0 lost,
+  0 duplicated, at most 1 command), the dimension can then be judged.
+
+### 4. Merge assurance (review)
+
+Verdict: met
+
+- Merges in D: **89 of 89** receipts read `verified: yes` (the merged head is the head `orch`
+  verified), and 89 of 89 state an assurance sentence. `receiptFailed`: 0 of 89.
+- Assurance level: prevented 27 (21 orch, 6 mortal-doctrine), detected 40 (orch), not recorded 22
+  (9 orch, 13 mortal-doctrine).
+- Every `prevented` and `detected` receipt reads `Trees match: yes` (67 of 67). The 22 not
+  recorded read `Trees match: unknown` and "Assurance not recorded: this merge was recorded before
+  orch compared trees"; all 22 merged between 2026-11-29T22:46:59Z and 2026-12-01T00:33:36Z, and
+  every merge from 2026-12-01T01:27:21Z on compared trees. None reads `Trees match: no` or
+  `verified: no`, so none needed reconciling.
+- Judgement on the 22: the criterion names three levels a receipt states, "prevented, detected, or
+  not recorded" (`ASSURANCE` in `src/ops/receipt.ts`). Before 2026-12-01T01:27Z `orch` compared no
+  trees, so "not recorded" is the level that actually applied to those merges, and each receipt
+  states it. The pinning part is shown by `verified: yes` (the merged head is the head `orch`
+  verified), which all 89 read; `Trees match` is a separate, later check of the merged tree, not
+  the pin. So the absolute threshold (100% of merges pinned to the merged head, with a receipt
+  stating the level that applied) holds.
+
+### 5. Code quality (review)
+
+Verdict: not yet observable
+
+- Corrective tickets per 100 merged jobs (`correctives`), period: confirmed **0 of 89** (0.0),
+  confirmed or inferred **5 of 89** (5.6). First reading, not a threshold (`--until 2026-11-29T22:30:00Z`):
+  confirmed 0 of 236 (0.0), confirmed or inferred 7 of 236 (3.0).
+- Regression evidence for the 21 bug fixes in D (12 orch: 0306 before 0270, at 2026-11-30T21:43:21Z, and 11 after it; 9
+  mortal-doctrine): orch's policy sets `verification.regression` from
+  0270's merge (2026-11-30T22:08:17Z). Every orch bug fix merged after it has a `passed` regression
+  run: **11 of 11** (0305, 0315, 0316, 0355, 0361, 0364, 0365, 0366, 0370, 0377, 0381). The 9 mortal-doctrine bug fixes (0307, 0311, 0313, 0320, 0331,
+  0333, 0334, 0335, 0336) have no regression event, as no mortal-doctrine job in the period does;
+  the gate applies only where a policy sets it. None missing where it applies.
+- Test coverage changes named by the receipts (others read "None."): 0264 (test definitions
+  removed, folded into `it.each` over both session kinds), 0278 (`it.skip` strings in test
+  fixtures, no test skipped), 0316 (a case removed for a retired invariant), 0270 ("Unknown", its
+  merge base was not available).
+- What would have to happen: the user sets a threshold for the corrective rate from a first
+  baseline (none is set), so the period's rate can be judged against the first reading.
+
+### 6. Useful throughput (review)
+
+Verdict: not yet observable
+
+- Verified tickets per active hour (`delivered`): **0.59**, 89 of 89 delivered tickets covered,
+  over 151.73 active hours of 16 closed runs. Baseline 1.02 (6 tickets over 5.86 hours); proposed
+  threshold at least 1.0 (proposed, not accepted).
+- Costs (`costs`), period, and per delivered ticket next to the baseline's per delivered ticket
+  (baseline counts over its 195 delivered tickets):
+  - base integrations 88, 1.2 minutes: 0.99 per ticket (baseline 197, 1.01);
+  - re-verifications after a base move 85, 6.3 hours: 0.96 (baseline 185, 0.95);
+  - repeat visits 171, 51.9 hours: 1.92 (baseline 370, 1.90);
+  - discarded jobs 1, 6.2 seconds: 0.01 (baseline 14, 0.07).
+- What would have to happen: the user accepts (or sets) a throughput threshold; until then the
+  measured rate, which is below the proposed 1.0, is a reading and not a verdict.
+
+### 7. Autonomous management of discovered work (review)
+
+Verdict: not yet observable
+
+- Filed by an agent in the period (`--origin agent`): **5**, from 3 jobs: job-03e220e8 (builder)
+  0350, 0351, 0352; job-9da407a6 (approver) 0359; job-ad75adcf (ux) 0381. At most 3 from one job.
+  Priority P2 ×3, P3 ×2.
+- Ran: 5 of 5 (each has one job, each is done). Held as a question: 2 (0351, 0352) (later retyped and run), each retyped
+  by a non-controller actor at 2026-12-03T07:17Z (to feature and chore). Duplicate or dropped: 0.
+- Filed by orch (`--origin orch`): 1, 0373, a question split from 0371 by a person's disposition,
+  completed without a job.
+- Not recorded: refused duplicate filings (they write nothing), and blockers or defects found
+  during a job that never became a ticket. What would have to happen: a command reports how many
+  found blockers and defects became tickets without a person, and the user sets a threshold from
+  its first reading.
+
+### 8. Daily usability across repositories (review)
+
+Verdict: not yet observable
+
+- Repositories by first ticket: orch 2026-11-15, mortal-doctrine 2026-11-27T06:54:21Z. No
+  repository was first worked in the period, and no account of following getting-started.md was
+  recorded.
+- What would have to happen: a person onboards a repository that is not orch using only
+  getting-started.md and records what went wrong; the user sets a threshold from that.
+
 ## Recorded changes
 
 - 2026-11-28: first version, from ticket 0295. No criterion has been reworded and no threshold has
@@ -186,3 +380,6 @@ prose for an agent to follow and at most made visible afterwards; nothing preven
 - 2026-12-05: ticket 0367 corrected the "Observed by" lines of dimensions 1, 4, and 6 to match the
   code: `orch metrics` computes the unattended rate and verified tickets per active hour, and the
   receipt names its assurance level. No criterion was reworded and no threshold changed.
+- 2026-12-06: ticket 0296 added the Completion review section above: one verdict per dimension
+  for 2026-11-29T22:30:00Z to 2026-12-06T15:58:00Z. No criterion was reworded and no threshold was
+  set or accepted.
