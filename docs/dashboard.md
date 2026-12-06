@@ -1074,9 +1074,7 @@ carry a CSP, `nosniff`, and `no-store`.
 
 **Development.** `npm run web:dev` starts Vite with hot reload on `127.0.0.1:5173`, proxying
 `/api` to a running `orch ui`. `npm run build` compiles both the CLI and `web/dist`; the
-dashboard build emits several chunks (React, the other vendor code, the entry, and one each for
-Tour, Runs, Usage, Agents, Repos, and the Help glossary, fetched on first use) so none passes
-Vite's 500 kB warning.
+dashboard build emits several chunks, so none passes Vite's 500 kB warning.
 `npm run test:e2e` runs the Playwright suite against a seeded scratch database (first time:
 `npx playwright install chromium`). Each run seeds its own `mkdtemp` home, starts `orch ui` on a
 free port, and hands the URL and seeded ids to the workers through a state file under that home,
