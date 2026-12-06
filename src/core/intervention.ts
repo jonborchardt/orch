@@ -125,13 +125,10 @@ export const ACTIONS: Record<string, string> = {
   'policy.authorized': 'policy-acceptance',
   'job.reopened': 'reopen',
 };
-/** The cause of an action that is an intervention on its own. */
+/** The cause of an action that is an intervention on its own, for actions whose cause is known. */
 export const ACTION_CAUSES: Record<string, Cause> = {
-  'job.resumed': 'unknown',
-  'job.cancelled': 'unknown',
   'pr.merged': 'merge-authorization',
   'policy.authorized': 'policy-authorization',
-  'job.reopened': 'unknown',
 };
 
 /** A `job.blocked` payload's cause: its `cause` when one of the set, else its constant reason. */
