@@ -1,6 +1,8 @@
 import { Button, LinearProgress, Popover } from '@mui/material';
 import { lazy, Suspense, useState } from 'react';
 
+import { LoadError } from './LoadError.tsx';
+
 // The `?` is on every screen; the glossary is its own chunk, fetched on the first open.
 const HelpContent = lazy(() => import('./HelpContent.tsx'));
 
@@ -32,9 +34,11 @@ export function Help({ refreshMs }: { refreshMs: number }) {
           paper: { role: 'dialog', 'aria-label': 'Help', sx: { p: 2, maxWidth: 480 } },
         }}
       >
-        <Suspense fallback={<LinearProgress aria-label="Loading help" />}>
-          <HelpContent refreshMs={refreshMs} />
-        </Suspense>
+        <LoadError>
+          <Suspense fallback={<LinearProgress aria-label="Loading help" />}>
+            <HelpContent refreshMs={refreshMs} />
+          </Suspense>
+        </LoadError>
       </Popover>
     </>
   );

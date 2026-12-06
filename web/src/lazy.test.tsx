@@ -46,6 +46,24 @@ describe('Lazy pages and help (ticket 0380)', () => {
     expect(within(main).queryByRole('progressbar', { name: 'Loading page' })).toBeNull();
   });
 
+  it('shows a reload alert, not a blank page, when a lazy chunk fails to load', async () => {
+    // A tab open across a rebuild asks for an old chunk name and the import rejects.
+    vi.doMock('./Usage.tsx', () => {
+      throw new Error('Failed to fetch dynamically imported module');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    window.location.hash = '#/usage';
+    mount();
+    const main = screen.getByRole('main');
+    const alert = await within(main).findByRole('alert');
+    expect(alert).toHaveTextContent('This page could not load. Reload the dashboard.');
+    expect(within(alert).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Usage' })).toHaveAttribute('aria-current', 'page');
+    vi.doUnmock('./Usage.tsx');
+    vi.restoreAllMocks();
+  });
+
   it('renders the ? at once and loads its glossary on the first open', async () => {
     mount();
     const button = screen.getByRole('button', { name: 'Help' });

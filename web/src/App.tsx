@@ -16,6 +16,7 @@ import type { BoardRow } from '../../src/server/types.ts';
 import { FactoryStatus } from './FactoryStatus.tsx';
 import { Help } from './Help.tsx';
 import { HomePage } from './Home.tsx';
+import { LoadError } from './LoadError.tsx';
 import { JobBoard, parseSort, type Sort } from './JobBoard.tsx';
 import { type DetailActivity, JobDetail } from './JobDetail.tsx';
 import { FINISH_OPTIONS, Pick } from './TicketDetail.tsx';
@@ -500,68 +501,71 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
         </Alert>
       )}
       <Box component="main" sx={{ flex: 1 }}>
-        <Suspense
-          fallback={
-            <Box sx={{ p: 2 }}>
-              <LinearProgress aria-label="Loading page" />
-            </Box>
-          }
-        >
-          {ticketMatch ? (
-            <TicketsPage
-              id={ticketMatch[1] === undefined ? null : Number(ticketMatch[1])}
-              finish={FINISH_OPTIONS.find((o) => o === ticketMatch[2]) ?? null}
-              refreshMs={refreshMs}
-              filters={ticketFilters}
-              onFilters={setTicketFilters}
-            />
-          ) : runsMatch ? (
-            <RunsPage refreshMs={refreshMs} />
-          ) : agentsMatch ? (
-            <AgentsPage refreshMs={refreshMs} />
-          ) : usageMatch ? (
-            <UsagePage />
-          ) : reposMatch ? (
-            <ReposPage
-              identity={reposMatch[1] === undefined ? null : safeDecode(reposMatch[1])}
-              runner={runner.data}
-            />
-          ) : section === 'Tour' ? (
-            <TourPage />
-          ) : section === 'Home' ? (
-            <HomePage refreshMs={refreshMs} />
-          ) : jobMatch ? (
-            <JobDetail
-              id={jobMatch.id}
-              choose={jobMatch.choose}
-              panel={jobMatch.panel}
-              tab={jobMatch.tab}
-              round={jobMatch.round}
-              reviewer={jobMatch.reviewer}
-              refreshMs={refreshMs}
-              onActivity={setDetailActivity}
-            />
-          ) : rows === null ? (
-            // A failed first load shows only the error alert above, not a bar that never ends.
-            !error && (
+        {/* Keyed by section: a page that failed to load is retried when the reader leaves it. */}
+        <LoadError key={section}>
+          <Suspense
+            fallback={
               <Box sx={{ p: 2 }}>
-                <LinearProgress aria-label="Loading jobs" />
+                <LinearProgress aria-label="Loading page" />
               </Box>
-            )
-          ) : (
-            <JobBoard
-              rows={visible}
-              total={rows.length}
-              now={now}
-              onChanged={() => void board.reload()}
-              sort={settings.sort}
-              onSort={(sort) => {
-                change({ sort });
-              }}
-              beforeOpen={flush}
-            />
-          )}
-        </Suspense>
+            }
+          >
+            {ticketMatch ? (
+              <TicketsPage
+                id={ticketMatch[1] === undefined ? null : Number(ticketMatch[1])}
+                finish={FINISH_OPTIONS.find((o) => o === ticketMatch[2]) ?? null}
+                refreshMs={refreshMs}
+                filters={ticketFilters}
+                onFilters={setTicketFilters}
+              />
+            ) : runsMatch ? (
+              <RunsPage refreshMs={refreshMs} />
+            ) : agentsMatch ? (
+              <AgentsPage refreshMs={refreshMs} />
+            ) : usageMatch ? (
+              <UsagePage />
+            ) : reposMatch ? (
+              <ReposPage
+                identity={reposMatch[1] === undefined ? null : safeDecode(reposMatch[1])}
+                runner={runner.data}
+              />
+            ) : section === 'Tour' ? (
+              <TourPage />
+            ) : section === 'Home' ? (
+              <HomePage refreshMs={refreshMs} />
+            ) : jobMatch ? (
+              <JobDetail
+                id={jobMatch.id}
+                choose={jobMatch.choose}
+                panel={jobMatch.panel}
+                tab={jobMatch.tab}
+                round={jobMatch.round}
+                reviewer={jobMatch.reviewer}
+                refreshMs={refreshMs}
+                onActivity={setDetailActivity}
+              />
+            ) : rows === null ? (
+              // A failed first load shows only the error alert above, not a bar that never ends.
+              !error && (
+                <Box sx={{ p: 2 }}>
+                  <LinearProgress aria-label="Loading jobs" />
+                </Box>
+              )
+            ) : (
+              <JobBoard
+                rows={visible}
+                total={rows.length}
+                now={now}
+                onChanged={() => void board.reload()}
+                sort={settings.sort}
+                onSort={(sort) => {
+                  change({ sort });
+                }}
+                beforeOpen={flush}
+              />
+            )}
+          </Suspense>
+        </LoadError>
       </Box>
     </Box>
   );
