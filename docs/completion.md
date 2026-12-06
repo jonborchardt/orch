@@ -191,8 +191,8 @@ no criterion and sets no threshold.
   - `orch metrics P --json` and `orch metrics P` (dimensions 1, 2, 3, 5, 6).
   - `orch metrics --until 2026-11-29T22:30:00Z --json` → `correctives` (dimension 5's first
     reading).
-  - Per-run end reasons, which `sessions.rows` does not carry: `orch metrics --since <a> --until <b>`
-    over a window holding exactly one run's end (the windows are listed under dimension 2).
+  - Per-run end reasons, which `sessions.rows` does not carry:
+    `orch metrics --since <a> --until <b>` over a window holding exactly one run's end (the windows are listed under dimension 2).
   - Delivered set **D**: `orch ticket list --status done --json --limit 2000`, kept where
     `updatedAt >= 2026-11-29T22:30:00Z` (93), each confirmed by a `pr.merged` event with `ok` inside
     the period in `orch job events <job> --json --limit 5000` for each of `orch ticket jobs <id>`.
@@ -224,7 +224,7 @@ Verdict: not yet observable
   `runner-stopped:ticket-open` 3, `runner-stopped:waiting-on-ticket` 3,
   `runner-stopped:orch-rebuilt` 2, `cancel` 1, `not-merged-by-controller` 1, `policy-acceptance` 1.
 - Interventions by source (`interventions`): 7 events, 7 of 7 with a source; dashboard 6, cli 1;
-  by choice: resume 4, accept-policy 2.
+  6 of the 7 carry a choice: resume 4, accept-policy 2.
 - No absolute part fails. What would have to happen: the user accepts (or sets) a threshold for
   this dimension, recorded under Recorded changes; the rate above can then be judged against it.
 
@@ -312,14 +312,17 @@ Verdict: met
 Verdict: not yet observable
 
 - Corrective tickets per 100 merged jobs (`correctives`), period: confirmed **0 of 89** (0.0),
-  confirmed or inferred **5 of 89** (5.6). First reading, not a threshold (`--until 2026-11-29T22:30:00Z`):
-  confirmed 0 of 236 (0.0), confirmed or inferred 7 of 236 (3.0).
-- Regression evidence for the 21 bug fixes in D (12 orch: 0306 before 0270, at 2026-11-30T21:43:21Z, and 11 after it; 9
-  mortal-doctrine): orch's policy sets `verification.regression` from
-  0270's merge (2026-11-30T22:08:17Z). Every orch bug fix merged after it has a `passed` regression
-  run: **11 of 11** (0305, 0315, 0316, 0355, 0361, 0364, 0365, 0366, 0370, 0377, 0381). The 9 mortal-doctrine bug fixes (0307, 0311, 0313, 0320, 0331,
-  0333, 0334, 0335, 0336) have no regression event, as no mortal-doctrine job in the period does;
-  the gate applies only where a policy sets it. None missing where it applies.
+  confirmed or inferred **5 of 89** (5.6). First reading, not a threshold
+  (`--until 2026-11-29T22:30:00Z`): confirmed 0 of 236 (0.0), confirmed or inferred 7 of 236 (3.0).
+- Regression evidence for the 21 bug fixes in D (12 orch: 0306 before 0270, at
+  2026-11-30T21:43:21Z, and 11 after it; 9 mortal-doctrine): orch's policy sets
+  `verification.regression` from 0270's merge (2026-11-30T22:08:17Z). Every orch bug fix merged
+  after it has a `passed` regression run: **11 of 11** (0305, 0315, 0316, 0355, 0361, 0364, 0365,
+  0366, 0370, 0377, 0381).
+- The 9 mortal-doctrine bug fixes (0307, 0311, 0313, 0320, 0331, 0333, 0334, 0335, 0336) have no
+  regression event, and no mortal-doctrine job in D has one. No command shows whether
+  mortal-doctrine's policy sets `verification.regression`; that it does not is only inferred from
+  the absence of events. These 9 are left unjudged for the regression gate.
 - Test coverage changes named by the receipts (others read "None."): 0264 (test definitions
   removed, folded into `it.each` over both session kinds), 0278 (`it.skip` strings in test
   fixtures, no test skipped), 0316 (a case removed for a retired invariant), 0270 ("Unknown", its
@@ -350,8 +353,9 @@ Verdict: not yet observable
 - Filed by an agent in the period (`--origin agent`): **5**, from 3 jobs: job-03e220e8 (builder)
   0350, 0351, 0352; job-9da407a6 (approver) 0359; job-ad75adcf (ux) 0381. At most 3 from one job.
   Priority P2 ×3, P3 ×2.
-- Ran: 5 of 5 (each has one job, each is done). Held as a question: 2 (0351, 0352) (later retyped and run), each retyped
-  by a non-controller actor at 2026-12-03T07:17Z (to feature and chore). Duplicate or dropped: 0.
+- Ran: 5 of 5 (each has one job, each is done). Held as a question: 2 (0351, 0352); both were
+  later retyped by a non-controller actor at 2026-12-03T07:17Z (to feature and chore) and run.
+  Duplicate or dropped: 0.
 - Filed by orch (`--origin orch`): 1, 0373, a question split from 0371 by a person's disposition,
   completed without a job.
 - Not recorded: refused duplicate filings (they write nothing), and blockers or defects found
