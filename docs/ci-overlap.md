@@ -11,11 +11,13 @@ preference and the overlap record, decision
 [2026-12-03-admit-independent-work-first](decisions/2026-12-03-admit-independent-work-first.md);
 ticket 0353 then let a pre-review CI pass admit, decision
 [2026-12-04-pre-review-pass-admits](decisions/2026-12-04-pre-review-pass-admits.md)).
-The mode is opt-in per repository and single-job operation stays the default; the first use on a
-repository is the watched run under "Go or no-go". Step 7 (0291) evaluated it on 2026-12-05:
-the mode stays opt-in with 1 as the default, and no second Claude child is built
-([report](ci-overlap-report.md), decision
-[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). Names of functions are
+The mode is opt-in per repository, off by default (single-job operation), and not recommended
+by the measurement so far: step 7 (0291) evaluated it on 2026-12-05, the throughput gain was not
+accepted, and no second Claude child is built ([report](ci-overlap-report.md), decision
+[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). Why you
+would or would not turn it on, and how, is in
+[operations.md](operations.md#running-two-tickets-at-once-ci-overlap); the first use on a
+repository is the watched run under "Go or no-go". Names of functions are
 those in `src/ops/run.ts` and `src/ops/runner-state.ts` today; the admission rule is `admits` in
 `src/core/admission.ts`.
 
@@ -39,7 +41,7 @@ setting is not silently ignored, such a session logs one line at start or resume
 a repository at 2 (any repository for the whole queue, the ticket's repository for `orch do`),
 naming `orch start --repo <path>`, and `orch status` shows `in flight   <n> (whole queue:
 maxJobsInFlight applies to orch start --repo)`, or `(one ticket: ...)` for `orch do`. A
-repository-scoped controller at 2 shows `in flight   <n> of 2`. The rule is `inFlightSetting` in
+repository-scoped controller at 2 shows `in flight   <n> of 2 (CI overlap, opt-in)`. The rule is `inFlightSetting` in
 `src/core/admission.ts` (ticket 0356).
 
 ### Admission

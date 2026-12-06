@@ -180,37 +180,59 @@ cd ~/code/my-app && orch start repo
 
 The same loop, restricted to the tickets of the repository containing the current directory.
 
-#### CI overlap
+#### Running two tickets at once (CI overlap)
 
-A repository's controller can take the next ticket while a job waits for its CI verdict (ticket
-0289, [design](ci-overlap.md), decision
-[2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md)). It is **opt-in, per
-repository, and 1 is the default**. Set it in your own `<config>/factory.json`. It is never read
-from a repository, and there is no command that sets it:
+**What it is.** A repository's controller builds a second ticket while the first one's job waits
+for its CI verdict. There is still one Claude child at a time and never more than two tickets in
+flight. The admission rule and the rest of the design are in [ci-overlap.md](ci-overlap.md)
+(decision [2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md)).
+
+**It is off by default, and the measurement so far does not recommend turning it on**
+([report](ci-overlap-report.md), decision
+[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). It stays
+available as an opt-in trade:
+
+Why you would:
+
+- More delivered tickets per active hour when CI waits dominate a repository's day: 0.74 at
+  setting 2 (25 deliveries in 33.66 h) against 0.50 at setting 1 (27 in 53.82 h).
+- Your runs at 2 add the setting-2 data the decision's reopen conditions ask for.
+
+Why you would not (setting 1 to setting 2, the report's comparable window):
+
+- Corrective tickets (a later fix inferred to a merged job): 0 of 27 merged jobs to 3 of 25.
+- Unattended completion fell: 25 of 27 finished jobs to 22 of 26.
+- Jobs with a blocking review finding: 4 of 27 to 7 of 25.
+- The base moves under a job more often: 4 base reopens (kind `expected`) against none, 4 of
+  the 9 deliveries another job merged under repeated a stage, and repeat visits per finished job
+  rose from 2.00 to 2.23. The count of base integrations did not rise (25 against 26).
+- The result is provisional: about 25 jobs per view, a few events each, with different ticket
+  mixes, builds, and models.
+
+**Turning it on and off.** The setting lives in your own `<config>/factory.json`, the file whose
+path `orch factory config` prints, keyed by repository identity. It is never read from a
+repository's `factory.json`, and no command sets it. To turn it on for one repository:
 
 ```json
 { "maxJobsInFlight": { "github.com/acme/my-app": 2 } }
 ```
 
-The value is 1 or 2 per repository identity; anything else makes the file invalid. At 2, only
-`orch start --repo` / `orch start repo` for that repository admits a second ticket. A whole-queue
-`orch start` and `orch do` keep one job in flight whatever the setting. A second ticket is admitted
-only when the one job in flight is in `ci`, running, with a PR, and its last CI read said to wait
-for a pending verdict (not `base-failing`, not a failed GitHub read), in its pre-review pass or
-its final one. There must also be no child alive, no wait under way, no `orch stop` or
-`orch stop next` pending, and a clean environment check. The ticket comes from the queue's usual order, so a ticket
-that depends on the one in flight is not ready and is never admitted. There is still one Claude
-session at a time. The first job is read and merged through `mergeJob` while the second one's
-session runs. The setting is read when the run starts or resumes. Lowering it to 1 stops further
-admission; it does not end a ticket already in flight.
+To turn it off, remove the entry or set it to 1. Absent means 1; any other value makes the file
+invalid. Only `orch start --repo` / `orch start repo` for that repository honours it: a
+whole-queue `orch start` and `orch do` keep one ticket in flight and say so. It takes effect at
+the next controller start or resume. Lowering it stops further admission; it does not end a
+ticket already in flight.
+
+**Reading it back.** `orch factory config` lists the identities set under `maxJobsInFlight`; an
+identity not listed is 1. `orch status` prints an `in flight` line for a controller running at
+the setting (`in flight   <n> of 2 (CI overlap, opt-in)`) and for one that ignores it.
+`orch metrics --max-in-flight 1|2` compares the two.
 
 **The first use on a repository is a watched run**, the go or no-go test in
-[ci-overlap.md](ci-overlap.md#go-or-no-go). Run `orch start --repo` with the setting at 2 and a
-person present, until a ticket was delivered while another was in flight, and use `orch stop`,
-`orch stop next`, and `orch resume` once each with two jobs in flight. If two children were ever
-alive at once, a merge is unverified, an entry was lost, or a job needed a repair by hand, set it
-back to 1 and file a bug. Each run's setting is in the session log and on `runner.*` events, and
-`orch metrics --max-in-flight 1|2` compares the two.
+[ci-overlap.md](ci-overlap.md#go-or-no-go): a person present until a ticket was delivered while
+another was in flight, with `orch stop`, `orch stop next`, and `orch resume` used once each with
+two jobs in flight. If two children were ever alive at once, a merge is unverified, an entry was
+lost, or a job needed a repair by hand, turn it off and file a bug.
 
 ### 6. `orch do <ticket-id>`: one ticket
 

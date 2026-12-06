@@ -113,7 +113,7 @@ function controllerLines(s: ControllerStatus): string[] {
   if (s.wait !== null) lines.push(`wait        ${s.wait.reason}, until ${s.wait.until}`);
   // Only when the user set maxJobsInFlight to 2: honoured (repository queue) or ignored.
   const n = String(s.inFlight.length);
-  if (s.maxJobsInFlight === 2) lines.push(`in flight   ${n} of 2`);
+  if (s.maxJobsInFlight === 2) lines.push(`in flight   ${n} of 2 (CI overlap, opt-in)`);
   else if (s.maxJobsInFlightIgnored !== null) {
     const kind = s.mode === 'ticket' ? 'one ticket' : 'whole queue';
     lines.push(`in flight   ${n} (${kind}: maxJobsInFlight applies to orch start --repo)`);
