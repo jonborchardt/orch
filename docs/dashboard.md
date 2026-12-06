@@ -138,11 +138,12 @@ ten static diagrams, one on every section but the results (the problem, architec
 flow, roles, the record, the proofs pinned to one commit, what stops a wrong merge by kind of
 tool, a day with orch, what is kept and left out, what is in place and next). Every list item,
 every box of a diagram, and every chart title carries a decorative icon from
-`web/src/tourIcons.tsx` (inline paths, hidden from assistive technology; no icon package). It is reached from the link on Home, not from a Sections tab, and always opens on
-its first section. It names no repository, job, ticket, or person, so the Factory status box and
-the Installed build warning are not rendered on it and the runner poll rests. Help stays. Ten
-sections are static and read nothing from `/api`. Dates and measured figures are shown as text;
-ticket keys are not, and the Tour links nowhere.
+`web/src/tourIcons.tsx` (inline paths, hidden from assistive technology; no icon package). It is
+reached from the link on Home, not from a Sections tab, and always opens on its first section. It
+names no repository, job, ticket, or person, so the Factory status box and the Installed build
+warning are not rendered on it and the runner poll rests. Help stays. Ten sections are static and
+read nothing from `/api`. Dates and measured figures are shown as text; ticket keys are not, and
+the Tour links nowhere.
 
 The fifth, **What orch records, and why**, is the telemetry section, and is static like the rest:
 every accepted change appends an event to the job's history in the same transaction, each gate
