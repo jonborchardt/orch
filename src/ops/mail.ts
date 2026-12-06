@@ -136,14 +136,13 @@ function questionsOf(store: Store, job: Job): { waits: string[]; lines: string[]
       (job.ticketId !== null && (t.id === job.ticketId || t.originTicket === job.ticketId)),
   );
   // Who each waits on, as its brief says (`t.waits`): never "a person" for one waiting on an event.
-  const waits = mine.map((t) =>
+  const who = (t: (typeof mine)[number]) =>
     t.waits === 'event'
       ? `${t.key} waits for an event: ${t.brief?.waitsFor ?? ''}`
-      : `${t.key} waits for a person`,
-  );
+      : `${t.key} waits for a person`;
   return {
-    waits,
-    lines: mine.flatMap((t, i) => [`Question ${waits[i] ?? ''}:`, ...questionLines(t)]),
+    waits: mine.map(who),
+    lines: mine.flatMap((t) => [`Question ${who(t)}:`, ...questionLines(t)]),
   };
 }
 
