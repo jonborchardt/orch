@@ -36,9 +36,11 @@ import {
   validateFields,
   waitsOn,
 } from '../core/tickets.ts';
+import { briefFields, type QuestionOptionKind, questionState } from '../core/question.ts';
 import { ROLES } from '../core/roles.ts';
 import { findDuplicates } from '../core/ticket-duplicates.ts';
-import { TERMINAL_STATUSES } from '../core/workflow.ts';
+import { parseBoxes, QUESTION_BOX_STATUSES, TERMINAL_STATUSES } from '../core/workflow.ts';
+import type { Brief } from '../server/types.ts';
 import { findArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { getJob } from '../storage/jobs.ts';
@@ -49,6 +51,7 @@ import {
   addTicketCause,
   addTicketNote,
   allTickets,
+  type BriefInput,
   createTicket,
   dependentsOf,
   editTicket,
@@ -61,10 +64,12 @@ import {
   mergedJobs,
   moveTicket,
   recordTicketEvent,
+  setTicketBrief,
   setTicketCauseStatus,
   setTicketLink,
   splitTicket,
   type TicketCause,
+  ticketBrief,
   ticketJobs,
   ticketLifecycle,
   ticketsFiledBy,
@@ -89,6 +94,18 @@ export interface TicketView extends LinkedTicket {
    * is not in needs-human); empty when it does not wait.
    */
   waitingOn: number[];
+  /**
+   * For an open question: who it waits on, `event` only when its brief names one and no unticked
+   * box waits on the person (`questionState`). Null for every other ticket.
+   */
+  waits: 'person' | 'event' | null;
+  /** An open question's brief (its latest `ticket.brief`); null without one, and for other tickets. */
+  brief: Brief | null;
+  /** An open question nobody wrote a brief for; `briefHint` is the command that writes one. */
+  briefMissing: boolean;
+  briefHint: string | null;
+  /** The ways to resolve an open question, in order, one recommended; empty for other tickets. */
+  questionOptions: FinishOption[];
 }
 /** A list row: the view without the Markdown body. */
 export type TicketSummary = Omit<TicketView, 'body'>;
@@ -272,9 +289,13 @@ function views(store: Store): TicketView[] {
   const repoProblem = repoProblemOf();
   return all.map((t) => {
     const activeJob = active.get(t.id) ?? null;
+    const asked = t.status === 'open' && t.type === 'question' ? ticketBrief(store.db, t) : null;
+    const question = t.status === 'open' && t.type === 'question' ? questionState(t, asked) : null;
+    const key = ticketKey(t.id);
     const blockedBy =
       t.status === 'open'
         ? blockReasons(t, {
+            question: question?.detail,
             dependencies: t.dependsOn.flatMap((d) => {
               const dep = byId.get(d);
               return dep ? [{ id: d, status: dep.status, duplicateOf: dep.duplicateOf }] : [];
@@ -294,11 +315,35 @@ function views(store: Store): TicketView[] {
         : [];
     return {
       ...t,
-      key: ticketKey(t.id),
+      key,
       ready: t.status === 'open' && blockedBy.length === 0,
       blockedBy,
       activeJob,
       waitingOn,
+      waits: question?.waits ?? null,
+      brief:
+        question === null || asked === null
+          ? null
+          : {
+              ticket: key,
+              title: t.title,
+              boxes: question.boxes,
+              reason: null,
+              acceptance: [],
+              recommended: question.options.findIndex((o) => o.recommended),
+              asks: asked.asks,
+              needs: asked.needs,
+              waitsFor: asked.waitsFor,
+              recordedBy: asked.recordedBy,
+              type: asked.type,
+              of: asked.of,
+            },
+      briefMissing: question !== null && asked === null,
+      briefHint:
+        question !== null && asked === null
+          ? `orch ticket brief ${key} --asks <text> --needs <text>`
+          : null,
+      questionOptions: question?.options ?? [],
     };
   });
 }
@@ -497,14 +542,20 @@ export function jobFinish(store: Store, job: Pick<Job, 'id' | 'ticketId'>): Tick
 
 /** One way to finish such a ticket, or one thing a person does first (`finish` null). */
 export interface FinishOption {
-  /** The `?finish=` value of the confirm it opens; null for a step, which has no button. */
-  finish: 'split' | 'close' | 'rework' | null;
+  /**
+   * The `?finish=` value of the confirm it opens; null for a step, which has no button. The
+   * first three finish a merged ticket; the rest resolve an open question (`QUESTION_OPTIONS`).
+   */
+  finish: 'split' | 'close' | 'rework' | QuestionOptionKind | null;
   label: string;
   /** The same thing as a command; null for a step. */
   command: string | null;
   /** A step: the text of the box it is for. */
   item: string | null;
   recommended: boolean;
+  /** Question options only; see `QuestionOption` in core/question.ts. */
+  ticks?: string[];
+  leaves?: string[];
 }
 
 /**
@@ -559,12 +610,95 @@ export function finishLines(
   id: number,
   finish: Pick<TicketFinish, 'remaining' | 'steps'> | null = null,
 ): string[] {
-  const key = ticketKey(id);
-  return finishOptions(id, finish).map((o) =>
-    o.finish === null
-      ? `${o.label} (box: "${o.item ?? ''}")`
-      : `${o.label}${o.recommended ? ' (recommended)' : ''}: http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or ${o.command ?? ''})`,
+  return finishOptions(id, finish).map((o) => optionLine(ticketKey(id), o));
+}
+
+function optionLine(key: string, o: FinishOption): string {
+  return o.finish === null
+    ? `${o.label} (box: "${o.item ?? ''}")`
+    : `${o.label}${o.recommended ? ' (recommended)' : ''}: http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or ${o.command ?? ''})`;
+}
+
+/** The event a question waits for and who records its evidence, as every text surface says it. */
+export function eventLine(
+  b: { waitsFor?: string | null; recordedBy?: string | null } | null,
+): string {
+  return `waits for ${b?.waitsFor ?? ''}; evidence recorded by: ${b?.recordedBy ?? 'nobody named'}`;
+}
+
+/** How a box status reads in a question's brief. */
+const BOX_WORDS: Record<string, string> = {
+  person: 'waiting on you',
+  event: 'waiting for an event',
+};
+
+/**
+ * An open question's brief as every text surface prints it (`orch ticket show`, `orch status`,
+ * the status mail, the end-of-session mail), in the format of `briefLines`: what it asks, what
+ * the person must do or the event it waits for, each box, then one line per option. Empty for
+ * any other ticket.
+ */
+export function questionLines(
+  t: Pick<TicketView, 'key' | 'title' | 'waits' | 'brief' | 'briefHint' | 'questionOptions'>,
+): string[] {
+  if (t.waits === null) return [];
+  const b = t.brief;
+  const event = b?.waitsFor ?? '';
+  const who = b?.recordedBy ?? 'nobody named';
+  const needs =
+    b === null
+      ? [`Brief: missing, so nothing says what you must decide. Write it: ${t.briefHint ?? ''}`]
+      : t.waits === 'event'
+        ? [
+            `Needs: nothing yet: waits for ${event}`,
+            `Evidence recorded by: ${who}`,
+            ...(b.needs ? [`Then: ${b.needs}`] : []),
+          ]
+        : [
+            `Needs: ${b.needs ?? 'see the boxes waiting on you'}`,
+            ...(b.waitsFor ? [`Waits for: ${event}; evidence recorded by: ${who}`] : []),
+          ];
+  const boxes = b?.boxes ?? [];
+  return [
+    `Asked: ticket ${t.key} ${b?.asks ?? t.title}`,
+    ...needs,
+    ...(boxes.length === 0 ? [] : ['Boxes:']),
+    ...boxes.map(
+      (x) =>
+        `  [${BOX_WORDS[x.status] ?? x.status}] ${x.item}${x.evidence === null ? '' : `: ${x.evidence}`}`,
+    ),
+    'Options:',
+    ...t.questionOptions.map((o) => `  ${optionLine(t.key, o)}`),
+  ];
+}
+
+/**
+ * Every open question, as its ticket row (brief and options included), read from the ticket
+ * store: of every repository, or only those `repoFilter` matches for `repo` (a
+ * repository-scoped session's).
+ */
+export function openQuestions(store: Store, repo?: string | null): TicketSummary[] {
+  const scope = repo == null ? {} : { repo };
+  return listTickets(store, { status: 'open', type: 'question', ...scope }).tickets.filter(
+    (t) => t.waits !== null,
   );
+}
+
+/**
+ * The two question sections of `orch status` and the end-of-session report: those waiting on
+ * the person with their brief and options, then those waiting on an event with the event and
+ * who records it. Each only when it has one.
+ */
+export function questionSections(questions: readonly TicketSummary[]): string[] {
+  const person = questions.filter((q) => q.waits === 'person');
+  const event = questions.filter((q) => q.waits === 'event');
+  const name = (q: TicketSummary) => `${q.key} ${q.title} (${q.repo})`;
+  return [
+    ...(person.length === 0 ? [] : ['', `Questions waiting on you (${String(person.length)})`]),
+    ...person.flatMap((q) => [name(q), ...questionLines(q).map((l) => `     ${l}`)]),
+    ...(event.length === 0 ? [] : ['', `Questions waiting on an event (${String(event.length)})`]),
+    ...event.map((q) => `${name(q)}: ${eventLine(q.brief)}`),
+  ];
 }
 
 export function showTicket(store: Store, id: unknown): TicketDetail {
@@ -745,8 +879,23 @@ export function addTicket(store: Store, raw: Raw, cwd?: string): AddedTicket {
   }
   const related = [...new Set([...(idList(raw, 'related') ?? []), ...waived])];
   const rule = origin.origin === 'agent' ? applyFilingRule(store, origin, f) : null;
+  // A filing the rule holds says so in its brief: retype it to what was asked for.
+  const asked = (f.type ?? 'feature') as TicketType;
+  const held: BriefInput | undefined =
+    rule?.type === 'question' && asked !== 'question'
+      ? {
+          asks: title.trim(),
+          needs: rule.reason,
+          waitsFor: null,
+          recordedBy: null,
+          recommend: 'retype',
+          type: asked,
+          of: null,
+        }
+      : undefined;
   const created = createTicket(store, {
     ...f,
+    brief: held ?? briefOf(raw, false),
     ...(rule ? { type: rule.type, priority: rule.priority, filing: rule.reason } : {}),
     title,
     ...where,
@@ -758,8 +907,40 @@ export function addTicket(store: Store, raw: Raw, cwd?: string): AddedTicket {
   return { ...viewOf(store, created.id), likelyDuplicates: likely, filing: rule?.reason ?? null };
 }
 
+/**
+ * A brief from loose input, undefined when it names none of a brief's fields. `ownType`: `type`
+ * is the brief's (the `brief` action); on `add` it is the ticket's, and the brief has none.
+ */
+function briefOf(raw: Raw, ownType: boolean): BriefInput | undefined {
+  const keys = ['asks', 'needs', 'waitsFor', 'recordedBy', 'box', 'recommend'];
+  if (!ownType && keys.every((k) => raw[k] === undefined || raw[k] === null)) return undefined;
+  return briefInput(raw, ownType);
+}
+
+function briefInput(raw: Raw, ownType: boolean): BriefInput {
+  const given: unknown = raw['box'] ?? [];
+  if (!Array.isArray(given) || !given.every(isString)) {
+    throw new ValidationError('box must be a list of "<n>:<status>=<evidence>" values');
+  }
+  const box: string[] = given;
+  return {
+    ...briefFields({
+      asks: text(raw, 'asks'),
+      needs: text(raw, 'needs'),
+      waitsFor: text(raw, 'waitsFor'),
+      recordedBy: text(raw, 'recordedBy'),
+      recommend: text(raw, 'recommend'),
+      type: ownType ? text(raw, 'type') : undefined,
+      of: ownType && raw['of'] != null ? parseTicketId(raw['of'], 'of') : undefined,
+    }),
+    boxes: parseBoxes(box, QUESTION_BOX_STATUSES),
+  };
+}
+const isString = (v: unknown): v is string => typeof v === 'string';
+
 export const TICKET_ACTIONS = [
   'edit',
+  'brief',
   'note',
   ...LIFECYCLE_ACTIONS,
   'split',
@@ -784,6 +965,9 @@ export type TicketAction = (typeof TICKET_ACTIONS)[number];
  * path) shape the follow-up, whose id comes back as `followUp`. `cause-add` records that this
  * ticket corrects `job` (a job id, or a ticket id for its newest job merged before this ticket),
  * with optional `status`, `basis`, and `category`; `cause-set` changes that cause's `status`.
+ * `brief` writes an open question's brief: `asks`, then `needs` or `waitsFor` with `recordedBy`,
+ * `box` values, `recommend`, `type`, and `of`. `note` on `edit` records why (the answer that
+ * retypes a question); `tickMet: true` on `done` and `split` ticks the boxes the brief records met.
  */
 export function ticketAction(
   store: Store,
@@ -803,11 +987,19 @@ export function ticketAction(
       editTicket(
         store,
         n,
-        { ...fields(raw), rank: rank(raw), ...(repo ? ticketRepository(repo) : {}) },
+        {
+          ...fields(raw),
+          rank: rank(raw),
+          note: text(raw, 'note'),
+          ...(repo ? ticketRepository(repo) : {}),
+        },
         w,
       );
       break;
     }
+    case 'brief':
+      setTicketBrief(store, n, briefInput(raw, true), w);
+      break;
     case 'move':
       moveTicket(store, n, moveTo(raw), w);
       break;
@@ -848,6 +1040,7 @@ export function ticketAction(
         area: text(raw, 'area'),
         priority: text(raw, 'priority')?.toUpperCase(),
         note: text(raw, 'note'),
+        tickMet: flag(raw, 'tickMet'),
         ...(repo ? ticketRepository(repo) : {}),
       });
       return { ...viewOf(store, n), followUp: followUp.id };
@@ -858,6 +1051,7 @@ export function ticketAction(
         of: raw['of'] === undefined ? undefined : parseTicketId(raw['of'], 'duplicate-of ticket'),
         note: text(raw, 'note'),
         tickAll: flag(raw, 'tickAll'),
+        tickMet: flag(raw, 'tickMet'),
       });
   }
   return viewOf(store, n);

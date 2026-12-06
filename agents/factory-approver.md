@@ -80,7 +80,9 @@ stays open. Write `none` when there is no ticket or no box.
 A follow-up an agent files (`orch ticket add --from-job <job>`) runs only as orch decides: a `bug`
 or `chore` is ready, its priority capped at the job's ticket's and at P2; a `feature`, the job's
 sixth and later tickets (five per job), and one three agent filings deep are held as a `question`
-for a person. Recommend filing remaining work the job depends on as `bug` or `chore`.
+for a person. Recommend filing remaining work the job depends on as `bug` or `chore`. A question
+filed on purpose (`--type question`) takes `--asks <what it asks>` and `--needs <what the person
+must decide>`, or `--waits-for <event> --recorded-by <who>`.
 
 Write `decision.md` with headings `Examined`, `Acceptance criteria`, `Outstanding findings`,
 `Scope changes`, `Ticket checklist`, `Rationale`, and exactly one final line `DECISION: APPROVE`,

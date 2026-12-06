@@ -157,6 +157,7 @@ describe('the end-of-session report', () => {
       waiting: [],
       spent: [],
       suspended: [],
+      questions: [],
     };
     const text = formatSummary(s);
     expect(text).toContain('Needs you (0)');
@@ -182,6 +183,7 @@ describe('the end-of-session report', () => {
       waiting: [],
       spent,
       suspended: [],
+      questions: [],
     });
     expect(formatSummary(s([{ ticketId: 7, attempts: 2 }]))).toContain(
       `Attempt bound reached (1)\n${ticketKey(7)} attempted 2 times this session`,
@@ -206,6 +208,7 @@ describe('the end-of-session report', () => {
       waiting: [],
       spent: [],
       suspended: [],
+      questions: [],
     });
     const took = { ticketId: 412, ahead: [410], reason: 'area cli is in flight (0405)' };
     expect(formatSummary(s([took]))).toContain(
@@ -232,6 +235,7 @@ describe('the end-of-session report', () => {
       waiting: [],
       spent: [],
       suspended,
+      questions: [],
     });
     const reason = 'GitHub could not be read 5 times in a row: HTTP 404';
     expect(

@@ -72,6 +72,11 @@ area, a dependency cycle, a closed ticket); exit 3 is no such id.
    its type; so is a job's sixth and later ticket (five per job) and one three agent filings deep. File a ticket
    the job must wait on as `bug` or `chore`.
 
+   A `question` says what it asks and what the person must do, or what it waits for: add
+   `--asks "<what it asks>"` and `--needs "<what the person must decide>"`, or
+   `--waits-for "<event>" --recorded-by "<who records its evidence>"`. Filed without them it is
+   flagged until someone runs `orch ticket brief <id> --asks ... --needs ...`.
+
    **Filing during a job (an agent):** exit 1 naming an existing ticket means it already covers this problem.
    Add what you found to it with `orch ticket note NNNN "<what you found>"` and file nothing. Only when you
    have read it (`orch ticket show NNNN --json`) and it is a different problem, file again with

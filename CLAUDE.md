@@ -43,6 +43,12 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   that names agents and models. `ops/repo.ts` is the only place that decides whether a path is a
   job's repository: by Git common directory for the job's own checkout and worktrees, by remote
   identity for another clone. Never compare `describeRepo().identity` to `job.repo` elsewhere.
+- A `question` ticket's brief and options are one pure rule, `questionState` and
+  `questionOptions` in `core/question.ts`, stored as the latest `ticket.brief` event and shown
+  by `questionLines` in `ops/tickets.ts` on the text surfaces and from the same fields on the
+  ticket page; each option is an existing ticket operation, never a new way to complete a ticket
+  (decision
+  [2026-12-05-question-tickets-carry-a-brief](docs/decisions/2026-12-05-question-tickets-carry-a-brief.md)).
 - Tickets are the global queue (`docs/tickets.md`): rules in `core/tickets.ts` (values, status
   machine, cycle check, order, block reasons), every ticket mutation in `storage/tickets.ts`, and
   `ops/tickets.ts` as the one entry point for both `cli/ticket.ts` and the `/api/tickets` routes,

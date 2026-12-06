@@ -186,6 +186,12 @@ found to that ticket with `orch ticket note <key>`, or run `orch job wait <job> 
 `orch` decides when an agent's ticket may run; the add output's `filing` says what it changed. A
 `bug` or `chore` is ready at once, its priority capped at the job's ticket's and never above P2.
 A `feature` is held: filed as a `question`, recorded but not run until a person changes its type.
+`orch` writes a held ticket's brief itself. When you file a `question` on purpose, say what it
+asks and what the person must do, or the event it waits for: `orch ticket add "<title>" --type
+question --asks "<what it asks>" --needs "<what the person must decide>"` (or `--waits-for
+"<event>" --recorded-by "<who records its evidence>"`); `orch ticket brief <id>` with the same
+flags and `--box "<n>:<met|not-met|person|event>=<evidence>"` writes or replaces the brief of an
+open question, which is also how you record that the event happened.
 The job's sixth and later tickets (five per job) and a ticket three agent filings deep are held
 the same way. So file a blocker this job will `orch job wait --on` as `bug` or `chore`; while the
 job waits, the blocker sorts where the job's ticket would.

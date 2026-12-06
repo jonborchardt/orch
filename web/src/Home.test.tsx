@@ -87,6 +87,7 @@ const RUNNER: RunnerStatus = {
   build: { builtFrom: 'a', head: 'b', upstream: null, stale: true, message: REBUILD },
   waiting: [],
   parked: [],
+  questions: [],
 };
 
 let home: HomeView;
