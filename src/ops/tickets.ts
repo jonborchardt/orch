@@ -546,7 +546,7 @@ export interface FinishOption {
   /** A step: the text of the box it is for. */
   item: string | null;
   recommended: boolean;
-  /** A question option only (`questionOptions`): the boxes it ticks, and those it leaves unticked. */
+  /** Question options only; see `QuestionOption` in core/question.ts. */
   ticks?: string[];
   leaves?: string[];
 }

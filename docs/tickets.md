@@ -301,8 +301,8 @@ event's evidence, what is known of each box, and the recommended option. It is t
   there is none, `split --tick-met` when there is none or `--boxes` names one. `close-met` leaves
   the other unticked boxes unticked on the closed ticket and moves them nowhere; its label says
   how many ("Tick the met boxes and close, leaving 2 unticked") and its confirm on the ticket
-  page names them, from the option's own `ticks` and `leaves` (the box texts, sent with each
-  question option; no surface works them out again). `edit --note` records the answer as a note in the same write.
+  page names them, from the option's `ticks` and `leaves`. `edit --note` records the answer as a
+  note in the same write.
 
 - **Where it shows.** `orch ticket show` leads with it (`Asked:`, `Needs:`, `Boxes:`, `Options:`,
   each option with its `#/tickets/<id>?finish=<option>` link and its command) and `--json`
