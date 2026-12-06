@@ -471,6 +471,16 @@ describe('prPhase', () => {
     expect(prPhase(pr({ prState: 'closed', ciStatus: 'passing' }), 'ci')).toBe('closed');
   });
 
+  it('an unconfirmed CI outcome is not CI running', () => {
+    const pending = pr({ ciStatus: 'pending' });
+    expect(prPhase(pending, null, 'unconfirmed')).toBe('draft');
+    expect(prPhase(pending, null, 'pending')).toBe('ci-running');
+    expect(prPhase(pending, null, null)).toBe('ci-running');
+    expect(prPhase(pending, null)).toBe('ci-running');
+    // Only the running claim changes: a failing verdict still reads failing.
+    expect(prPhase(pr({ ciStatus: 'failing' }), null, 'unconfirmed')).toBe('ci-failing');
+  });
+
   it('the completed-via-ci guidance names the phase', () => {
     const done = ci({ head: 'a1b2c3d4', status: 'passing', completion: 'ci' });
     const guide = (prState: JobBits['prState']) =>

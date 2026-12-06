@@ -1125,6 +1125,7 @@ export type PrPhase = (typeof PR_PHASES)[number];
 export function prPhase(
   job: Pick<JobState, 'prUrl' | 'prState' | 'ciStatus'>,
   completion: Completion,
+  ciOutcome?: string | null,
 ): PrPhase {
   if (!job.prUrl) return 'no-pr';
   if (job.prState === 'merged') return 'merged';
@@ -1133,7 +1134,8 @@ export function prPhase(
     return 'ready-to-merge';
   }
   if (completion === 'ci' && job.prState === 'draft') return 'ready-mark-failed';
-  if (job.ciStatus === 'pending') return 'ci-running';
+  // An `unconfirmed` outcome is stored as pending, but nothing is running: it reads `draft`.
+  if (job.ciStatus === 'pending' && ciOutcome !== 'unconfirmed') return 'ci-running';
   if (job.ciStatus === 'failing') return 'ci-failing';
   return 'draft';
 }

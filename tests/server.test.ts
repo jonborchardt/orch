@@ -1350,6 +1350,37 @@ describe('blocker and resume derivation', () => {
     expect(ciView(finished, new Map(), undefined).completion).toBe('legacy');
   });
 
+  it('the PR phase is not CI running for an unconfirmed outcome on the recorded head', () => {
+    const own = tempStore();
+    try {
+      const j = createJob(own, {
+        title: 'unconfirmed',
+        description: 'unconfirmed',
+        repo: 'github.com/acme/alpha',
+        repoPath: own.paths.data,
+        baseBranch: 'main',
+      });
+      const { token } = claimJob(own, j.id, { session: 'claude-unconfirmed' });
+      const pr = { prUrl: 'https://github.com/acme/alpha/pull/1', prState: 'draft' as const };
+      const row = { ...pr, ciHead: 'aaaa111', ciStatus: 'pending' as const };
+      own.db.update(jobs).set(row).where(eq(jobs.id, j.id)).run();
+      const phases = () => [
+        detail(own, j.id).prPhase,
+        board(own).find((r) => r.id === j.id)?.pr.phase,
+      ];
+      expect(phases()).toEqual(['ci-running', 'ci-running']);
+      const observe = (head: string) =>
+        recordEvent(own, j.id, { token }, 'ci.observed', { head, outcome: 'unconfirmed' });
+      // An observation of another head says nothing about the recorded one.
+      observe('bbbb222');
+      expect(phases()).toEqual(['ci-running', 'ci-running']);
+      observe('aaaa111');
+      expect(phases()).toEqual(['draft', 'draft']);
+    } finally {
+      own.cleanup();
+    }
+  });
+
   it('explains interruptions, waiting, and cancellation; nothing for running or completed', () => {
     const running = { status: 'running', stage: 'build', ownerSession: 'c1' } as const;
     const stale = blockerOf(job({ ...running, leaseExpiresAt: past }), 'stale', evidence());
