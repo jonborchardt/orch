@@ -756,7 +756,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
           `To continue, a human: ${specResumeSteps(id, detail.artifactDir, job.ticketId)}. ` +
           'The next plan registers the edit and re-challenges it.';
         plan.commands = [
-          `orch job transition ${id} escalate --reason "spec challenger requested changes three times; see ${reviewed}"${tok}`,
+          `orch job transition ${id} escalate --cause spec-challenge-budget --reason "spec challenger requested changes three times; see ${reviewed}"${tok}`,
         ];
       } else {
         // No challenge yet, or the latest one reviewed an earlier spec.md: a CHANGES moves to the
@@ -922,7 +922,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
             `before the merge): ${items.map((i) => `${i.id} ${i.kind} is ${i.state}, files ${i.expected.join(' and ')}`).join('; ')}. ` +
             `After the last commit, write each item's files under the artifact directory and register every ` +
             `one again (--replace when it was registered at an earlier commit), unchanged files included. ` +
-            `When an item cannot be produced, escalate with the item and the reason instead of completing.`
+            `When an item cannot be produced, escalate with --cause acceptance-item, the item, and the reason instead of completing.`
           : '');
       const produce = items.map(
         (i) =>

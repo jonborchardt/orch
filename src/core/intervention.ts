@@ -1,0 +1,262 @@
+/**
+ * Intervention attribution: the closed set of escalation causes, the class of each, the tables
+ * that map what orch itself records (constant reasons, CI outcomes, stop codes, actions) to a
+ * cause, and the pure function that turns a job's events into its interventions. Nothing is read
+ * from free text; whatever the evidence does not name is `unknown` (decision
+ * 2026-12-06-intervention-causes). The class of each code is a judgement kept in this one table.
+ */
+import { RECOVERY_EXHAUSTED_REASON } from './recovery.ts';
+import { MAX_CI_REPAIRS_REASON, MAX_ROUNDS_REASON, SCOPE_GAP_REASON } from './workflow.ts';
+
+export const INTERVENTION_CLASSES = [
+  'inherently-human',
+  'recoverable',
+  'unnecessary',
+  'system-defect',
+  'external',
+  'unknown',
+] as const;
+export type InterventionClass = (typeof INTERVENTION_CLASSES)[number];
+
+/** Every cause code with its one class. `unnecessary` has no code yet: no rule identifies it. */
+export const CAUSE_CLASSES = {
+  'acceptance-item': 'inherently-human',
+  'policy-authorization': 'inherently-human',
+  'product-decision': 'inherently-human',
+  'outward-action': 'inherently-human',
+  'manual-exercise': 'inherently-human',
+  'merge-authorization': 'inherently-human',
+  'review-budget': 'recoverable',
+  'ci-repair-budget': 'recoverable',
+  'scope-gap': 'recoverable',
+  'recovery-budget': 'recoverable',
+  'spec-challenge-budget': 'recoverable',
+  'ci-not-reported': 'recoverable',
+  'merge-conflict': 'recoverable',
+  'dependency-wait': 'recoverable',
+  'orch-rebuilt': 'recoverable',
+  'orch-defect': 'system-defect',
+  github: 'external',
+  'ci-provider': 'external',
+  'claude-service': 'external',
+  environment: 'external',
+  'outside-change': 'external',
+  unknown: 'unknown',
+} as const satisfies Record<string, InterventionClass>;
+export type Cause = keyof typeof CAUSE_CLASSES;
+export const CAUSES = Object.keys(CAUSE_CLASSES) as Cause[];
+
+const look = (table: Record<string, Cause>, key: unknown): Cause =>
+  (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined) ?? 'unknown';
+
+export const isCause = (value: unknown): value is Cause =>
+  typeof value === 'string' && Object.hasOwn(CAUSE_CLASSES, value);
+export const classOf = (cause: Cause): InterventionClass => CAUSE_CLASSES[cause];
+
+/** The reasons orch writes as constants, matched exactly. */
+const REASON_CAUSES: Record<string, Cause> = {
+  [MAX_ROUNDS_REASON]: 'review-budget',
+  [MAX_CI_REPAIRS_REASON]: 'ci-repair-budget',
+  [SCOPE_GAP_REASON]: 'scope-gap',
+  [RECOVERY_EXHAUSTED_REASON]: 'recovery-budget',
+};
+
+/** A constant reason's cause; `RECOVERY_EXHAUSTED_REASON` also before `": "`. Else `unknown`. */
+export function reasonCause(reason: unknown): Cause {
+  if (typeof reason !== 'string') return 'unknown';
+  if (reason.startsWith(`${RECOVERY_EXHAUSTED_REASON}: `)) return 'recovery-budget';
+  return look(REASON_CAUSES, reason);
+}
+
+/** The `reconcileCi` outcomes that escalate; `merged` is a merge the delivery gate refused. */
+const CI_OUTCOME_CAUSES: Record<string, Cause> = {
+  dropped: 'ci-not-reported',
+  infrastructure: 'ci-not-reported',
+  none: 'ci-not-reported',
+  unconfirmed: 'github',
+  closed: 'outside-change',
+  outdated: 'outside-change',
+  merged: 'outside-change',
+};
+export const ciOutcomeCause = (outcome: string): Cause => look(CI_OUTCOME_CAUSES, outcome);
+
+/** `runner.stopped` codes; `needs-human` and any code not named here are `unknown`. */
+const STOP_CAUSES: Record<string, Cause> = {
+  'awaiting-acceptance': 'acceptance-item',
+  'not-authorized': 'merge-authorization',
+  'workflow-changed': 'merge-authorization',
+  conflict: 'merge-conflict',
+  'second-conflict': 'merge-conflict',
+  'base-moving': 'merge-conflict',
+  'reland-refused': 'merge-conflict',
+  'reopen-refused': 'merge-conflict',
+  'waiting-on-ticket': 'dependency-wait',
+  'orch-rebuilt': 'orch-rebuilt',
+  'no-pr': 'orch-defect',
+  'not-completed': 'orch-defect',
+  'wrong-completion': 'orch-defect',
+  'no-ci-evidence': 'orch-defect',
+  superseded: 'orch-defect',
+  'wrong-repository': 'orch-defect',
+  'wrong-base': 'orch-defect',
+  'wrong-head-branch': 'orch-defect',
+  error: 'orch-defect',
+  'github-unreadable': 'github',
+  'github-refused': 'github',
+  'merge-no-answer': 'github',
+  'ci-pending': 'ci-provider',
+  'claude-failed': 'claude-service',
+  'usage-limit': 'claude-service',
+  'api-unreachable': 'claude-service',
+  'checkout-timeout': 'environment',
+  'bad-config': 'environment',
+  'head-changed': 'outside-change',
+  'pr-closed': 'outside-change',
+  'pr-draft': 'outside-change',
+  'unverified-merge': 'outside-change',
+};
+export const stopCause = (code: unknown): Cause => look(STOP_CAUSES, code);
+
+/** Non-controller actions that count as an intervention, by event type, with their labels. */
+export const ACTIONS: Record<string, string> = {
+  'job.resumed': 'resume',
+  'job.cancelled': 'cancel',
+  'pr.merged': 'merge',
+  'policy.authorized': 'policy-acceptance',
+  'job.reopened': 'reopen',
+};
+/** The cause of an action that is an intervention on its own. */
+export const ACTION_CAUSES: Record<string, Cause> = {
+  'job.resumed': 'unknown',
+  'job.cancelled': 'unknown',
+  'pr.merged': 'merge-authorization',
+  'policy.authorized': 'policy-authorization',
+  'job.reopened': 'unknown',
+};
+
+/** A `job.blocked` payload's cause: its `cause` when one of the set, else its constant reason. */
+export function blockedCause(payload: Record<string, unknown>): Cause {
+  return isCause(payload['cause']) ? payload['cause'] : reasonCause(payload['reason']);
+}
+
+export interface InterventionEvent {
+  id: number;
+  type: string;
+  actor: string | null;
+  payload: Record<string, unknown>;
+}
+
+export interface Resolution {
+  /** The event that resolved the intervention. */
+  id: number;
+  choice: { kind: string; label: string } | null;
+  actor: string | null;
+  source: string | null;
+  /** The stage the job resumed to; null for a cancel or an action that names none. */
+  resumedTo: string | null;
+  /** Whether the head moved between the root and the first stage completed after the resolution. */
+  headChanged: boolean | null;
+}
+
+export interface Intervention {
+  jobId: string;
+  ticketId: number | null;
+  repo: string;
+  cause: Cause;
+  class: InterventionClass;
+  stage: string | null;
+  /** The root event first, then every event linked to it, in order. */
+  evidence: number[];
+  resolution: Resolution | null;
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+function lastHead(events: readonly InterventionEvent[], upTo: number): string | null {
+  for (let i = upTo; i >= 0; i--) {
+    const head = str(events[i]?.payload['head']);
+    if (head !== null) return head;
+  }
+  return null;
+}
+
+function resolve(
+  events: readonly InterventionEvent[],
+  root: number,
+  at: number,
+  e: InterventionEvent,
+): Resolution {
+  const p = e.payload;
+  const c = p['choice'] as Record<string, unknown> | undefined;
+  const kind = str(c?.['kind']);
+  const label = str(c?.['label']);
+  const done = events.findIndex((x, i) => i > at && x.type === 'stage.completed');
+  const before = lastHead(events, root);
+  const after = done === -1 ? null : lastHead(events, done);
+  return {
+    id: e.id,
+    choice: kind !== null && label !== null ? { kind, label } : null,
+    actor: e.actor,
+    source: str(p['source']),
+    resumedTo: e.type === 'job.cancelled' ? null : (str(p['to']) ?? str(p['stage'])),
+    headChanged: before === null || after === null ? null : before !== after,
+  };
+}
+
+/**
+ * A job's interventions from its events in order. A `job.blocked` opens one, and links every
+ * `runner.stopped` and `ACTIONS` event until the `job.resumed` or `job.cancelled` that resolves
+ * it. A `runner.stopped` outside an escalation is one of its own, linking the non-controller
+ * actions up to the next block or stop, the first as its resolution. A non-controller action
+ * linked to nothing is one of its own. `controller` is the factory controller's actor name.
+ */
+export function attributeInterventions(
+  job: { id: string; ticketId: number | null; repo: string },
+  events: readonly InterventionEvent[],
+  controller: string,
+): Intervention[] {
+  const out: Intervention[] = [];
+  const open = (e: InterventionEvent, cause: Cause, stage: unknown): Intervention => {
+    const iv: Intervention = {
+      jobId: job.id,
+      ticketId: job.ticketId,
+      repo: job.repo,
+      cause,
+      class: classOf(cause),
+      stage: str(stage),
+      evidence: [e.id],
+      resolution: null,
+    };
+    out.push(iv);
+    return iv;
+  };
+  // The intervention later events link to, its root's index, and whether a job.blocked opened it.
+  let cur: { iv: Intervention; root: number; blocked: boolean } | null = null;
+  for (const [i, e] of events.entries()) {
+    const action = Object.hasOwn(ACTIONS, e.type);
+    if (e.type === 'job.blocked') {
+      cur = { iv: open(e, blockedCause(e.payload), e.payload['from']), root: i, blocked: true };
+    } else if (cur?.blocked) {
+      if (!action && e.type !== 'runner.stopped') continue;
+      cur.iv.evidence.push(e.id);
+      if (e.type === 'job.resumed' || e.type === 'job.cancelled') {
+        cur.iv.resolution = resolve(events, cur.root, i, e);
+        cur = null;
+      }
+    } else if (e.type === 'runner.stopped') {
+      cur = {
+        iv: open(e, stopCause(e.payload['code']), e.payload['stage']),
+        root: i,
+        blocked: false,
+      };
+    } else if (action && e.actor !== controller) {
+      if (cur === null) {
+        open(e, look(ACTION_CAUSES, e.type), e.payload['stage'] ?? e.payload['from']);
+        continue;
+      }
+      cur.iv.evidence.push(e.id);
+      cur.iv.resolution ??= resolve(events, cur.root, i, e);
+    }
+  }
+  return out;
+}

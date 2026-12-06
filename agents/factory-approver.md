@@ -48,7 +48,9 @@ Decide:
   The spec is revised and re-challenged, then built.
 - `ESCALATE` otherwise, with the single most important reason first. Escalation is the correct
   outcome for uncertainty, for a policy or security concern, or for anything a human must decide;
-  it is not a failure.
+  it is not a failure. Name the cause on the line before `DECISION: ESCALATE` as `cause: <code>`
+  when one of the escalation cause codes in the factory skill (Escalation causes) plainly fits,
+  so the coordinator passes it as `--cause`; leave it out when none does.
 
 For either `REWORK-*`, name each missing case under `Scope changes` so the next spec writer or
 builder can act on it. `orch` allows one automatic scope rework per job: a second `REWORK-*` goes

@@ -6,6 +6,7 @@
  */
 import { UsageError } from '../core/errors.ts';
 import { FLAKY_EVENT } from '../core/flake.ts';
+import { ACTIONS } from '../core/intervention.ts';
 import type { TicketType } from '../core/tickets.ts';
 import { type JobMode, type Stage, STAGES, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Store } from '../storage/client.ts';
@@ -298,14 +299,6 @@ const TICKET_EVENTS = [
 ];
 /** The stages a job works in; `needs-human` and `completed` are never visited. */
 const WORK_STAGES = STAGES.filter((s) => s !== 'needs-human' && s !== 'completed');
-/** Non-controller actions that count as an intervention, by event type. */
-const ACTIONS: Record<string, string> = {
-  'job.resumed': 'resume',
-  'job.cancelled': 'cancel',
-  'pr.merged': 'merge',
-  'policy.authorized': 'policy-acceptance',
-  'job.reopened': 'reopen',
-};
 
 const at = (e: { createdAt: string }) => Date.parse(e.createdAt);
 const bump = (m: Record<string, number>, k: string) => (m[k] = (m[k] ?? 0) + 1);

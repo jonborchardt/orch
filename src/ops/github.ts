@@ -24,6 +24,7 @@ import {
   waitSeconds,
 } from '../core/ci.ts';
 import { ToolError, ValidationError } from '../core/errors.ts';
+import { ciOutcomeCause } from '../core/intervention.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { authorityOf } from '../core/verification.ts';
 import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
@@ -907,6 +908,7 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
     updated = transitionJob(store, id, 'escalate', {
       ...tok,
       reason,
+      cause: ciOutcomeCause(outcome),
       ...(outcome === 'dropped' && !retrigger?.closed ? { choices: DROPPED_CHOICES } : {}),
     });
   } else if (action === 'complete') {

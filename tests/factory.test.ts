@@ -131,7 +131,7 @@ describe('factory start and spec stage', () => {
     plan = next(c.id);
     expect(plan.agents).toEqual([]);
     expect(plan.commands).toEqual([
-      `orch job transition ${c.id} escalate --reason "spec challenger requested changes three times; see spec-review-3.md" --token <token>`,
+      `orch job transition ${c.id} escalate --cause spec-challenge-budget --reason "spec challenger requested changes three times; see spec-review-3.md" --token <token>`,
     ]);
     // The json CLI names the same challenger and model.
     const d = start('Second request');

@@ -4,6 +4,7 @@ import { userInfo } from 'node:os';
 
 import { ACCEPTANCE_KINDS, MAX_PROPOSALS } from '../core/acceptance.ts';
 import { UsageError } from '../core/errors.ts';
+import { type Cause, CAUSES } from '../core/intervention.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { type Model, MODELS } from '../core/roles.ts';
 import { parseTicketId, ticketKey } from '../core/tickets.ts';
@@ -82,6 +83,7 @@ export interface JobOptions {
   text?: string;
   choice?: string[];
   box?: string[];
+  cause?: string;
   note?: string;
   on?: string[];
   kind?: string;
@@ -134,7 +136,7 @@ export const JOB_HELP = `Usage: orch job <command> [options]
   resume <id> --session <name> [--to <stage>] [--force]
   transition <id> <${ACTIONS.join('|')}> --token <t> [--to <stage>] [--reason <r>]
             [--revision <n>] [--choice "<kind>[:<stage>|:<ticket>]=<label>" ...]
-            [--box "<n>:<${BOX_STATUSES.join('|')}>=<evidence>" ...]
+            [--box "<n>:<${BOX_STATUSES.join('|')}>=<evidence>" ...] [--cause <code>]
             --choice (escalate only, 1 to ${String(MAX_CHOICES)}): an answer the human can pick in
             the dashboard's Choices block; <kind> is ${CHOICE_KINDS.join(', ')} (resume
             names its stage, e.g. resume:approve=Approve as is; duplicate names the ticket
@@ -151,6 +153,10 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             job's ticket (numbered in body order, as orch ticket split numbers them), with the
             evidence; cannot means the factory cannot do it. Shown in the brief; close ticks
             the boxes recorded as met
+            --cause (escalate only, optional): why a person is needed, one of
+            ${CAUSES.join(', ')}; kept on job.blocked for intervention attribution
+            (docs/metrics.md, Intervention causes). Leave it out when none fits: the cause is
+            then unknown
   artifact add <id> <relative-path> --token <t> [--replace]
   artifact resync <id> <relative-path> [--session <name>] [--force]
             a finished job only: record the current content of an already registered artifact
@@ -387,12 +393,16 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
       if (o.box !== undefined && action !== 'escalate') {
         throw new UsageError('--box is only for the escalate action.');
       }
+      if (o.cause !== undefined && action !== 'escalate') {
+        throw new UsageError('--cause is only for the escalate action.');
+      }
       const job = transitionGuarded(store, id(), action, {
         ...auth,
         to: oneOf<Stage>(o.to, STAGES, '--to'),
         reason: o.reason,
         choices: parseChoices(o.choice),
         boxes: parseBoxes(o.box),
+        cause: oneOf<Cause>(o.cause, CAUSES, '--cause'),
         source: 'cli',
       });
       return summary(job, store);

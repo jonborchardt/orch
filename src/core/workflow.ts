@@ -8,6 +8,7 @@
 import { type AcceptanceEntry, awaitingText } from './acceptance.ts';
 import { SPEC_REVIEW_PATH } from './artifact-rules.ts';
 import { UsageError, WorkflowError } from './errors.ts';
+import type { Cause } from './intervention.ts';
 import { DEFAULT_PORT } from './paths.ts';
 import { ROLES } from './roles.ts';
 import { checklistItems, parseTicketId, ticketKey } from './tickets.ts';
@@ -692,6 +693,8 @@ export interface TransitionContext {
   choices?: Choice[] | undefined;
   /** `escalate` only: what the session found of the ticket's boxes (`boxNotes`), kept on `job.blocked`. */
   boxes?: BoxNote[] | undefined;
+  /** `escalate` only: the cause code (`core/intervention.ts`), kept on `job.blocked` when given. */
+  cause?: Cause | undefined;
   /** `resume` and `cancel`: who acted (`attribution`), kept on the event. */
   source?: ActionSource | undefined;
   /** `resume` and `cancel` from a dashboard answer: the choice taken. */
@@ -823,7 +826,7 @@ export function transition(
               `acceptance item(s) ${unproduced.map((i) => `${i.id} (${i.kind})`).join(', ')} are not ` +
                 'produced for HEAD: write the files of each under acceptance/<id>/ and register them ' +
                 'with orch job artifact add (--replace for a file registered at an earlier commit); ' +
-                'when one cannot be produced, orch job transition <job> escalate --reason "<which item and why>"',
+                'when one cannot be produced, orch job transition <job> escalate --cause acceptance-item --reason "<which item and why>"',
             );
           }
           return { patch: { stage: 'ci', status: 'pending' }, events: [completed] };
@@ -905,6 +908,7 @@ export function transition(
               reason,
               choices,
               ...(ctx.boxes === undefined ? {} : { boxes: ctx.boxes }),
+              ...(ctx.cause === undefined ? {} : { cause: ctx.cause }),
             },
           },
         ],

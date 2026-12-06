@@ -59,6 +59,10 @@ Escalate (stop, write nothing more, and tell the coordinator `ESCALATE: <reason>
 - `orch verify` still fails after one fix;
 - you are not confident the change is correct.
 
+When you answer `ESCALATE: <reason>`, add `cause: <code>` on the next line when one of the
+escalation cause codes in the factory skill (Escalation causes) plainly fits, so the coordinator
+passes it as `--cause`; leave it out when none does, and the cause stays `unknown`.
+
 Procedure:
 
 1. Read the ticket (`orch ticket show <key> --json`), the project instructions, and the code it

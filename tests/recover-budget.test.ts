@@ -62,6 +62,7 @@ describe('recovery pass: what it leaves alone', () => {
     expect(job(c)).toMatchObject({ stage: 'needs-human', status: 'blocked', ownerSession: null });
     const blocked = events(c).find((e) => e.type === 'job.blocked');
     expect(String(blocked?.payload['reason'])).toMatch(/^recovery retries exhausted: /);
+    expect(blocked?.payload['cause']).toBe('recovery-budget');
     expect(events(c).filter((e) => e.type === 'recovery.failed')).toHaveLength(
       RECOVERY_MAX_FAILURES,
     );
