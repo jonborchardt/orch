@@ -72,6 +72,7 @@ import { dispatchJob } from './dispatch.ts';
 import { configPath, loadConfig } from './factory.ts';
 import { gradedReadiness } from './init.ts';
 import { ghCwd, observePr, writeReceipt } from './github.ts';
+import { receiptFailure } from './merge-view.ts';
 import { overlapOf } from './overlap.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { jobRepository, requireIdentityAt } from './repo.ts';
@@ -468,7 +469,8 @@ function idle(store: Store, job: Job, seen: Seen, input: MergeInput): MergeResul
     if (recorded === null) return null;
     const pending = pendingMerge(store.db, job.id, recorded);
     if (pending.changed) return null;
-    return merged(job, pr, pending.merge, 'already_merged', pending.ticket, '');
+    const note = receiptNote(store, job.id);
+    return merged(job, pr, pending.merge, 'already_merged', pending.ticket, note);
   }
   return null;
 }
@@ -512,22 +514,30 @@ function recordConfirmed(
     overlapOf(store, job, m),
     source,
   );
-  const receipt = recorded ? receiptAfterMerge(store, job, auth.token, source ?? 'merge') : '';
+  if (recorded) receiptAfterMerge(store, job, auth.token, source ?? 'merge');
   if (recorded && merge.verified) inferCauses(store, job, merge, auth.token); // best effort
   const after = merge.verified ? cleanUp(store, job, auth.token) : '';
-  return merged(job, pr, merge, outcome, ticket, receipt + after);
+  return merged(job, pr, merge, outcome, ticket, receiptNote(store, job.id) + after);
 }
 
 /**
  * Write the PR body's merge receipt after a first record. The merge never fails because of it: a
- * refusal is recorded as `receipt.failed` (ticket 0377). One sentence (with a leading space), or
- * empty when the receipt was written.
+ * refusal is recorded as `receipt.failed` (ticket 0377).
  */
-function receiptAfterMerge(store: Store, job: Job, token: string, source: string): string {
+function receiptAfterMerge(store: Store, job: Job, token: string, source: string): void {
   const why = writeReceipt(store, getJob(store.db, job.id), ghCwd(job));
-  if (why === null) return '';
-  recordEvent(store, job.id, { token }, 'receipt.failed', { reason: why, source });
-  return ` The merge receipt was not written: ${why.replace(/\.$/, '')}. Once that is fixed, run orch job receipt ${job.id}.`;
+  if (why !== null)
+    recordEvent(store, job.id, { token }, 'receipt.failed', { reason: why, source });
+}
+
+/**
+ * One sentence (with a leading space) while the receipt's failure is outstanding, else empty. The
+ * same on every call, so a repeated merge reports the same reason.
+ */
+function receiptNote(store: Store, id: string): string {
+  const failed = receiptFailure(store, id);
+  if (failed === null) return '';
+  return ` The merge receipt was not written: ${failed.reason.replace(/\.$/, '')}. Once that is fixed, run orch job receipt ${id}.`;
 }
 
 /**

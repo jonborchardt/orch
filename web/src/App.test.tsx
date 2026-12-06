@@ -5405,6 +5405,7 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
         { sha: o2, subject: 'Pushed follow-up' },
         { sha: o1, subject: 'Older follow-up' },
       ],
+      receiptError: null,
     };
     await view(d);
     await tab(/^Git/);
