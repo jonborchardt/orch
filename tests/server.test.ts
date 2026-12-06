@@ -1261,6 +1261,7 @@ describe('blocker and resume derivation', () => {
       ['outdated', 'PR head moved outside the job'],
       ['none', 'GitHub reports no checks for the PR head'],
       ['dropped', 'GitHub created no run for the PR head'],
+      ['unconfirmed', 'Required checks on the base branch are not confirmed'],
       ['infrastructure', 'Required checks did not reach a verdict'],
     ] as const) {
       expect(
@@ -1316,6 +1317,19 @@ describe('blocker and resume derivation', () => {
       status: null,
       completion: null,
     });
+    // An unconfirmed base is stored as pending, but nothing is polling and nothing will arrive.
+    const unconfirmed = ciView(
+      { ...row, stage: 'needs-human' as const, ciStatus: 'pending' as const },
+      obs('aaaa111', { outcome: 'unconfirmed', reason: 'no required checks' }),
+      'aaaa111',
+    );
+    expect(unconfirmed.line).toContain('unconfirmed');
+    expect(unconfirmed.line).toContain('aaaa111');
+    expect(unconfirmed.line).not.toContain('pending');
+    expect(unconfirmed.guidance).toContain('base branch');
+    expect(unconfirmed.guidance).toContain('Resume at CI');
+    expect(unconfirmed.guidance).toContain('verification.authority to local');
+    expect(unconfirmed.guidance).not.toMatch(/poll/);
     const done = (payload: Record<string, unknown>) =>
       new Map([['job.completed', event('job.completed', payload)]]);
     const finished = { ...row, stage: 'completed' as const };

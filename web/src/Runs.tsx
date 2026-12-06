@@ -251,6 +251,7 @@ function Causes({ counts, nested = false }: { counts: Record<string, number>; ne
   return (
     <Box
       component="ul"
+      role="list"
       sx={{
         display: nested ? 'block' : 'inline-block',
         listStyle: 'none',

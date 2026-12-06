@@ -65,6 +65,11 @@ const NAMED: [string, Record<string, unknown>, string][] = [
     'artifact.registered: spec.md',
   ],
   ['artifact.replaced', { path: 'build.md', previousSha256: 'cd' }, 'artifact.replaced: build.md'],
+  [
+    'artifact.resynced',
+    { path: 'pr.md', sha256: 'a'.repeat(64), previousSha256: 'b'.repeat(64) },
+    'artifact.resynced: pr.md',
+  ],
   ['pr.recorded', { url: 'https://github.com/x/y/pull/9', state: 'draft' }, 'pr.recorded: draft'],
   [
     'pr.merged',

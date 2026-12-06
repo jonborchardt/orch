@@ -115,6 +115,8 @@ async function causes(interventions: RunsHeadline['interventions']) {
   // The outer list comes first; a runner-stopped group nests a second one.
   const [list] = within(value).getAllByRole('list');
   if (!list) throw new Error('no cause list');
+  // Explicit, since `list-style: none` drops the list semantics in Safari's VoiceOver.
+  for (const ul of value.querySelectorAll('ul')) expect(ul).toHaveAttribute('role', 'list');
   return list;
 }
 

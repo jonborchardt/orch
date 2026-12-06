@@ -29,7 +29,11 @@ The verification run, the approval, and every `ci.observed` stay bound to the sa
 reopen that fails leaves the PR closed: that escalation records `prState` `closed`, tells the
 person to reopen it on GitHub and resume at ci, and offers no `retrigger-ci` choice, which
 `retriggerCi` would refuse. A repository whose only checks come from a push workflow on the base is
-classified `dropped`: one useless re-trigger and a different reason, nothing else.
+classified `dropped`: one useless re-trigger and a different reason, nothing else. The dashboard's
+Re-trigger CI control stays offered on any ci escalation with no checks, even in a repository
+without CI: the job row cannot tell the two apart (`ciStatus` `none`, open PR, either way), and a
+reference lookup GitHub did not answer records a dropped event as `none`. Without CI it costs one
+close and reopen.
 
 **Bounds.** One automatic re-trigger per head, counted from every `ci.retriggered` event for it
 whatever its source or result (`mayRetrigger`). No polling of GitHub's status page, no wait
