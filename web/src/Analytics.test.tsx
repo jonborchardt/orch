@@ -80,6 +80,17 @@ const RUNS: RunsView = {
   ],
   headline: {
     unattended: { n: 0, of: 0, rate: null },
+    adjustedUnattended: { n: 0, of: 0, rate: null, excluded: 0 },
+    incidentsByClass: {
+      'inherently-human': { incidents: 0, perJob: null },
+      recoverable: { incidents: 0, perJob: null },
+      unnecessary: { incidents: 0, perJob: null },
+      'system-defect': { incidents: 0, perJob: null },
+      external: { incidents: 0, perJob: null },
+      unknown: { incidents: 0, perJob: null },
+    },
+    incidentsByCause: [],
+    incidentTrend: {},
     interventions: {},
     timeToMerge: { medianMs: null, p90Ms: null, n: 0, of: 0 },
     repeatBuildRate: { repeats: 0, visits: 0, rate: null },
@@ -87,6 +98,10 @@ const RUNS: RunsView = {
     verificationFailureRate: { failed: 0, runs: 0, rate: null },
     definitions: {
       unattended: '',
+      adjustedUnattended: '',
+      incidentsByClass: '',
+      incidentsByCause: '',
+      incidentTrend: '',
       interventions: '',
       timeToMerge: '',
       repeatBuildRate: '',

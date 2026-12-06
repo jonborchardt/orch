@@ -1,5 +1,6 @@
 /** `orch metrics`: parse the filters, call the read model (ops/metrics.ts), print it. */
 import { UsageError } from '../core/errors.ts';
+import { INTERVENTION_CLASSES } from '../core/intervention.ts';
 import { TICKET_TYPES } from '../core/tickets.ts';
 import { JOB_MODES } from '../core/workflow.ts';
 import {
@@ -125,6 +126,24 @@ function formatSessions(m: Metrics): string[] {
   ];
 }
 
+function formatAttribution(m: Metrics): string[] {
+  const a = m.attribution;
+  const weeks = Object.entries(a.trend);
+  return [
+    `Incidents by class (per controller-run job): ${INTERVENTION_CLASSES.map(
+      (k) => `${k} ${n(a.byClass[k].incidents)} (${num(a.byClass[k].perJob)})`,
+    ).join(', ')}`,
+    `Incidents by cause${a.byCause.length === 0 ? ': none' : ':'}`,
+    ...a.byCause.map((c) => {
+      const r = c.resolution;
+      const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'none' : xs.join(', '));
+      return `  ${c.cause} (${c.class}): ${n(c.incidents)}; repos ${list(c.repos)}; stages ${list(c.stages)}; choices ${counts(r.choices)}, unchanged ${n(r.unchanged)}, unresolved ${n(r.unresolved)}; corrective tickets ${list(c.correctiveTickets)}; jobs ${list(c.jobs)}`;
+    }),
+    `Incident trend (by finish week, UTC Monday)${weeks.length === 0 ? ': none' : ':'}`,
+    ...weeks.map(([week, by]) => `  ${week}: ${counts(by)}`),
+  ];
+}
+
 function formatCosts(m: Metrics): string[] {
   const d = m.delivered;
   const c = m.costs;
@@ -208,7 +227,9 @@ export function formatMetrics(m: Metrics): string {
     `Finished jobs: ${n(m.jobs.finished)} (${n(m.jobs.completed)} completed, ${n(m.jobs.cancelled)} cancelled, ${n(m.jobs.controllerRun)} controller-run)`,
     '',
     `Unattended completion: ${n(m.unattended.n)} of ${n(m.unattended.of)} (${rate})`,
+    `Adjusted unattended completion: ${n(m.unattended.adjusted.n)} of ${n(m.unattended.adjusted.of)} (${pct(m.unattended.adjusted.rate)}), ${n(m.unattended.adjusted.excluded)} excluded (every incident inherently-human)`,
     `  interventions (jobs per cause): ${counts(m.unattended.interventions)}`,
+    ...formatAttribution(m),
     `Creation to merge: ${dist(m.timeToMerge)}`,
     '',
     'Stages:',
