@@ -258,6 +258,8 @@ describe('metrics over the whole history', () => {
         reopen: 1,
         'not-merged-by-controller': 3,
       },
+      // The person's merge and the policy acceptance are inherently-human incidents only.
+      adjusted: { n: 2, of: 8, rate: 0.25, excluded: 2 },
     });
   });
 
@@ -389,7 +391,13 @@ describe('metrics filters', () => {
 
   it('an empty cohort yields null values and 0 of 0, never zero', () => {
     const m = metrics(store, { since: at(10_000) });
-    expect(m.unattended).toEqual({ n: 0, of: 0, rate: null, interventions: {} });
+    expect(m.unattended).toEqual({
+      n: 0,
+      of: 0,
+      rate: null,
+      interventions: {},
+      adjusted: { n: 0, of: 0, rate: null, excluded: 0 },
+    });
     for (const d of [m.timeToMerge, m.ciWait, m.integration.time, m.verification.duration]) {
       expect(d).toEqual(NONE);
     }

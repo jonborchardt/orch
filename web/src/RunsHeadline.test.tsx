@@ -19,8 +19,20 @@ const NO_TRUST: RunsView['trust']['full'] = {
   tokens: null,
 };
 
+const NO_INCIDENTS = { incidents: 0, perJob: null };
 const EMPTY: RunsHeadline = {
   unattended: { n: 0, of: 0, rate: null },
+  adjustedUnattended: { n: 0, of: 0, rate: null, excluded: 0 },
+  incidentsByClass: {
+    'inherently-human': NO_INCIDENTS,
+    recoverable: NO_INCIDENTS,
+    unnecessary: NO_INCIDENTS,
+    'system-defect': NO_INCIDENTS,
+    external: NO_INCIDENTS,
+    unknown: NO_INCIDENTS,
+  },
+  incidentsByCause: [],
+  incidentTrend: {},
   interventions: {},
   timeToMerge: { medianMs: null, p90Ms: null, n: 0, of: 0 },
   repeatBuildRate: { repeats: 0, visits: 0, rate: null },
@@ -28,6 +40,10 @@ const EMPTY: RunsHeadline = {
   verificationFailureRate: { failed: 0, runs: 0, rate: null },
   definitions: {
     unattended: 'Unattended definition.',
+    adjustedUnattended: 'Adjusted definition.',
+    incidentsByClass: 'By class definition.',
+    incidentsByCause: 'By cause definition.',
+    incidentTrend: 'Trend definition.',
     interventions: 'Interventions definition.',
     timeToMerge: 'Time to merge definition.',
     repeatBuildRate: 'Repeat build definition.',
@@ -154,6 +170,7 @@ it('reads Unavailable for every rate and duration of an empty store', async () =
   const value = await mount();
   for (const label of [
     'Unattended rate',
+    'Adjusted unattended rate',
     'Time to merge (median)',
     'Time to merge (P90)',
     'Repeat build rate',
@@ -231,4 +248,54 @@ it('refetches with the chosen repository and period', async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('shows the adjusted rate beside the raw one, and the incident tables with job links (ticket 0383)', async () => {
+  const zero = {
+    'inherently-human': 0,
+    recoverable: 0,
+    unnecessary: 0,
+    'system-defect': 0,
+    external: 0,
+    unknown: 0,
+  };
+  headline = {
+    ...POPULATED,
+    adjustedUnattended: { n: 130, of: 150, rate: 130 / 150, excluded: 5 },
+    incidentsByClass: {
+      ...EMPTY.incidentsByClass,
+      recoverable: { incidents: 6, perJob: 6 / 155 },
+    },
+    incidentsByCause: [
+      {
+        cause: 'review-budget',
+        class: 'recoverable',
+        incidents: 6,
+        repos: ['github.com/acme/alpha'],
+        stages: ['review'],
+        resolution: { choices: { 'Resume build': 2 }, unchanged: 1, unresolved: 3 },
+        correctiveTickets: [12, 40],
+        jobs: ['job-aaaa', 'job-bbbb'],
+      },
+    ],
+    incidentTrend: { '2026-11-30': { ...zero, recoverable: 6 } },
+  };
+  const value = await mount();
+  expect(value('Unattended rate')).toBe('83.9% (130 of 155)');
+  expect(value('Adjusted unattended rate')).toBe('86.7% (130 of 150), 5 excluded');
+
+  const byClass = screen.getByRole('table', { name: 'Incidents by class' });
+  const recoverable = within(byClass).getByText('recoverable').closest('tr');
+  expect(recoverable?.textContent).toBe('recoverable60.04');
+
+  const byCause = screen.getByRole('table', { name: 'Incidents by cause' });
+  for (const id of ['job-aaaa', 'job-bbbb']) {
+    expect(within(byCause).getByRole('link', { name: id })).toHaveAttribute('href', `#/jobs/${id}`);
+  }
+  expect(byCause.textContent).toContain('Resume build 2, unchanged 1, unresolved 3');
+  expect(byCause.textContent).toContain('12, 40');
+
+  const trend = screen.getByRole('table', { name: 'Incident trend' });
+  // Week, then inherently-human, recoverable, unnecessary, system-defect, external, unknown.
+  expect(within(trend).getByText('2026-11-30').closest('tr')?.textContent).toBe('2026-11-30060000');
 });

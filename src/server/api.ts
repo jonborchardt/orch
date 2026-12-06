@@ -235,6 +235,14 @@ export function timing(xs: readonly (number | null)[]): AgentTiming {
 export const HEADLINE_DEFINITIONS: RunsHeadline['definitions'] = {
   unattended:
     'Controller-run jobs the controller merged with no intervention, out of finished controller-run jobs.',
+  adjustedUnattended:
+    'Unattended controller-run jobs, out of finished controller-run jobs less the attended ones whose incidents are all inherently human; shown beside the unattended rate, never instead of it.',
+  incidentsByClass:
+    'Incidents of finished controller-run jobs per intervention class, and per finished controller-run job.',
+  incidentsByCause:
+    'Incidents of finished controller-run jobs per cause code, most first, with their repositories, stages, resolutions, corrective tickets, and up to five most recent jobs.',
+  incidentTrend:
+    'Incidents of finished controller-run jobs per intervention class, by the UTC week (its Monday) in which the job finished.',
   interventions: 'Finished controller-run jobs per intervention cause; a job may have several.',
   timeToMerge:
     'Median and P90 of the time from a job being created to its first verified merge, over completed jobs.',
@@ -297,9 +305,13 @@ function headline(m: Metrics): RunsHeadline {
   const build = m.stages.find((s) => s.stage === 'build');
   const [repeats, visits] = [build?.repeats ?? 0, build?.visits ?? 0];
   const { failed, runs: total } = m.verification;
-  const { interventions, ...unattended } = m.unattended;
+  const { interventions, adjusted, ...unattended } = m.unattended;
   return {
     unattended,
+    adjustedUnattended: adjusted,
+    incidentsByClass: m.attribution.byClass,
+    incidentsByCause: m.attribution.byCause,
+    incidentTrend: m.attribution.trend,
     interventions,
     timeToMerge: m.timeToMerge,
     repeatBuildRate: { repeats, visits, rate: ratio(repeats, visits) },

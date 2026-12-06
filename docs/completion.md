@@ -32,6 +32,10 @@ roadmap is aimed at outcomes and not at a list of tickets.
   `src/ops/metrics.ts`, [metrics.md](metrics.md)): the share of finished controller-run jobs that
   went from creation to a verified merge with no human event on them (`job.resumed`, a dashboard
   action; [operations.md](operations.md#operational-evidence-and-metrics)).
+- **Added reading:** adjusted unattended completion (`unattended.adjusted`,
+  [metrics.md](metrics.md#attribution-readings)): the same numerator over finished controller-run
+  jobs less those whose incidents are all `inherently-human`. It is read beside the raw rate, never
+  instead of it, and the threshold below stays on the raw rate.
 - **Threshold:** to be set from the first baseline.
 - **First reading (2026-11-28, not a threshold):** 142 controller-run jobs had merged without a
   person

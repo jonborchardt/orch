@@ -6,7 +6,14 @@
  */
 import { UsageError } from '../core/errors.ts';
 import { FLAKY_EVENT } from '../core/flake.ts';
-import { ACTIONS } from '../core/intervention.ts';
+import {
+  ACTIONS,
+  attributeInterventions,
+  type Cause,
+  classOf,
+  INTERVENTION_CLASSES,
+  type InterventionClass,
+} from '../core/intervention.ts';
 import type { TicketType } from '../core/tickets.ts';
 import { type JobMode, type Stage, STAGES, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Store } from '../storage/client.ts';
@@ -174,6 +181,33 @@ export interface EffortRow {
   within: number;
 }
 
+/** One cause's incidents over the cohort's controller-run jobs (docs/metrics.md "Attribution readings"). */
+export interface CauseIncidents {
+  cause: Cause;
+  class: InterventionClass;
+  incidents: number;
+  /** Sorted, distinct. */
+  repos: string[];
+  /** Sorted, distinct, without the incidents that name none. */
+  stages: string[];
+  /** `unchanged`: resolved by a `job.resumed` whose head did not change; `unresolved`: no resolution. */
+  resolution: { choices: Record<string, number>; unchanged: number; unresolved: number };
+  /** Sorted ids of the tickets with a non-rejected cause on, or `originJob` of, a job with the cause. */
+  correctiveTickets: number[];
+  /** At most five job ids, most recent finish first. */
+  jobs: string[];
+}
+
+/** Incidents (`attributeInterventions`) of the cohort's controller-run jobs. */
+export interface Attribution {
+  /** `perJob`: incidents / `jobs.controllerRun`, null when that is 0. */
+  byClass: Record<InterventionClass, { incidents: number; perJob: number | null }>;
+  /** Incidents descending, then cause code. */
+  byCause: CauseIncidents[];
+  /** Per UTC week (its Monday) of the job's finish, ascending: incidents per class. */
+  trend: Record<string, Record<InterventionClass, number>>;
+}
+
 export interface Metrics {
   filters: Required<{ [K in keyof MetricsFilter]: MetricsFilter[K] | null }>;
   /** The cohort: finished jobs matching the filters. */
@@ -184,7 +218,13 @@ export interface Metrics {
     rate: number | null;
     /** Jobs per cause; a job may have several. */
     interventions: Record<string, number>;
+    /**
+     * `n` over `of` less `excluded`: the attended jobs whose incidents are all `inherently-human`
+     * (at least one). Never replaces the raw rate.
+     */
+    adjusted: { n: number; of: number; rate: number | null; excluded: number };
   };
+  attribution: Attribution;
   timeToMerge: Dist;
   stages: StageMetrics[];
   ciWait: Dist;
@@ -692,6 +732,107 @@ function correctives(store: Store, ids: ReadonlySet<string>): Metrics['correctiv
   };
 }
 
+const EVIDENCE_JOBS = 5;
+const perClass = () =>
+  Object.fromEntries(INTERVENTION_CLASSES.map((c) => [c, 0])) as Record<InterventionClass, number>;
+
+/**
+ * The incidents of controller-run jobs `runs`, each with its finish time (NaN when unrecorded)
+ * and its full event list; see docs/metrics.md "Attribution readings".
+ */
+function attribution(
+  store: Store,
+  runs: readonly { job: Job; attended: boolean; finish: number; events: readonly Event[] }[],
+): { attribution: Attribution; excluded: number } {
+  let excluded = 0;
+  const byClass = perClass();
+  const trend: Record<string, Record<InterventionClass, number>> = {};
+  const byCause = new Map<
+    Cause,
+    {
+      ivs: number;
+      repos: Set<string>;
+      stages: Set<string>;
+      choices: Record<string, number>;
+      unchanged: number;
+      unresolved: number;
+      jobs: Map<string, number>;
+    }
+  >();
+  for (const { job, attended, finish, events } of runs) {
+    const ivs = attributeInterventions(job, events, RUNNER_SESSION);
+    if (attended && ivs.length > 0 && ivs.every((iv) => iv.class === 'inherently-human')) {
+      excluded += 1;
+    }
+    const week = Number.isNaN(finish) ? null : weekOf(new Date(finish).toISOString());
+    for (const iv of ivs) {
+      byClass[iv.class] += 1;
+      if (week !== null) (trend[week] ??= perClass())[iv.class] += 1;
+      let c = byCause.get(iv.cause);
+      if (c === undefined) {
+        c = {
+          ivs: 0,
+          repos: new Set(),
+          stages: new Set(),
+          choices: {},
+          unchanged: 0,
+          unresolved: 0,
+          jobs: new Map(),
+        };
+        byCause.set(iv.cause, c);
+      }
+      c.ivs += 1;
+      c.repos.add(iv.repo);
+      if (iv.stage !== null) c.stages.add(iv.stage);
+      c.jobs.set(job.id, finish);
+      const r = iv.resolution;
+      if (r === null) c.unresolved += 1;
+      else {
+        if (r.choice !== null) bump(c.choices, r.choice.label);
+        const type = events.find((e) => e.id === r.id)?.type;
+        if (type === 'job.resumed' && r.headChanged === false) c.unchanged += 1;
+      }
+    }
+  }
+  const causes = listCauses(store.db).filter((c) => c.status !== 'rejected');
+  const origins = allTickets(store.db).flatMap((t) =>
+    t.originJob === null ? [] : [{ ticketId: t.id, jobId: t.originJob }],
+  );
+  const recent = (x: number) => (Number.isNaN(x) ? -Infinity : x);
+  const of = runs.length;
+  return {
+    excluded,
+    attribution: {
+      byClass: Object.fromEntries(
+        INTERVENTION_CLASSES.map((k) => [
+          k,
+          { incidents: byClass[k], perJob: of === 0 ? null : byClass[k] / of },
+        ]),
+      ) as Attribution['byClass'],
+      byCause: [...byCause]
+        .map(([cause, c]) => ({
+          cause,
+          class: classOf(cause),
+          incidents: c.ivs,
+          repos: [...c.repos].sort(),
+          stages: [...c.stages].sort(),
+          resolution: { choices: c.choices, unchanged: c.unchanged, unresolved: c.unresolved },
+          correctiveTickets: [
+            ...new Set(
+              [...causes, ...origins].filter((x) => c.jobs.has(x.jobId)).map((x) => x.ticketId),
+            ),
+          ].sort((a, b) => a - b),
+          jobs: [...c.jobs]
+            .sort(([a, x], [b, y]) => recent(y) - recent(x) || a.localeCompare(b))
+            .slice(0, EVIDENCE_JOBS)
+            .map(([id]) => id),
+        }))
+        .sort((a, b) => b.incidents - a.incidents || (a.cause < b.cause ? -1 : 1)),
+      trend: Object.fromEntries(Object.entries(trend).sort(([a], [b]) => a.localeCompare(b))),
+    },
+  };
+}
+
 /**
  * Effort against actual: one sample per merged ticket job among `completed`, its `startedAt` to
  * `completedAt` against its ticket's current effort.
@@ -812,15 +953,30 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   const completed = cohort.filter((j) => j.status === 'completed');
 
   const causes: Record<string, number> = {};
-  let controllerRun = 0;
+  const controlled = cohort.filter((j) => eventsOf(j).some((e) => e.type === 'runner.session'));
+  const controllerRun = controlled.length;
+  // Attribution reads each job's full event list, so `headChanged` sees every recorded `head`.
+  const full = eventsByJob(
+    db,
+    controlled.map((j) => j.id),
+  );
   let unattended = 0;
-  for (const j of cohort) {
-    if (!eventsOf(j).some((e) => e.type === 'runner.session')) continue;
-    controllerRun += 1;
-    const why = interventions(eventsOf(j));
-    if (why.size === 0) unattended += 1;
-    for (const c of why) bump(causes, c);
-  }
+  const attributed = attribution(
+    store,
+    controlled.map((job) => {
+      const why = interventions(eventsOf(job));
+      if (why.size === 0) unattended += 1;
+      for (const c of why) bump(causes, c);
+      return {
+        job,
+        attended: why.size > 0,
+        finish: finishedAt(job, eventsOf(job)) ?? NaN,
+        events: full.get(job.id) ?? [],
+      };
+    }),
+  );
+  const { excluded } = attributed;
+  const adjustedOf = controllerRun - excluded;
 
   const perVisit = new Map<Stage, (number | null)[]>();
   const perJob = new Map<Stage, (number | null)[]>();
@@ -1020,7 +1176,14 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       of: controllerRun,
       rate: controllerRun === 0 ? null : unattended / controllerRun,
       interventions: causes,
+      adjusted: {
+        n: unattended,
+        of: adjustedOf,
+        rate: adjustedOf === 0 ? null : unattended / adjustedOf,
+        excluded,
+      },
     },
+    attribution: attributed.attribution,
     timeToMerge: dist(
       completed.map((j) => span(j.createdAt, eventsOf(j).find(verifiedMerge)?.createdAt ?? null)),
     ),
