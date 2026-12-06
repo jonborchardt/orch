@@ -151,13 +151,9 @@ verdicts, CI results, merge evidence, controller actions, ticket history), and t
 local SQLite file that is sent nowhere; it names the job's Events and Artifacts tabs,
 `orch job events`, and `orch metrics` as the places to read it.
 
-The seventh, **How it differs from other AI coding tools**, is built from
-[landscape.md](landscape.md): one box per kind of tool (cloud agents, Claude Code's own features,
-worktree GUIs, spec frameworks, review bots, merge queues, and orch) with what stops a wrong merge
-there, the study's finding (others leave assurance to branch protection and human review; orch
-enforces it in code), what orch gives up for it, and the source line (a survey of about 45 tools,
-2026-11-24, claimed and not verified for other tools). It names products only as examples of
-cloud agents and ranks none.
+The seventh, **How it differs from other AI coding tools**, is one diagram and four points built
+from [landscape.md](landscape.md); it names products only as examples of cloud agents and ranks
+none.
 
 The ninth, **Results so far** (`web/src/Results.tsx`), draws five charts of aggregates, read
 once when the section is first shown and never polled: `GET /api/metrics` (`metrics` in
@@ -178,14 +174,9 @@ named once in the left margin, a date names its month only where the month chang
 bar sits beside its name. `e2e/dashboard.spec.ts` serves a worst case (three-digit counts, a long
 model name) and fails if two labels of a chart touch or one leaves its chart; it runs the same
 label check on the diagrams of the seventh, eighth, and eleventh sections. Under the charts, one
-live line counts the tickets delivered by a merge of the exact commit orch verified
-(`delivered.tickets` of the whole-history reply, 0 when absent), then dated text from the
-Completion review of [completion.md](completion.md) (2026-11-29 to 2026-12-06), each line naming
-that source: 89 of 89 merges of the verified commit, the assurance levels (prevented 27, detected
-40, not recorded 22), 70 of the 89 delivered tickets being changes to orch itself, and the
-scorecard against the thresholds a person set on 2026-12-06 (3 met, 1 not met, 4 not yet
-observable). No read model aggregates receipts by assurance level, so this text is the same for
-any database and asks for nothing more from `/api`.
+live line counts `delivered.tickets` (0 when absent), then the dated completion-review lines in
+`Results.tsx` (`REVIEWED`), sourced from [completion.md](completion.md); no read model
+aggregates receipts by assurance level, so the text is the same for any database.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in
