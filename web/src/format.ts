@@ -280,6 +280,7 @@ export function eventDetail(e: JobDetailView['events'][number]): string {
     }
     case 'artifact.registered':
     case 'artifact.replaced':
+    case 'artifact.resynced':
       parts = [str('path')];
       break;
     case 'pr.recorded':

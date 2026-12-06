@@ -518,7 +518,7 @@ export function Actions({
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={plain ? undefined : { mt: 1 }}>
-            {shown && (
+            {shown && picked?.kind !== 'duplicate' && (
               <Typography data-testid="action-effect">
                 {effect(shown, detail, picked?.to ?? to)}
               </Typography>
@@ -643,6 +643,10 @@ export function Actions({
                   <Alert severity="info" variant="outlined">
                     Saving does not move the job or start any Claude session; answer the
                     resume-to-spec choice afterwards.
+                  </Alert>
+                ) : picked?.kind === 'duplicate' ? (
+                  <Alert severity="warning" variant="outlined">
+                    This cannot be undone: {picked.effect}.
                   </Alert>
                 ) : shown === 'cancel' ? (
                   <Alert severity="warning" variant="outlined">

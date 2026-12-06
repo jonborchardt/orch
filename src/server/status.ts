@@ -102,6 +102,7 @@ function ciBlocker(
     merged: 'PR merged by a human, but delivery was refused',
     none: 'GitHub reports no checks for the PR head',
     dropped: 'GitHub created no run for the PR head',
+    unconfirmed: 'Required checks on the base branch are not confirmed',
     infrastructure: 'Required checks did not reach a verdict',
   };
   const outcome = lastOutcome(observed);
@@ -410,6 +411,14 @@ export function ciSummary(
     return {
       line: `CI failing ${at}; ${budget}.${stale}`,
       guidance: 'orch gh ci acts on it next.',
+    };
+  }
+  if (ci.outcome === 'unconfirmed') {
+    return {
+      line: `CI unconfirmed ${at}: GitHub's required checks on the base branch could not be confirmed (none required, or the settings are unreadable).${stale}`,
+      guidance:
+        'Require the full-suite checks on the base branch on GitHub and Resume at CI, or set ' +
+        'verification.authority to local. Completion is not available.',
     };
   }
   if (ci.status === 'pending') {
