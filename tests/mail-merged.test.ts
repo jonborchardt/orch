@@ -99,6 +99,7 @@ describe('merged mail', () => {
       waiting: [],
       spent: [],
       suspended: [],
+      questions: [],
       merged: [
         {
           ticketId,

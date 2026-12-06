@@ -41,7 +41,16 @@ import {
   waitsOn,
 } from '../core/tickets.ts';
 import {
+  type BriefFields,
+  carryNotes,
+  type QuestionBrief,
+  said,
+  questionState,
+} from '../core/question.ts';
+import {
+  type BoxArg,
   type BoxNote,
+  boxNotes,
   briefBoxes,
   type DispositionKind,
   now,
@@ -132,6 +141,81 @@ export function getLinkedTicket(db: Db, id: number): LinkedTicket {
     dependsOn: linksOf(db, id, 'depends_on'),
     related: linksOf(db, id, 'related'),
   };
+}
+
+/**
+ * A question's brief: the payload of its latest `ticket.brief` event, null when it has none or
+ * the ticket is not a question (decision 2026-12-05-question-tickets-carry-a-brief).
+ * ponytail: a brief written before the ticket was last made a question still counts; compare
+ * against its newest `ticket.reclassified` if that ever misleads.
+ */
+export function ticketBrief(db: Db, ticket: Pick<Ticket, 'id' | 'type'>): QuestionBrief | null {
+  if (ticket.type !== 'question') return null;
+  const row = db
+    .select({ payload: ticketEvents.payload })
+    .from(ticketEvents)
+    .where(and(eq(ticketEvents.ticketId, ticket.id), eq(ticketEvents.type, 'ticket.brief')))
+    .orderBy(desc(ticketEvents.id))
+    .limit(1)
+    .get();
+  return row === undefined ? null : (row.payload as unknown as QuestionBrief);
+}
+
+/** The `ticket.brief` event for `brief`. */
+const briefEvent = (brief: QuestionBrief): TicketEventInput => ({
+  type: 'ticket.brief',
+  payload: { ...brief },
+});
+
+/** What a brief is written from: its fields, and its boxes as `--box` values or as notes. */
+export interface BriefInput extends BriefFields {
+  /** `--box` values (`parseBoxes`), resolved against the ticket's body in the write. */
+  boxes?: readonly BoxArg[] | undefined;
+  /** Notes orch carries over by item text; they win over `boxes`. */
+  notes?: readonly BoxNote[] | undefined;
+}
+
+/** `input` as the brief of a ticket with `body`; a ValidationError when a box or `of` does not fit. */
+function resolveBrief(tx: Db, id: number, body: string, input: BriefInput): QuestionBrief {
+  const { boxes, notes, ...fields } = input;
+  const resolved = notes ?? boxNotes(body, boxes ?? []);
+  if (typeof resolved === 'string') throw new ValidationError(`${resolved}.`);
+  if (fields.of !== null) {
+    if (fields.of === id) throw new ValidationError('A ticket cannot duplicate itself.');
+    requireTickets(tx, [fields.of], 'of');
+  }
+  return { ...fields, boxes: [...resolved] };
+}
+
+/**
+ * Write (or replace) the brief of an open question: what it asks, what the person must do or the
+ * event it waits for, what is known of its boxes, and the recommended option. Refused for any
+ * other ticket. Writing it again is how a session records an event's evidence.
+ */
+export function setTicketBrief(
+  store: Store,
+  id: number,
+  input: BriefInput,
+  w: TicketWrite = {},
+): LinkedTicket {
+  return mutateTicket(store, id, w, (ticket, tx) => {
+    if (ticket.status !== 'open' || ticket.type !== 'question') {
+      throw new WorkflowError(
+        `Ticket ${ticketKey(id)} is ${ticket.status} and a ${ticket.type}; only an open question carries a brief. Nothing was changed.`,
+      );
+    }
+    return { patch: {}, events: [briefEvent(resolveBrief(tx, id, ticket.body, input))] };
+  });
+}
+
+/** The unticked boxes (numbered as `orch ticket split` numbers them) a question's brief records. */
+function assessedBoxes(tx: Db, ticket: Ticket) {
+  const open = briefBoxes(ticket.body, ticketBrief(tx, ticket)?.boxes ?? []).filter(
+    (b) => !b.ticked,
+  );
+  const numbers = (met: boolean) =>
+    open.flatMap((b) => (b.n !== null && (b.status === 'met') === met ? [b.n] : []));
+  return { met: numbers(true), rest: numbers(false) };
 }
 
 /** Every ticket with its links, by id. ponytail: loads the whole queue; page in SQL if it gets large. */
@@ -262,6 +346,8 @@ export interface CreateTicketInput extends TicketFields {
   filing?: string | null | undefined;
   /** The verification run an `orch` filing for an unreliable test came from, on `ticket.created`. */
   run?: number | undefined;
+  /** A question's brief, written with the ticket; refused for any other type. */
+  brief?: BriefInput | undefined;
 }
 
 export function createTicket(store: Store, input: CreateTicketInput): LinkedTicket {
@@ -323,6 +409,13 @@ function insertTicket(tx: Db, input: CreateTicketInput, ts: string): LinkedTicke
     input.actor ?? null,
     ts,
   );
+  if (input.brief !== undefined) {
+    if (row.type !== 'question') {
+      throw new ValidationError('Only a question carries a brief (--asks and its flags).');
+    }
+    const brief = resolveBrief(tx, row.id, row.body, input.brief);
+    appendTicketEvent(tx, row.id, briefEvent(brief), input.actor ?? null, ts);
+  }
   return { ...row, dependsOn, related };
 }
 
@@ -379,6 +472,8 @@ export interface EditTicketInput extends TicketFields {
   repoPath?: string | undefined;
   /** A finite number, or null to unrank (checked by ops/tickets.ts). */
   rank?: number | null | undefined;
+  /** Why, as a `ticket.note` in the same write: the answer that retypes a question. */
+  note?: string | undefined;
 }
 
 const CLASSIFICATION = ['type', 'area', 'effort', 'classified'] as const;
@@ -426,6 +521,8 @@ export function editTicket(
     const rank = changes(['rank'])['rank'];
     if (rank) events.push({ type: 'ticket.rank-changed', payload: rank });
     if (events.length === 0) throw new ValidationError('Nothing to change.');
+    const note = input.note?.trim();
+    if (note) events.push({ type: 'ticket.note', payload: { text: note } });
     return { patch: next, events };
   });
 }
@@ -473,6 +570,8 @@ export interface LifecycleInput extends TicketWrite {
   note?: string | undefined;
   /** `done` only: tick every unchecked box in the same transaction. */
   tickAll?: boolean | undefined;
+  /** `done` only: tick the unticked boxes the question's brief records as met. */
+  tickMet?: boolean | undefined;
 }
 
 /** Refuse marking `id` a duplicate of itself, of a missing ticket (NotFoundError), or of a duplicate. */
@@ -509,6 +608,18 @@ export function ticketLifecycle(
       if (action !== 'done') throw new ValidationError('tickAll goes with done only.');
       patch.body = tickBoxes(ticket.body, 'all');
     }
+    if (input.tickMet) {
+      if (action !== 'done' || input.tickAll) {
+        throw new ValidationError('tickMet goes with done only, and not with tickAll.');
+      }
+      const { met } = assessedBoxes(tx, ticket);
+      if (met.length === 0) {
+        throw new ValidationError(
+          `Ticket ${ticketKey(id)} has no unticked box its brief records as met, so there is nothing to tick. Nothing was changed.`,
+        );
+      }
+      patch.body = tickBoxes(ticket.body, met);
+    }
     if (action !== 'start' && action !== 'reopen') {
       const job = activeJobOf(tx, id);
       if (job !== null) {
@@ -540,29 +651,55 @@ export function ticketLifecycle(
   });
 }
 
-/** The follow-up ticket that takes `items` over from `ticket`, as a split files it. */
+/**
+ * The follow-up ticket that takes `items` over from `ticket`, as a split files it. One filed as a
+ * question (held, or split from a question) gets its brief in the same write: `needs` is the
+ * split's note, else the escalation's reason, else the source brief's, else a fixed sentence; it
+ * recommends retyping to the source's type (never `question`); box notes come from the escalation
+ * or the source brief by item text, with the source brief's event.
+ */
 function insertFollowUp(
   tx: Db,
   ticket: Ticket,
   items: readonly string[],
   prUrl: string | null,
-  input: Pick<SplitInput, 'hold' | 'area' | 'priority' | 'repo' | 'repoPath' | 'actor'>,
+  input: Pick<SplitInput, 'hold' | 'area' | 'priority' | 'repo' | 'repoPath' | 'actor' | 'note'>,
   ts: string,
+  escalation?: { reason: string | undefined; notes: readonly BoxNote[] },
 ): LinkedTicket {
+  const title = `Follow-up of ${ticketKey(ticket.id)}: ${ticket.title}`;
+  const type = input.hold ? 'question' : ticket.type;
+  const source = ticketBrief(tx, ticket);
+  const brief: BriefInput = {
+    asks: title,
+    needs:
+      said(input.note) ??
+      said(escalation?.reason) ??
+      said(source?.needs) ??
+      `Decide whether the boxes moved from ${ticketKey(ticket.id)} should be run: retype it to queue it, or drop it`,
+    waitsFor: source?.waitsFor ?? null,
+    recordedBy: source?.recordedBy ?? null,
+    notes: carryNotes(escalation?.notes ?? source?.boxes ?? [], items),
+    recommend: 'retype',
+    type: ticket.type === 'question' ? (source?.type ?? 'chore') : ticket.type,
+    of: null,
+  };
   return insertTicket(
     tx,
     {
-      title: `Follow-up of ${ticketKey(ticket.id)}: ${ticket.title}`,
+      title,
       repo: input.repo ?? ticket.repo,
       repoPath: input.repoPath ?? ticket.repoPath,
-      type: input.hold ? 'question' : ticket.type,
+      type,
       area: input.area ?? ticket.area,
       priority: input.priority ?? ticket.priority,
       body: followUpBody(ticket, prUrl, items),
       related: [ticket.id],
       actor: input.actor,
-      // orch writes the follow-up's text, whoever asked for the split.
-      origin: { origin: 'orch' },
+      // orch writes the follow-up's text, whoever asked for the split; the ticket it came from
+      // is its origin, so that ticket's job can show a held follow-up.
+      origin: { origin: 'orch', originTicket: ticket.id },
+      ...(type === 'question' ? { brief } : {}),
     },
     ts,
   );
@@ -579,6 +716,11 @@ export interface SplitInput extends TicketWrite {
   repo?: string | undefined;
   repoPath?: string | undefined;
   note?: string | undefined;
+  /**
+   * Also tick the unticked boxes the question's brief records as met. Refused when it records
+   * none, or when `boxes` names one of them. Without `boxes`, every other unticked box moves.
+   */
+  tickMet?: boolean | undefined;
 }
 
 /**
@@ -603,7 +745,18 @@ export function splitTicket(
           `Job ${job} is still working on ticket ${ticketKey(id)}; let it finish or cancel it first.`,
         );
       }
-      const { numbers, items } = pickBoxes(ticket.body, input.boxes);
+      const assessed: { met: number[]; rest?: number[] } = input.tickMet
+        ? assessedBoxes(tx, ticket)
+        : { met: [] };
+      const named = input.boxes?.filter((n) => assessed.met.includes(n)) ?? [];
+      if (input.tickMet && (assessed.met.length === 0 || named.length > 0)) {
+        throw new ValidationError(
+          assessed.met.length === 0
+            ? `Ticket ${ticketKey(id)} has no unticked box its brief records as met, so --tick-met has nothing to tick. Nothing was changed.`
+            : `Box ${named.join(', ')} of ticket ${ticketKey(id)} is recorded as met: it is ticked, not moved. Nothing was changed.`,
+        );
+      }
+      const { numbers, items } = pickBoxes(ticket.body, input.boxes ?? assessed.rest);
       const prUrl = ticketJobs(tx, id).findLast((j) => j.prUrl !== null)?.prUrl ?? null;
       const ts = now();
       const followUp = insertFollowUp(tx, ticket, items, prUrl, input, ts);
@@ -619,7 +772,9 @@ export function splitTicket(
         type: 'ticket.completed',
         payload: { from: ticket.status, to, followUp: followUp.id, prUrl, moved: items, note },
       };
-      const body = tickBoxes(ticket.body, numbers, ` (moved to ${key})`);
+      const body = tickBoxes(ticket.body, [...numbers, ...assessed.met], (n) =>
+        numbers.includes(n) ? ` (moved to ${key})` : '',
+      );
       applyTicket(
         tx,
         ticket,
@@ -754,6 +909,9 @@ export function blockFacts(db: Db, ticket: LinkedTicket | Ticket): Omit<BlockFac
       return { id: d, status: t.status, duplicateOf: t.duplicateOf };
     }),
     activeJob: activeJobOf(db, ticket.id),
+    ...(ticket.type === 'question'
+      ? { question: questionState(ticket, ticketBrief(db, ticket)).detail }
+      : {}),
   };
 }
 
@@ -888,6 +1046,8 @@ export function disposeTicketForCancel(
     notes: readonly BoxNote[];
     jobId: string;
     reason: string | undefined;
+    /** Why the job escalated (`job.blocked`): what a question made here asks of the person. */
+    escalated?: string | undefined;
     actor: string | null;
     ts: string;
   },
@@ -912,6 +1072,7 @@ export function disposeTicketForCancel(
   );
   let patch: Partial<Ticket>;
   let event: TicketEventInput;
+  const events: TicketEventInput[] = [];
   if (kind === 'drop') {
     const to = ticketTransition(ticket.status, 'drop');
     patch = { status: to };
@@ -923,6 +1084,25 @@ export function disposeTicketForCancel(
       type: 'ticket.reopened',
       payload: { ...base, to, type: { from: ticket.type, to: 'question' }, note: why },
     };
+    // The question says what it asks of the person, and recommends going back to what it was.
+    events.push(
+      briefEvent({
+        asks: ticket.title,
+        needs:
+          said(by.escalated) ??
+          said(by.reason) ??
+          `Decide what ticket ${key} becomes: job ${by.jobId} stopped on it and a person made it a question`,
+        waitsFor: null,
+        recordedBy: null,
+        boxes: carryNotes(
+          by.notes,
+          open.map((b) => b.item),
+        ),
+        recommend: 'retype',
+        type: ticket.type === 'question' ? 'chore' : ticket.type,
+        of: null,
+      }),
+    );
   } else if (kind === 'close') {
     if (open.length > 0 && met.length === 0) {
       throw new ValidationError(
@@ -952,6 +1132,7 @@ export function disposeTicketForCancel(
       null,
       { hold: kind === 'split:hold', actor: by.actor ?? undefined },
       by.ts,
+      { reason: by.escalated ?? by.reason, notes: by.notes },
     );
     const moved = `${String(items.length)} unticked box(es) moved to follow-up ${ticketKey(followUp.id)}`;
     // The met boxes are ticked already, so every box still unticked is one that moves.
@@ -968,7 +1149,7 @@ export function disposeTicketForCancel(
       },
     };
   }
-  applyTicket(tx, ticket, { duplicateOf: null, ...patch }, [event], by.actor, by.ts);
+  applyTicket(tx, ticket, { duplicateOf: null, ...patch }, [event, ...events], by.actor, by.ts);
 }
 
 /**

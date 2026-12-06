@@ -27,7 +27,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { Fragment, type ReactNode, useCallback, useId, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useId, useRef, useState } from 'react';
 
 import type {
   Area,
@@ -270,8 +270,25 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * The `?finish=` values: each opens one confirm of the "needs a person" section. Keep equal to
  * the `finish` keys of `FINISH_OPTIONS` in src/ops/tickets.ts, which writes the links.
  */
-export const FINISH_OPTIONS = ['split', 'close', 'rework'] as const;
+export const FINISH_OPTIONS = [
+  'split',
+  'close',
+  'rework',
+  // An open question's options (`QUESTION_OPTIONS` in src/core/question.ts).
+  'retype',
+  'close-met',
+  'split-met',
+  'drop',
+  'duplicate',
+] as const;
 export type FinishOption = (typeof FINISH_OPTIONS)[number];
+/** What a question can be answered into (`ANSWER_TYPES` in src/core/question.ts). */
+const ANSWER_TYPES = TYPES.filter((x) => x !== 'question');
+/** How a box status of a question's brief reads. */
+const BOX_WORDS: Record<string, string> = {
+  person: 'waiting on you',
+  event: 'waiting for an event',
+};
 
 /** The label of the second button a split option gets: the same confirm with "Hold for a person" ticked. */
 const HOLD_LABEL = 'Hold a follow-up for a person and close';
@@ -287,6 +304,14 @@ const FINISH_TEXT: Record<FinishOption, { title: (key: string) => string; confir
     confirm: 'Tick all and close',
   },
   rework: { title: (key) => `Rework ticket ${key}?`, confirm: 'Reopen for rework' },
+  retype: { title: (key) => `Answer question ${key}?`, confirm: 'Answer and queue it' },
+  'close-met': { title: (key) => `Close question ${key} as done?`, confirm: 'Close as done' },
+  'split-met': {
+    title: (key) => `Tick the met boxes of ${key} and split the rest?`,
+    confirm: 'Tick, split, and close',
+  },
+  drop: { title: (key) => `Drop question ${key}?`, confirm: 'Drop ticket' },
+  duplicate: { title: (key) => `Mark question ${key} a duplicate?`, confirm: 'Mark duplicate' },
 };
 
 /** What a merged ticket still needs: its unticked boxes, quoted, and the merged job's known gaps. */
@@ -347,6 +372,9 @@ export function TicketDetail({
   const detail = data?.detail ?? null;
   const history = data?.history ?? [];
   const [error, setError] = useState<string | null>(null);
+  // What a question option just did, announced once its region (and its button) is gone.
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   // Polls replace `detail` only; an open draft is its own state and is never touched by one.
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirm, setConfirm] = useState<'drop' | 'duplicate' | null>(null);
@@ -355,6 +383,8 @@ export function TicketDetail({
   // The follow-up as the split confirm has it; an empty field means "as this ticket".
   const [kept, setKept] = useState<readonly number[]>([]);
   const [hold, setHold] = useState(false);
+  // The retype confirm's type and answer; an empty type means the brief's (or chore).
+  const [answer, setAnswer] = useState({ type: '', note: '' });
   const [followUp, setFollowUp] = useState({ repo: '', area: '', priority: '' });
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
@@ -395,6 +425,7 @@ export function TicketDetail({
   const act = (body: { action: string } & Record<string, unknown>, revision = t.revision) => {
     setBusy(true);
     setError(null);
+    setOutcome(null);
     return ticketAction(id, { ...body, revision })
       .then(
         () => true,
@@ -480,9 +511,24 @@ export function TicketDetail({
   const left = detail.finish;
   const boxCount = left?.remaining.length ?? 0;
   const moved = (left?.remaining ?? []).flatMap((_, i) => (kept.includes(i + 1) ? [] : [i + 1]));
+  // A question's options, as the server derived them; its confirms post plain ticket actions.
+  const asked = t.questionOptions;
+  // What the open confirm's option ticks and leaves behind, as the server says it; no rule here.
+  const chosen = asked.find((o) => o.finish === finishing);
+  const metBoxes = chosen?.ticks?.length ?? 0;
+  const staying = chosen?.leaves ?? [];
+  const answerType = answer.type || (t.brief?.type ?? 'chore');
+  const duplicateTarget = duplicateOf.trim() || (t.brief?.of == null ? '' : String(t.brief.of));
   // A `?finish=` request this ticket cannot honour is dropped, so no later poll opens its confirm.
-  if (finishing !== null && left === null) setFinishing(null);
+  if (
+    finishing !== null &&
+    ![...detail.finishOptions, ...asked].some((o) => o.finish === finishing)
+  ) {
+    setFinishing(null);
+  }
   const openFinish = (option: FinishOption, held = false) => {
+    setAnswer({ type: '', note: '' });
+    setDuplicateOf('');
     setKept([]);
     setFollowUp({ repo: '', area: '', priority: '' });
     setHold(held);
@@ -491,6 +537,14 @@ export function TicketDetail({
   const confirmFinish = () => {
     const option = finishing;
     setFinishing(null);
+    // A question option that worked removes the region holding its button: say what happened and
+    // put focus on the title instead of letting it fall to the page.
+    const answered = (done: Promise<boolean>, said: string) =>
+      void done.then((ok) => {
+        if (!ok) return;
+        setOutcome(`Question ${key} ${said}.`);
+        titleRef.current?.focus();
+      });
     if (option === 'split') {
       const over = Object.fromEntries(Object.entries(followUp).filter(([, v]) => v !== ''));
       void act({ action: 'split', boxes: moved, hold, ...over });
@@ -500,6 +554,26 @@ export function TicketDetail({
         action: 'reopen',
         note: `rework: boxes left unticked after ${left?.jobId ?? 'the merge'}`,
       });
+    } else if (option === 'retype') {
+      const note = answer.note.trim();
+      answered(
+        act({ action: 'edit', type: answerType, ...(note ? { note } : {}) }),
+        `answered: it is now a ${answerType}`,
+      );
+    } else if (option === 'close-met') {
+      answered(
+        act({ action: 'done', ...(metBoxes > 0 ? { tickMet: true } : {}) }),
+        'closed as done',
+      );
+    } else if (option === 'split-met') {
+      answered(
+        act({ action: 'split', tickMet: true }),
+        'closed as done; its other boxes moved to a follow-up',
+      );
+    } else if (option === 'drop') answered(act({ action: 'drop' }), 'dropped');
+    else if (option === 'duplicate') {
+      setDuplicateOf('');
+      answered(act({ action: 'duplicate', of: duplicateTarget }), 'marked a duplicate');
     }
   };
 
@@ -579,7 +653,7 @@ export function TicketDetail({
           sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}
         >
           {back}
-          <Typography variant="h6" component="h1" sx={{ minWidth: 0 }}>
+          <Typography variant="h6" component="h1" ref={titleRef} tabIndex={-1} sx={{ minWidth: 0 }}>
             {t.title}
           </Typography>
           <Typography color="text.secondary">{key}</Typography>
@@ -632,6 +706,10 @@ export function TicketDetail({
           <Reasons reasons={t.blockedBy} />
         </Alert>
       )}
+      {/* Always present, so the line is announced when it arrives. */}
+      <Typography role="status" color="text.secondary">
+        {outcome}
+      </Typography>
       {error && (
         <Alert
           severity="error"
@@ -642,6 +720,67 @@ export function TicketDetail({
           }}
         >
           {error}
+        </Alert>
+      )}
+
+      {t.waits !== null && !draft && (
+        <Alert
+          severity={t.waits === 'person' ? 'warning' : 'info'}
+          role="region"
+          aria-label="Question"
+          sx={{ mt: 2 }}
+          data-testid="ticket-question"
+        >
+          <Typography sx={{ fontWeight: weight.semibold }}>
+            {t.waits === 'person'
+              ? 'This question waits on you.'
+              : `This question waits for an event: ${t.brief?.waitsFor ?? ''}`}
+          </Typography>
+          {t.brief === null ? (
+            <Typography data-testid="brief-missing">
+              No brief says what you must decide. Write one: <code>{t.briefHint}</code>
+            </Typography>
+          ) : (
+            <>
+              <Typography>Asked: {t.brief.asks}</Typography>
+              {t.brief.needs != null && <Typography>Needs: {t.brief.needs}</Typography>}
+              {t.brief.waitsFor != null && (
+                <Typography>
+                  Waits for: {t.brief.waitsFor}; evidence recorded by: {t.brief.recordedBy}
+                </Typography>
+              )}
+              <Box component="ul" sx={{ my: 0.5, pl: 3 }} aria-label="Boxes">
+                {t.brief.boxes.map((b, i) => (
+                  <li key={i}>
+                    [{BOX_WORDS[b.status] ?? b.status}] {b.item}
+                    {b.evidence === null ? '' : `: ${b.evidence}`}
+                  </li>
+                ))}
+              </Box>
+            </>
+          )}
+          <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, flexWrap: 'wrap' }}>
+            {asked.flatMap((o) => {
+              const option = o.finish;
+              return option === null
+                ? []
+                : [
+                    <Button
+                      key={option}
+                      variant={o.recommended ? 'contained' : 'outlined'}
+                      color="inherit"
+                      disabled={busy}
+                      title={o.command ?? undefined}
+                      onClick={() => {
+                        openFinish(option);
+                      }}
+                    >
+                      {o.label}
+                      {o.recommended ? ' (recommended)' : ''}
+                    </Button>,
+                  ];
+            })}
+          </Stack>
         </Alert>
       )}
 
@@ -1056,7 +1195,7 @@ export function TicketDetail({
       </Dialog>
 
       <Dialog
-        open={finishing !== null && left !== null}
+        open={finishing !== null}
         onClose={() => {
           setFinishing(null);
         }}
@@ -1157,6 +1296,81 @@ export function TicketDetail({
               the controller (orch start) or orch do {key} gives it a new job.
             </Typography>
           )}
+          {finishing === 'retype' && (
+            <Stack spacing={1.5}>
+              <Typography>
+                Changes the type, so the ticket stops being a question and joins the queue the
+                controller works. Your answer is kept in its history.
+              </Typography>
+              <Pick
+                label="Make it a"
+                value={answerType}
+                onChange={(type) => {
+                  setAnswer({ ...answer, type });
+                }}
+                options={ANSWER_TYPES}
+              />
+              <TextField
+                label="Answer (optional)"
+                value={answer.note}
+                onChange={(e) => {
+                  setAnswer({ ...answer, note: e.target.value });
+                }}
+                multiline
+                slotProps={{ inputLabel: { shrink: true } }}
+              />
+            </Stack>
+          )}
+          {finishing === 'close-met' && (
+            <>
+              <Typography>
+                {metBoxes > 0
+                  ? `Ticks the ${String(metBoxes)} box(es) the brief records as met and closes the ticket as done, in one write.`
+                  : 'Closes the ticket as done: it has no unticked box.'}
+              </Typography>
+              {metBoxes > 0 && staying.length > 0 && (
+                <>
+                  <Typography sx={{ mt: 1 }}>
+                    {String(staying.length)} box(es) stay unticked on the closed ticket and are not
+                    moved anywhere. To keep them as work, cancel and split the rest into a follow-up
+                    instead.
+                  </Typography>
+                  <Box component="ul" sx={{ my: 0.5, pl: 3 }} aria-label="Boxes left unticked">
+                    {staying.map((item, i) => (
+                      <li key={i}>{item}</li>
+                    ))}
+                  </Box>
+                </>
+              )}
+            </>
+          )}
+          {finishing === 'split-met' && (
+            <Typography>
+              Ticks the {String(metBoxes)} box(es) the brief records as met, moves every other
+              unticked box to a new follow-up question, and closes this ticket as done.
+            </Typography>
+          )}
+          {finishing === 'drop' && (
+            <Typography>
+              It leaves the queue as not to be done. Tickets that depend on it stay blocked until
+              that link is removed. Reopen brings it back.
+            </Typography>
+          )}
+          {finishing === 'duplicate' && (
+            <Stack spacing={1.5}>
+              <Typography>
+                It leaves the queue and points at the ticket it repeats. Reopen brings it back.
+              </Typography>
+              <TextField
+                label="Duplicate of (ticket id)"
+                value={duplicateTarget}
+                onChange={(e) => {
+                  setDuplicateOf(e.target.value);
+                }}
+                slotProps={{ inputLabel: { shrink: true } }}
+              />
+            </Stack>
+          )}
         </DialogContent>
         <DialogActions>
           <Button
@@ -1168,7 +1382,11 @@ export function TicketDetail({
           </Button>
           <Button
             variant="contained"
-            disabled={busy || (finishing === 'split' && moved.length === 0)}
+            disabled={
+              busy ||
+              (finishing === 'split' && moved.length === 0) ||
+              (finishing === 'duplicate' && !duplicateTarget)
+            }
             onClick={confirmFinish}
           >
             {finishing && FINISH_TEXT[finishing].confirm}

@@ -7,6 +7,7 @@ import { outOfOrderLine } from '../core/admission.ts';
 import { BASE_FAILING } from '../core/retake.ts';
 import { ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import type { MergedTicket, RunSummary, WaitingJob } from './run.ts';
+import { questionSections } from './tickets.ts';
 import type { TokenCounts } from '../server/types.ts';
 
 const NEEDS_YOU = ['needs-human', 'blocked', 'refused'];
@@ -99,6 +100,7 @@ export function formatSummary(s: RunSummary): string {
   for (const t of s.spent) {
     lines.push(`${ticketKey(t.ticketId)} attempted ${String(t.attempts)} times this session`);
   }
+  lines.push(...questionSections(s.questions));
   return lines.join('\n');
 }
 

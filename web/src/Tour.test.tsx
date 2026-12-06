@@ -89,6 +89,7 @@ const POPULATED: Record<string, unknown> = {
     build: { builtFrom: 'a', head: 'b', upstream: null, stale: true, message: REBUILD },
     waiting: [],
     parked: [],
+    questions: [],
   },
   '/api/home': {
     needs: [

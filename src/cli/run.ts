@@ -21,6 +21,7 @@ import {
   stopSession,
 } from '../ops/run.ts';
 import { formatSummary } from '../ops/run-report.ts';
+import { questionSections } from '../ops/tickets.ts';
 import { openStoreWithBackup } from '../ops/backup.ts';
 
 export const RUN_COMMANDS = ['start', 'do', 'stop', 'status', 'resume'] as const;
@@ -148,7 +149,8 @@ export function formatStatus(s: RunnerStatus): string {
       `waiting on  ${p.on.map(ticketKey).join(', ')}: ticket ${ticketKey(p.ticketId)} ` +
       `(job ${p.jobId}); no person needed`,
   );
-  return [...waiting, ...parked, ...lines].join('\n');
+  // Open questions of every repository, whatever the controllers are doing.
+  return [...waiting, ...parked, ...lines, ...questionSections(s.questions)].join('\n');
 }
 
 /**

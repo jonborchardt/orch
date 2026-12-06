@@ -86,6 +86,11 @@ function ticket(over: Partial<TicketView> & { id: number }): TicketView {
     blockedBy: [],
     activeJob: null,
     waitingOn: [],
+    waits: null,
+    brief: null,
+    briefMissing: false,
+    briefHint: null,
+    questionOptions: [],
     ...over,
   };
 }
@@ -141,6 +146,7 @@ const idle = (over: Partial<RunnerStatus> = {}): RunnerStatus => ({
   build: null,
   waiting: [],
   parked: [],
+  questions: [],
   ...over,
 });
 const controller = (over: Partial<ControllerStatus> = {}): ControllerStatus => ({
@@ -1949,5 +1955,236 @@ describe('finishing a merged ticket', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(stateOf(screen.getByTestId('ticket-header'))).not.toBe('done');
     expect(offered()).toEqual(FINISH);
+  });
+});
+
+describe('a question ticket', () => {
+  const option = (
+    finish: FinishOption['finish'],
+    label: string,
+    command: string,
+    recommended = false,
+  ): FinishOption => ({ finish, label, command, item: null, recommended });
+  const OPTIONS = [
+    option(
+      'retype',
+      'Answer: make it a chore',
+      'orch ticket edit 0021 --type chore --note <answer>',
+    ),
+    // What each ticks and leaves is the server's to say (`questionOptions`); the page only shows it.
+    {
+      ...option('close-met', 'Tick the met boxes and close', 'orch ticket done 0021 --tick-met'),
+      ticks: ['smoke test'],
+      leaves: ['sign-off'],
+    },
+    {
+      ...option(
+        'split-met',
+        'Tick the met boxes and split the rest into a follow-up',
+        'orch ticket split 0021 --boxes 2 --tick-met',
+        true,
+      ),
+      ticks: ['smoke test'],
+      leaves: [],
+    },
+    option('drop', 'Drop', 'orch ticket drop 0021'),
+    option('duplicate', 'Mark a duplicate', 'orch ticket duplicate 0021 --of <id>'),
+  ];
+  const asked = (): TicketView =>
+    ticket({
+      id: 21,
+      title: 'Ship the beta?',
+      type: 'question',
+      ready: false,
+      blockedBy: [{ kind: 'question', detail: 'waits on you: say yes or no' }],
+      waits: 'person',
+      brief: {
+        ticket: '0021',
+        title: 'Ship the beta?',
+        reason: null,
+        acceptance: [],
+        recommended: 2,
+        asks: 'Whether the beta ships this week',
+        needs: 'say yes or no',
+        waitsFor: null,
+        recordedBy: null,
+        type: null,
+        of: null,
+        boxes: [
+          { item: 'smoke test', ticked: false, n: 1, status: 'met', evidence: 'ran green' },
+          { item: 'sign-off', ticked: false, n: 2, status: 'person', evidence: 'yours to give' },
+        ],
+      },
+      questionOptions: OPTIONS,
+    });
+  const waiting = (): TicketView =>
+    ticket({
+      id: 22,
+      title: 'Adopt the new runner?',
+      type: 'question',
+      ready: false,
+      waits: 'event',
+      brief: {
+        ticket: '0022',
+        title: 'Adopt the new runner?',
+        reason: null,
+        acceptance: [],
+        recommended: 0,
+        asks: 'Whether to adopt it',
+        needs: null,
+        waitsFor: 'the vendor ships 2.0',
+        recordedBy: 'the next session',
+        boxes: [],
+      },
+      questionOptions: OPTIONS.slice(0, 1),
+    });
+  const seed = () => {
+    db.tickets = db.tickets.filter((t) => t.id < 21);
+    db.tickets.push(asked(), waiting());
+    db.posts = [];
+  };
+  beforeEach(seed);
+  const region = () => screen.findByRole('region', { name: 'Question' });
+
+  it('shows the brief, and each option is one button whose confirm posts that ticket action', async () => {
+    mount('#/tickets/21');
+    const brief = await region();
+    expect(brief).toHaveTextContent('This question waits on you.');
+    expect(brief).toHaveTextContent('Asked: Whether the beta ships this week');
+    expect(brief).toHaveTextContent('Needs: say yes or no');
+    expect(brief).toHaveTextContent('[met] smoke test: ran green');
+    expect(brief).toHaveTextContent('[waiting on you] sign-off: yours to give');
+    expect(within(brief).getAllByRole('button')).toHaveLength(5);
+    expect(
+      within(brief).getByRole('button', {
+        name: 'Tick the met boxes and split the rest into a follow-up (recommended)',
+      }),
+    ).toBeInTheDocument();
+    cleanup();
+
+    const cases: [string, string, string, Record<string, unknown>, string, (() => void)?][] = [
+      [
+        'Answer: make it a chore',
+        'Answer question 0021?',
+        'Answer and queue it',
+        { action: 'edit', type: 'chore', note: 'yes, ship it' },
+        'Question 0021 answered: it is now a chore.',
+        () => {
+          fireEvent.change(screen.getByLabelText('Answer (optional)'), {
+            target: { value: 'yes, ship it' },
+          });
+        },
+      ],
+      [
+        'Tick the met boxes and close',
+        'Close question 0021 as done?',
+        'Close as done',
+        { action: 'done', tickMet: true },
+        'Question 0021 closed as done.',
+      ],
+      [
+        'Tick the met boxes and split the rest into a follow-up (recommended)',
+        'Tick the met boxes of 0021 and split the rest?',
+        'Tick, split, and close',
+        { action: 'split', tickMet: true },
+        'Question 0021 closed as done; its other boxes moved to a follow-up.',
+      ],
+      ['Drop', 'Drop question 0021?', 'Drop ticket', { action: 'drop' }, 'Question 0021 dropped.'],
+      [
+        'Mark a duplicate',
+        'Mark question 0021 a duplicate?',
+        'Mark duplicate',
+        { action: 'duplicate', of: '1' },
+        'Question 0021 marked a duplicate.',
+        () => {
+          fireEvent.change(screen.getByLabelText('Duplicate of (ticket id)'), {
+            target: { value: '1' },
+          });
+        },
+      ],
+    ];
+    for (const [button, title, confirm, body, said, fill] of cases) {
+      seed();
+      mount('#/tickets/21');
+      fireEvent.click(within(await region()).getByRole('button', { name: button }));
+      const dialog = await screen.findByRole('dialog', { name: title });
+      // Opening the confirm posts nothing.
+      expect(db.posts, button).toEqual([]);
+      fill?.();
+      fireEvent.click(within(dialog).getByRole('button', { name: confirm }));
+      await waitFor(() => {
+        expect(db.posts, button).toHaveLength(1);
+      });
+      expect(lastPost()?.url).toBe('/api/tickets/21/actions');
+      expect(lastPost()?.body, button).toEqual({ ...body, revision: 1 });
+      // The option's button is gone with its region: the outcome is announced and focus is on
+      // the title, not the page.
+      await waitFor(() => {
+        expect(screen.getByRole('status'), button).toHaveTextContent(said);
+      });
+      expect(screen.getByRole('heading', { level: 1 }), button).toHaveFocus();
+      cleanup();
+    }
+  });
+
+  it('the close-met confirm shows what the server says it ticks and leaves, never its own count', async () => {
+    const t = db.tickets.find((x) => x.id === 21);
+    if (t) {
+      t.questionOptions = OPTIONS.map((o) =>
+        o.finish === 'close-met' ? { ...o, ticks: ['a', 'b'], leaves: ['only this one'] } : o,
+      );
+    }
+    mount('#/tickets/21?finish=close-met');
+    const dialog = await screen.findByRole('dialog', { name: 'Close question 0021 as done?' });
+    expect(dialog).toHaveTextContent('Ticks the 2 box(es) the brief records as met');
+    expect(dialog).toHaveTextContent('1 box(es) stay unticked');
+    const left = within(dialog).getByRole('list', { name: 'Boxes left unticked' });
+    expect(
+      within(left)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['only this one']);
+  });
+
+  it('a ?finish= link opens a question option, and a missing brief is flagged with its command', async () => {
+    mount('#/tickets/21?finish=close-met');
+    const dialog = await screen.findByRole('dialog', { name: 'Close question 0021 as done?' });
+    expect(dialog).toHaveTextContent('Ticks the 1 box(es) the brief records as met');
+    // What closing leaves behind is named, so it is not taken for the split.
+    expect(dialog).toHaveTextContent(
+      '1 box(es) stay unticked on the closed ticket and are not moved',
+    );
+    expect(within(dialog).getByRole('list', { name: 'Boxes left unticked' })).toHaveTextContent(
+      'sign-off',
+    );
+    expect(db.posts).toEqual([]);
+    cleanup();
+
+    const bare = db.tickets.find((t) => t.id === 21);
+    if (bare) {
+      Object.assign(bare, {
+        brief: null,
+        briefMissing: true,
+        briefHint: 'orch ticket brief 0021 --asks <text> --needs <text>',
+      });
+    }
+    mount('#/tickets/21');
+    expect(await screen.findByTestId('brief-missing')).toHaveTextContent(
+      'orch ticket brief 0021 --asks <text> --needs <text>',
+    );
+  });
+
+  it('lists questions waiting on you apart from those waiting on an event', async () => {
+    mount('#/tickets');
+    await table();
+    const you = screen.getByRole('region', { name: 'Questions waiting on you' });
+    expect(you).toHaveTextContent('Questions waiting on you (1)');
+    expect(you).toHaveTextContent('0021 Ship the beta?: say yes or no');
+    const event = screen.getByRole('region', { name: 'Questions waiting on an event' });
+    expect(event).toHaveTextContent('Questions waiting on an event (1)');
+    expect(event).toHaveTextContent(
+      '0022 Adopt the new runner?: waits for the vendor ships 2.0; evidence recorded by: the next session',
+    );
+    expect(you).not.toHaveTextContent('0022');
   });
 });

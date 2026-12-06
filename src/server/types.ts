@@ -473,7 +473,7 @@ export interface Brief {
   boxes: BriefBox[];
   /** Why the job stopped, as the escalation recorded it. */
   reason: string | null;
-  /** The index of the recommended choice: always the first. */
+  /** The index of the recommended choice: always the first. For a question, of its options. */
   recommended: number;
   /**
    * The job's acceptance items, one line each with its state (`acceptanceLines`), so an
@@ -481,6 +481,18 @@ export interface Brief {
    * the job has none.
    */
   acceptance: string[];
+  /**
+   * A question ticket's brief only (`TicketView.brief`, decision
+   * 2026-12-05-question-tickets-carry-a-brief): what it asks, what the person must do or decide,
+   * the event it waits for and who records its evidence, the type its retype option makes it,
+   * and the ticket its duplicate option points at.
+   */
+  asks?: string;
+  needs?: string | null;
+  waitsFor?: string | null;
+  recordedBy?: string | null;
+  type?: 'bug' | 'feature' | 'chore' | null;
+  of?: number | null;
 }
 
 export interface ActionResponse {

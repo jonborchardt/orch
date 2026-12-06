@@ -44,6 +44,8 @@ Hard rules:
   `chore` is ready, its priority capped at the job's ticket's and at P2; a `feature`, the job's
   sixth and later tickets (five per job), and one three agent filings deep are held as a
   `question` for a person. File a ticket the job must wait on as `bug` or `chore`.
+  A question you file on purpose (`--type question`) takes `--asks <what it asks>` and
+  `--needs <what the person must decide>`, or `--waits-for <event> --recorded-by <who>`.
 - Acceptance items. When the coordinator's prompt lists acceptance items (evidence a person
   accepts before the merge), produce each one after your last commit, into
   `<artifactDir>/acceptance/<id>/` (the one other place you write in the artifact directory),
