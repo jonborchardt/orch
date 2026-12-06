@@ -148,11 +148,13 @@ function Chain({ boxes }: { boxes: BoxSpec[] }) {
       {boxes.slice(1).map((b, i) => {
         const from = boxes[i];
         const y = b.y + b.h / 2;
+        // A dashed edge breaks under an arrow tip, so stop short of it.
+        const x = b.dashed ? b.x - 4 : b.x;
         return (
           from && (
             <g key={said(b)}>
-              <Line from={[from.x + from.w, y]} to={[b.x, y]} />
-              <Arrow x={b.x} y={y} />
+              <Line from={[from.x + from.w, y]} to={[x, y]} />
+              <Arrow x={x} y={y} />
             </g>
           )
         );
@@ -927,7 +929,9 @@ const SECTIONS: { title: string; body: ReactNode }[] = [
       <>
         <Lead>
           Many tools write code with AI agents. Where they differ most is what stops a wrong change
-          from being merged.
+          from being merged. Branch protection is a GitHub rule that blocks a merge until checks
+          pass and a person approves; review bots comment on a pull request; merge queues test each
+          change on the latest base before merging it.
         </Lead>
         <Differs />
         <Points>

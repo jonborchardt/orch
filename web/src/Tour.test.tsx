@@ -749,6 +749,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
       'All merged tickets. 7 tickets.',
       'Median 1h 30m, P90 30h 0m',
       '12 tickets delivered by a merge of the exact commit orch verified',
+      'Merges made before verification are not counted.',
       'All recorded jobs. 7 of 8 stage visits.',
       'All recorded reviews. 9 reviews.',
       'confirmed by a fix. All 2 reviewer role and model pairs',
@@ -830,6 +831,7 @@ describe('Tour: Results so far (ticket 0349)', () => {
       expect(main.textContent).toContain(
         '0 tickets delivered by a merge of the exact commit orch verified',
       );
+      expect(main.textContent).toContain('Merges made before verification are not counted.');
       for (const dated of REVIEWED) expect(main.textContent).toContain(dated);
       expect(main.textContent).not.toContain('All 0');
       expect(main.textContent).not.toMatch(/NaN|undefined|null/);

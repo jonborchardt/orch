@@ -533,13 +533,14 @@ function Evidence({ delivered }: { delivered: number }) {
   return (
     <Box
       component="ul"
-      sx={{ listStyle: 'none', mt: 3, mb: 0, pl: 0, '& li': { display: 'flex', gap: 1.5, mb: 1 } }}
+      role="list"
+      sx={{ listStyle: 'none', mt: 3, mb: 0, pl: 0, '& li': { display: 'flex', gap: 1, mb: 1 } }}
     >
       <li>
         <Icon name="merge" />
         <span>
           {plural(delivered, 'ticket')} delivered by a merge of the exact commit orch verified, in
-          this machine&apos;s whole record.
+          this machine&apos;s whole record. Merges made before verification are not counted.
         </span>
       </li>
       {REVIEWED.map(([icon, text]) => (
