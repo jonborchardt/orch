@@ -20,13 +20,10 @@ export const ACCEPTANCE_KINDS = [
 ] as const;
 export type AcceptanceKind = (typeof ACCEPTANCE_KINDS)[number];
 
-export const ACCEPTANCE_STATES = ['missing', 'pending', 'accepted', 'rejected', 'stale'] as const;
-export type AcceptanceState = (typeof ACCEPTANCE_STATES)[number];
+export type AcceptanceState = 'missing' | 'pending' | 'accepted' | 'rejected' | 'stale';
 
 export const ACCEPTANCE_HEADING = 'Acceptance items';
-/** The merge refusal and controller code while an item is not accepted. */
-export const AWAITING_ACCEPTANCE = 'awaiting-acceptance';
-export const INSTRUCTION_MAX = 300;
+const INSTRUCTION_MAX = 300;
 /** Most items a job's sessions may propose. */
 export const MAX_PROPOSALS = 10;
 /** Largest registered acceptance file. */
@@ -58,11 +55,10 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // The same characters notices strip (`stripControl` in flake.ts): an instruction is shown as one line.
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-export const TRANSCRIPT_FILE = 'transcript.md';
+const TRANSCRIPT_FILE = 'transcript.md';
 export const ANSWER_FILE = 'answer.md';
 export const ANSWER_HEADINGS = ['Proposed answer', 'Evidence'] as const;
 export const isImage = (name: string): boolean => IMAGE.test(name);
-export const isVideo = (name: string): boolean => VIDEO.test(name);
 
 /** Why `spec` is not a well-formed item, or null. The ticket parser and `propose` share it. */
 export function itemProblem(spec: {

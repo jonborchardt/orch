@@ -218,7 +218,7 @@ export function acceptanceDiff(store: Store, id: string, itemId: string): Accept
 }
 
 /** Longest note or answer: both, with the instruction, fit one notice (`NOTICE_MAX`). */
-export const NOTE_MAX = 700;
+const NOTE_MAX = 700;
 
 export interface DecideInput {
   item: string;
