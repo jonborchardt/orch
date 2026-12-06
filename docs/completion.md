@@ -181,9 +181,7 @@ Ticket 0296. This section judges observed behaviour against the eight dimensions
 no criterion and sets no threshold.
 
 - **Period:** from `2026-11-29T22:30:00Z` (the `--until` of every baseline above, so no job is
-  counted twice) to **T = `2026-12-06T15:58:00Z`**. The period is short (about seven days) and
-  includes the time the roadmap's own tickets were still landing; a period starting after the
-  roadmap finished (2026-12-06) would have covered a few hours and almost no sessions.
+  counted twice) to **T = `2026-12-06T15:58:00Z`**, about seven days, short.
 - **Verdict rule:** `met` only when every absolute part of the intended outcome holds and every
   threshold-dependent part has an accepted threshold that holds; `not met` when an absolute or an
   accepted threshold fails; otherwise `not yet observable`. A proposed threshold is printed next to
@@ -259,9 +257,7 @@ Verdict: not yet observable
     job-1cb4a55b (0331, on 0333, then 0334 and 0335), job-74bd7cf1 (0335, on 0334 and 0336).
   - ticket-open 3 (merged, a box left unchecked): job-d1c8cd5f (0253), job-74550136 (0358),
     job-6d52099d (0364).
-  - orch-rebuilt 2: job-33281dce (0363), job-805a5415 (0375), the rebuild ends above.
-- Deferred work taken again: the 3 waiting jobs continued with no `job.resumed` event once their
-  tickets landed and merged (0319 at 2026-12-01T04:05:28Z, 0335 at 06:45:43Z, 0331 at 07:38:33Z).
+  - orch-rebuilt 2: the rebuild ends above, not caused by a ticket.
 - At 2026-12-06T16:11:00Z: 0 orch tickets ready; 32 mortal-doctrine tickets ready and 5 blocked
   (3 on open dependencies, 2 questions). No mortal-doctrine controller has run since its session
   ended on a person's `orch stop next` at 2026-12-01T09:34:07Z.
@@ -311,8 +307,7 @@ Verdict: met
 Verdict: not yet observable
 
 - Corrective tickets per 100 merged jobs (`correctives`), period: confirmed **0 of 89** (0.0),
-  confirmed or inferred **5 of 89** (5.6); by type: bug 3 of 21, chore 1 of 22, feature 2 of 46
-  (confirmed or inferred). First reading, not a threshold (`--until 2026-11-29T22:30:00Z`):
+  confirmed or inferred **5 of 89** (5.6). First reading, not a threshold (`--until 2026-11-29T22:30:00Z`):
   confirmed 0 of 236 (0.0), confirmed or inferred 7 of 236 (3.0).
 - Regression evidence for the 21 bug fixes in D: orch's policy sets `verification.regression` from
   0270's merge (2026-11-30T22:08:17Z). Every orch bug fix merged after it has a `passed` regression
@@ -324,7 +319,6 @@ Verdict: not yet observable
   removed, folded into `it.each` over both session kinds), 0278 (`it.skip` strings in test
   fixtures, no test skipped), 0316 (a case removed for a retired invariant), 0270 ("Unknown", its
   merge base was not available).
-- The Agents section's reviewer escapes are a dashboard view, not read here.
 - What would have to happen: the user sets a threshold for the corrective rate from a first
   baseline (none is set), so the period's rate can be judged against the first reading.
 
@@ -340,9 +334,7 @@ Verdict: not yet observable
   - base integrations 88, 1.2 minutes: 0.99 per ticket (baseline 197, 1.01);
   - re-verifications after a base move 85, 6.3 hours: 0.96 (baseline 185, 0.95);
   - repeat visits 171, 51.9 hours: 1.92 (baseline 370, 1.90);
-  - discarded jobs 1, 6.2 seconds: 0.01 (baseline 14, 0.07);
-  - failed verification runs 40 of 264, 36 flaky (baseline 85 of 583, 40 flaky);
-  - interventions 7, 7 with a source: 0.08 (baseline 56, 0.29).
+  - discarded jobs 1, 6.2 seconds: 0.01 (baseline 14, 0.07).
 - What would have to happen: the user accepts (or sets) a throughput threshold; until then the
   measured rate, which is below the proposed 1.0, is a reading and not a verdict.
 
