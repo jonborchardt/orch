@@ -177,7 +177,7 @@ function Questions({ tickets }: { tickets: readonly TicketSummary[] }) {
                 {t.brief === null
                   ? `no brief (${t.briefHint ?? ''})`
                   : t.waits === 'event'
-                    ? `waits for ${t.brief.waitsFor ?? ''}; evidence recorded by: ${t.brief.recordedBy ?? ''}`
+                    ? `waits for ${t.brief.waitsFor ?? ''}; evidence recorded by: ${t.brief.recordedBy ?? 'nobody named'}`
                     : (t.brief.needs ?? t.brief.asks)}
               </Typography>
             ))}

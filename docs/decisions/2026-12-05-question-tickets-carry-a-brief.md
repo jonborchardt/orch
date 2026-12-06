@@ -22,13 +22,34 @@ question brief reuses the 0374 brief and choice model instead of building a seco
    the needs-human `question` answer (`disposeTicketForCancel`), and an agent's filing held as a
    question (`agentFiling`, applied in `addTicket`). Escalation notes are carried by item text,
    `cannot` becoming `person`.
-4. _Options extend the finish list._ `questionOptions` in `src/core/question.ts` is the one pure
-   rule: five kinds in a fixed order (`retype`, `close-met`, `split-met`, `drop`, `duplicate`),
-   new values of `FinishOption.finish` beside `split`, `close`, and `rework`, shown with the
-   same line format, the same `?finish=` confirm on the ticket page, and one command each. Every
-   option is an existing ticket operation: `edit` (which gains `--note`), `done` and `split`
-   (which gain `--tick-met`), `drop`, `duplicate`. Nothing new completes a ticket.
-5. _Who it waits on._ `questionState` decides: an event when the brief names one and no unticked
+4. _Options share the finish model, in a list of their own._ `questionOptions` in
+   `src/core/question.ts` is the one pure rule: five kinds in a fixed order (`retype`,
+   `close-met`, `split-met`, `drop`, `duplicate`), new values of `FinishOption.finish` beside
+   `split`, `close`, and `rework`, shown with the same line format (`optionLine`), the same
+   `?finish=` confirm on the ticket page, and one command each. Every option is an existing
+   ticket operation: `edit` (which gains `--note`), `done` and `split` (which gain
+   `--tick-met`), `drop`, `duplicate`. Nothing new completes a ticket.
+
+   The list is deliberately separate from `finishOptions` (`TicketView.questionOptions`, not a
+   branch inside `finishOptions`), which departs from the ticket's spec ("extend
+   `finishOptions`, do not add a parallel list"). `finishOptions` is derived in `ops/` from a
+   merged job (`ticketFinish`: its remaining boxes and post-merge steps) and exists only on the
+   ticket detail of an in-progress ticket; a question's options are derived from the ticket's
+   body and brief alone, for an open ticket with no job, and every list row carries them
+   (`orch status`, the reports, the queue view), where no `TicketFinish` is read. They also
+   must be pure in `core/` so `questionState` decides the options and who the question waits
+   on together. One function with a question branch would be two unrelated rules behind one
+   name, each ignoring the other's input. What is shared is what a reader sees: the
+   `FinishOption` type, the line format, and the confirm.
+
+5. _Recommendation._ The brief's `recommend` when that option is offered; otherwise `close-met`
+   when no unticked box is short of met, else `retype`. Closing is never recommended for a
+   question with no brief or one that waits on an event, not even when the brief records it:
+   then `retype` is. This departs from the spec's default ("(b) when every unticked box is
+   recorded met, or there is none"), which made "Close as done" the recommended answer to a
+   bare question and to one whose event had not happened, where nothing says it is answered.
+   The option stays offered; only the recommendation moves.
+6. _Who it waits on._ `questionState` decides: an event when the brief names one and no unticked
    box is `person`; otherwise the person, which includes a question with no brief. The
    `question` block reason says so, and `orch status`, the end-of-session report, the status
    mail, `orch ticket blocked`, and the Tickets view list the two groups apart.
@@ -38,6 +59,9 @@ question brief reuses the 0374 brief and choice model instead of building a seco
 - The five kinds do not reuse `close` and `split`: those confirms tick every box, or move every
   unticked one, for a merged ticket. `close-met` and `split-met` tick only the boxes the brief
   records as met, so the same word would do two things.
+- `close-met` is offered while other boxes are not met, and leaves them unticked on the closed
+  ticket, moved nowhere. Its label says how many and its confirm names them, so it is not taken
+  for `split-met`.
 - `orch status` lists every open question of every repository, from the ticket store, whatever
   the controllers are doing; the end-of-session report lists those in the session's scope. A
   question has no job thread, so "status mail" is the mail of the job that left the question:

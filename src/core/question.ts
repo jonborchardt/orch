@@ -109,13 +109,15 @@ export interface QuestionOption {
  * The options of open question `id`, in the fixed order, exactly one recommended. Retype, drop,
  * and duplicate always; close-met when an unticked box is recorded met or none is unticked;
  * split-met when unticked boxes are both met and not. The brief's `recommend` wins when that
- * option is offered; else close-met when no unticked box is short of met, else retype. A box
- * with no note is not met.
+ * option is offered; else close-met when no unticked box is short of met, else retype. Closing
+ * is never recommended for a question with no brief or one that waits on an event (`waits`):
+ * nothing says it is answered, so retype is. A box with no note is not met.
  */
 export function questionOptions(
   id: number,
   boxes: readonly BriefBox[],
   brief: Pick<QuestionBrief, 'recommend' | 'type' | 'of'> | null,
+  waits: 'person' | 'event' = 'person',
 ): QuestionOption[] {
   const key = ticketKey(id);
   const open = boxes.filter((b) => !b.ticked);
@@ -132,7 +134,13 @@ export function questionOptions(
   ];
   if (open.length === 0) all.push(['close-met', 'Close as done', `orch ticket done ${key}`]);
   else if (met.length > 0) {
-    all.push(['close-met', 'Tick the met boxes and close', `orch ticket done ${key} --tick-met`]);
+    // Said in the label, so this cannot be taken for the split: the other boxes go nowhere.
+    const left = rest.length === 0 ? '' : `, leaving ${String(rest.length)} unticked`;
+    all.push([
+      'close-met',
+      `Tick the met boxes and close${left}`,
+      `orch ticket done ${key} --tick-met`,
+    ]);
   }
   if (met.length > 0 && rest.length > 0) {
     all.push([
@@ -145,8 +153,11 @@ export function questionOptions(
     ['drop', 'Drop', `orch ticket drop ${key}`],
     ['duplicate', 'Mark a duplicate', `orch ticket duplicate ${key} --of ${of}`],
   );
-  const asked = all.some(([kind]) => kind === brief?.recommend) ? brief?.recommend : undefined;
-  const recommended = asked ?? (rest.length === 0 ? 'close-met' : 'retype');
+  const closable = brief !== null && waits === 'person';
+  const offered = (kind: QuestionOptionKind | null | undefined) =>
+    all.some(([k]) => k === kind) && (closable || kind !== 'close-met');
+  const asked = offered(brief?.recommend) ? brief?.recommend : undefined;
+  const recommended = asked ?? (closable && rest.length === 0 ? 'close-met' : 'retype');
   return all.map(([finish, label, command]) => ({
     finish,
     label,
@@ -183,6 +194,6 @@ export function questionState(
     boxes,
     waits,
     detail: waits === 'event' ? `waits for ${event ?? ''}` : `waits on you: ${needs}`,
-    options: questionOptions(ticket.id, boxes, brief),
+    options: questionOptions(ticket.id, boxes, brief, waits),
   };
 }

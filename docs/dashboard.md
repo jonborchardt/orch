@@ -952,7 +952,7 @@ event, what it asks and needs, each box with its status and evidence, and one bu
 the recommended one marked. Each button opens a confirm and only its Confirm posts, the same
 ticket action the option's command runs: **Answer: make it a `<type>`** posts `edit` with the
 chosen type and the answer as `note`; **Tick the met boxes and close** posts `done` with
-`tickMet`; **Tick the met boxes and split the rest into a follow-up** posts `split` with
+`tickMet` (its confirm names the boxes that stay unticked and are not moved); **Tick the met boxes and split the rest into a follow-up** posts `split` with
 `tickMet`; **Drop** posts `drop`; **Mark a duplicate** asks for the ticket and posts `duplicate`.
 `#/tickets/<id>?finish=retype|close-met|split-met|drop|duplicate` opens that confirm. A question
 with no brief says so and shows the `orch ticket brief` command; the dashboard has no form to

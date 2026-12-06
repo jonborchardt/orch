@@ -2109,6 +2109,13 @@ describe('a question ticket', () => {
     mount('#/tickets/21?finish=close-met');
     const dialog = await screen.findByRole('dialog', { name: 'Close question 0021 as done?' });
     expect(dialog).toHaveTextContent('Ticks the 1 box(es) the brief records as met');
+    // What closing leaves behind is named, so it is not taken for the split.
+    expect(dialog).toHaveTextContent(
+      '1 box(es) stay unticked on the closed ticket and are not moved',
+    );
+    expect(within(dialog).getByRole('list', { name: 'Boxes left unticked' })).toHaveTextContent(
+      'sign-off',
+    );
     expect(db.posts).toEqual([]);
     cleanup();
 

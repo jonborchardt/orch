@@ -97,6 +97,7 @@ describe('the pure rules (AC5)', () => {
     const o = options('- [ ] a\n- [ ] b\n', [note('a', 'met'), note('b', 'met')]);
     expect(kinds(o)).toEqual(['retype', 'close-met', 'drop', 'duplicate']);
     expect(best(o)).toEqual(['close-met']);
+    expect(o[1]?.label).toBe('Tick the met boxes and close');
     expect(o[1]?.command).toBe('orch ticket done 0007 --tick-met');
   });
 
@@ -104,6 +105,8 @@ describe('the pure rules (AC5)', () => {
     const o = options('- [ ] a\n- [ ] b\n- [ ] c\n', [note('a', 'met'), note('c', 'person')]);
     expect(kinds(o)).toEqual(['retype', 'close-met', 'split-met', 'drop', 'duplicate']);
     expect(best(o)).toEqual(['retype']);
+    // Closing says what it leaves behind; with every box met (above) it says nothing more.
+    expect(o[1]?.label).toBe('Tick the met boxes and close, leaving 2 unticked');
     // A box nobody assessed is not met: it moves with the one waiting on the person.
     expect(o[2]?.command).toBe('orch ticket split 0007 --boxes 2,3 --tick-met');
   });
@@ -119,6 +122,30 @@ describe('the pure rules (AC5)', () => {
     expect(best(options(body, [], { recommend: 'drop' }))).toEqual(['drop']);
     expect(best(options(body, [], { recommend: 'split-met' }))).toEqual(['retype']);
     expect(best(options('- [x] a\n', [], { recommend: 'split-met' }))).toEqual(['close-met']);
+  });
+
+  it('closing is never recommended with no brief or while the question waits on an event', () => {
+    const best = (t: { id: number; body: string }, b: QuestionBrief | null) =>
+      questionState(t, b)
+        .options.filter((x) => x.recommended)
+        .map((x) => x.finish);
+    const event = { needs: null, waitsFor: 'the vendor ships', recordedBy: 'a session' };
+    // No unticked box, where a briefed question waiting on the person recommends closing.
+    for (const body of ['', '- [x] a\n']) {
+      const t = { id: 7, body };
+      expect(best(t, fields())).toEqual(['close-met']);
+      expect(best(t, null)).toEqual(['retype']);
+      expect(best(t, fields(event))).toEqual(['retype']);
+      // Not even when the brief asks for it; another recorded option still wins.
+      expect(best(t, fields({ ...event, recommend: 'close-met' }))).toEqual(['retype']);
+      expect(best(t, fields({ ...event, recommend: 'drop' }))).toEqual(['drop']);
+      // Closing stays offered: only the recommendation moves.
+      expect(questionState(t, null).options.map((x) => x.finish)).toContain('close-met');
+    }
+    // Every box met, but the event has not been recorded as happened.
+    const met = { id: 7, body: '- [ ] a\n' };
+    expect(best(met, fields({ ...event, boxes: [note('a', 'met')] }))).toEqual(['retype']);
+    expect(best(met, fields({ boxes: [note('a', 'met')] }))).toEqual(['close-met']);
   });
 
   it('the retype and duplicate commands name the recorded type and ticket, else chore and <id>', () => {
@@ -225,7 +252,7 @@ describe('orch ticket brief and show (AC1)', () => {
     const options = text.slice(at + 1, text.indexOf('', at));
     expect(options).toEqual([
       '  Answer: make it a feature: http://127.0.0.1:4777/#/tickets/0001?finish=retype (or orch ticket edit 0001 --type feature --note <answer>)',
-      '  Tick the met boxes and close: http://127.0.0.1:4777/#/tickets/0001?finish=close-met (or orch ticket done 0001 --tick-met)',
+      '  Tick the met boxes and close, leaving 2 unticked: http://127.0.0.1:4777/#/tickets/0001?finish=close-met (or orch ticket done 0001 --tick-met)',
       '  Tick the met boxes and split the rest into a follow-up (recommended): http://127.0.0.1:4777/#/tickets/0001?finish=split-met (or orch ticket split 0001 --boxes 2,3 --tick-met)',
       '  Drop: http://127.0.0.1:4777/#/tickets/0001?finish=drop (or orch ticket drop 0001)',
       '  Mark a duplicate: http://127.0.0.1:4777/#/tickets/0001?finish=duplicate (or orch ticket duplicate 0001 --of <id>)',

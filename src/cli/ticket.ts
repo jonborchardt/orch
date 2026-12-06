@@ -18,6 +18,7 @@ import {
   addTicketArea,
   addTicketAsset,
   causeList,
+  eventLine,
   jobsOfTicket,
   listTickets,
   showTicket,
@@ -401,7 +402,7 @@ export function formatTicketList(list: TicketList, groups = false): string {
     for (const t of asked) {
       const what =
         waits === 'event'
-          ? `waits for ${t.brief?.waitsFor ?? ''}; evidence recorded by: ${t.brief?.recordedBy ?? 'nobody named'}`
+          ? eventLine(t.brief)
           : (t.brief?.needs ?? t.briefHint ?? 'see orch ticket show');
       out.push(`${t.key} ${t.title}: ${what}`);
     }

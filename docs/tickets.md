@@ -295,9 +295,13 @@ event's evidence, what is known of each box, and the recommended option. It is t
   | `duplicate` | always                                               | `orch ticket duplicate <id> --of <id>`                                 |
 
   The brief's `--recommend` is the recommended one when it is offered; otherwise `close-met` when
-  no unticked box is short of met, else `retype`. `--tick-met` ticks only the boxes the brief
-  records as met: `done --tick-met` is refused when there is none, `split --tick-met` when there
-  is none or `--boxes` names one. `edit --note` records the answer as a note in the same write.
+  no unticked box is short of met, else `retype`. Closing is never the recommended one for a
+  question with no brief or one that waits on an event, whatever the brief records: `retype` is.
+  `--tick-met` ticks only the boxes the brief records as met: `done --tick-met` is refused when
+  there is none, `split --tick-met` when there is none or `--boxes` names one. `close-met` leaves
+  the other unticked boxes unticked on the closed ticket and moves them nowhere; its label says
+  how many ("Tick the met boxes and close, leaving 2 unticked") and its confirm on the ticket
+  page names them. `edit --note` records the answer as a note in the same write.
 
 - **Where it shows.** `orch ticket show` leads with it (`Asked:`, `Needs:`, `Boxes:`, `Options:`,
   each option with its `#/tickets/<id>?finish=<option>` link and its command) and `--json`

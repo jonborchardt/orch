@@ -129,15 +129,21 @@ function finishNeeded(store: Store, job: Job): Needed | null {
  * (`questionLines`): its own ticket turned into one, and those naming the job or its ticket as
  * their origin (a held follow-up, a filing held as a question).
  */
-function questionsOf(store: Store, job: Job): { keys: string[]; lines: string[] } {
+function questionsOf(store: Store, job: Job): { waits: string[]; lines: string[] } {
   const mine = listTickets(store, { status: 'open', type: 'question' }).tickets.filter(
     (t) =>
       t.originJob === job.id ||
       (job.ticketId !== null && (t.id === job.ticketId || t.originTicket === job.ticketId)),
   );
+  // Who each waits on, as its brief says (`t.waits`): never "a person" for one waiting on an event.
+  const waits = mine.map((t) =>
+    t.waits === 'event'
+      ? `${t.key} waits for an event: ${t.brief?.waitsFor ?? ''}`
+      : `${t.key} waits for a person`,
+  );
   return {
-    keys: mine.map((t) => t.key),
-    lines: mine.flatMap((t) => [`Question ${t.key} waits for a person:`, ...questionLines(t)]),
+    waits,
+    lines: mine.flatMap((t, i) => [`Question ${waits[i] ?? ''}:`, ...questionLines(t)]),
   };
 }
 
@@ -147,10 +153,9 @@ function safeNeededOf(store: Store, job: Job): Needed | null {
   try {
     needed = neededOf(store, job);
     const asked = questionsOf(store, job);
-    if (asked.keys.length === 0) return needed;
+    if (asked.waits.length === 0) return needed;
     return {
-      summary:
-        needed?.summary ?? `Question ticket ${asked.keys.join(', ')} waits for a person's decision`,
+      summary: needed?.summary ?? `Question ticket ${asked.waits.join('; ')}`,
       detail: needed?.detail ?? null,
       next: needed?.next ?? [],
       lead: [...(needed?.lead ?? []), ...asked.lines],

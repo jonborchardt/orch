@@ -508,7 +508,10 @@ export function TicketDetail({
   const moved = (left?.remaining ?? []).flatMap((_, i) => (kept.includes(i + 1) ? [] : [i + 1]));
   // A question's options, as the server derived them; its confirms post plain ticket actions.
   const asked = t.questionOptions;
-  const metBoxes = (t.brief?.boxes ?? []).filter((b) => !b.ticked && b.status === 'met').length;
+  const openBoxes = (t.brief?.boxes ?? []).filter((b) => !b.ticked);
+  const metBoxes = openBoxes.filter((b) => b.status === 'met').length;
+  // What close-met leaves behind: unticked, not moved to a follow-up (that is split-met).
+  const staying = openBoxes.filter((b) => b.status !== 'met');
   const answerType = answer.type || (t.brief?.type ?? 'chore');
   const duplicateTarget = duplicateOf.trim() || (t.brief?.of == null ? '' : String(t.brief.of));
   // A `?finish=` request this ticket cannot honour is dropped, so no later poll opens its confirm.
@@ -1282,11 +1285,27 @@ export function TicketDetail({
             </Stack>
           )}
           {finishing === 'close-met' && (
-            <Typography>
-              {metBoxes > 0
-                ? `Ticks the ${String(metBoxes)} box(es) the brief records as met and closes the ticket as done, in one write.`
-                : 'Closes the ticket as done: it has no unticked box.'}
-            </Typography>
+            <>
+              <Typography>
+                {metBoxes > 0
+                  ? `Ticks the ${String(metBoxes)} box(es) the brief records as met and closes the ticket as done, in one write.`
+                  : 'Closes the ticket as done: it has no unticked box.'}
+              </Typography>
+              {metBoxes > 0 && staying.length > 0 && (
+                <>
+                  <Typography sx={{ mt: 1 }}>
+                    {String(staying.length)} box(es) stay unticked on the closed ticket and are not
+                    moved anywhere. To keep them as work, cancel and split the rest into a follow-up
+                    instead.
+                  </Typography>
+                  <Box component="ul" sx={{ my: 0.5, pl: 3 }} aria-label="Boxes left unticked">
+                    {staying.map((b) => (
+                      <li key={b.n}>{b.item}</li>
+                    ))}
+                  </Box>
+                </>
+              )}
+            </>
           )}
           {finishing === 'split-met' && (
             <Typography>

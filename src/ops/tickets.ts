@@ -609,6 +609,11 @@ function optionLine(key: string, o: FinishOption): string {
     : `${o.label}${o.recommended ? ' (recommended)' : ''}: http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or ${o.command ?? ''})`;
 }
 
+/** The event a question waits for and who records its evidence, as every text surface says it. */
+export function eventLine(b: { waitsFor?: string | null; recordedBy?: string | null } | null) {
+  return `waits for ${b?.waitsFor ?? ''}; evidence recorded by: ${b?.recordedBy ?? 'nobody named'}`;
+}
+
 /** How a box status reads in a question's brief. */
 const BOX_WORDS: Record<string, string> = {
   person: 'waiting on you',
@@ -680,10 +685,7 @@ export function questionSections(questions: readonly TicketSummary[]): string[] 
     ...(person.length === 0 ? [] : ['', `Questions waiting on you (${String(person.length)})`]),
     ...person.flatMap((q) => [name(q), ...questionLines(q).map((l) => `     ${l}`)]),
     ...(event.length === 0 ? [] : ['', `Questions waiting on an event (${String(event.length)})`]),
-    ...event.map(
-      (q) =>
-        `${name(q)}: waits for ${q.brief?.waitsFor ?? ''}; evidence recorded by: ${q.brief?.recordedBy ?? 'nobody named'}`,
-    ),
+    ...event.map((q) => `${name(q)}: ${eventLine(q.brief)}`),
   ];
 }
 
