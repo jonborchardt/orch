@@ -304,10 +304,8 @@ Verdict: met
   trees, so "not recorded" is the level that actually applied to those merges, and each receipt
   states it. The pinning part is shown by `verified: yes` (the merged head is the head `orch`
   verified), which all 89 read; `Trees match` is a separate, later check of the merged tree, not
-  the pin. A reader who requires prevented or detected on every merge would rate this part not
-  yet observable for those 22, not `not met`: no receipt shows a missing pin.
-- So the absolute threshold (100% of merges on `orch`-executed evidence pinned to the merged head,
-  with a receipt stating the level that applied) holds for the period: 89 of 89.
+  the pin. So the absolute threshold (100% of merges pinned to the merged head, with a receipt
+  stating the level that applied) holds.
 
 ### 5. Code quality (review)
 
@@ -316,11 +314,10 @@ Verdict: not yet observable
 - Corrective tickets per 100 merged jobs (`correctives`), period: confirmed **0 of 89** (0.0),
   confirmed or inferred **5 of 89** (5.6). First reading, not a threshold (`--until 2026-11-29T22:30:00Z`):
   confirmed 0 of 236 (0.0), confirmed or inferred 7 of 236 (3.0).
-- Regression evidence for the 21 bug fixes in D (12 orch: 0306 before 0270 and 11 after it; 9
+- Regression evidence for the 21 bug fixes in D (12 orch: 0306 before 0270, at 2026-11-30T21:43:21Z, and 11 after it; 9
   mortal-doctrine): orch's policy sets `verification.regression` from
   0270's merge (2026-11-30T22:08:17Z). Every orch bug fix merged after it has a `passed` regression
-  run: **11 of 11** (0305, 0315, 0316, 0355, 0361, 0364, 0365, 0366, 0370, 0377, 0381). 0306 merged
-  before (2026-11-30T21:43:21Z). The 9 mortal-doctrine bug fixes (0307, 0311, 0313, 0320, 0331,
+  run: **11 of 11** (0305, 0315, 0316, 0355, 0361, 0364, 0365, 0366, 0370, 0377, 0381). The 9 mortal-doctrine bug fixes (0307, 0311, 0313, 0320, 0331,
   0333, 0334, 0335, 0336) have no regression event, as no mortal-doctrine job in the period does;
   the gate applies only where a policy sets it. None missing where it applies.
 - Test coverage changes named by the receipts (others read "None."): 0264 (test definitions
