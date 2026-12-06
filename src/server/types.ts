@@ -36,6 +36,13 @@ export type {
   TicketView,
 } from '../ops/tickets.ts';
 export type { TicketEvent } from '../storage/schema.ts';
+export type {
+  AcceptanceDiff,
+  AcceptanceFileView,
+  AcceptanceItemView,
+  AcceptanceView,
+} from '../ops/acceptance.ts';
+import type { AcceptanceView } from '../ops/acceptance.ts';
 
 /**
  * Execution state, distinct from the workflow stage. `running` means the status is running AND
@@ -218,6 +225,11 @@ export interface BoardRow {
    * `sharedWith` names other jobs failing the same test. A label, never a blocker.
    */
   flake: Flake | null;
+  /**
+   * How many acceptance items a completed job's merge still waits for (`awaitingMerge`); 0 for
+   * every other job.
+   */
+  awaitingAcceptance: number;
 }
 
 /**
@@ -274,6 +286,11 @@ export interface JobDetailView {
    * `sharedWith` names other jobs failing the same test. A label, never a blocker.
    */
   flake: Flake | null;
+  /**
+   * The job's acceptance items with their states, files, and decisions (`acceptanceView`); null
+   * for a job without items. Merge stays refused while `awaiting` is above 0.
+   */
+  acceptance: AcceptanceView | null;
   /** Where the PR stands in delivery, from recorded fields (`prPhase`). */
   prPhase: PrPhase;
   /** Dashboard actions the workflow allows in this state (the server re-checks on POST). */
@@ -430,6 +447,11 @@ export interface ActionRequest {
   choice?: number;
   /** `edit-spec` only: the new spec.md text. */
   content?: string;
+  /** `accept-item` and `reject-item`: the item id and the digest its card showed. */
+  item?: string;
+  digest?: string;
+  /** `reject-item` of a question: the person's own answer. */
+  answer?: string;
 }
 
 export interface ChoiceView extends Choice {
@@ -453,6 +475,12 @@ export interface Brief {
   reason: string | null;
   /** The index of the recommended choice: always the first. */
   recommended: number;
+  /**
+   * The job's acceptance items, one line each with its state (`acceptanceLines`), so an
+   * escalation over an item that could not be produced shows which one is missing; empty when
+   * the job has none.
+   */
+  acceptance: string[];
 }
 
 export interface ActionResponse {
@@ -744,11 +772,12 @@ export interface HealthView {
 /** One thing that waits for a person, on Home's Needs you list (ticket 0258). */
 export interface NeedsItem {
   /**
-   * `needs-human`: a job waits on a choice. `person-merge`: a completed job's PR only a person may
+   * `needs-human`: a job waits on a choice. `awaiting-acceptance`: a completed job's PR waits for
+   * a person to accept its acceptance items (the href opens the panel). `person-merge`: a completed job's PR only a person may
    * merge. `accept-policy`: a job's changed factory.json waits to be accepted. `ticket`: an
    * in-progress ticket no job is working on.
    */
-  kind: 'needs-human' | 'person-merge' | 'accept-policy' | 'ticket';
+  kind: 'needs-human' | 'awaiting-acceptance' | 'person-merge' | 'accept-policy' | 'ticket';
   repo: string;
   /** The job id, or the ticket's zero-padded key. */
   ref: string;

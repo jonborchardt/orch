@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { type AcceptanceEntry, awaitingText, unaccepted } from '../core/acceptance.ts';
 import { CI_MAX_SESSION_POLLS, waitSeconds } from '../core/ci.ts';
 import { ValidationError } from '../core/errors.ts';
 import {
@@ -55,6 +56,7 @@ import { validateArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
 import {
+  acceptanceEntries,
   claimJob,
   createJob,
   type CreateJobInput,
@@ -202,6 +204,15 @@ export interface Plan {
   blockedReason?: string | null;
   /** The unfinished tickets the job waits on (`waitingOn`); empty when it does not wait. */
   waitingOn: number[];
+  /**
+   * The job's acceptance items (the ticket's, then proposed ones): what a person must accept
+   * before the merge, each with its state for the worktree HEAD (for the verified head once the
+   * job is completed) and where its files go. Empty for a job without items.
+   */
+  acceptance: Pick<
+    AcceptanceEntry,
+    'id' | 'kind' | 'instruction' | 'target' | 'source' | 'state' | 'expected'
+  >[];
   /** Outside events for the session, read before acting on the step. */
   notices: Notice[];
   /** Command that acknowledges the posted messages shown; null when none or the job is finished. */
@@ -561,6 +572,19 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
     notices,
     noticeAck,
     waitingOn: waitingOn(store.db, job),
+    acceptance: acceptanceEntries(
+      store.db,
+      job,
+      job.stage === 'completed' ? undefined : (worktree?.head ?? null),
+    ).map(({ id: item, kind, instruction, target, source, state, expected }) => ({
+      id: item,
+      kind,
+      instruction,
+      target,
+      source,
+      state,
+      expected,
+    })),
   };
 
   if (job.status === 'cancelled') {
@@ -586,6 +610,12 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
             `manual close-out, not a CI verdict; the PR was not marked ready. ${merge}`
           : `PR delivered (${job.prUrl ?? 'no URL'}) with required checks ${job.ciStatus ?? 'unobserved'} ` +
             `for ${job.ciHead?.slice(0, 7) ?? 'no commit'}. ${readyLine(detail.events)} ${merge}`;
+    const left = job.prState === 'merged' ? [] : unaccepted(plan.acceptance);
+    if (left.length > 0) {
+      plan.reason +=
+        ` ${awaitingText(left)}: the merge is refused until a person accepts each ` +
+        `(the dashboard's panel, or orch job accept ${id} <item>).`;
+    }
     plan.commands = [`orch gh pr status ${id}`];
     return plan;
   }
@@ -668,6 +698,18 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
   const add = (p: string, replace = false) =>
     `orch job artifact add ${id} ${p}${replace ? ' --replace' : ''}${tok}`;
   const complete = `orch job transition ${id} complete${tok}`;
+  // What a person must accept before the merge: said where it is built, done where it is delivered.
+  const items = plan.acceptance;
+  const itemList = items
+    .map((i) => `${i.id} ${i.kind}${i.target === null ? '' : ` ${i.target}`} ("${i.instruction}")`)
+    .join('; ');
+  if (items.length > 0 && job.stage === 'build') {
+    notes.push(
+      `A person accepts ${String(items.length)} acceptance item(s) before the merge: ${itemList}. Build so ` +
+        `each can be produced; the pr stage writes and registers their files. An unanticipated ` +
+        `visible change or open question is proposed with orch job acceptance propose ${id} --kind <kind> --instruction "<one line>"${tok}.`,
+    );
+  }
   const taskFor = (kind: Role['kind'], artifact: string) => {
     const r = roles.find((x) => x.kind === kind);
     return r ? [{ role: r.name, agent: r.agent, model: r.model, artifact }] : [];
@@ -874,7 +916,18 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
           ? ' pr.md is already registered: bring it up to date (its Review section) before ' +
             'artifact add --replace; it is final once the stage completes.'
           : '') +
-        (job.prUrl ? ` The existing PR ${job.prUrl} is updated, never duplicated.` : '');
+        (job.prUrl ? ` The existing PR ${job.prUrl} is updated, never duplicated.` : '') +
+        (items.length > 0
+          ? ` Acceptance items, each produced for this exact HEAD before completing (a person accepts them ` +
+            `before the merge): ${items.map((i) => `${i.id} ${i.kind} is ${i.state}, files ${i.expected.join(' and ')}`).join('; ')}. ` +
+            `After the last commit, write each item's files under the artifact directory and register every ` +
+            `one again (--replace when it was registered at an earlier commit), unchanged files included. ` +
+            `When an item cannot be produced, escalate with the item and the reason instead of completing.`
+          : '');
+      const produce = items.map(
+        (i) =>
+          `orch job artifact add ${id} acceptance/${i.id}/<file>${tok}   # ${i.kind}: ${i.instruction} (each file; --replace when registered before)`,
+      );
       plan.commands = [
         ...start,
         ...(behind > 0
@@ -887,6 +940,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
         `orch gh push ${id}${tok}`,
         `orch gh pr create ${id} --body-file "${join(detail.artifactDir, 'pr.md')}"${tok}`,
         add('pr.md', has('pr.md')),
+        ...produce,
         complete,
         `orch factory next ${id}`,
       ];

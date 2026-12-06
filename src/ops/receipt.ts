@@ -6,6 +6,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import {
+  ACCEPTANCE_EVENTS,
+  type AcceptanceDecision,
+  type AcceptanceEntry,
+  decisionsOf,
+} from '../core/acceptance.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { type DrawnModels, drawnModelsOf } from '../core/roles.ts';
 import {
@@ -20,7 +26,7 @@ import type { MergeAssurance } from '../core/workflow.ts';
 import { changesBetween } from '../git/worktree.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
-import { listReviews, mergeEvidence, recordedMerge } from '../storage/jobs.ts';
+import { acceptanceEntries, listReviews, mergeEvidence, recordedMerge } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { listChecks, listRuns } from '../storage/verification.ts';
 import { mergedHead } from './merge-view.ts';
@@ -54,6 +60,15 @@ export interface Receipt {
    */
   coverage: { item: string; reason: string | null }[] | null;
   decisions: string[];
+  /**
+   * The job's acceptance items with their state at the merged head (the verified head before a
+   * merge), and every decision a person recorded on them, oldest first; null for a job without
+   * items. An item not `accepted` on a merged job was merged past, on GitHub.
+   */
+  acceptance: {
+    items: Pick<AcceptanceEntry, 'id' | 'kind' | 'instruction' | 'state'>[];
+    decisions: AcceptanceDecision[];
+  } | null;
   /** The recorded merge evidence; a field an older event did not record is null. */
   merge: {
     head: string | null;
@@ -142,6 +157,8 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   const evidence = job.prState === 'merged' ? mergeEvidence(store.db, job.id) : null;
   const mergeCommit = str(evidence?.['mergeCommit']);
   const rec = mergeCommit ? recordedMerge(store.db, job.id, mergeCommit) : null;
+  const merged = job.prState === 'merged' ? mergedHead(store, job.id) : null;
+  const items = acceptanceEntries(store.db, job, merged ?? verifiedHead);
   return {
     jobId: job.id,
     verifiedHead,
@@ -171,10 +188,22 @@ export function buildReceipt(store: Store, job: Job): Receipt {
     sensitive,
     coverage,
     decisions: decisions(store, job.id),
+    acceptance:
+      items.length === 0
+        ? null
+        : {
+            items: items.map(({ id, kind, instruction, state }) => ({
+              id,
+              kind,
+              instruction,
+              state,
+            })),
+            decisions: decisionsOf(eventsOfTypes(store.db, job.id, ACCEPTANCE_EVENTS)),
+          },
     merge:
       job.prState === 'merged'
         ? {
-            head: mergedHead(store, job.id),
+            head: merged,
             mergeCommit,
             verified: rec?.verified ?? null,
             verifiedHead: str(evidence?.['verifiedHead']),
@@ -278,6 +307,28 @@ export function receiptMarkdown(r: Receipt): string {
     '',
     ...(r.decisions.length ? r.decisions.map((d) => `- ${d}`) : ['None.']),
     '',
+    ...(r.acceptance === null
+      ? []
+      : [
+          '### Acceptance',
+          '',
+          ...r.acceptance.items.map(
+            (i) => `- ${i.id} (${i.kind}) ${i.state} at this head: ${i.instruction}`,
+          ),
+          '',
+          ...(r.acceptance.decisions.length
+            ? r.acceptance.decisions.map((d) => {
+                const kind = r.acceptance?.items.find((i) => i.id === d.item)?.kind ?? '?';
+                return (
+                  `- ${d.item} (${kind}) ${d.decision}ed by ${d.actor ?? 'unknown'} at ${d.at}: ` +
+                  `evidence ${code(d.digest.slice(0, 12))}, head ${code(d.head?.slice(0, 7) ?? null)}` +
+                  (d.answer === null ? '' : `; own answer: ${d.answer}`) +
+                  (d.note === null ? '' : `; note: ${d.note}`)
+                );
+              })
+            : ['No decision recorded.']),
+          '',
+        ]),
     '### Merge',
     '',
     merge,

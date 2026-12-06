@@ -1118,6 +1118,7 @@ describe('mergeDecision: workflow changes need a human', () => {
     baseContained: true,
     baseReopens: { expected: 0, external: 0 },
     baseMove: 'external' as const,
+    unaccepted: [],
   };
 
   it('blocks changesWorkflows without byHuman, after head-changed and before not-authorized', () => {
@@ -1203,6 +1204,7 @@ describe('mergeDecision: the verified head must contain the current base', () =>
     baseContained: true as boolean | null,
     baseReopens: { expected: 0, external: 0 },
     baseMove: 'external' as BaseMoveKind,
+    unaccepted: [],
   };
   const moved = { ...facts, baseContained: false };
 
@@ -1394,6 +1396,7 @@ describe('personMergeStep: merge refusals only a person can lift', () => {
     const person = MERGE_BLOCKS.filter((code) => personMergeStep(code, 'job-1', '0001') !== null);
     expect([...person].sort()).toEqual(
       [
+        'awaiting-acceptance',
         'head-changed',
         'not-authorized',
         'pr-closed',

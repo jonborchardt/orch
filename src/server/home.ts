@@ -3,6 +3,7 @@
  * repository, and one row per known repository. Display only; every rule is an existing one in
  * `ops/` or `core/`, and nothing here writes.
  */
+import { awaitingStep, awaitingText, unaccepted } from '../core/acceptance.ts';
 import { ROLES, poolFor } from '../core/roles.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { personMergeStep, TERMINAL_STATUSES } from '../core/workflow.ts';
@@ -15,7 +16,7 @@ import { runnerSlots } from '../ops/runner-state.ts';
 import { finishOptions, listTickets, ticketFinish } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsByJob, latestEventsByJob } from '../storage/events.ts';
-import { listJobs } from '../storage/jobs.ts';
+import { acceptanceEntries, listJobs } from '../storage/jobs.ts';
 import { listRuns } from '../storage/verification.ts';
 import { board } from './api.ts';
 import type { HomeView, NeedsItem, RepoRow, ReposOverview } from './types.ts';
@@ -24,7 +25,7 @@ const jobHref = (id: string) => `#/jobs/${id}`;
 
 /**
  * Home's Needs you list, in this order, each job once: needs-human jobs with their choices,
- * completed jobs whose PR only a person may merge, jobs waiting on an accepted policy, then
+ * completed jobs whose acceptance items wait for a person, completed jobs whose PR only a person may merge, jobs waiting on an accepted policy, then
  * in-progress tickets no job is working on.
  */
 export function home(store: Store, dashboardStale: boolean): HomeView {
@@ -52,6 +53,17 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
 
   const rows = new Map(board(store).map((r) => [r.id, r]));
   const completed = jobs.filter((j) => j.status === 'completed' && j.prState !== 'merged');
+  // From the items' own state, so it shows whether or not a controller ever stopped on the job.
+  for (const j of completed) {
+    const left = unaccepted(acceptanceEntries(store.db, j, j.ciHead));
+    if (left.length === 0 || j.supersededBy !== null) continue;
+    item({
+      kind: 'awaiting-acceptance',
+      ...base(j),
+      href: `${jobHref(j.id)}?panel=acceptance`,
+      text: `${awaitingText(left)}: ${awaitingStep(left)}; the merge waits until then.`,
+    });
+  }
   const stops = latestEventsByJob(
     store.db,
     completed.map((j) => j.id),

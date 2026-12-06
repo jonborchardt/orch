@@ -57,6 +57,7 @@ import { repoCheckout } from './repo.ts';
 import { terminalAt } from './stats.ts';
 import { ghCwd, observePr, retriggerCi } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
+import { acceptanceLines, acceptanceView, acceptItem, rejectItem } from './acceptance.ts';
 import { addArtifact } from './gates.ts';
 import {
   completionFor,
@@ -95,6 +96,8 @@ export const DASHBOARD_ACTIONS = [
   'fix-conflicts',
   'answer',
   'edit-spec',
+  'accept-item',
+  'reject-item',
 ] as const;
 export type DashboardAction = (typeof DASHBOARD_ACTIONS)[number];
 export const DASHBOARD_SESSION = 'dashboard';
@@ -270,6 +273,7 @@ export function needsHuman(
       boxes: b.boxes,
       reason: b.reason,
       recommended: 0,
+      acceptance: acceptanceLines(acceptanceView(store, job)),
     },
   };
 }
@@ -333,6 +337,8 @@ export function briefLines(jobId: string, view: NeedsHuman): string[] {
       (b) => `  [${b.status}] ${b.item}${b.evidence === null ? '' : `: ${b.evidence}`}`,
     ),
     `Why: ${brief.reason ?? 'no reason was recorded'}`,
+    ...(brief.acceptance.length === 0 ? [] : ['Acceptance items:']),
+    ...brief.acceptance.map((l) => `  ${l}`),
     'Choices:',
     ...choiceLinks(jobId, view).map((c) => `  ${choiceLine(c)}`),
   ];
@@ -349,6 +355,12 @@ export interface ActionInput {
   choice?: number | undefined;
   /** For `edit-spec`: the new spec.md text. */
   content?: string | undefined;
+  /** For `accept-item` and `reject-item`: the acceptance item's id. */
+  item?: string | undefined;
+  /** For `accept-item` and `reject-item`: the digest the person was shown. */
+  digest?: string | undefined;
+  /** For `reject-item` of a question: the person's own answer. */
+  answer?: string | undefined;
 }
 
 /** Job row minus the credential; the only shape that leaves the process. */
@@ -790,7 +802,39 @@ function fixConflicts(store: Store, before: Job, force: boolean | undefined): Ac
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function dashboardAction(store: Store, id: string, input: ActionInput): ActionResult {
+  if (input.action === 'accept-item' || input.action === 'reject-item') {
+    return decideItem(store, id, input);
+  }
   return input.action === 'answer' ? answer(store, id, input) : runAction(store, id, input);
+}
+
+/**
+ * The acceptance panel's Accept and Reject (`ops/acceptance.ts`), as the dashboard: an accept
+ * only records the decision; a reject also returns the job to build, in a short lease.
+ */
+function decideItem(store: Store, id: string, input: ActionInput): ActionResult {
+  if (input.item === undefined || input.digest === undefined) {
+    throw new ValidationError(`${input.action} needs the item and the digest it was shown with.`);
+  }
+  const decide = {
+    item: input.item,
+    digest: input.digest,
+    note: input.reason,
+    answer: input.answer,
+    session: DASHBOARD_SESSION,
+    source: 'dashboard',
+    force: input.force,
+  } as const;
+  if (input.action === 'accept-item') {
+    const r = acceptItem(store, id, decide);
+    return { job: withoutToken(r.job), message: r.message };
+  }
+  const r = rejectItem(store, id, decide);
+  return {
+    job: withoutToken(r.job),
+    message: `${r.message} ${capital(afterAction(store, r.job))}.`,
+    resumeCommand: continueCommand(r.job),
+  };
 }
 
 /**

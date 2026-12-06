@@ -5,6 +5,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
 
+import { ACCEPTANCE_EVENTS, awaitingMerge, isAcceptancePath } from '../core/acceptance.ts';
 import { SPEC_REVIEW_PATH } from '../core/artifact-rules.ts';
 import { UsageError, ValidationError } from '../core/errors.ts';
 import {
@@ -47,6 +48,7 @@ import {
   needsHuman,
   withoutToken,
 } from '../ops/actions.ts';
+import { acceptanceView } from '../ops/acceptance.ts';
 import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView } from '../ops/merge-view.ts';
@@ -144,6 +146,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
   const mergeRecorded = mergeRecordedFor(store.db, ids);
   const flakes = currentFlakes(store);
   const runsOf = latestRunsByJob(store.db, ids);
+  const acceptanceOfJob = eventsByJob(store.db, ids, ACCEPTANCE_EVENTS);
   // Supersession stays within one repository, so the filtered list already holds both ends.
   const predecessors = new Map<string, string[]>();
   for (const j of jobs) {
@@ -207,6 +210,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
       ci,
       progress: progressOf(job, evidence.events, artifacts),
       flake: flakes.get(job.id) ?? null,
+      awaitingAcceptance: awaitingMerge(job, acceptanceOfJob.get(job.id) ?? [], artifacts).length,
     };
   });
 }
@@ -1046,7 +1050,8 @@ export function detail(store: Store, id: string): JobDetailView {
   const events = listEvents(store.db, id, TIMELINE_EVENTS);
   const contents: Record<string, string> = {};
   for (const a of artifacts) {
-    if (a.bytes > INLINE_LIMIT) continue;
+    // Acceptance files may be binary; the panel reads them from their own route.
+    if (a.bytes > INLINE_LIMIT || isAcceptancePath(a.path)) continue;
     try {
       contents[a.path] = artifactContent(store, id, a.path);
     } catch {
@@ -1139,6 +1144,7 @@ export function detail(store: Store, id: string): JobDetailView {
     resumeCommand: `orch factory resume ${id} --session <name>`,
     supersedes: predecessorsOf(store.db, id).map((j) => j.id),
     merge: mergeView(store, job, plan?.worktree ?? null),
+    acceptance: acceptanceView(store, job),
   };
 }
 
@@ -1190,7 +1196,17 @@ function vscodeLink(dir: string): string {
 
 /** Validate an action request body from the network before it reaches the domain layer. */
 export function parseAction(body: unknown): ActionRequest & { to?: Stage } {
-  const b = objectBody(body, ['action', 'reason', 'force', 'to', 'choice', 'content']);
+  const b = objectBody(body, [
+    'action',
+    'reason',
+    'force',
+    'to',
+    'choice',
+    'content',
+    'item',
+    'digest',
+    'answer',
+  ]);
   const action = b['action'];
   if (typeof action !== 'string' || !DASHBOARD_ACTIONS.includes(action as DashboardAction)) {
     throw new ValidationError(`action must be one of ${DASHBOARD_ACTIONS.join(', ')}`);
@@ -1229,6 +1245,22 @@ export function parseAction(body: unknown): ActionRequest & { to?: Stage } {
   if (content !== undefined) {
     if (typeof content !== 'string') throw new ValidationError('content must be a string');
     out.content = content;
+  }
+  // The acceptance panel's answers: the item, the digest it was shown with, a question's own answer.
+  const decides = action === 'accept-item' || action === 'reject-item';
+  for (const key of ['item', 'digest', 'answer'] as const) {
+    const value = b[key];
+    if (value === undefined) continue;
+    if (!decides || (key === 'answer' && action !== 'reject-item')) {
+      throw new ValidationError(`${key} does not go with action ${action}`);
+    }
+    if (typeof value !== 'string' || value === '' || value.length > 1000) {
+      throw new ValidationError(`${key} must be a non-empty string of at most 1000 characters`);
+    }
+    out[key] = value;
+  }
+  if (decides && (out.item === undefined || out.digest === undefined)) {
+    throw new ValidationError(`item and digest are required with action ${action}`);
   }
   return out;
 }
@@ -1294,6 +1326,9 @@ export function act(store: Store, id: string, body: unknown): ActionResponse {
     to: req.to,
     choice: req.choice,
     content: req.content,
+    item: req.item,
+    digest: req.digest,
+    answer: req.answer,
   });
   return r.resumeCommand
     ? { job: r.job, message: r.message, resumeCommand: r.resumeCommand }

@@ -88,6 +88,7 @@ function row(over: Partial<BoardRow>): BoardRow {
     ci: noCi(),
     progress: progress(1, 'current', 'Build'),
     flake: null,
+    awaitingAcceptance: 0,
     ...over,
   };
 }
@@ -268,6 +269,7 @@ function detail(over: Partial<JobDetailView> = {}): JobDetailView {
     supersedes: [],
     flake: null,
     merge: null,
+    acceptance: null,
     ...over,
   };
 }
@@ -3604,6 +3606,60 @@ describe('PR phase, Merge, and Refresh PR', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Merged');
     });
     expect(posts(f)).toEqual([{ action: 'merge', force: true }]);
+  });
+
+  it('Merge is disabled with the items that await acceptance, and ?panel=acceptance opens the panel', async () => {
+    mockFetch();
+    const waiting = '1 item awaits acceptance (a1 missing)';
+    const acceptance: JobDetailView['acceptance'] = {
+      jobId: 'job-00000003',
+      head,
+      awaiting: 1,
+      waiting,
+      step: 'a1 is not produced for this head yet: the job must produce it, and there is nothing to accept until then',
+      open: true,
+      items: [
+        {
+          id: 'a1',
+          kind: 'screenshot',
+          target: null,
+          instruction: 'Accept the empty state',
+          source: 'ticket',
+          state: 'missing',
+          digest: null,
+          files: [],
+          decision: null,
+          expected: ['acceptance/a1/<name>.png'],
+          diff: false,
+        },
+      ],
+    };
+    data.detail = readyDetail({ acceptance });
+    window.location.hash = '#/jobs/job-00000003?panel=acceptance';
+    mount();
+    // The mail's link is the job page, with the panel on it.
+    await screen.findByRole('heading', { name: 'Gamma blocked' });
+    const panel = screen.getByRole('region', { name: 'Awaiting your acceptance' });
+    expect(
+      within(panel).getByRole('article', { name: 'a1: Accept the empty state' }),
+    ).toBeVisible();
+    const merge = screen.getByRole('button', { name: 'Merge' });
+    expect(merge).toBeDisabled();
+    // A missing item has no Accept: the text says who produces it, not "accept".
+    expect(merge).toHaveAccessibleDescription(
+      `${waiting}: a1 is not produced for this head yet: the job must produce it, and there is nothing to accept until then.`,
+    );
+    expect(screen.getByTestId('merge-awaiting')).toHaveTextContent(waiting);
+    cleanup();
+
+    // Every item accepted: Merge is enabled as before, and the panel stays as the record.
+    data.detail = readyDetail({
+      acceptance: { ...acceptance, awaiting: 0, waiting: null, step: null, items: [] },
+    });
+    mount();
+    await screen.findByRole('heading', { name: 'Gamma blocked' });
+    expect(screen.getByRole('button', { name: 'Merge' })).toBeEnabled();
+    expect(screen.queryByTestId('merge-awaiting')).not.toBeInTheDocument();
   });
 
   it('Merge shows the readiness grade, fetched when the dialog opens, as advice', async () => {

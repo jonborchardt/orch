@@ -1,5 +1,8 @@
 /** `orch job ...` handlers: parse options, call storage, return data for printing. */
 
+import { userInfo } from 'node:os';
+
+import { ACCEPTANCE_KINDS, MAX_PROPOSALS } from '../core/acceptance.ts';
 import { UsageError } from '../core/errors.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { type Model, MODELS } from '../core/roles.ts';
@@ -21,6 +24,7 @@ import {
   VERDICTS,
 } from '../core/workflow.ts';
 import { SESSION_PROVIDERS, type SessionProvider, validateSessionRef } from '../core/session.ts';
+import { acceptanceLines, acceptanceView, acceptItem, rejectItem } from '../ops/acceptance.ts';
 import { answerFromCli, briefLines, needsHuman, postNotice, supersede } from '../ops/actions.ts';
 import { addArtifact, recordVerdict, resyncArtifact, transitionGuarded } from '../ops/gates.ts';
 import { loadConfig } from '../ops/factory.ts';
@@ -33,6 +37,7 @@ import type { Store } from '../storage/client.ts';
 import { listEvents } from '../storage/events.ts';
 import {
   ackNotice,
+  proposeAcceptance,
   attachSession,
   claimJob,
   createJob,
@@ -78,6 +83,11 @@ export interface JobOptions {
   box?: string[];
   note?: string;
   on?: string[];
+  kind?: string;
+  target?: string;
+  instruction?: string;
+  answer?: string;
+  digest?: string;
 }
 
 export const JOB_HELP = `Usage: orch job <command> [options]
@@ -94,6 +104,23 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             them) when it decides the job's ticket: close, split, split:hold, drop, or question.
             The job is cancelled and the ticket decided in one write. Any other choice is
             answered on the dashboard. --force takes the job from a session that still holds it
+  accept <id> <item> [--note <text>] [--digest <sha256>]
+            a person accepts acceptance item <item> (a1, a2, ...; show lists them with their
+            state) as its evidence is registered now. Refused for an item that is not produced
+            for the job's current head, or when --digest is not its current digest. The merge
+            waits until every item is accepted. accept and reject are refused (exit 4) inside
+            a factory session ($ORCH_JOB set) and for the session that holds the job
+  reject <id> <item> --note <text> [--answer <text>] [--digest <sha256>] [--session <name>] [--force]
+            a person rejects the item: the decision is recorded and the job returns to build
+            (pending) in one write, with the note as the rework reason and a notice for its next
+            session. --answer (a question item only) is your own answer, and may stand in for
+            --note. A job completed on CI with an open PR is reopened; a merged, superseded, or
+            cancelled job refuses. --force takes the job from a session that still holds it
+  acceptance propose <id> --kind <${ACCEPTANCE_KINDS.join('|')}> [--target <t>]
+            --instruction <text> --token <t>
+            a session of the job adds an acceptance item the ticket did not declare (at most
+            ${String(MAX_PROPOSALS)} per job); it gates pr completion and the merge like a declared one, and
+            nothing removes or edits an item
   events <id> [--limit <n>]
   usage <id>                                time per stage visit, reviewer run, verification, and CI;
                                             models (after any fallback); token counts are not measured
@@ -245,12 +272,63 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
     case 'show': {
       const job = getJob(store.db, id());
       const view = needsHuman(store, job);
+      const acceptance = acceptanceView(store, job);
       return {
         ...jobDetail(store, id()),
         next: describeNext(job),
         // Only for a job waiting in needs-human; `text` is the brief as every text surface prints it.
         ...(view === null ? {} : { needsHuman: { ...view, text: briefLines(job.id, view) } }),
+        // Only for a job with acceptance items.
+        ...(acceptance === null ? {} : { acceptance }),
       };
+    }
+    case 'accept': {
+      const r = acceptItem(store, id(), {
+        item: need(rest[1], '<item>'),
+        digest: o.digest,
+        note: o.note,
+        // No person identity in orch: the OS account, never an invented name.
+        session: session ?? `cli:${userInfo().username}`,
+        source: 'cli',
+        factoryJob: env['ORCH_JOB'],
+      });
+      return { jobId: r.job.id, message: r.message, item: r.item };
+    }
+    case 'reject': {
+      const item = need(rest[1], '<item>');
+      if (!o.note?.trim() && !o.answer?.trim()) {
+        throw new UsageError(
+          'reject needs --note "<why>" (or --answer "<your answer>" for a question)',
+        );
+      }
+      const as = session ?? `orch-reject-${String(process.pid)}`;
+      const r = rejectItem(store, id(), {
+        item,
+        digest: o.digest,
+        note: o.note,
+        answer: o.answer,
+        session: as,
+        source: 'cli',
+        force: o.force,
+        mode: 'session',
+        factoryJob: env['ORCH_JOB'],
+      });
+      return { ...summary(r.job, store), session: as, message: r.message, item: r.item };
+    }
+    case 'acceptance': {
+      if (rest[0] !== 'propose') {
+        throw new UsageError(
+          'Usage: orch job acceptance propose <id> --kind <k> --instruction <text>',
+        );
+      }
+      const jobId = need(rest[1], '<id>');
+      const item = proposeAcceptance(store, jobId, auth, {
+        kind: need(oneOf(o.kind, ACCEPTANCE_KINDS, '--kind'), '--kind'),
+        target: o.target ?? null,
+        instruction: need(o.instruction, '--instruction'),
+      });
+      const job = getJob(store.db, jobId);
+      return summary(job, store, { item, acceptance: acceptanceLines(acceptanceView(store, job)) });
     }
     case 'answer': {
       const n = need(int(rest[1], '<n>', 0), '<n>');
