@@ -1353,6 +1353,7 @@ describe('Job detail', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Close as a duplicate of 0208' });
     expect(dialog).toHaveTextContent(effect);
     expect(dialog).not.toHaveTextContent('a cancelled job is never resumed');
+    expect(dialog).not.toHaveTextContent('Ends the job as cancelled');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
       expect(screen.getByRole('status')).toBeInTheDocument();

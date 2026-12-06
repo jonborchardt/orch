@@ -518,7 +518,7 @@ export function Actions({
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={plain ? undefined : { mt: 1 }}>
-            {shown && (
+            {shown && picked?.kind !== 'duplicate' && (
               <Typography data-testid="action-effect">
                 {effect(shown, detail, picked?.to ?? to)}
               </Typography>

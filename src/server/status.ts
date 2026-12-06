@@ -415,7 +415,7 @@ export function ciSummary(
   }
   if (ci.outcome === 'unconfirmed') {
     return {
-      line: `CI unconfirmed ${at}: GitHub requires no check on the base branch that orch could confirm.${stale}`,
+      line: `CI unconfirmed ${at}: GitHub's required checks on the base branch could not be confirmed (none required, or the settings are unreadable).${stale}`,
       guidance:
         'Require the full-suite checks on the base branch on GitHub and Resume at CI, or set ' +
         'verification.authority to local. Completion is not available.',
