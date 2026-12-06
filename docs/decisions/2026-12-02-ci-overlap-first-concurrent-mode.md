@@ -142,3 +142,5 @@ whole-queue session or under `orch do`. A default of 2. Each is decided later, f
 data, by ticket 0291 or a ticket it files.
 
 **Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).
+
+**Note, 2026-12-05.** Ticket 0291 made the comparison: the gain is not accepted (provisional), the mode stays opt-in, the default stays 1, and no second child is built: [2026-12-05-ci-overlap-stays-opt-in](2026-12-05-ci-overlap-stays-opt-in.md).
