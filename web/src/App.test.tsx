@@ -3608,6 +3608,56 @@ describe('PR phase, Merge, and Refresh PR', () => {
     expect(posts(f)).toEqual([{ action: 'merge', force: true }]);
   });
 
+  it('Merge is disabled with the items that await acceptance, and ?panel=acceptance opens the panel', async () => {
+    mockFetch();
+    const waiting = '1 item awaits acceptance (a1 missing)';
+    const acceptance: JobDetailView['acceptance'] = {
+      jobId: 'job-00000003',
+      head,
+      awaiting: 1,
+      waiting,
+      open: true,
+      items: [
+        {
+          id: 'a1',
+          kind: 'screenshot',
+          target: null,
+          instruction: 'Accept the empty state',
+          source: 'ticket',
+          state: 'missing',
+          digest: null,
+          files: [],
+          decision: null,
+          expected: ['acceptance/a1/<name>.png'],
+          diff: false,
+        },
+      ],
+    };
+    data.detail = readyDetail({ acceptance });
+    window.location.hash = '#/jobs/job-00000003?panel=acceptance';
+    mount();
+    // The mail's link is the job page, with the panel on it.
+    await screen.findByRole('heading', { name: 'Gamma blocked' });
+    const panel = screen.getByRole('region', { name: 'Awaiting your acceptance' });
+    expect(
+      within(panel).getByRole('article', { name: 'a1: Accept the empty state' }),
+    ).toBeVisible();
+    const merge = screen.getByRole('button', { name: 'Merge' });
+    expect(merge).toBeDisabled();
+    expect(merge).toHaveAccessibleDescription(`${waiting}: accept each in the panel above first.`);
+    expect(screen.getByTestId('merge-awaiting')).toHaveTextContent(waiting);
+    cleanup();
+
+    // Every item accepted: Merge is enabled as before, and the panel stays as the record.
+    data.detail = readyDetail({
+      acceptance: { ...acceptance, awaiting: 0, waiting: null, items: [] },
+    });
+    mount();
+    await screen.findByRole('heading', { name: 'Gamma blocked' });
+    expect(screen.getByRole('button', { name: 'Merge' })).toBeEnabled();
+    expect(screen.queryByTestId('merge-awaiting')).not.toBeInTheDocument();
+  });
+
   it('Merge shows the readiness grade, fetched when the dialog opens, as advice', async () => {
     const f = mockFetch();
     data.detail = readyDetail();

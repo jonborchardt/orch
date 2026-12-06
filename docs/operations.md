@@ -560,9 +560,10 @@ Stop codes `src/ops/run.ts` can write:
 - `needs-human`, the outcome used as the code, when the job waits for a person;
 - any `blocked` code `mergeJob` returns (`MERGE_BLOCKS` in `src/core/workflow.ts`): `no-pr`,
   `not-completed`, `wrong-completion`, `no-ci-evidence`, `superseded`, `wrong-repository`,
-  `wrong-base`, `wrong-head-branch`, `pr-closed`, `pr-draft`, `head-changed`, `workflow-changed`,
+  `wrong-base`, `wrong-head-branch`, `pr-closed`, `pr-draft`, `head-changed`,
+  `awaiting-acceptance`, `workflow-changed`,
   `not-authorized`, `conflict`, `second-conflict`, `reland-refused`, `base-moving`,
-  `reopen-refused`, `github-refused`. Those only a person can lift (`workflow-changed`,
+  `reopen-refused`, `github-refused`. Those only a person can lift (`awaiting-acceptance`, `workflow-changed`,
   `not-authorized`, `head-changed`, `pr-closed`, `pr-draft`, `second-conflict`, `base-moving`) come with outcome `needs-human` and that person's step as `next`;
   the rest with `blocked`;
 - `merge-blocked`, the fallback when `mergeJob` blocks without a code.
@@ -614,6 +615,11 @@ The controller reads CI with the same rules as `orch gh ci` ([workflow.md](workf
   re-land job that the next session or `orch do` continues.
 - `blocked` / `head-changed`: the PR head is not the CI-verified head; a person looks at what
   moved the branch.
+- `blocked` / `awaiting-acceptance`: the job has acceptance items a person has not accepted for
+  the verified head ([workflow.md](workflow.md#acceptance-items)). Accept or reject each on the
+  job page's panel (`#/jobs/<job>?panel=acceptance`) or with `orch job accept <job> <item>`, then
+  `orch do <ticket>`. The controller reports it as `needs-human` with that step and goes on. No
+  setting and no click lifts it.
 - `blocked` / `workflow-changed`: the PR adds, edits, deletes, or renames a file under
   `.github/workflows/` by GitHub's file list for the PR (or GitHub could not give the complete
   list), so it changed what CI runs; a person

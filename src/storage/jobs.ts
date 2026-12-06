@@ -1032,6 +1032,12 @@ export function checkResync(
         `orch job artifact add ${id} ${rel} --token <t> --replace.`,
     );
   }
+  // Evidence a person accepts is bound to a commit by `artifact add` alone; a resync has no head.
+  if (acceptanceFile(rel) !== null) {
+    throw new ValidationError(
+      `${rel} is acceptance evidence: it is registered for a commit in the job's pr stage, never resynced.`,
+    );
+  }
   const existing = findArtifact(db, id, rel);
   if (!existing) throw new NotFoundError(`${rel} is not a registered artifact of job ${id}`);
   const checked = validateArtifact(jobArtifactDir(id, store.paths), rel);

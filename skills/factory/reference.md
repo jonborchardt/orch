@@ -19,6 +19,20 @@ Every prompt starts with the header block from SKILL.md. Add:
 | `build` (fast job) | `factory-fast-builder`    | The ticket key (`orch ticket show <key> --json`), the token for `orch verify` and `orch ticket edit`, and the artifact path `build.md`; "implement the ticket and nothing more; escalate instead of widening scope". After a CI or base-integration rework: the reason and the saved log paths, and "replace build.md".                                                                                                                                                                                                                        |
 | `approve`          | `factory-approver`        | Paths to `spec.md`, `build.md`, every `round-*/review-*.md` and `consolidated.md`, the base ref for the diff, and the round count.                                                                                                                                                                                                                                                                                                                                                                                                             |
 
+Acceptance items: when `plan.acceptance` is not empty, add to the builder's (or fast builder's)
+prompt each item's id, kind, target, instruction, and `expected` paths, and "write each item's
+files under `<artifactDir>/acceptance/<id>/` after your last commit". A question's `answer.md`:
+
+```markdown
+## Proposed answer
+
+<the answer, in one or two sentences>
+
+## Evidence
+
+<what in the code, the tests, or a measurement supports it>
+```
+
 Builder validation: `orch verify <id> --token <t>`, which runs the repository's `factory.json`
 verification policy (see README, "Verification evidence"). The builder runs targeted tests while
 iterating; the full suite runs through `orch verify`, and only `orch verify` produces evidence.

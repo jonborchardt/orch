@@ -11,16 +11,18 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
+import { formatMerge, mergeExitCode, runJob } from '../src/cli/job.ts';
 import { MAX_ACCEPTANCE_BYTES } from '../src/core/acceptance.ts';
 import { ValidationError } from '../src/core/errors.ts';
 import { dashboardAction, needsHuman } from '../src/ops/actions.ts';
 import { planJob } from '../src/ops/factory.ts';
-import { addArtifact } from '../src/ops/gates.ts';
+import { addArtifact, resyncArtifact } from '../src/ops/gates.ts';
 import { ensureDraftPr, pushBranch } from '../src/ops/github.ts';
 import { mergeJob, setMergeAuthorization } from '../src/ops/merge.ts';
 import { buildReceipt, receiptMarkdown } from '../src/ops/receipt.ts';
 import { addTicket, showTicket, ticketAction } from '../src/ops/tickets.ts';
 import { detail } from '../src/server/api.ts';
+import type { AcceptanceView } from '../src/server/types.ts';
 import { listArtifacts } from '../src/storage/artifacts.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { tickets } from '../src/storage/schema.ts';
@@ -208,6 +210,24 @@ describe('acceptance items on a job', () => {
       code: 'awaiting-acceptance',
       reason: '3 items await acceptance (a1 pending, a2 pending, a3 pending)',
     });
+    // `orch job merge` prints that and exits 1; `orch job show --json` lists the items.
+    expect(formatMerge(blocked)).toContain('BLOCKED (awaiting-acceptance): 3 items await');
+    expect(mergeExitCode(blocked)).toBe(1);
+    const shown = runJob(store, ['show', c.id], {}) as { acceptance: AcceptanceView };
+    expect(
+      shown.acceptance.items.map((i) => [i.id, i.kind, i.target, i.source, i.state, i.expected]),
+    ).toEqual([
+      ['a1', 'screenshot', null, 'ticket', 'pending', planJob(store, c.id).acceptance[0]?.expected],
+      [
+        'a2',
+        'document',
+        'README.md',
+        'ticket',
+        'pending',
+        planJob(store, c.id).acceptance[1]?.expected,
+      ],
+      ['a3', 'question', null, 'ticket', 'pending', planJob(store, c.id).acceptance[2]?.expected],
+    ]);
     expect(() => dashboardAction(store, c.id, { action: 'merge', force: true })).toThrow(
       /3 items await acceptance/,
     );
@@ -267,6 +287,10 @@ describe('acceptance items on a job', () => {
     expect(text).toMatch(
       /- a2 \(document\) accepted by dashboard at \S+: evidence `[0-9a-f]{12}`, head `[0-9a-f]{7}`; note: looks right/,
     );
+    // Evidence is never resynced on a finished job: only `artifact add` binds it to a commit.
+    expect(() =>
+      resyncArtifact(store, c.id, 'acceptance/a1/light.png', { session: 'orch-resync-test' }),
+    ).toThrow(/acceptance evidence.*never resynced/);
     // A merged job's items are no longer decided.
     expect(() => accept('a1', view?.items[0]?.digest ?? undefined)).toThrow(/has a merged PR/);
   });

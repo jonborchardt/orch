@@ -291,7 +291,7 @@ describe('the merge gate', () => {
     baseRefName: 'main',
     headRefName: 'factory/j',
     isCrossRepository: false,
-  } as LivePr;
+  };
   const facts: MergeFacts = {
     completion: 'ci',
     authorized: true,
@@ -442,9 +442,7 @@ describe('pr completion and the rejection reopen', () => {
 
   it('refuses a merged, superseded, human-closed, or unfinished job', () => {
     const refused = (job: typeof done | object, completion: 'ci' | 'human' = 'ci') => {
-      expect(() => reopenForRejection({ ...done, ...job } as typeof done, completion, ctx)).toThrow(
-        WorkflowError,
-      );
+      expect(() => reopenForRejection({ ...done, ...job }, completion, ctx)).toThrow(WorkflowError);
     };
     refused({ prState: 'merged' });
     refused({ prState: 'closed' });

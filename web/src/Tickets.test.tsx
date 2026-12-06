@@ -283,6 +283,7 @@ function mockFetch() {
         assets: [],
         assetDir: '/assets',
         receipt: db.receipts[t.id] ?? null,
+        acceptance: null,
         corrects: (db.causes[t.id] ?? []).map((c) => ({
           ticketId: t.id,
           correctedTicket: null,

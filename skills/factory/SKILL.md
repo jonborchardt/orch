@@ -281,6 +281,36 @@ repair budget, as for any job. A fast job resumes only to build, pr, ci, or comp
 full workflow, a human cancels it, which reopens its ticket for a new job (`orch ticket reopen`
 is only for a ticket stranded in progress before that).
 
+### Acceptance items
+
+When `plan.acceptance` is not empty, a person must accept each listed item before the PR merges
+(the ticket declared it under `## Acceptance items`, or a session proposed it). `orch` enforces
+this: `pr` does not complete while an item is not produced for HEAD, and the merge is refused
+until every item is accepted. Your part:
+
+- **Build.** Give the builder (or fast builder) the items from `plan.acceptance`: id, kind,
+  target, instruction, and `expected` (where the files go). It writes each item's files under
+  `<artifactDir>/acceptance/<id>/` after its last commit and names them in `build.md`.
+- **Produce, in `pr`.** After the last commit of the stage (base integration and `orch verify`
+  included), register every file of every item with the plan's
+  `orch job artifact add <id> acceptance/<item>/<file> --token <t>`, adding `--replace` for a file
+  registered at an earlier commit. Every new HEAD means registering every item again, the
+  unchanged files too: re-registering a file states that it still describes this HEAD. A
+  `document` item's file is copied again from the worktree first (`orch` compares it with the
+  target at HEAD). When commits since the builder wrote an item could change what it shows, have
+  the builder produce it again before you register it.
+- **Propose.** When the work turns out to change something a person should see that the ticket
+  did not anticipate, add it:
+  `orch job acceptance propose <id> --kind <kind> [--target <t>] --instruction "<one line>" --token <t>`.
+  It then gates like a declared item. Nothing removes or edits an item; never try.
+- **Escalate.** An item that cannot be produced (no recorder, no way to render the screen) is
+  never skipped and never faked: `orch job transition <id> escalate --reason "acceptance item
+<item> (<kind>): <why>" --token <t>`.
+- **After `completed`.** The job is done; the merge waits for the person. Report
+  `plan.reason`'s "N items await acceptance" and stop: you never accept or reject an item
+  yourself. A rejection returns the job to `build` with the person's note as a notice; the next
+  build addresses it, and `pr` registers the new evidence.
+
 ### Spec stage
 
 The plan walks the spec stage one step at a time: write `spec.md`, challenge it, and on

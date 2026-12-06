@@ -123,7 +123,12 @@ function Shot({ file, alt }: { file: AcceptanceFileView; alt: string }) {
         aria-label={`Zoom: ${alt}`}
         sx={{ p: 0, display: 'block', maxWidth: '100%' }}
       >
-        <Box component="img" src={file.url} alt={alt} sx={{ maxWidth: '100%', display: 'block' }} />
+        <Box
+          component="img"
+          src={file.url}
+          alt={alt}
+          sx={{ maxWidth: '100%', display: 'block', border: 1, borderColor: 'divider' }}
+        />
       </Button>
       <Dialog
         open={zoom}
@@ -131,7 +136,7 @@ function Shot({ file, alt }: { file: AcceptanceFileView; alt: string }) {
           setZoom(false);
         }}
         maxWidth={false}
-        aria-label={`Full size: ${alt}`}
+        slotProps={{ paper: { 'aria-label': `Full size: ${alt}` } }}
       >
         <DialogContent sx={{ overflow: 'auto' }}>
           <Box component="img" src={file.url} alt={alt} sx={{ display: 'block' }} />
@@ -498,7 +503,8 @@ export function AcceptancePanel({
       id="acceptance"
       aria-labelledby="acceptance-title"
       data-testid="acceptance"
-      sx={{ mt: 2, p: 1.5 }}
+      // Below the sticky app bar when `?panel=acceptance` scrolls here.
+      sx={{ mt: 2, p: 1.5, scrollMarginTop: (t) => t.spacing(9) }}
     >
       <Typography id="acceptance-title" variant="subtitle1" component="h2">
         {view.awaiting > 0 ? 'Awaiting your acceptance' : 'Acceptance'}

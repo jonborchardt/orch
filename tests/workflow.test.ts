@@ -1396,6 +1396,7 @@ describe('personMergeStep: merge refusals only a person can lift', () => {
     const person = MERGE_BLOCKS.filter((code) => personMergeStep(code, 'job-1', '0001') !== null);
     expect([...person].sort()).toEqual(
       [
+        'awaiting-acceptance',
         'head-changed',
         'not-authorized',
         'pr-closed',
