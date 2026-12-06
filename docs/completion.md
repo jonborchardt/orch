@@ -37,7 +37,8 @@ roadmap is aimed at outcomes and not at a list of tickets.
   jobs less those whose incidents are all `inherently-human`. It is read beside the raw rate, never
   instead of it, and the threshold below stays on the raw rate.
 - **Threshold:** at least 84% of finished controller-run jobs unattended, on the raw rate, over any
-  later week. Decided by the user on 2026-12-06 (ticket 0388), accepting the proposal below.
+  later week. Decided by the user on 2026-12-06 (ticket 0388), accepting the threshold proposed on
+  2026-11-29 from the baseline below.
 - **Aspirational target (not a threshold):** 90% of finished controller-run jobs unattended, stated
   by the user on 2026-12-06. No verdict is judged against it.
 - **First reading (2026-11-28, not a threshold):** 142 controller-run jobs had merged without a
@@ -47,8 +48,6 @@ roadmap is aimed at outcomes and not at a list of tickets.
   of the database and session logs, reports unattended completion **152 of 181** finished
   controller-run jobs (84.0%) over 251 finished jobs. Interventions by recorded source: 56 events,
   1 of 56 covered (with a `source`; the field is recorded from 2026-11-29).
-- **Proposed threshold (accepted by the user on 2026-12-06):** at least 84% of finished
-  controller-run jobs unattended, the baseline, over any later week.
 
 ### 2. Queue liveness
 
@@ -399,21 +398,17 @@ are the first judgement and stay as written.
 
 - **1. Unattended execution:** `met`. 77 of 90 (85.6%) is at least the accepted 84%. The 90%
   aspirational target is not a threshold and is not judged.
-- **2. Queue liveness:** `not yet observable`, unchanged. Its measure and its threshold wait for
-  ticket 0386.
-- **3. Recovery:** `not yet observable`, unchanged. Its absolute threshold is already stated and is
-  not changed; what waits for ticket 0386 is the measure of what an interruption lost.
-- **4. Merge assurance:** `met`, unchanged.
 - **5. Code quality:** `not met`. Confirmed or inferred 5 of 89 (5.6) is more than the accepted 3.0
   per 100 merged jobs. Ticket 0387 tracks it. The other parts of the dimension (regression
   evidence, the 9 unjudged mortal-doctrine bug fixes) are not re-judged here and do not change the
   verdict.
 - **6. Useful throughput:** `met`. 0.59 verified tickets per active hour is at least the accepted
-  0.5. The threshold is the rate alone; the costs are still read beside it, and the user records
-  that the rate is a poor measure of useful throughput.
-- **7. Autonomous management of discovered work:** `not yet observable`, unchanged.
-- **8. Daily usability across repositories:** `not yet observable`, unchanged. The user will
-  onboard a repository personally.
+  0.5.
+- **2, 3, 4, 7, 8:** unchanged. 2 (queue liveness) and 3 (recovery) are `not yet observable` and
+  wait for ticket 0386: 2 for its measure and threshold, 3 for the measure of what an interruption
+  lost (its absolute threshold stands). 4 (merge assurance) is `met`. 7 (autonomous management of
+  discovered work) is `not yet observable`. 8 (daily usability across repositories) is
+  `not yet observable`; the user will onboard a repository personally.
 
 ## Recorded changes
 
@@ -437,6 +432,5 @@ are the first judgement and stay as written.
   records that this is a poor measure of useful throughput. (4) Queue liveness and recovery
   (dimensions 2 and 3) wait for the measures in ticket 0386. (5) Daily usability (dimension 8): the
   user will onboard a repository personally. (6) Merge assurance (dimension 4): unchanged. The
-  thresholds of dimensions 1, 5, and 6 changed; no other threshold changed. The Completion review
-  gained a re-judgement of the same period and values: 3 `met`, 1 `not met`, 4
-  `not yet observable`. No criterion was reworded.
+  thresholds of dimensions 1, 5, and 6 changed; no other threshold changed. No criterion was
+  reworded.
