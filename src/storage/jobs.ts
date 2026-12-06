@@ -41,6 +41,7 @@ import {
   newToken,
 } from '../core/ownership.ts';
 import { stripControl } from '../core/flake.ts';
+import type { Cause } from '../core/intervention.ts';
 import type { FindingAnswer } from '../core/findings.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import {
@@ -501,6 +502,8 @@ export interface TransitionOptions extends Auth {
   disposition?: DispositionKind | undefined;
   /** `escalate` only: `--box` values (`parseBoxes`), resolved against the ticket's body here. */
   boxes?: BoxArg[] | undefined;
+  /** See `TransitionContext.cause`. */
+  cause?: Cause | undefined;
   /**
    * `pr` complete only: the worktree HEAD (ops/gates.ts supplies it) the job's acceptance items
    * must be produced for. Absent, a job with items cannot complete pr.
@@ -561,6 +564,7 @@ export function transitionJob(
       authority: opts.authority,
       approved: opts.approved,
       choices: opts.choices,
+      cause: opts.cause,
       source: opts.source,
       choice: opts.choice,
     });

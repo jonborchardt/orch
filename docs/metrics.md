@@ -80,6 +80,69 @@ A `runner.stopped` with a code such as `orch-rebuilt` or `ticket-open` counts al
 acted: the controller gave the ticket up. Who or what intervened is not recorded beyond the
 actor; "an actor other than the controller" includes another Claude session.
 
+#### Attribution: cause codes and classes
+
+Separately from the table above, `attributeInterventions` in `src/core/intervention.ts` gives each
+intervention one cause code from a closed set and that code's class (decision
+[2026-12-06-intervention-causes](decisions/2026-12-06-intervention-causes.md)). No report reads
+it yet; `orch metrics` still prints the table above. Nothing is read from free text: whatever the
+recorded evidence does not name is `unknown`.
+
+Classes: `inherently-human` (only a person can do it), `recoverable` (a budget or wait the
+factory could in principle clear), `unnecessary` (no code yet: no rule identifies one),
+`system-defect` (orch itself), `external` (a service or someone outside the job), `unknown`.
+
+| code                    | class              | assigned when                                                                                                                                                                                                                        |
+| ----------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `acceptance-item`       | `inherently-human` | an acceptance item could not be produced or waits for a person; stop code `awaiting-acceptance`                                                                                                                                      |
+| `policy-authorization`  | `inherently-human` | a person accepted a verification policy (`policy.authorized`)                                                                                                                                                                        |
+| `product-decision`      | `inherently-human` | a session escalated with `--cause product-decision`: a choice only a person makes                                                                                                                                                    |
+| `outward-action`        | `inherently-human` | `--cause outward-action`: a person must act outside the repository                                                                                                                                                                   |
+| `manual-exercise`       | `inherently-human` | `--cause manual-exercise`: a person must run or try something by hand                                                                                                                                                                |
+| `merge-authorization`   | `inherently-human` | stop codes `not-authorized`, `workflow-changed`; a `pr.merged` by a person                                                                                                                                                           |
+| `review-budget`         | `recoverable`      | reason `max review rounds reached`                                                                                                                                                                                                   |
+| `ci-repair-budget`      | `recoverable`      | reason `max CI repair cycles reached`                                                                                                                                                                                                |
+| `scope-gap`             | `recoverable`      | reason `scope gap found again after the automatic scope rework`                                                                                                                                                                      |
+| `recovery-budget`       | `recoverable`      | reason `recovery retries exhausted` (also before `: `); the recovery worker's escalation                                                                                                                                             |
+| `spec-challenge-budget` | `recoverable`      | the spec challenger's third `CHANGES` (the plan's escalate command)                                                                                                                                                                  |
+| `ci-not-reported`       | `recoverable`      | a `reconcileCi` escalation with outcome `dropped`, `infrastructure`, or `none`                                                                                                                                                       |
+| `merge-conflict`        | `recoverable`      | stop codes `conflict`, `second-conflict`, `base-moving`, `reland-refused`, `reopen-refused`                                                                                                                                          |
+| `dependency-wait`       | `recoverable`      | stop code `waiting-on-ticket`                                                                                                                                                                                                        |
+| `orch-rebuilt`          | `recoverable`      | stop code `orch-rebuilt`                                                                                                                                                                                                             |
+| `orch-defect`           | `system-defect`    | stop codes `no-pr`, `not-completed`, `wrong-completion`, `no-ci-evidence`, `superseded`, `wrong-repository`, `wrong-base`, `wrong-head-branch`, `error`                                                                              |
+| `github`                | `external`         | a `reconcileCi` escalation with outcome `unconfirmed`; stop codes `github-unreadable`, `github-refused`, `merge-no-answer`                                                                                                           |
+| `ci-provider`           | `external`         | stop code `ci-pending`                                                                                                                                                                                                               |
+| `claude-service`        | `external`         | stop codes `claude-failed`, `usage-limit`, `api-unreachable`                                                                                                                                                                         |
+| `environment`           | `external`         | stop codes `checkout-timeout`, `bad-config`                                                                                                                                                                                          |
+| `outside-change`        | `external`         | a `reconcileCi` escalation with outcome `closed`, `outdated`, or a merge the delivery gate refused; stop codes `head-changed`, `pr-closed`, `pr-draft`, `unverified-merge`                                                           |
+| `unknown`               | `unknown`          | anything else: an escalation without `--cause` and with free-text reason, stop codes `needs-human`, `no-progress`, `ownership`, `ticket-open`, `merge-blocked`, any code not listed; a person's resume, cancel, or reopen on its own |
+
+A `job.blocked` event's cause is its payload `cause` when that is a code of the set
+(`orch job transition <job> escalate --cause <code>`, or orch's own escalations), else the cause
+of a constant reason (exact match), else `unknown`.
+
+**Linking.** Events are read in order.
+
+- A `job.blocked` opens an intervention at its `from` stage. Every `runner.stopped` and every
+  `job.resumed`, `job.cancelled`, `pr.merged`, `policy.authorized`, or `job.reopened` event until
+  the next `job.resumed` or `job.cancelled` joins its evidence and is not an intervention of its
+  own. That `job.resumed` or `job.cancelled` closes it and is its resolution, whoever the actor.
+- A `runner.stopped` outside an open escalation is an intervention with its code's cause, at its
+  `stage`. Later actions by an actor other than the controller, up to the next `job.blocked` or
+  `runner.stopped`, join its evidence; the first is its resolution.
+- An action by an actor other than the controller that joins nothing is an intervention with its
+  action's cause and no resolution. The controller's own actions are never interventions.
+
+**Resolution.** The resolving event's id; `choice` (the payload's choice kind and label, else
+null); `actor`; `source` (the payload's, else null); `resumedTo` (the payload's `to` or `stage`,
+null for a cancel); and `headChanged`: the last recorded `head` at or before the intervention's
+first event against the last one at or before the first `stage.completed` after the resolution,
+`true` or `false`, or null when either is not recorded or no stage completed. An unanswered
+intervention has no resolution. `headChanged` is reported only; it never changes a cause or class.
+
+Each intervention carries its job id, ticket id, repository, cause, class, stage, evidence event
+ids (its first event first), and resolution.
+
 ### Repeat visits
 
 A visit is a repeat when it is not the stage's first visit in the job and not a delivery pass.

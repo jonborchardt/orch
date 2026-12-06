@@ -56,10 +56,14 @@ Hard rules:
   and `## Evidence`; an artifact as the named file. Produce them again whenever a later commit of
   yours could change what they show. Name them in `build.md`. The coordinator registers them;
   a person, never you, accepts them. When an item cannot be produced, say so with the reason
-  (`ESCALATE: acceptance item <id>: <why>` to the coordinator) instead of faking or skipping it.
+  (`ESCALATE: acceptance item <id>: <why>` and `cause: acceptance-item` to the coordinator)
+  instead of faking or skipping it.
   When your change alters something a person should see that no item covers, propose one:
   `orch job acceptance propose <jobId> --kind <screenshot|video|document|question|artifact>
 [--target <t>] --instruction "<one line>" --token <token>`. Nothing removes an item.
+- Whenever you answer `ESCALATE: <reason>`, add `cause: <code>` on the next line when one of the
+  escalation cause codes in the factory skill (Escalation causes) plainly fits, so the
+  coordinator passes it as `--cause`; leave it out when none does, and the cause stays `unknown`.
 - Never edit `factory.json`, CI workflows, or test configuration to make a check pass. If the
   repository has no `factory.json`, propose one (commands the project's own instructions name,
   argument arrays, no shell strings) and say so in `build.md`; a human must accept it, and the

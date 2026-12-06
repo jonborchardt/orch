@@ -14,6 +14,7 @@ import { runInstall } from '../src/cli/install.ts';
 import { TICKET_HELP } from '../src/cli/ticket.ts';
 import { checkArtifact } from '../src/core/artifact-rules.ts';
 import { installRoot } from '../src/core/paths.ts';
+import { CAUSES, INTERVENTION_CLASSES } from '../src/core/intervention.ts';
 import { COVERAGE_HEADING, coverageReasons } from '../src/core/sensitive.ts';
 import { MODELS, ROLES } from '../src/core/roles.ts';
 import { BOX_STATUSES, CHOICE_KINDS } from '../src/core/workflow.ts';
@@ -299,6 +300,21 @@ describe('skill', () => {
     }
     // The fast builder does not mark: its escalate rule is unchanged.
     expect(read(join(agentsDir, 'factory-fast-builder.md'))).not.toContain('post-merge step');
+  });
+
+  it('the skill and docs/metrics.md name every cause code; the agents name the cause (ticket 0382)', () => {
+    const read = (file: string) => readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+    const skill = read(join(skillDir, 'SKILL.md'));
+    const metrics = read(join(root, 'docs', 'metrics.md'));
+    for (const cause of CAUSES) {
+      expect(skill, cause).toContain(`- \`${cause}\`:`);
+      expect(metrics, cause).toContain(`| \`${cause}\``);
+    }
+    for (const cls of INTERVENTION_CLASSES) expect(metrics, cls).toContain(`\`${cls}\``);
+    expect(skill).toContain('leave `--cause` out when none does');
+    for (const agent of ['factory-builder.md', 'factory-fast-builder.md', 'factory-approver.md']) {
+      expect(read(join(agentsDir, agent)), agent).toContain('`cause: <code>`');
+    }
   });
 });
 

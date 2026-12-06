@@ -270,6 +270,40 @@ test escalates, and a human decides. A defect that cannot fail deterministically
 load-dependent) escalates with a reason naming `orch ticket edit <key> --type chore` (the ticket's
 real key) for a person to run; never retry the test until a lucky red, which is not evidence.
 
+### Escalation causes
+
+Every `escalate` you run may carry `--cause <code>`: why a person is needed, kept on the
+`job.blocked` event so interventions can be counted by cause and class (`docs/metrics.md`,
+Intervention causes). Use a code only when it plainly fits; leave `--cause` out when none does,
+and the cause is then `unknown`. A guess is worse than `unknown`. When an agent answers
+`ESCALATE: <reason>` with `cause: <code>`, pass that code. The codes:
+
+- `acceptance-item`: an acceptance item cannot be produced, or only a person can judge it.
+- `policy-authorization`: the change needs a person to accept a verification policy or a
+  sensitive-path change.
+- `product-decision`: the ticket needs a choice only a person can make (behaviour, naming,
+  scope, priority).
+- `outward-action`: a person must act outside the repository (publish, send, change an account).
+- `manual-exercise`: a ticket box needs a person to run, install, or try something by hand.
+- `merge-authorization`: only a person may merge.
+- `review-budget`: review rounds keep finding blocking issues (orch names it at `maxRounds`).
+- `ci-repair-budget`: CI still fails after the allowed repairs.
+- `scope-gap`: the approver keeps finding requested work missing.
+- `recovery-budget`: the recovery worker's retries are spent.
+- `spec-challenge-budget`: the spec challenger asked for changes three times (the plan's
+  command names it).
+- `ci-not-reported`: CI gave no verdict: no checks, a dropped run, or checks that never ran.
+- `merge-conflict`: a conflict with the base that needs a person.
+- `dependency-wait`: the job waits on other work that `orch job wait` cannot express.
+- `orch-rebuilt`: `orch` was rebuilt while the job ran.
+- `orch-defect`: `orch` itself refused or recorded something wrongly.
+- `github`: GitHub could not be read or refused an operation.
+- `ci-provider`: the CI service is down or never finishes.
+- `claude-service`: a Claude usage limit or an unreachable Claude API.
+- `environment`: the machine, the checkout, a tool, or the configuration is broken.
+- `outside-change`: someone changed the branch or the PR outside the job.
+- `unknown`: none of these; the same as leaving `--cause` out.
+
 ### Fast jobs
 
 A job with `mode: "fast"` (only `orch do <ticket> --fast` creates one) starts in `build` and goes

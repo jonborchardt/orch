@@ -1,0 +1,339 @@
+/**
+ * Ticket 0382: intervention attribution. The closed cause set and its classes, the tables that map
+ * what orch records to a cause, and the pure linking of a job's events into interventions.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  ACTION_CAUSES,
+  ACTIONS,
+  attributeInterventions,
+  blockedCause,
+  CAUSE_CLASSES,
+  CAUSES,
+  ciOutcomeCause,
+  INTERVENTION_CLASSES,
+  type InterventionEvent,
+  reasonCause,
+  stopCause,
+} from '../src/core/intervention.ts';
+import { installRoot } from '../src/core/paths.ts';
+import { RECOVERY_EXHAUSTED_REASON } from '../src/core/recovery.ts';
+import { WAITING_ON_TICKET } from '../src/core/tickets.ts';
+import {
+  MAX_CI_REPAIRS_REASON,
+  MAX_ROUNDS_REASON,
+  MERGE_BLOCKS,
+  REPO_ENDING_CODES,
+  RUN_ENDING_CODES,
+  SCOPE_GAP_REASON,
+  TICKET_ENDING_CODES,
+} from '../src/core/workflow.ts';
+
+const RUNNER = 'orch-runner';
+const JOB = { id: 'job-1', ticketId: 7, repo: 'github.com/acme/alpha' };
+
+/** The spec's stop-code table, restated so a drift in the module fails here. */
+const STOPS: Record<string, string> = {
+  'awaiting-acceptance': 'acceptance-item',
+  'not-authorized': 'merge-authorization',
+  'workflow-changed': 'merge-authorization',
+  conflict: 'merge-conflict',
+  'second-conflict': 'merge-conflict',
+  'base-moving': 'merge-conflict',
+  'reland-refused': 'merge-conflict',
+  'reopen-refused': 'merge-conflict',
+  'waiting-on-ticket': 'dependency-wait',
+  'orch-rebuilt': 'orch-rebuilt',
+  'no-pr': 'orch-defect',
+  'not-completed': 'orch-defect',
+  'wrong-completion': 'orch-defect',
+  'no-ci-evidence': 'orch-defect',
+  superseded: 'orch-defect',
+  'wrong-repository': 'orch-defect',
+  'wrong-base': 'orch-defect',
+  'wrong-head-branch': 'orch-defect',
+  error: 'orch-defect',
+  'github-unreadable': 'github',
+  'github-refused': 'github',
+  'merge-no-answer': 'github',
+  'ci-pending': 'ci-provider',
+  'claude-failed': 'claude-service',
+  'usage-limit': 'claude-service',
+  'api-unreachable': 'claude-service',
+  'checkout-timeout': 'environment',
+  'bad-config': 'environment',
+  'head-changed': 'outside-change',
+  'pr-closed': 'outside-change',
+  'pr-draft': 'outside-change',
+  'unverified-merge': 'outside-change',
+  'no-progress': 'unknown',
+  ownership: 'unknown',
+  'ticket-open': 'unknown',
+  'merge-blocked': 'unknown',
+  'needs-human': 'unknown',
+};
+/** The controller's own codes in docs/operations.md "Stop codes". */
+const CONTROLLER_CODES = [
+  'no-progress',
+  'claude-failed',
+  'usage-limit',
+  'api-unreachable',
+  'checkout-timeout',
+  'ci-pending',
+  'github-unreadable',
+  'unverified-merge',
+  'ticket-open',
+  'reland-refused',
+  'merge-no-answer',
+  'ownership',
+  'error',
+  'needs-human',
+  'merge-blocked',
+];
+
+let nextId = 1;
+const ev = (
+  type: string,
+  payload: Record<string, unknown> = {},
+  actor: string | null = 'claude-x',
+): InterventionEvent => ({ id: nextId++, type, actor, payload });
+const attribute = (events: InterventionEvent[]) => attributeInterventions(JOB, events, RUNNER);
+
+describe('cause codes and classes (AC1)', () => {
+  it('six classes; every code has exactly one of them, unnecessary has none yet', () => {
+    expect(INTERVENTION_CLASSES).toEqual([
+      'inherently-human',
+      'recoverable',
+      'unnecessary',
+      'system-defect',
+      'external',
+      'unknown',
+    ]);
+    expect(CAUSES).toHaveLength(22);
+    for (const c of CAUSES) expect(INTERVENTION_CLASSES).toContain(CAUSE_CLASSES[c]);
+    expect(Object.values(CAUSE_CLASSES)).not.toContain('unnecessary');
+    expect(CAUSE_CLASSES['product-decision']).toBe('inherently-human');
+    expect(CAUSE_CLASSES['review-budget']).toBe('recoverable');
+    expect(CAUSE_CLASSES['orch-defect']).toBe('system-defect');
+    expect(CAUSE_CLASSES.github).toBe('external');
+  });
+
+  it('imports nothing from ops, storage, git, or server', () => {
+    const src = readFileSync(join(installRoot(), 'src', 'core', 'intervention.ts'), 'utf8');
+    expect(src).not.toMatch(/from '\.\.\/(ops|storage|git|server)\//);
+  });
+});
+
+describe('reasons (AC2)', () => {
+  it('maps each constant reason exactly, and nothing else', () => {
+    expect(reasonCause(MAX_ROUNDS_REASON)).toBe('review-budget');
+    expect(reasonCause(MAX_CI_REPAIRS_REASON)).toBe('ci-repair-budget');
+    expect(reasonCause(SCOPE_GAP_REASON)).toBe('scope-gap');
+    expect(reasonCause(RECOVERY_EXHAUSTED_REASON)).toBe('recovery-budget');
+    expect(reasonCause(`${RECOVERY_EXHAUSTED_REASON}: pr view failed`)).toBe('recovery-budget');
+    for (const other of [
+      'x',
+      `we hit the ${MAX_ROUNDS_REASON} limit, please look`,
+      `${MAX_ROUNDS_REASON}.`,
+      'constructor',
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(reasonCause(other)).toBe('unknown');
+    }
+  });
+
+  it('a payload cause of the set wins; a cause outside it falls back to the reason', () => {
+    expect(blockedCause({ reason: 'x', cause: 'product-decision' })).toBe('product-decision');
+    expect(blockedCause({ reason: MAX_ROUNDS_REASON, cause: 'nonsense' })).toBe('review-budget');
+    expect(blockedCause({ reason: 'x' })).toBe('unknown');
+  });
+
+  it('CI escalation outcomes', () => {
+    for (const o of ['dropped', 'infrastructure', 'none'])
+      expect(ciOutcomeCause(o)).toBe('ci-not-reported');
+    expect(ciOutcomeCause('unconfirmed')).toBe('github');
+    for (const o of ['closed', 'outdated', 'merged'])
+      expect(ciOutcomeCause(o)).toBe('outside-change');
+    expect(ciOutcomeCause('failing')).toBe('unknown');
+  });
+});
+
+describe('stop codes and actions (AC3, AC4)', () => {
+  it('every listed code has its cause; an unlisted code is unknown', () => {
+    const codes = [
+      ...MERGE_BLOCKS,
+      ...RUN_ENDING_CODES,
+      ...REPO_ENDING_CODES,
+      ...TICKET_ENDING_CODES,
+      WAITING_ON_TICKET,
+      ...CONTROLLER_CODES,
+    ];
+    for (const code of codes) {
+      expect(STOPS[code], code).toBeDefined();
+      expect(stopCause(code), code).toBe(STOPS[code]);
+    }
+    for (const [code, cause] of Object.entries(STOPS)) expect(stopCause(code), code).toBe(cause);
+    expect(stopCause('some-new-code')).toBe('unknown');
+    expect(stopCause(undefined)).toBe('unknown');
+  });
+
+  it('every action has a label and a cause', () => {
+    expect(Object.keys(ACTION_CAUSES).sort()).toEqual(['policy.authorized', 'pr.merged']);
+    expect(ACTION_CAUSES['policy.authorized']).toBe('policy-authorization');
+    expect(ACTION_CAUSES['pr.merged']).toBe('merge-authorization');
+    for (const t of ['job.resumed', 'job.cancelled', 'job.reopened'])
+      expect(ACTION_CAUSES[t]).toBeUndefined();
+    expect(ACTIONS).toEqual({
+      'job.resumed': 'resume',
+      'job.cancelled': 'cancel',
+      'pr.merged': 'merge',
+      'policy.authorized': 'policy-acceptance',
+      'job.reopened': 'reopen',
+    });
+  });
+});
+
+describe('linking (AC7)', () => {
+  it('job.blocked -> runner.stopped needs-human -> job.resumed is one intervention', () => {
+    const events = [
+      ev('stage.started', { stage: 'build' }),
+      ev('job.blocked', { from: 'build', reason: 'x', cause: 'product-decision' }),
+      ev('runner.stopped', { code: 'needs-human', stage: 'needs-human' }, RUNNER),
+      ev('job.resumed', { to: 'build' }, 'dashboard'),
+    ];
+    const out = attribute(events);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      jobId: 'job-1',
+      ticketId: 7,
+      repo: 'github.com/acme/alpha',
+      cause: 'product-decision',
+      class: 'inherently-human',
+      stage: 'build',
+      evidence: [events[1]?.id, events[2]?.id, events[3]?.id],
+    });
+    expect(out[0]?.resolution?.id).toBe(events[3]?.id);
+  });
+
+  it('a no-progress stop with no escalation is one unknown intervention', () => {
+    const out = attribute([ev('runner.stopped', { code: 'no-progress', stage: 'build' }, RUNNER)]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      cause: 'unknown',
+      class: 'unknown',
+      stage: 'build',
+      resolution: null,
+    });
+  });
+
+  it("a person's merge after a not-authorized stop resolves it", () => {
+    const events = [
+      ev('runner.stopped', { code: 'not-authorized', stage: 'completed' }, RUNNER),
+      ev('pr.merged', { head: 'abc' }, 'dashboard'),
+    ];
+    const out = attribute(events);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      cause: 'merge-authorization',
+      class: 'inherently-human',
+      evidence: [events[0]?.id, events[1]?.id],
+    });
+    expect(out[0]?.resolution).toMatchObject({ id: events[1]?.id, actor: 'dashboard' });
+  });
+
+  it('a controller resume alone is none; a person action alone is one', () => {
+    expect(attribute([ev('job.resumed', { stage: 'ci' }, RUNNER)])).toEqual([]);
+    const out = attribute([ev('policy.authorized', {}, 'jon')]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ cause: 'policy-authorization', resolution: null });
+  });
+
+  it('without a cause the attribution is unknown, whatever the free text', () => {
+    const out = attribute([ev('job.blocked', { from: 'spec', reason: 'needs a product call' })]);
+    expect(out[0]).toMatchObject({ cause: 'unknown', class: 'unknown' });
+  });
+});
+
+describe('resolution (AC8, AC9)', () => {
+  const blocked = (head?: string) => [
+    ev('artifact.registered', head === undefined ? {} : { head }),
+    ev('job.blocked', { from: 'approve', reason: MAX_ROUNDS_REASON }),
+  ];
+  const same = (a: ReturnType<typeof attribute>, b: ReturnType<typeof attribute>) => {
+    expect(a[0]?.cause).toBe(b[0]?.cause);
+    expect(a[0]?.class).toBe(b[0]?.class);
+  };
+
+  it('a dashboard answer returns its choice, actor, source and target', () => {
+    const root = blocked('aaa');
+    const resumed = ev(
+      'job.resumed',
+      { to: 'build', source: 'dashboard', choice: { kind: 'resume', label: 'Rebuild' } },
+      'dashboard-jon',
+    );
+    const out = attribute([...root, resumed]);
+    expect(out[0]?.resolution).toEqual({
+      id: resumed.id,
+      choice: { kind: 'resume', label: 'Rebuild' },
+      actor: 'dashboard-jon',
+      source: 'dashboard',
+      resumedTo: 'build',
+      headChanged: null,
+    });
+    same(out, attribute(root));
+    expect(out[0]).toMatchObject({ cause: 'review-budget', class: 'recoverable' });
+  });
+
+  it('a disposition cancel returns its choice kind and no target', () => {
+    const root = blocked();
+    const out = attribute([
+      ...root,
+      ev(
+        'job.cancelled',
+        { stage: 'needs-human', choice: { kind: 'close', label: 'Close' }, source: 'dashboard' },
+        'p',
+      ),
+    ]);
+    expect(out[0]?.resolution).toMatchObject({
+      choice: { kind: 'close', label: 'Close' },
+      resumedTo: null,
+    });
+    same(out, attribute(root));
+  });
+
+  it('headChanged compares the heads at the root and at the next completed stage', () => {
+    const run = (root: string | undefined, after: string | undefined) => {
+      const events = [
+        ...blocked(root),
+        ev('job.resumed', { to: 'build' }, 'p'),
+        ev(
+          'stage.completed',
+          after === undefined ? { stage: 'build' } : { stage: 'ci', head: after },
+        ),
+      ];
+      const out = attribute(events);
+      same(out, attribute(events.slice(0, 2)));
+      return out[0]?.resolution?.headChanged;
+    };
+    expect(run('aaa', 'aaa')).toBe(false);
+    expect(run('aaa', 'bbb')).toBe(true);
+    expect(run(undefined, undefined)).toBeNull();
+    // No stage completed after the resume.
+    expect(
+      attribute([...blocked('aaa'), ev('job.resumed', { to: 'build' }, 'p')])[0]?.resolution
+        ?.headChanged,
+    ).toBeNull();
+  });
+
+  it('an unanswered escalation has no resolution; same input, same output', () => {
+    const events = blocked('aaa');
+    expect(attribute(events)[0]?.resolution).toBeNull();
+    expect(attribute(events)).toEqual(attribute(events));
+  });
+});

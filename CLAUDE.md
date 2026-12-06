@@ -26,7 +26,11 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   `ownership.ts` (lease decisions), `roles.ts` (agents and models), `verification.ts` (policy
   parsing and run validity), `sensitive.ts` (diff classification), `errors.ts` (every error
   class, each carrying its exit code), `paths.ts` (filesystem conventions), `exec.ts` (safe
-  subprocess helpers). No I/O beyond `paths.ts` and `exec.ts`.
+  subprocess helpers), `intervention.ts` (the closed set of escalation causes and their classes,
+  every table that maps a recorded reason, CI outcome, stop code, or action to one, and the pure
+  attribution of a job's events; never inferred from free text, decision
+  [2026-12-06-intervention-causes](docs/decisions/2026-12-06-intervention-causes.md)). No I/O
+  beyond `paths.ts` and `exec.ts`.
 - `src/storage/` is the only module that imports `node:sqlite` or the Drizzle driver. Schema in
   `schema.ts`; every job mutation goes through `jobs.ts`, which wraps a pure `core/` decision in
   one immediate transaction. Nothing else writes to the database. `openStore` refuses a database
