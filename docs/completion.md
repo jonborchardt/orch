@@ -36,7 +36,11 @@ roadmap is aimed at outcomes and not at a list of tickets.
   [metrics.md](metrics.md#attribution-readings)): the same numerator over finished controller-run
   jobs less those whose incidents are all `inherently-human`. It is read beside the raw rate, never
   instead of it, and the threshold below stays on the raw rate.
-- **Threshold:** to be set from the first baseline.
+- **Threshold:** at least 84% of finished controller-run jobs unattended, on the raw rate, over any
+  later week. Decided by the user on 2026-12-06 (ticket 0388), accepting the threshold proposed on
+  2026-11-29 from the baseline below.
+- **Aspirational target (not a threshold):** 90% of finished controller-run jobs unattended, stated
+  by the user on 2026-12-06. No verdict is judged against it.
 - **First reading (2026-11-28, not a threshold):** 142 controller-run jobs had merged without a
   person
   ([2026-11-28-fifth-fit-criterion-throughput](decisions/2026-11-28-fifth-fit-criterion-throughput.md)).
@@ -44,8 +48,6 @@ roadmap is aimed at outcomes and not at a list of tickets.
   of the database and session logs, reports unattended completion **152 of 181** finished
   controller-run jobs (84.0%) over 251 finished jobs. Interventions by recorded source: 56 events,
   1 of 56 covered (with a `source`; the field is recorded from 2026-11-29).
-- **Proposed threshold (proposed, not accepted):** at least 84% of finished controller-run jobs
-  unattended, the baseline, over any later week.
 
 ### 2. Queue liveness
 
@@ -95,7 +97,10 @@ roadmap is aimed at outcomes and not at a list of tickets.
   ([2026-11-25-bug-regression-evidence](decisions/2026-11-25-bug-regression-evidence.md),
   `tests/verify-regression-gate.test.ts`). Disabled and removed tests are labelled, not prevented
   (`scanDiff` in `src/core/sensitive.ts`, `tests/sensitive.test.ts`).
-- **Threshold:** to be set from the first baseline.
+- **Threshold:** at most 3.0 corrective tickets per 100 merged jobs, counting confirmed or inferred
+  causes. Decided by the user on 2026-12-06 (ticket 0388), from the first reading in the
+  [review below](#5-code-quality-review): confirmed or inferred 7 of 236 (3.0),
+  `orch metrics --until 2026-11-29T22:30:00Z`.
 
 ### 6. Useful throughput
 
@@ -106,7 +111,9 @@ roadmap is aimed at outcomes and not at a list of tickets.
   ([metrics.md](metrics.md#controller-sessions-delivered-tickets-and-costs)). Durations per job and
   stage are also reported by `orch job usage`
   ([operations.md](operations.md#operational-evidence-and-metrics)).
-- **Threshold:** to be set from the first baseline.
+- **Threshold:** at least 0.5 verified tickets per active hour, the rate alone. Decided by the user
+  on 2026-12-06 (ticket 0388); it is the user's decision, not a reading, and replaces the proposed
+  1.0 below. The user records with it that this is a poor measure of useful throughput.
 - **First reading (2026-11-28, not a threshold):** over 142 controller-run jobs that merged without
   a person, the median time from job creation to merge was 59 minutes and the 90th percentile 131
   minutes
@@ -120,8 +127,9 @@ roadmap is aimed at outcomes and not at a list of tickets.
   jobs (11.4 hours, 38 of 38 visits timed); 85 of 583 verification runs failed and 40 flagged
   flaky; 56 intervention events (1 of 56 with a source). The rate covers about six hours of one
   day.
-- **Proposed threshold (proposed, not accepted):** at least 1.0 verified ticket per active hour,
-  the baseline, with none of the costs above rising per delivered ticket.
+- **Proposed threshold (never accepted; replaced on 2026-12-06 by the threshold above):** at least
+  1.0 verified ticket per active hour, the baseline, with none of the costs above rising per
+  delivered ticket.
 
 ### 7. Autonomous management of discovered work
 
@@ -213,7 +221,11 @@ Ticket 0296. This section judges observed behaviour against the eight dimensions
   - `orch ticket list --json --limit 5000`, first `createdAt` per `repo` (dimension 8).
   - `orch ticket ready --json --limit 2000` and `orch ticket blocked --json --limit 2000`
     (dimension 2).
-- **Result:** 1 `met` (dimension 4), 0 `not met`, 7 `not yet observable`. No ticket was filed.
+- **Result:** after the [re-judgement of 2026-12-06](#re-judgement-2026-12-06), 3 `met` (dimensions
+  1, 4, 6), 1 `not met` (dimension 5), 4 `not yet observable` (dimensions 2, 3, 7, 8). The first
+  judgement, before any threshold was accepted, was 1 `met` (dimension 4), 0 `not met`, 7
+  `not yet observable`, with no ticket filed at that time; the verdicts below are that first
+  judgement and stay as written.
 
 ### 1. Unattended execution (review)
 
@@ -376,6 +388,28 @@ Verdict: not yet observable
 - What would have to happen: a person onboards a repository that is not orch using only
   getting-started.md and records what went wrong; the user sets a threshold from that.
 
+### Re-judgement (2026-12-06)
+
+Ticket 0388. On 2026-12-06, after the verdicts above were written, the user set thresholds for
+dimensions 1, 5, and 6 (see [Recorded changes](#recorded-changes)). This re-judges those verdicts
+under the same verdict rule, over the same period (`2026-11-29T22:30:00Z` to
+`2026-12-06T15:58:00Z`) and with the same values: nothing was measured again. The verdicts above
+are the first judgement and stay as written.
+
+- **1. Unattended execution:** `met`. 77 of 90 (85.6%) is at least the accepted 84%. The 90%
+  aspirational target is not a threshold and is not judged.
+- **5. Code quality:** `not met`. Confirmed or inferred 5 of 89 (5.6) is more than the accepted 3.0
+  per 100 merged jobs. Ticket 0387 tracks it. The other parts of the dimension (regression
+  evidence, the 9 unjudged mortal-doctrine bug fixes) are not re-judged here and do not change the
+  verdict.
+- **6. Useful throughput:** `met`. 0.59 verified tickets per active hour is at least the accepted
+  0.5.
+- **2, 3, 4, 7, 8:** unchanged. 2 (queue liveness) and 3 (recovery) are `not yet observable` and
+  wait for ticket 0386: 2 for its measure and threshold, 3 for the measure of what an interruption
+  lost (its absolute threshold stands). 4 (merge assurance) is `met`. 7 (autonomous management of
+  discovered work) is `not yet observable`. 8 (daily usability across repositories) is
+  `not yet observable`; the user will onboard a repository personally.
+
 ## Recorded changes
 
 - 2026-11-28: first version, from ticket 0295. No criterion has been reworded and no threshold has
@@ -390,3 +424,13 @@ Verdict: not yet observable
 - 2026-12-06: ticket 0296 added the Completion review section above: one verdict per dimension
   for 2026-11-29T22:30:00Z to 2026-12-06T15:58:00Z. No criterion was reworded and no threshold was
   set or accepted.
+- 2026-12-06: ticket 0388 recorded the user's six decisions of that day. (1) Unattended execution:
+  the proposed threshold is accepted, at least 84% of finished controller-run jobs; 90% is the
+  user's aspirational target, stated separately and not a threshold. (2) Code quality: at most 3.0
+  corrective tickets per 100 merged jobs, counting confirmed or inferred causes. (3) Useful
+  throughput: at least 0.5 verified tickets per active hour, replacing the proposed 1.0; the user
+  records that this is a poor measure of useful throughput. (4) Queue liveness and recovery
+  (dimensions 2 and 3) wait for the measures in ticket 0386. (5) Daily usability (dimension 8): the
+  user will onboard a repository personally. (6) Merge assurance (dimension 4): unchanged. The
+  thresholds of dimensions 1, 5, and 6 changed; no other threshold changed. No criterion was
+  reworded.
