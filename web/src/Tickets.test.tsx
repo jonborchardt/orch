@@ -1970,13 +1970,22 @@ describe('a question ticket', () => {
       'Answer: make it a chore',
       'orch ticket edit 0021 --type chore --note <answer>',
     ),
-    option('close-met', 'Tick the met boxes and close', 'orch ticket done 0021 --tick-met'),
-    option(
-      'split-met',
-      'Tick the met boxes and split the rest into a follow-up',
-      'orch ticket split 0021 --boxes 2 --tick-met',
-      true,
-    ),
+    // What each ticks and leaves is the server's to say (`questionOptions`); the page only shows it.
+    {
+      ...option('close-met', 'Tick the met boxes and close', 'orch ticket done 0021 --tick-met'),
+      ticks: ['smoke test'],
+      leaves: ['sign-off'],
+    },
+    {
+      ...option(
+        'split-met',
+        'Tick the met boxes and split the rest into a follow-up',
+        'orch ticket split 0021 --boxes 2 --tick-met',
+        true,
+      ),
+      ticks: ['smoke test'],
+      leaves: [],
+    },
     option('drop', 'Drop', 'orch ticket drop 0021'),
     option('duplicate', 'Mark a duplicate', 'orch ticket duplicate 0021 --of <id>'),
   ];
@@ -2050,12 +2059,13 @@ describe('a question ticket', () => {
     ).toBeInTheDocument();
     cleanup();
 
-    const cases: [string, string, string, Record<string, unknown>, (() => void)?][] = [
+    const cases: [string, string, string, Record<string, unknown>, string, (() => void)?][] = [
       [
         'Answer: make it a chore',
         'Answer question 0021?',
         'Answer and queue it',
         { action: 'edit', type: 'chore', note: 'yes, ship it' },
+        'Question 0021 answered: it is now a chore.',
         () => {
           fireEvent.change(screen.getByLabelText('Answer (optional)'), {
             target: { value: 'yes, ship it' },
@@ -2067,19 +2077,22 @@ describe('a question ticket', () => {
         'Close question 0021 as done?',
         'Close as done',
         { action: 'done', tickMet: true },
+        'Question 0021 closed as done.',
       ],
       [
         'Tick the met boxes and split the rest into a follow-up (recommended)',
         'Tick the met boxes of 0021 and split the rest?',
         'Tick, split, and close',
         { action: 'split', tickMet: true },
+        'Question 0021 closed as done; its other boxes moved to a follow-up.',
       ],
-      ['Drop', 'Drop question 0021?', 'Drop ticket', { action: 'drop' }],
+      ['Drop', 'Drop question 0021?', 'Drop ticket', { action: 'drop' }, 'Question 0021 dropped.'],
       [
         'Mark a duplicate',
         'Mark question 0021 a duplicate?',
         'Mark duplicate',
         { action: 'duplicate', of: '1' },
+        'Question 0021 marked a duplicate.',
         () => {
           fireEvent.change(screen.getByLabelText('Duplicate of (ticket id)'), {
             target: { value: '1' },
@@ -2087,7 +2100,7 @@ describe('a question ticket', () => {
         },
       ],
     ];
-    for (const [button, title, confirm, body, fill] of cases) {
+    for (const [button, title, confirm, body, said, fill] of cases) {
       seed();
       mount('#/tickets/21');
       fireEvent.click(within(await region()).getByRole('button', { name: button }));
@@ -2101,8 +2114,33 @@ describe('a question ticket', () => {
       });
       expect(lastPost()?.url).toBe('/api/tickets/21/actions');
       expect(lastPost()?.body, button).toEqual({ ...body, revision: 1 });
+      // The option's button is gone with its region: the outcome is announced and focus is on
+      // the title, not the page.
+      await waitFor(() => {
+        expect(screen.getByRole('status'), button).toHaveTextContent(said);
+      });
+      expect(screen.getByRole('heading', { level: 1 }), button).toHaveFocus();
       cleanup();
     }
+  });
+
+  it('the close-met confirm shows what the server says it ticks and leaves, never its own count', async () => {
+    const t = db.tickets.find((x) => x.id === 21);
+    if (t) {
+      t.questionOptions = OPTIONS.map((o) =>
+        o.finish === 'close-met' ? { ...o, ticks: ['a', 'b'], leaves: ['only this one'] } : o,
+      );
+    }
+    mount('#/tickets/21?finish=close-met');
+    const dialog = await screen.findByRole('dialog', { name: 'Close question 0021 as done?' });
+    expect(dialog).toHaveTextContent('Ticks the 2 box(es) the brief records as met');
+    expect(dialog).toHaveTextContent('1 box(es) stay unticked');
+    const left = within(dialog).getByRole('list', { name: 'Boxes left unticked' });
+    expect(
+      within(left)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['only this one']);
   });
 
   it('a ?finish= link opens a question option, and a missing brief is flagged with its command', async () => {

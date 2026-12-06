@@ -546,6 +546,9 @@ export interface FinishOption {
   /** A step: the text of the box it is for. */
   item: string | null;
   recommended: boolean;
+  /** A question option only (`questionOptions`): the boxes it ticks, and those it leaves unticked. */
+  ticks?: string[];
+  leaves?: string[];
 }
 
 /**
@@ -610,7 +613,9 @@ function optionLine(key: string, o: FinishOption): string {
 }
 
 /** The event a question waits for and who records its evidence, as every text surface says it. */
-export function eventLine(b: { waitsFor?: string | null; recordedBy?: string | null } | null) {
+export function eventLine(
+  b: { waitsFor?: string | null; recordedBy?: string | null } | null,
+): string {
   return `waits for ${b?.waitsFor ?? ''}; evidence recorded by: ${b?.recordedBy ?? 'nobody named'}`;
 }
 

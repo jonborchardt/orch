@@ -107,6 +107,14 @@ describe('the pure rules (AC5)', () => {
     expect(best(o)).toEqual(['retype']);
     // Closing says what it leaves behind; with every box met (above) it says nothing more.
     expect(o[1]?.label).toBe('Tick the met boxes and close, leaving 2 unticked');
+    // What each option ticks and leaves is sent with it, so no surface derives it again.
+    expect(o.map((x) => [x.ticks, x.leaves])).toEqual([
+      [[], []],
+      [['a'], ['b', 'c']],
+      [['a'], []],
+      [[], []],
+      [[], []],
+    ]);
     // A box nobody assessed is not met: it moves with the one waiting on the person.
     expect(o[2]?.command).toBe('orch ticket split 0007 --boxes 2,3 --tick-met');
   });

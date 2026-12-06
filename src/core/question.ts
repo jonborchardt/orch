@@ -103,6 +103,10 @@ export interface QuestionOption {
   command: string;
   item: null;
   recommended: boolean;
+  /** The unticked boxes it ticks (recorded met): close-met and split-met; else none. */
+  ticks: string[];
+  /** The unticked boxes it leaves on the closed ticket, moved nowhere: close-met; else none. */
+  leaves: string[];
 }
 
 /**
@@ -164,6 +168,8 @@ export function questionOptions(
     command,
     item: null,
     recommended: finish === recommended,
+    ticks: finish === 'close-met' || finish === 'split-met' ? met.map((b) => b.item) : [],
+    leaves: finish === 'close-met' ? rest.map((b) => b.item) : [],
   }));
 }
 

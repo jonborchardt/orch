@@ -27,7 +27,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { Fragment, type ReactNode, useCallback, useId, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useId, useRef, useState } from 'react';
 
 import type {
   Area,
@@ -371,6 +371,9 @@ export function TicketDetail({
   const detail = data?.detail ?? null;
   const history = data?.history ?? [];
   const [error, setError] = useState<string | null>(null);
+  // What a question option just did, announced once its region (and its button) is gone.
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   // Polls replace `detail` only; an open draft is its own state and is never touched by one.
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirm, setConfirm] = useState<'drop' | 'duplicate' | null>(null);
@@ -421,6 +424,7 @@ export function TicketDetail({
   const act = (body: { action: string } & Record<string, unknown>, revision = t.revision) => {
     setBusy(true);
     setError(null);
+    setOutcome(null);
     return ticketAction(id, { ...body, revision })
       .then(
         () => true,
@@ -508,10 +512,10 @@ export function TicketDetail({
   const moved = (left?.remaining ?? []).flatMap((_, i) => (kept.includes(i + 1) ? [] : [i + 1]));
   // A question's options, as the server derived them; its confirms post plain ticket actions.
   const asked = t.questionOptions;
-  const openBoxes = (t.brief?.boxes ?? []).filter((b) => !b.ticked);
-  const metBoxes = openBoxes.filter((b) => b.status === 'met').length;
-  // What close-met leaves behind: unticked, not moved to a follow-up (that is split-met).
-  const staying = openBoxes.filter((b) => b.status !== 'met');
+  // What the open confirm's option ticks and leaves behind, as the server says it; no rule here.
+  const chosen = asked.find((o) => o.finish === finishing);
+  const metBoxes = chosen?.ticks?.length ?? 0;
+  const staying = chosen?.leaves ?? [];
   const answerType = answer.type || (t.brief?.type ?? 'chore');
   const duplicateTarget = duplicateOf.trim() || (t.brief?.of == null ? '' : String(t.brief.of));
   // A `?finish=` request this ticket cannot honour is dropped, so no later poll opens its confirm.
@@ -532,6 +536,14 @@ export function TicketDetail({
   const confirmFinish = () => {
     const option = finishing;
     setFinishing(null);
+    // A question option that worked removes the region holding its button: say what happened and
+    // put focus on the title instead of letting it fall to the page.
+    const answered = (done: Promise<boolean>, said: string) =>
+      void done.then((ok) => {
+        if (!ok) return;
+        setOutcome(`Question ${key} ${said}.`);
+        titleRef.current?.focus();
+      });
     if (option === 'split') {
       const over = Object.fromEntries(Object.entries(followUp).filter(([, v]) => v !== ''));
       void act({ action: 'split', boxes: moved, hold, ...over });
@@ -543,14 +555,24 @@ export function TicketDetail({
       });
     } else if (option === 'retype') {
       const note = answer.note.trim();
-      void act({ action: 'edit', type: answerType, ...(note ? { note } : {}) });
+      answered(
+        act({ action: 'edit', type: answerType, ...(note ? { note } : {}) }),
+        `answered: it is now a ${answerType}`,
+      );
     } else if (option === 'close-met') {
-      void act({ action: 'done', ...(metBoxes > 0 ? { tickMet: true } : {}) });
-    } else if (option === 'split-met') void act({ action: 'split', tickMet: true });
-    else if (option === 'drop') void act({ action: 'drop' });
+      answered(
+        act({ action: 'done', ...(metBoxes > 0 ? { tickMet: true } : {}) }),
+        'closed as done',
+      );
+    } else if (option === 'split-met') {
+      answered(
+        act({ action: 'split', tickMet: true }),
+        'closed as done; its other boxes moved to a follow-up',
+      );
+    } else if (option === 'drop') answered(act({ action: 'drop' }), 'dropped');
     else if (option === 'duplicate') {
       setDuplicateOf('');
-      void act({ action: 'duplicate', of: duplicateTarget });
+      answered(act({ action: 'duplicate', of: duplicateTarget }), 'marked a duplicate');
     }
   };
 
@@ -630,7 +652,7 @@ export function TicketDetail({
           sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}
         >
           {back}
-          <Typography variant="h6" component="h1" sx={{ minWidth: 0 }}>
+          <Typography variant="h6" component="h1" ref={titleRef} tabIndex={-1} sx={{ minWidth: 0 }}>
             {t.title}
           </Typography>
           <Typography color="text.secondary">{key}</Typography>
@@ -683,6 +705,10 @@ export function TicketDetail({
           <Reasons reasons={t.blockedBy} />
         </Alert>
       )}
+      {/* Always present, so the line is announced when it arrives. */}
+      <Typography role="status" color="text.secondary">
+        {outcome}
+      </Typography>
       {error && (
         <Alert
           severity="error"
@@ -1299,8 +1325,8 @@ export function TicketDetail({
                     instead.
                   </Typography>
                   <Box component="ul" sx={{ my: 0.5, pl: 3 }} aria-label="Boxes left unticked">
-                    {staying.map((b) => (
-                      <li key={b.n}>{b.item}</li>
+                    {staying.map((item, i) => (
+                      <li key={i}>{item}</li>
                     ))}
                   </Box>
                 </>

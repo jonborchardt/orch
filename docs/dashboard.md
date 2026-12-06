@@ -954,7 +954,10 @@ ticket action the option's command runs: **Answer: make it a `<type>`** posts `e
 chosen type and the answer as `note`; **Tick the met boxes and close** posts `done` with
 `tickMet` (its confirm names the boxes that stay unticked and are not moved); **Tick the met boxes and split the rest into a follow-up** posts `split` with
 `tickMet`; **Drop** posts `drop`; **Mark a duplicate** asks for the ticket and posts `duplicate`.
-`#/tickets/<id>?finish=retype|close-met|split-met|drop|duplicate` opens that confirm. A question
+`#/tickets/<id>?finish=retype|close-met|split-met|drop|duplicate` opens that confirm. The counts
+and the list in a confirm are the option's `ticks` and `leaves`, never worked out by the page.
+When an option succeeds, its button goes with the Question section, so a status line says what
+happened ("Question 0021 closed as done.") and focus moves to the ticket's title. A question
 with no brief says so and shows the `orch ticket brief` command; the dashboard has no form to
 write one. A ticket whose PR merged while boxes stayed
 unticked (`finish` in `GET /api/tickets/<id>`, never a rule of the page) shows a **Needs a
