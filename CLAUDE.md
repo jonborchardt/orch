@@ -66,6 +66,13 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   with `skills/factory`. `orch do <ticket>` is the one autonomous way to run a ticket; the manual
   path is `/factory <job>` in a session, then `orch do <ticket>` or `orch job merge` (decision
   2026-11-23-manual-and-autonomous-ticket-runs).
+- Acceptance items (evidence a person accepts before the merge; decision
+  [2026-12-05-acceptance-items-gate-the-merge](docs/decisions/2026-12-05-acceptance-items-gate-the-merge.md)):
+  every rule is pure in `src/core/acceptance.ts` (the ticket section's parser, files per kind,
+  the digest, `acceptanceOf` for a head). Items and decisions are job events, files are artifact
+  rows under `acceptance/<id>/`; the gates are `transition`'s `pr` completion and
+  `mergeDecision`'s `awaiting-acceptance`, the answers `acceptItem` and `rejectItem` in
+  `src/ops/acceptance.ts`. Never add a way to remove an item or to merge past one.
 - Merging is one operation: `mergeJob` in `src/ops/merge.ts`, the only caller of `mergePr`, behind
   both `orch job merge` and the dashboard's Merge (decision 2026-11-20-orch-job-merge). Its rule
   is the pure `mergeDecision` in `core/workflow.ts`, fed GitHub's fresh answer; add a merge

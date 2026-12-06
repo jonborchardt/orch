@@ -65,9 +65,10 @@ const TOUR_ROUTE = /^#\/tour\/?$/;
 const REPOS_ROUTE = /^#\/repos(?:\/([^/?]+))?\/?$/;
 const BOARD_ROUTE = /^#\/jobs\/?(?:\?.*)?$/;
 const LEGACY_BOARD = /^#\/?\?(.*)$/;
-// `?choose=<n>` (the mail's and terminal's per-choice link) only opens that choice's confirm.
+// `?choose=<n>` (the mail's and terminal's per-choice link) only opens that choice's confirm;
+// `?panel=acceptance` (the mail's acceptance link) scrolls to the acceptance panel.
 const JOB_ROUTE =
-  /^#\/jobs\/(job-[0-9a-f]{8})(?:\/([^/?]*)(?:\/([^/?]*)(?:\/([^/?]*))?)?)?(?:\?choose=(\d{1,2}))?$/;
+  /^#\/jobs\/(job-[0-9a-f]{8})(?:\/([^/?]*)(?:\/([^/?]*)(?:\/([^/?]*))?)?)?(?:\?(?:choose=(\d{1,2})|panel=(acceptance)))?$/;
 
 /** `#/jobs`, with or without the board's parameters; every hash no section claims is Home. */
 function isBoard(hash: string): boolean {
@@ -96,6 +97,7 @@ function parseJobRoute(hash: string) {
     round,
     reviewer,
     choose: m[5] === undefined ? null : Number(m[5]),
+    panel: m[6] === 'acceptance' ? ('acceptance' as const) : null,
   };
 }
 
@@ -522,6 +524,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           <JobDetail
             id={jobMatch.id}
             choose={jobMatch.choose}
+            panel={jobMatch.panel}
             tab={jobMatch.tab}
             round={jobMatch.round}
             reviewer={jobMatch.reviewer}

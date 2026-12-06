@@ -443,7 +443,12 @@ Then, the same way, it rewrites the PR body once as the registered `pr.md` plus 
 built read-only from recorded evidence (`src/ops/receipt.ts`; result `receipt: updated | failed`).
 A `pr.md` that is not registered, or whose file no longer matches its registered hash, is never
 published: the result is `receipt: failed` with an error naming the drift, and the PR body stays
-as it was (the receipt write after a merge skips it the same way, silently).
+as it was. The receipt write after a merge skips it the same way, and records the refusal as a
+`receipt.failed` event (`reason`, `source`: `merge`, `refresh-pr`, or `retry`): the merge stays
+recorded, `orch job show` prints `receiptFailed`, the dashboard's Git tab shows an alert, and the
+status mail lists it. Once the cause is fixed (for drift, `orch job artifact resync <id> pr.md`),
+`orch job receipt <id>` writes the PR body again and records `receipt.written`, or records another
+`receipt.failed` and exits 1; it is refused until the merge is recorded.
 The PR state can be updated later (ready → merged, `orch gh pr status`) without changing the
 job's stage, status, or CI verdict. `closed` means GitHub reported the PR closed
 without merging; it is recorded from `orch gh pr status` or `orch gh ci`, never inferred from the
@@ -463,6 +468,7 @@ Every accepted change appends events (`job.created`, `job.claimed`, `job.release
 `stage.started`, `stage.completed`, `stage.failed`, `artifact.registered`, `artifact.replaced`, `artifact.resynced`,
 `review.recorded`, `job.blocked`, `job.resumed`, `job.interrupted`, `job.cancelled`,
 `job.completed`, `job.superseded`, `worktree.created`, `worktree.adopted`, `worktree.removed`, `worktree.kept`,
+`receipt.failed`, `receipt.written`,
 `integration.started`, `integration.completed`, `verification.started`,
 `verification.completed`, `verification.flaky`, `verification.regression`, `policy.authorized`, `job.reworked`, `branch.pushed`, `pr.recorded`,
 `ci.observed`, `pr.ready`) in the same transaction. A `ci.observed` event from `orch gh ci` carries the head,
@@ -893,6 +899,9 @@ only the events where a person must act or the outcome is final: `job.blocked`, 
 refused merge (`pr.merged` with `ok: false`) is dropped from the batch, so only the confirmed merge
 is mailed. Job creation, stage starts, completions, and failures, resume, rework, and job
 completion are not mailed (a failed stage that matters ends in `job.blocked` or `runner.stopped`).
+A job with acceptance items not yet accepted (and not merged, superseded, or cancelled) adds one `Acceptance:` line to what
+it needs, with the count and `http://127.0.0.1:<port>/#/jobs/<id>?panel=acceptance`, which opens
+the job page at its panel ([Acceptance items](#acceptance-items)).
 A batch with the confirmed merge adds the receipt under the PR line: `Merged: <merge commit>` and
 the cost line `costLine` in `src/ops/run-report.ts` prints for the end-of-session summary.
 
@@ -1108,7 +1117,8 @@ ticket on an unverified merge: a merge a person made on GitHub that Refresh PR (
 [2026-12-04-refresh-pr-records-a-merge](decisions/2026-12-04-refresh-pr-records-a-merge.md)).
 `orch job merge`, `orch do`, and `orch start` still leave the ticket open on an unverified merge.
 After a merge is newly recorded,
-the PR body is rewritten once more with the receipt (best effort; a failure changes nothing).
+the PR body is rewritten once more with the receipt. A failure never undoes the merge: it is
+recorded as `receipt.failed`, named in the result's reason, and retried with `orch job receipt <id>`.
 
 The merge is `gh pr merge <url> --merge --match-head-commit <ciHead>`: a merge commit GitHub
 refuses if the head moved. There is no `--admin`, `--auto`, squash, rebase, or branch deletion, so
@@ -1130,6 +1140,8 @@ the first two, and only with `verified: true`: a merge recorded as unverified ex
 
 `blocked` codes: `no-pr`, `not-completed`, `wrong-completion`, `no-ci-evidence`, `superseded`,
 `wrong-repository`, `wrong-base`, `wrong-head-branch`, `pr-closed`, `pr-draft`, `head-changed`,
+`awaiting-acceptance` (an acceptance item of the job is not accepted for the verified head; see
+[Acceptance items](#acceptance-items); a human's click does not lift it),
 `workflow-changed` (GitHub's file list for the PR, `pulls/<n>/files`, adds, edits, deletes, or
 renames (either side) a file under `.github/workflows/`, or names exactly `.github/workflows` or
 `.github` (a symlink or gitlink in place of the directory), matched case-insensitively; or GitHub
@@ -1187,6 +1199,84 @@ session's live lease is exit 4. There is no merge queue, lock, or background ser
 different jobs are independent, GitHub serializes them, and whatever runs jobs unattended calls
 this one command and retries on `waiting`
 (`docs/decisions/2026-11-20-orch-job-merge.md`).
+
+### Acceptance items
+
+Some work only a person can judge: how a screen looks, a recorded run, the wording of a document,
+the answer to a question. A ticket names that evidence, the job produces it, and the merge waits
+until the person accepts it (decision
+[2026-12-05-acceptance-items-gate-the-merge](decisions/2026-12-05-acceptance-items-gate-the-merge.md);
+every rule is in `src/core/acceptance.ts`).
+
+**Declare.** A section `## Acceptance items` in the ticket body, one line per item
+(`- <kind>[ <target>]: <instruction>`; see [tickets.md](tickets.md#acceptance-items)). `createJob`
+copies the items onto the job in its insert transaction as one `acceptance.declared` event, ids
+`a1..aN`; editing the ticket afterwards changes no existing job. A session may add an item the
+ticket did not anticipate with `orch job acceptance propose <job> --kind <k> [--target <t>]
+--instruction "<one line>" --token <t>` (`acceptance.proposed`, `source: agent`, at most 10 per
+job). A proposed item gates exactly like a declared one, and nothing removes or edits an item.
+`orch factory next|status` lists the items with their state and where their files go
+(`plan.acceptance`), and `orch job show` prints the same view.
+
+**Produce.** An item's files live under `acceptance/<id>/` in the job's artifact directory and
+are registered with `orch job artifact add <job> acceptance/<id>/<file> --token <t>` from a clean
+worktree, so each row carries the HEAD it describes. They are the only artifacts that need not be
+Markdown: any type up to 50 MB, hashed over the bytes.
+
+| kind         | files                                                                           |
+| ------------ | ------------------------------------------------------------------------------- |
+| `screenshot` | one or more `.png`, `.jpg`, `.jpeg`, `.webp`; `light.*` and `dark.*` are a pair |
+| `video`      | one `.mp4` or `.webm`, and `transcript.md` saying what the recording shows      |
+| `document`   | one file named as the target's base name, byte-equal to the target at HEAD      |
+| `question`   | `answer.md` with the headings `Proposed answer` and `Evidence`                  |
+| `artifact`   | the one file the item names                                                     |
+
+Registration refuses a dirty worktree, an id the job lacks, a name or extension the kind does not
+take, a document copy that differs from the committed file, an `answer.md` missing a heading, a
+file over the cap, and a path or link that leaves the artifact directory. An item is _produced_
+for a head when its set is complete and every one of its rows was registered at that head.
+Completing the `pr` stage is refused while any item is not produced for the worktree HEAD, naming
+the items; since every head passes `pr` (in fast mode too, and after a base-move reopen), a new
+commit means registering every item again, with `--replace`. An item that cannot be produced is
+never skipped: the session escalates (`orch job transition <job> escalate --reason "<which item
+and why>"`), and the brief lists each item with its state.
+
+**State.** `acceptanceOf` derives each item's state for a head from the events and the artifact
+rows: `missing` (not produced for that head), `pending`, `accepted`, `rejected`, or `stale`. What
+a person accepts is the item's _digest_, sha256 over its sorted `path sha256` pairs; the decision
+records the digest and the head. On a later head an item is `accepted` only if it is produced
+there with the same digest: byte-identical evidence keeps its acceptance, other bytes are `stale`
+(after a rejection, `pending`). Evidence that is not byte-stable, such as most recordings, asks
+again on every new head.
+
+**The gate.** `mergeDecision` returns `blocked` / `awaiting-acceptance` ("2 items await acceptance
+(a1 pending, a3 stale)") while any item is not `accepted` for `ciHead`, after `head-changed` and
+before `workflow-changed` and `not-authorized`, for the controller, `orch job merge` (exit 1),
+and the dashboard's Merge alike. The controller reports the ticket `needs-human` with a step
+naming the panel URL and `orch job accept`, and goes on to the next ticket; `orch do <ticket>`
+merges once the items are accepted. A PR someone merged on GitHub is only recorded, as with every
+other gate, and the receipt shows which items were not accepted.
+
+**Answer.** On the job or ticket page's "Awaiting your acceptance" panel, or from a terminal:
+
+```sh
+orch job accept <job> <item> [--note <text>] [--digest <sha256>]
+orch job reject <job> <item> --note <text> [--answer <text>] [--session <name>] [--force]
+```
+
+An accept records `acceptance.decided` and changes nothing else, so it takes no lease; it is
+refused for a `missing` item and for a digest that is no longer current. A reject needs a note
+(or, for a question, your own `--answer`) and, in one write, records the decision and returns the
+job to `build`/`pending`: an unfinished job as Request rework does (`job.blocked`, then
+`job.resumed` to build), a job completed on CI with an open PR by `reopenForRejection`
+(`job.reopened` with `kind: rejected`, which no base-move budget counts). A merged, superseded,
+or cancelled job refuses. The note, or your answer marked as yours, is the rework reason and a
+notice for the job's next session. Both commands are a person's: they are refused (exit 4) inside
+a factory session the controller started (`ORCH_JOB` is set there) and for the session that holds
+the job, so a job cannot decide its own evidence; without `--session` an accept records
+`cli:<OS user>` as who decided. Exit codes: 1 refusal, 2 usage, 3 unknown job or item, 4
+another session's live lease or a factory session. Every decision is on the merge receipt: item, kind, who, when, the
+digest, the head, and the note, with each item's state at the merged head.
 
 ### Verified integration and reconciliation
 

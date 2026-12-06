@@ -40,6 +40,7 @@ import type {
 } from '../../src/server/types.ts';
 import { Markdown } from './Markdown.tsx';
 import { TicketFlow } from './Progress.tsx';
+import { AcceptancePanel } from './Acceptance.tsx';
 import { usePolled } from './Runs.tsx';
 import { ApiFailure, errorText, fetchTicket, fetchTicketHistory, ticketAction } from './api.ts';
 import { ago, httpsHref } from './format.ts';
@@ -781,6 +782,16 @@ export function TicketDetail({
             })}
           </Stack>
         </Alert>
+      )}
+
+      {/* The shown job's acceptance items; decisions post to that job. */}
+      {!draft && (
+        <AcceptancePanel
+          view={detail.acceptance}
+          onDone={() => {
+            void reload();
+          }}
+        />
       )}
 
       {left && !draft && (

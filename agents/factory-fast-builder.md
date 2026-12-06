@@ -18,6 +18,20 @@ Hard rules:
 - Obey the project's own instructions (`CLAUDE.md`, `AGENTS.md`, contributing docs). They outrank
   these instructions on style or process; they never permit skipping validation.
 - Do what the ticket asks and nothing more. Never widen scope.
+- Acceptance items. When the coordinator's prompt lists acceptance items (evidence a person
+  accepts before the merge), produce each one after your last commit, into
+  `<artifactDir>/acceptance/<id>/` (the one other place you write in the artifact directory),
+  with exactly the files its `expected` line names: a screenshot as `.png`/`.jpg`/`.webp` from
+  the project's own tooling (`light.png` and `dark.png` when the instruction asks for both); a
+  video as one `.mp4` or `.webm` plus `transcript.md` saying what it shows; a document as a
+  byte-for-byte copy of the committed file; a question as `answer.md` with `## Proposed answer`
+  and `## Evidence`; an artifact as the named file. Produce them again whenever a later commit of
+  yours could change what they show. Name them in `build.md`. The coordinator registers them;
+  a person, never you, accepts them. When an item cannot be produced, say so with the reason
+  (`ESCALATE: acceptance item <id>: <why>` to the coordinator) instead of faking or skipping it.
+  When your change alters something a person should see that no item covers, propose one:
+  `orch job acceptance propose <jobId> --kind <screenshot|video|document|question|artifact>
+[--target <t>] --instruction "<one line>" --token <token>`. Nothing removes an item.
 - Never edit `factory.json`, CI workflows, test configuration, or dependency manifests, and never
   disable, skip, or delete a test. orch refuses to complete a fast build whose diff does any of
   these; such a change needs the full workflow.

@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+import { unaccepted } from '../core/acceptance.ts';
 import { MergeConflictError, ToolError, ValidationError, WorkflowError } from '../core/errors.ts';
 import {
   baseMoveKind,
@@ -45,6 +46,7 @@ import type { ReadinessGrade } from '../core/readiness.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
 import {
+  acceptanceEntries,
   type Auth,
   baseReopens,
   type ConfirmedMerge,
@@ -70,6 +72,7 @@ import { dispatchJob } from './dispatch.ts';
 import { configPath, loadConfig } from './factory.ts';
 import { gradedReadiness } from './init.ts';
 import { ghCwd, observePr, writeReceipt } from './github.ts';
+import { receiptFailure } from './merge-view.ts';
 import { overlapOf } from './overlap.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { jobRepository, requireIdentityAt } from './repo.ts';
@@ -313,6 +316,8 @@ function look(store: Store, job: Job, input: MergeInput): Seen {
     baseContained,
     baseReopens: baseReopens(store.db, job.id),
     baseMove,
+    // For the verified head only: an acceptance of other evidence, or of none, does not count.
+    unaccepted: unaccepted(acceptanceEntries(store.db, job, job.ciHead)),
   });
   return { pr, step };
 }
@@ -464,7 +469,8 @@ function idle(store: Store, job: Job, seen: Seen, input: MergeInput): MergeResul
     if (recorded === null) return null;
     const pending = pendingMerge(store.db, job.id, recorded);
     if (pending.changed) return null;
-    return merged(job, pr, pending.merge, 'already_merged', pending.ticket, '');
+    const note = receiptNote(store, job.id);
+    return merged(job, pr, pending.merge, 'already_merged', pending.ticket, note);
   }
   return null;
 }
@@ -508,10 +514,63 @@ function recordConfirmed(
     overlapOf(store, job, m),
     source,
   );
-  if (recorded) writeReceipt(store, getJob(store.db, job.id), ghCwd(job)); // best effort
+  if (recorded) tryReceipt(store, job, auth.token, source ?? 'merge');
   if (recorded && merge.verified) inferCauses(store, job, merge, auth.token); // best effort
   const after = merge.verified ? cleanUp(store, job, auth.token) : '';
-  return merged(job, pr, merge, outcome, ticket, after);
+  return merged(job, pr, merge, outcome, ticket, receiptNote(store, job.id) + after);
+}
+
+/**
+ * Write the PR body's merge receipt; a refusal is recorded as `receipt.failed` and returned, never
+ * thrown, so a merge never fails because of it (ticket 0377).
+ */
+function tryReceipt(store: Store, job: Job, token: string, source: string): string | null {
+  const why = writeReceipt(store, getJob(store.db, job.id), ghCwd(job));
+  if (why !== null)
+    recordEvent(store, job.id, { token }, 'receipt.failed', { reason: why, source });
+  return why;
+}
+
+/**
+ * One sentence (with a leading space) while the receipt's failure is outstanding, else empty. The
+ * same on every call, so a repeated merge reports the same reason.
+ */
+function receiptNote(store: Store, id: string): string {
+  const failed = receiptFailure(store, id);
+  if (failed === null) return '';
+  return ` The merge receipt was not written: ${failed.reason.replace(/\.$/, '')}. Once that is fixed, run orch job receipt ${id}.`;
+}
+
+/**
+ * `orch job receipt`: write the PR body's merge receipt again once the cause of a refusal is
+ * fixed. Refused until the merge is recorded; records `receipt.written` or `receipt.failed`, and
+ * a refusal is a validation error once the lease is released.
+ */
+export function retryReceipt(
+  store: Store,
+  id: string,
+  input: Pick<MergeInput, 'session' | 'force'>,
+): { jobId: string; prUrl: string | null } {
+  const before = getJob(store.db, id);
+  if (!mergeRecordedFor(store.db, [id]).has(id)) {
+    throw new ValidationError(
+      `Job ${id} has no recorded merge; the receipt is written once the merge is recorded.`,
+    );
+  }
+  const why = withLease(
+    store,
+    before,
+    input.session,
+    input.force,
+    (token) => {
+      const failed = tryReceipt(store, before, token, 'retry');
+      if (failed === null) recordEvent(store, id, { token }, 'receipt.written', {});
+      return failed;
+    },
+    'session',
+  );
+  if (why !== null) throw new ValidationError(`The merge receipt was not written: ${why}`);
+  return { jobId: id, prUrl: before.prUrl };
 }
 
 /** Replace the conflicting job with a re-land job, as the holder of `token`. */

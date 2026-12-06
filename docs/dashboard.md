@@ -88,7 +88,10 @@ failed request, shows nothing.
 `GET /api/home` (`home` in `src/server/home.ts`, read-only, polled like the other sections) and
 names each item's repository. In this order, each job once: every unarchived `needs-human` job
 with its `needed` sentence and one link per choice (`choiceLinks`; an unavailable choice has no
-link, and a link opens this dashboard's own port); every unarchived completed job whose PR is not
+link, and a link opens this dashboard's own port); every unarchived completed job with an open
+PR and an acceptance item not accepted for its verified head (`awaiting acceptance`, linking to
+the job page at its panel, `?panel=acceptance`; from the items' own state, with or without a
+controller stop); every unarchived completed job whose PR is not
 merged and whose blocker is the controller's `runner.stopped` with a code `personMergeStep` gives a
 step for (for example `workflow-changed`), with that step; every unfinished job that may
 `accept-policy` (`policyDrift`); and every `in-progress` ticket no unfinished job works on, with
@@ -103,6 +106,31 @@ build and that `orch ui` should be restarted (no file, no warning). Home also li
 getting started, workflow, dashboard, and decisions on GitHub's `main`, each in a new tab with
 `rel="noreferrer noopener"`; nothing is fetched for them. Above them, a **Tour** link opens
 `#/tour`.
+
+**Acceptance panel** (`web/src/Acceptance.tsx`). A job with acceptance items
+([workflow.md](workflow.md#acceptance-items)) shows "Awaiting your acceptance" on its page and on
+its ticket's page, from `acceptance` in `GET /api/jobs/<id>` and `GET /api/tickets/<id>`
+(`acceptanceView` in `src/ops/acceptance.ts`); a job without items shows nothing. One card per
+item: its state in words (pending, accepted or rejected by whom and when with the note, stale,
+missing), whether the job proposed it, and the evidence in place. An image is shown at the card's
+width with a button that opens it at full size, `light.*` and `dark.*` side by side, and its
+`alt` is the item's instruction; a video is a native player with `transcript.md` rendered beside
+it; Markdown is rendered by `Markdown.tsx`, and a document also shows its diff against the merge
+base when the file existed there (`GET /api/jobs/<id>/acceptance/<item>/diff`, read when the card
+is shown, never polled); a question shows the proposed answer and its evidence; any other file is
+a download link. **Accept** and **Reject** each open a confirm and post `accept-item` or
+`reject-item` with the item and the digest on screen (a reject needs a note; a question also
+takes your own answer), through `dashboardAction` like every action. While any item is not
+accepted, Merge is disabled and says "N items await acceptance". The Tickets queue shows such a
+ticket as `awaiting acceptance` (`BoardRow.awaitingAcceptance`), and the status mail links to
+`#/jobs/<id>?panel=acceptance`, which opens the job page scrolled to the panel.
+
+The bytes come from `GET /api/jobs/<id>/artifacts/acceptance/<item>/<file>`: only a registered
+path, only from inside the job's artifact directory, only while the file still has the registered
+hash, behind the Host guard and the foreign-Origin refusal, with `X-Content-Type-Options:
+nosniff`, `Cache-Control: no-store`, and `Content-Security-Policy: default-src 'none'; sandbox`.
+Images, video, Markdown, and plain text are sent inline (Markdown as `text/plain`); `.html`,
+`.svg`, and every unknown type are attachments.
 
 **Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: ten
 sections, one per screen, moved with Previous and Next or the left and right arrow keys, with

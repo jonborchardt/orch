@@ -18,6 +18,8 @@ import {
   WorkflowError,
 } from '../core/errors.ts';
 import { DEFAULT_PORT, webDistDir } from '../core/paths.ts';
+import { isAcceptancePath } from '../core/acceptance.ts';
+import { acceptanceBytes, acceptanceDiff } from '../ops/acceptance.ts';
 import {
   archiveFinished,
   DASHBOARD_SESSION,
@@ -348,6 +350,19 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         send(res, 200, sessionLog(store, assertJobId(id)), { 'X-Content-Type-Options': 'nosniff' });
         return;
       }
+      // A document item's diff against the base: read from Git when its card opens, never polled.
+      if (
+        root === 'jobs' &&
+        id &&
+        sub === 'acceptance' &&
+        rest.length === 2 &&
+        rest[1] === 'diff'
+      ) {
+        send(res, 200, acceptanceDiff(store, assertJobId(id), decode(rest[0] ?? '')), {
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return;
+      }
       if (root === 'jobs' && id && sub === 'artifacts' && rest.length > 0) {
         const rel = rest.map(decode).join('/');
         // No Windows separators, drive or stream colons, or NUL: only plain relative segments.
@@ -357,6 +372,25 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           rel.includes('\u0000')
         ) {
           throw new HttpError(400, 'Bad artifact path');
+        }
+        // Evidence a person accepts: bytes an agent produced, so never run or sniffed by the
+        // browser, and anything that is not a known image, video, or text type is a download.
+        if (isAcceptancePath(rel)) {
+          refuseForeignOrigin(req);
+          const file = acceptanceBytes(store, assertJobId(id), rel);
+          res.writeHead(200, {
+            'Content-Type': file.mime,
+            'Content-Length': String(file.bytes.length),
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+            'Cross-Origin-Resource-Policy': 'same-origin',
+            ...(file.attachment
+              ? { 'Content-Disposition': `attachment; filename="${file.name}"` }
+              : {}),
+          });
+          res.end(file.bytes);
+          return;
         }
         const text = artifactContent(store, assertJobId(id), rel);
         res.writeHead(200, {

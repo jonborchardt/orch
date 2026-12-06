@@ -165,3 +165,20 @@ export function baseRef(repoRoot: string, branch: string): string | undefined {
   if (refExists(repoRoot, `refs/heads/${branch}`)) return branch;
   return undefined;
 }
+
+/** The blob id of file `path` (repository-relative, `/`) at `ref`; undefined when it is not a file there. */
+export function blobAt(cwd: string, ref: string, path: string): string | undefined {
+  const [meta] = (tryGit(cwd, 'ls-tree', ref, '--', path) ?? '').split('\t');
+  const [, type, sha] = (meta ?? '').split(' ');
+  return type === 'blob' ? sha : undefined;
+}
+
+/** The blob id Git gives a file's bytes exactly as they are on disk (no filters). */
+export function hashFile(cwd: string, file: string): string {
+  return git(cwd, 'hash-object', '--no-filters', '--', file);
+}
+
+/** The unified diff of one path between two commits ('' when it did not change); undefined when Git cannot say. */
+export function fileDiff(cwd: string, from: string, to: string, path: string): string | undefined {
+  return tryGit(cwd, 'diff', '--no-color', from, to, '--', path);
+}

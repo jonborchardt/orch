@@ -289,6 +289,7 @@ function mockFetch() {
         assets: [],
         assetDir: '/assets',
         receipt: db.receipts[t.id] ?? null,
+        acceptance: null,
         corrects: (db.causes[t.id] ?? []).map((c) => ({
           ticketId: t.id,
           correctedTicket: null,
@@ -2001,6 +2002,7 @@ describe('a question ticket', () => {
         ticket: '0021',
         title: 'Ship the beta?',
         reason: null,
+        acceptance: [],
         recommended: 2,
         asks: 'Whether the beta ships this week',
         needs: 'say yes or no',
@@ -2026,6 +2028,7 @@ describe('a question ticket', () => {
         ticket: '0022',
         title: 'Adopt the new runner?',
         reason: null,
+        acceptance: [],
         recommended: 0,
         asks: 'Whether to adopt it',
         needs: null,

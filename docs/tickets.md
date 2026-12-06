@@ -434,6 +434,36 @@ number of jobs over time (a cancelled attempt, a re-land), and jobs without a ti
 
 `orch ticket jobs <id>` lists a ticket's jobs; `orch job show <job>` includes `job.ticketId`.
 
+## Acceptance items
+
+A ticket can name evidence a person must accept before its PR merges, in a section of its body:
+
+```markdown
+## Acceptance items
+
+- screenshot: Accept the dashboard's empty state in light and dark
+- video: The export flow, start to finish
+- document README.md: Is this wording right for new users?
+- question: Should export be opt-in by default?
+- artifact report.pdf: The generated report
+```
+
+One line per item, `- <kind>[ <target>]: <instruction>`: the kind is `screenshot`, `video`,
+`document`, `question`, or `artifact`; `document` takes the repository-relative path of the file
+and `artifact` a file name with an extension, the others take no target; the instruction is one
+line of at most 300 characters. These are not task boxes, so they never hold a ticket open after
+its merge. `orch ticket add` and `orch ticket edit` (and the HTTP API) parse the section and
+refuse, with exit 1 and the line, an unknown kind, a missing or unwanted target, an empty or
+multi-line instruction, a `- [ ]` box, anything else in the section, an empty section, and a
+second section. A heading inside a code fence is not the section.
+
+A job takes a snapshot of the items when it is created, so editing the ticket afterwards changes
+no existing job (propose the item on the job instead: `orch job acceptance propose`), and a ticket
+whose stored section does not parse gets no job until it is edited. What the job does with them,
+and how a person accepts or rejects them, is in
+[workflow.md](workflow.md#acceptance-items). `GET /api/tickets/<id>` carries `acceptance`, the
+view of the ticket's unfinished job (else its newest), or null.
+
 ## Causes
 
 A cause records that ticket B corrects work delivered by job J (and through it, J's ticket T,

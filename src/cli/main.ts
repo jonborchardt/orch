@@ -176,6 +176,12 @@ export async function main(argv: string[]): Promise<number> {
         by: str,
         choice: { type: 'string', multiple: true },
         box: { type: 'string', multiple: true },
+        // job accept / reject / acceptance propose
+        kind: str,
+        target: str,
+        instruction: str,
+        answer: str,
+        digest: str,
         // job wait
         on: { type: 'string', multiple: true },
         // job notice

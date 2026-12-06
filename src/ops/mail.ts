@@ -13,7 +13,11 @@ import {
 } from '../core/mail-report.ts';
 import { DEFAULT_PORT } from '../core/paths.ts';
 import { ticketKey } from '../core/tickets.ts';
-import { type SpecChallengeState, specChallengeState } from '../core/workflow.ts';
+import {
+  acceptancePanelUrl,
+  type SpecChallengeState,
+  specChallengeState,
+} from '../core/workflow.ts';
 import { type MailConfig, mailConfig, sendReport } from '../integrations/mail.ts';
 import { BLOCKER_EVENTS, blockerOf, ciView, liveness, resumeOf } from '../server/status.ts';
 import { listArtifacts } from '../storage/artifacts.ts';
@@ -34,6 +38,7 @@ import {
 import type { Event, Job } from '../storage/schema.ts';
 import { waitingOn } from '../storage/tickets.ts';
 import { latestRun } from '../storage/verification.ts';
+import { acceptanceView } from './acceptance.ts';
 import { allowedActions, briefLines, needsHuman } from './actions.ts';
 import { planJob } from './factory.ts';
 import type { RunSummary } from './run.ts';
@@ -77,8 +82,24 @@ function neededOf(store: Store, job: Job): Needed | null {
   const ci = ciView(job, evidence.events, plan?.worktree?.head ?? undefined);
   const state = liveness(job);
   const blocker = blockerOf(job, state, evidence);
-  if (!blocker) return finishNeeded(store, job);
-  const next: string[] = [];
+  // Items a person has not accepted: one line that opens the job page at its acceptance panel.
+  const view = acceptanceView(store, job);
+  const accept =
+    view !== null && view.open && view.waiting !== null
+      ? [
+          `Acceptance: ${view.waiting}. Look at each and accept or reject it: ${acceptancePanelUrl(job.id)}` +
+            ` (run orch ui first; or orch job accept ${job.id} <item>)`,
+        ]
+      : [];
+  if (!blocker) {
+    return (
+      finishNeeded(store, job) ??
+      (accept.length === 0
+        ? null
+        : { summary: 'The merge waits for a person', detail: null, next: accept })
+    );
+  }
+  const next: string[] = [...accept];
   let lead: string[] | undefined;
   if (state === 'blocked') {
     const actions = allowedActions(

@@ -150,6 +150,16 @@ export function formatPlan(plan: Plan): string {
     ...notices(plan),
     ...lines(next),
   ];
+  if (plan.acceptance.length) {
+    out.push('', 'Acceptance items (a person accepts each before the merge):');
+    for (const i of plan.acceptance) {
+      out.push(
+        `  ${i.id} ${i.state}  ${i.kind}${i.target === null ? '' : ` ${i.target}`}: ${i.instruction}` +
+          (i.source === 'agent' ? ' [proposed by the job]' : ''),
+        ...i.expected.map((p) => `      ${p}`),
+      );
+    }
+  }
   if (plan.agents.length) {
     out.push('', 'Agents:');
     for (const a of plan.agents)

@@ -134,7 +134,20 @@ One or two lines, your reading. Omit the section when it adds nothing.
 ## Screenshot
 
 Transcription; the asset's file name when a path was given. Omit when there is none.
+
+## Acceptance items
+
+- screenshot: Accept the dashboard's empty state in light and dark
+- document README.md: Is this wording right for new users?
 ```
+
+`## Acceptance items` is only for work a person must look at before the PR merges (how a screen looks, a
+recorded run, a document's wording, an answer to a question): omit the section otherwise, and never add it on
+your own guess; write it when the user says they want to see or approve something first. One line per item,
+never a `- [ ]` box: `- <kind>[ <target>]: <instruction>`, the instruction one line saying what to accept.
+Kinds: `screenshot`, `video`, `question` (no target), `document <repo-relative path>`, `artifact <file.ext>`.
+`orch ticket add|edit` refuses a malformed line and names it. The job produces each item and the merge waits
+until the person accepts it on the dashboard or with `orch job accept <job> <item>`.
 
 The title is one line. No personal data (names, emails, credentials) in a ticket.
 

@@ -422,6 +422,13 @@ Optional email reports when a job needs a person or merged, and of each controll
   ticket in one answer, on the dashboard or with `orch job answer <job> <n>`: close it as done,
   close it and move its open boxes to a follow-up (run by the queue, or held for you), drop it,
   or turn it into a question.
+- Accepting evidence a ticket asked you to look at before its PR merges. A ticket lists it under
+  `## Acceptance items` (a screenshot, a recording, a document's wording, the answer to a
+  question, any named file); the job produces each item for the commit it delivers, and the merge
+  is refused until you accept every one on the job or ticket page ("Awaiting your acceptance") or
+  with `orch job accept <job> <item>`. Rejecting one (`orch job reject <job> <item> --note ...`)
+  sends the job back to build with your note; new evidence asks you again
+  ([docs/workflow.md](docs/workflow.md#acceptance-items)).
 - Doing a step a ticket leaves for after the merge (running an installer, trying the feature by
   hand): the ticket then asks one question, "Done: tick box N and close", with the step shown.
 - Answering a `question` ticket. Each open one carries a brief: what it asks, what you must do or

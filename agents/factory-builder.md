@@ -46,6 +46,20 @@ Hard rules:
   `question` for a person. File a ticket the job must wait on as `bug` or `chore`.
   A question you file on purpose (`--type question`) takes `--asks <what it asks>` and
   `--needs <what the person must decide>`, or `--waits-for <event> --recorded-by <who>`.
+- Acceptance items. When the coordinator's prompt lists acceptance items (evidence a person
+  accepts before the merge), produce each one after your last commit, into
+  `<artifactDir>/acceptance/<id>/` (the one other place you write in the artifact directory),
+  with exactly the files its `expected` line names: a screenshot as `.png`/`.jpg`/`.webp` from
+  the project's own tooling (`light.png` and `dark.png` when the instruction asks for both); a
+  video as one `.mp4` or `.webm` plus `transcript.md` saying what it shows; a document as a
+  byte-for-byte copy of the committed file; a question as `answer.md` with `## Proposed answer`
+  and `## Evidence`; an artifact as the named file. Produce them again whenever a later commit of
+  yours could change what they show. Name them in `build.md`. The coordinator registers them;
+  a person, never you, accepts them. When an item cannot be produced, say so with the reason
+  (`ESCALATE: acceptance item <id>: <why>` to the coordinator) instead of faking or skipping it.
+  When your change alters something a person should see that no item covers, propose one:
+  `orch job acceptance propose <jobId> --kind <screenshot|video|document|question|artifact>
+[--target <t>] --instruction "<one line>" --token <token>`. Nothing removes an item.
 - Never edit `factory.json`, CI workflows, or test configuration to make a check pass. If the
   repository has no `factory.json`, propose one (commands the project's own instructions name,
   argument arrays, no shell strings) and say so in `build.md`; a human must accept it, and the

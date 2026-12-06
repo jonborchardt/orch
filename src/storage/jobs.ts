@@ -4,10 +4,26 @@
  * and appends events. Concurrent CLI processes serialize on SQLite's write lock.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
+import {
+  ACCEPTANCE_EVENTS,
+  type AcceptanceEntry,
+  acceptanceFile,
+  type AcceptanceItem,
+  acceptanceOf,
+  answerProblem,
+  fileProblem,
+  type ItemSpec,
+  itemProblem,
+  itemsOf,
+  MAX_PROPOSALS,
+  parseAcceptanceItems,
+  viewHead,
+} from '../core/acceptance.ts';
 import { assertStageOwns, ruleFor } from '../core/artifact-rules.ts';
 import {
   NotFoundError,
@@ -61,6 +77,7 @@ import {
   type PrState,
   requiredArtifact,
   reopenForBase,
+  reopenForRejection,
   RESUMABLE_STATUSES,
   reviewArtifact,
   type Stage,
@@ -94,7 +111,7 @@ import {
   type Review,
   reviews,
 } from './schema.ts';
-import { assertMayWait } from '../core/tickets.ts';
+import { assertMayWait, ticketKey } from '../core/tickets.ts';
 import {
   activeJobOf,
   addWaitDependencies,
@@ -157,8 +174,19 @@ export function createJob(store: Store, input: CreateJobInput): Job {
   const mode = input.mode ?? 'full';
   const job = store.db.transaction(
     (tx) => {
+      // The ticket's acceptance items as they are now: later ticket edits never change this job's.
+      let declared: ItemSpec[] = [];
       if (input.ticketId !== undefined) {
         claimTicketForJob(tx, input.ticketId, { id, ...input }, input.actor ?? null, ts);
+        try {
+          declared = parseAcceptanceItems(getTicket(tx, input.ticketId).body);
+        } catch (err) {
+          if (!(err instanceof ValidationError)) throw err;
+          const key = ticketKey(input.ticketId);
+          throw new ValidationError(
+            `Ticket ${key} cannot get a job: ${err.message} Fix it with orch ticket edit ${key}. Nothing was created.`,
+          );
+        }
       }
       const row = tx
         .insert(jobs)
@@ -192,6 +220,17 @@ export function createJob(store: Store, input: CreateJobInput): Job {
       // Drawn once, here, where the id is made; the plan and review rows read this event.
       const roles = drawModels(id, input.models ?? {});
       appendEvent(tx, id, 'models.drawn', { roles }, input.actor ?? null, ts);
+      if (declared.length > 0) {
+        const items = declared.map((d, i) => ({ id: `a${String(i + 1)}`, ...d }));
+        appendEvent(
+          tx,
+          id,
+          'acceptance.declared',
+          { ticket: input.ticketId, items },
+          input.actor ?? null,
+          ts,
+        );
+      }
       if (input.supersedes) {
         const old = getJob(tx, input.supersedes.id);
         checkAuth(old, { token: input.supersedes.token });
@@ -462,6 +501,11 @@ export interface TransitionOptions extends Auth {
   disposition?: DispositionKind | undefined;
   /** `escalate` only: `--box` values (`parseBoxes`), resolved against the ticket's body here. */
   boxes?: BoxArg[] | undefined;
+  /**
+   * `pr` complete only: the worktree HEAD (ops/gates.ts supplies it) the job's acceptance items
+   * must be produced for. Absent, a job with items cannot complete pr.
+   */
+  head?: string | undefined;
 }
 
 export function transitionJob(
@@ -501,9 +545,14 @@ export function transitionJob(
       if (typeof notes === 'string') throw new ValidationError(`${notes}.`);
       boxes = notes;
     }
+    const unproduced =
+      action === 'complete' && job.stage === 'pr'
+        ? acceptanceEntries(tx, job, opts.head ?? null).filter((e) => e.state === 'missing')
+        : undefined;
     const decided = transition(job, action, {
       artifacts,
       reviews: listReviews(tx, id),
+      unproduced,
       boxes,
       to: opts.to,
       reason: opts.reason,
@@ -564,6 +613,8 @@ export function siblingOnTicket(db: Db, job: Pick<Job, 'id' | 'ticketId'>): stri
 export function baseReopens(db: Db, id: string): Record<BaseMoveKind, number> {
   const counts = { expected: 0, external: 0 };
   for (const e of eventsOfTypes(db, id, ['job.reopened'])) {
+    // A person's rejection of an acceptance item is no base move (`reopenForRejection`).
+    if (e.payload['kind'] === 'rejected') continue;
     counts[e.payload['kind'] === 'expected' ? 'expected' : 'external'] += 1;
   }
   return counts;
@@ -632,7 +683,7 @@ function verifyOnDisk(
       a.path === required ||
       ((stage === 'review' || stage === 'simplify') && a.path.startsWith(prefix)) ||
       (stage === 'spec' && isSpecChallenge(a.path)) ||
-      (stage === 'pr' && a.path === approvalPath(job.mode));
+      (stage === 'pr' && (a.path === approvalPath(job.mode) || acceptanceFile(a.path) !== null));
     if (!relevant) continue;
     let checked;
     try {
@@ -685,6 +736,28 @@ export function registerArtifact(
     assertStageOwns(checked.path, job.stage, job.round, job.returnStage);
     const existing = findArtifact(tx, id, checked.path);
     const head = opts.head ?? null;
+    const accepts = acceptanceFile(checked.path);
+    if (accepts !== null) {
+      const item = acceptanceItems(tx, id).find((i) => i.id === accepts.id);
+      if (item === undefined) {
+        throw new ValidationError(
+          `${id} has no acceptance item ${accepts.id}; orch factory plan ${id} lists its items.`,
+        );
+      }
+      const others = listArtifacts(tx, id).flatMap((a) => {
+        const f = acceptanceFile(a.path);
+        return f?.id === accepts.id && f.name !== accepts.name ? [f.name] : [];
+      });
+      const problem =
+        fileProblem(item, accepts.name, others) ??
+        (item.kind === 'question'
+          ? answerProblem(readFileSync(join(jobArtifactDir(id, store.paths), checked.path), 'utf8'))
+          : null);
+      if (problem !== null) throw new ValidationError(`${checked.path}: ${problem}.`);
+      if (head === null) {
+        throw new ValidationError(`${checked.path} must describe a commit of the job's worktree.`);
+      }
+    }
     // A spec challenge is bound to the spec.md registered now (core/workflow.ts); so is a decision,
     // so a REWORK-SPEC can tell whether spec.md has been revised since.
     const specSha256 = looksLikeSpecChallenge(checked.path)
@@ -747,6 +820,202 @@ export function registerArtifact(
   });
 }
 
+/** The job's acceptance items: the ticket's snapshot, then what its sessions proposed. */
+export function acceptanceItems(db: Db, id: string): AcceptanceItem[] {
+  return itemsOf(eventsOfTypes(db, id, ACCEPTANCE_EVENTS));
+}
+
+/**
+ * Each acceptance item's state for `head` (`acceptanceOf`); for the head a view shows
+ * (`viewHead`) when none is given.
+ */
+export function acceptanceEntries(
+  db: Db,
+  job: Pick<Job, 'id' | 'stage' | 'ciHead'>,
+  head?: string | null,
+): AcceptanceEntry[] {
+  const events = eventsOfTypes(db, job.id, ACCEPTANCE_EVENTS);
+  // Most jobs have no items: skip the artifact read.
+  if (events.length === 0) return [];
+  const artifacts = listArtifacts(db, job.id);
+  return acceptanceOf(events, artifacts, head === undefined ? viewHead(job, artifacts) : head);
+}
+
+/**
+ * A session of the job proposes one more acceptance item (`acceptance.proposed`), as its owner:
+ * the next id, `source: agent`, gating like a declared one. Nothing removes or edits an item.
+ */
+export function proposeAcceptance(
+  store: Store,
+  id: string,
+  auth: Auth,
+  spec: { kind: string; target: string | null; instruction: string },
+): AcceptanceItem {
+  return mutateReturning(store, id, auth, (job, tx) => {
+    if (TERMINAL_STATUSES.includes(job.status)) {
+      throw new ValidationError(`${id} is ${job.status}; nothing is proposed on a finished job.`);
+    }
+    const problem = itemProblem(spec);
+    if (problem !== null) throw new ValidationError(`Not an acceptance item: ${problem}.`);
+    const items = acceptanceItems(tx, id);
+    if (items.filter((i) => i.source === 'agent').length >= MAX_PROPOSALS) {
+      throw new ValidationError(
+        `${id} already has ${String(MAX_PROPOSALS)} proposed acceptance items, the most a job may propose.`,
+      );
+    }
+    const item = {
+      id: `a${String(items.length + 1)}`,
+      kind: spec.kind as ItemSpec['kind'],
+      target: spec.target,
+      instruction: spec.instruction.trim(),
+    };
+    return {
+      patch: {},
+      events: [{ type: 'acceptance.proposed', payload: { item } }],
+      value: { ...item, source: 'agent' },
+    };
+  });
+}
+
+export interface AcceptanceAnswer {
+  item: string;
+  /** The digest the person was shown; absent (a terminal), the current one is taken. */
+  digest?: string | undefined;
+  note?: string | undefined;
+  /** `reject` of a `question` item: the person's own answer. */
+  answer?: string | undefined;
+  source: ActionSource;
+}
+
+/** The entry a person decides on: it exists, is produced, and is still what they were shown. */
+function decidable(tx: Db, job: Job, a: AcceptanceAnswer): AcceptanceEntry & { digest: string } {
+  if (job.status === 'cancelled' || job.prState === 'merged' || job.supersededBy !== null) {
+    const why =
+      job.status === 'cancelled'
+        ? 'is cancelled'
+        : job.prState === 'merged'
+          ? 'has a merged PR'
+          : `was superseded by ${String(job.supersededBy)}`;
+    throw new ValidationError(`${job.id} ${why}; its acceptance items are no longer decided.`);
+  }
+  const entry = acceptanceEntries(tx, job).find((e) => e.id === a.item);
+  if (entry === undefined) {
+    throw new NotFoundError(`${job.id} has no acceptance item ${a.item}.`);
+  }
+  if (entry.state === 'missing' || entry.digest === null) {
+    throw new ValidationError(
+      `Acceptance item ${a.item} is not produced for the job's current head; there is nothing to decide yet.`,
+    );
+  }
+  if (a.digest !== undefined && a.digest !== entry.digest) {
+    throw new ValidationError(
+      `Acceptance item ${a.item} changed since it was shown (its evidence is now ${entry.digest.slice(0, 12)}); reload and look again.`,
+    );
+  }
+  return { ...entry, digest: entry.digest };
+}
+
+const nonBlank = (s: string | undefined): string | null => {
+  const t = s?.trim() ?? '';
+  return t === '' ? null : t;
+};
+
+const decided = (
+  e: AcceptanceEntry & { digest: string },
+  a: AcceptanceAnswer,
+  accept: boolean,
+) => ({
+  type: 'acceptance.decided',
+  payload: {
+    item: e.id,
+    kind: e.kind,
+    decision: accept ? 'accept' : 'reject',
+    digest: e.digest,
+    head: e.files[0]?.head ?? null,
+    note: nonBlank(a.note),
+    ...(nonBlank(a.answer) === null ? {} : { answer: nonBlank(a.answer) }),
+    source: a.source,
+  },
+});
+
+/**
+ * A person accepts an item's evidence (`acceptance.decided`). The person is not the job's owner
+ * and nothing about the job changes, so no token, revision, or lease, like `postNotice`; the
+ * check that the evidence is current and the event are one transaction.
+ */
+export function acceptAcceptance(
+  store: Store,
+  id: string,
+  a: AcceptanceAnswer & { actor: string },
+): AcceptanceEntry {
+  return store.db.transaction(
+    (tx) => {
+      const job = getJob(tx, id);
+      const { type, payload } = decided(decidable(tx, job, a), a, true);
+      appendEvent(tx, id, type, payload, stripControl(a.actor).trim() || 'human', now());
+      const after = acceptanceEntries(tx, job).find((e) => e.id === a.item);
+      if (after === undefined) throw new NotFoundError(`${id} has no acceptance item ${a.item}.`);
+      return after;
+    },
+    { behavior: 'immediate' },
+  );
+}
+
+/** What a rejection tells the next session: the note, and a question's own answer as the person's. */
+export function rejectionReason(a: Pick<AcceptanceAnswer, 'item' | 'note' | 'answer'>): string {
+  const note = a.note?.trim() ?? '';
+  const answer = a.answer?.trim() ?? '';
+  return (
+    `acceptance item ${a.item} rejected by a person` +
+    (answer === '' ? '' : `; the person's own answer: ${answer}`) +
+    (note === '' ? '' : `; note: ${note}`)
+  );
+}
+
+/**
+ * A person rejects an item's evidence, as the holder of a short lease: the decision and the
+ * job's return to build/pending are one write. An unfinished job goes by the rework a human
+ * requests (escalate, then resume to build, with their refusals); a job completed on CI is
+ * reopened (`reopenForRejection`), refused while another unfinished job holds its ticket.
+ */
+export function rejectAcceptance(store: Store, id: string, auth: Auth, a: AcceptanceAnswer): Job {
+  return mutate(store, id, auth, (job, tx) => {
+    if (!a.note?.trim() && !a.answer?.trim()) {
+      throw new ValidationError('Rejecting needs a note (or, for a question, your own answer).');
+    }
+    const event = decided(decidable(tx, job, a), a, false);
+    const reason = rejectionReason(a);
+    if (job.status === 'completed') {
+      const other = siblingOnTicket(tx, job);
+      if (other !== null) {
+        throw new WorkflowError(
+          `Cannot reopen job for a rejected acceptance item: ${other} is already working on its ticket`,
+        );
+      }
+      const completed = latestEventsByJob(tx, [id], ['job.completed'])
+        .get(id)
+        ?.get('job.completed');
+      const reopened = reopenForRejection(job, completionOf(job.stage, completed?.payload), {
+        reason,
+        item: a.item,
+      });
+      return { patch: reopened.patch, events: [event, ...reopened.events] };
+    }
+    const ctx = { artifacts: listArtifacts(tx, id), reviews: listReviews(tx, id), reason };
+    const escalated =
+      job.stage === 'needs-human' ? { patch: {}, events: [] } : transition(job, 'escalate', ctx);
+    const resumed = transition({ ...job, ...escalated.patch }, 'resume', {
+      ...ctx,
+      to: 'build',
+      source: a.source,
+    });
+    return {
+      patch: { ...escalated.patch, ...resumed.patch },
+      events: [event, ...escalated.events, ...resumed.events],
+    };
+  });
+}
+
 /**
  * What `orch job artifact resync` would do, read-only: the registered row and the file as it is
  * now. Only a finished job (an unfinished one uses `artifact add --replace` in its stage), only
@@ -764,6 +1033,12 @@ export function checkResync(
     throw new ValidationError(
       `Job ${id} is not finished (${job.status}); register the file in its stage with ` +
         `orch job artifact add ${id} ${rel} --token <t> --replace.`,
+    );
+  }
+  // Evidence a person accepts is bound to a commit by `artifact add` alone; a resync has no head.
+  if (acceptanceFile(rel) !== null) {
+    throw new ValidationError(
+      `${rel} is acceptance evidence: it is registered for a commit in the job's pr stage, never resynced.`,
     );
   }
   const existing = findArtifact(db, id, rel);

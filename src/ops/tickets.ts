@@ -76,6 +76,7 @@ import {
 } from '../storage/tickets.ts';
 import { commonGitDirWithin } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
+import { type AcceptanceView, acceptanceView } from './acceptance.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
 import { inRepositoryAt, jobRepository } from './repo.ts';
 
@@ -328,6 +329,7 @@ function views(store: Store): TicketView[] {
               title: t.title,
               boxes: question.boxes,
               reason: null,
+              acceptance: [],
               recommended: question.options.findIndex((o) => o.recommended),
               asks: asked.asks,
               needs: asked.needs,
@@ -471,6 +473,11 @@ export interface TicketDetail {
   finish: TicketFinish | null;
   /** `finishOptions` for `finish`, in order; empty when there is nothing to finish. */
   finishOptions: FinishOption[];
+  /**
+   * The acceptance items of the ticket's shown job (its unfinished job, else its newest one);
+   * null when that job has none.
+   */
+  acceptance: AcceptanceView | null;
   /** The jobs this ticket corrects (`orch ticket cause add`). */
   corrects: TicketCause[];
   /** Causes other tickets recorded against this ticket's jobs. */
@@ -699,8 +706,11 @@ export function showTicket(store: Store, id: unknown): TicketDetail {
   const assetDir = ticketAssetDir(n, store.paths);
   const done = ticketJobs(store.db, n).findLast((j) => j.stage === 'completed');
   const finish = ticketFinish(store, n);
+  const all = ticketJobs(store.db, n);
+  const shown = all.find((j) => !TERMINAL_STATUSES.includes(j.status)) ?? all.at(-1);
   return {
     ticket: viewOf(store, n),
+    acceptance: shown === undefined ? null : acceptanceView(store, shown),
     finish,
     finishOptions: finish === null ? [] : finishOptions(n, finish),
     dependents: dependentsOf(store.db, n),

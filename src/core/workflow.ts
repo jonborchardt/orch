@@ -5,6 +5,7 @@
  * registered results, and returns the new job fields plus the events to append. It performs no
  * I/O. `src/storage/jobs.ts` applies the result inside a transaction.
  */
+import { type AcceptanceEntry, awaitingText } from './acceptance.ts';
 import { SPEC_REVIEW_PATH } from './artifact-rules.ts';
 import { UsageError, WorkflowError } from './errors.ts';
 import { DEFAULT_PORT } from './paths.ts';
@@ -695,6 +696,11 @@ export interface TransitionContext {
   source?: ActionSource | undefined;
   /** `resume` and `cancel` from a dashboard answer: the choice taken. */
   choice?: ChoiceTaken | undefined;
+  /**
+   * `pr` complete only: the job's acceptance items not produced for the worktree HEAD
+   * (`acceptanceOf` state `missing`). `transitionJob` computes it; absent means none.
+   */
+  unproduced?: readonly Pick<AcceptanceEntry, 'id' | 'kind'>[] | undefined;
 }
 
 export interface TransitionResult {
@@ -809,6 +815,16 @@ export function transition(
           // except under `ci`, whose pre-review pass has none yet (the delivery gate decides).
           if (!ciFirst && !approvalEvidence(mode, ctx.artifacts)) {
             reject(`no ${approvalName(mode)} is registered`);
+          }
+          // Evidence a person must accept is produced for this exact commit, or a person hears why not.
+          const unproduced = ctx.unproduced ?? [];
+          if (unproduced.length > 0) {
+            reject(
+              `acceptance item(s) ${unproduced.map((i) => `${i.id} (${i.kind})`).join(', ')} are not ` +
+                'produced for HEAD: write the files of each under acceptance/<id>/ and register them ' +
+                'with orch job artifact add (--replace for a file registered at an earlier commit); ' +
+                'when one cannot be produced, orch job transition <job> escalate --reason "<which item and why>"',
+            );
           }
           return { patch: { stage: 'ci', status: 'pending' }, events: [completed] };
         }
@@ -1154,6 +1170,7 @@ export const MERGE_BLOCKS = [
   'pr-closed',
   'pr-draft',
   'head-changed',
+  'awaiting-acceptance',
   'workflow-changed',
   'not-authorized',
   'conflict',
@@ -1181,6 +1198,10 @@ const PERSON_MERGE_STEPS = {
     `To let orch merge here instead: orch factory config merge enable --repo <path>, then orch do ${key}`,
   'head-changed': (job: string, key: string) =>
     `remove the commits nobody verified from job ${job}'s PR branch, then orch do ${key}`,
+  'awaiting-acceptance': (job: string, key: string) =>
+    `job ${job}'s PR is ready, and its acceptance items wait for a person: accept or reject each on the ` +
+    `dashboard (orch ui, ${acceptancePanelUrl(job)}), or orch job accept ${job} <item> / ` +
+    `orch job reject ${job} <item> --note "<why>"; then orch do ${key}`,
   'pr-closed': (job: string, key: string) =>
     `reopen job ${job}'s PR on GitHub, then orch do ${key}`,
   'pr-draft': (job: string, key: string) =>
@@ -1190,6 +1211,11 @@ const PERSON_MERGE_STEPS = {
   'base-moving': (job: string, key: string) =>
     `the base kept moving while job ${job} was verified again (no further reopen is made); merge its PR by hand once its CI passes on the current base, then orch ticket done ${key}`,
 } satisfies Partial<Record<MergeBlock, (job: string, key: string) => string>>;
+
+/** The dashboard address of a job's acceptance panel; the controller's step and the status mail link it. */
+export function acceptancePanelUrl(jobId: string, port: number = DEFAULT_PORT): string {
+  return `http://127.0.0.1:${String(port)}/#/jobs/${jobId}?panel=acceptance`;
+}
 
 /** The step a person takes for a merge refused with `code`, or null when no person can lift it. */
 export function personMergeStep(code: string, jobId: string, ticketKey: string): string | null {
@@ -1419,6 +1445,11 @@ export interface MergeFacts {
   baseReopens: Record<BaseMoveKind, number>;
   /** The kind of the current move; read only when `baseContained` is false. */
   baseMove: BaseMoveKind;
+  /**
+   * The job's acceptance items that are not `accepted` for `ciHead` (`acceptanceOf`), with their
+   * states: missing, pending, rejected, or stale. Empty for a job without items.
+   */
+  unaccepted: readonly Pick<AcceptanceEntry, 'id' | 'state'>[];
 }
 
 /**
@@ -1534,6 +1565,11 @@ export function mergeDecision(
       'head-changed',
       `the PR head is ${short(pr.headSha)}, not the verified ${short(evidence)}: commits nobody verified`,
     );
+  }
+  // A person's acceptance is for this head's evidence; nobody merges past it, a human click included
+  // (decision 2026-12-05-acceptance-items-gate-the-merge).
+  if (facts.unaccepted.length > 0) {
+    return blocked('awaiting-acceptance', awaitingText(facts.unaccepted));
   }
   if (facts.changesWorkflows && !facts.byHuman) {
     return blocked(
@@ -1681,6 +1717,44 @@ export function reopenForBase(
           mergeHead: ctx.mergeHead,
           baseSha: ctx.baseSha,
           kind: ctx.kind,
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * Reopen a job completed on a passing CI verdict because a person rejected one of its acceptance
+ * items before the merge: back to build/pending, like a rework, with a granted round. The second
+ * way out of `completed`, with `reopenForBase`'s preconditions; its `job.reopened` carries
+ * `kind: 'rejected'`, which no base-move budget counts.
+ */
+export function reopenForRejection(
+  job: Pick<Job, 'stage' | 'status' | 'prState' | 'supersededBy' | 'ciHead' | 'maxRounds'>,
+  completion: Completion,
+  ctx: { reason: string; item: string },
+): TransitionResult {
+  const reject = (why: string): never => {
+    throw new WorkflowError(`Cannot reopen job for a rejected acceptance item: ${why}`);
+  };
+  if (job.stage !== 'completed' || job.status !== 'completed') reject('the job is not completed');
+  if (completion !== 'ci') reject('the job was not completed by a passing CI verdict');
+  if (job.supersededBy !== null) reject(`${job.supersededBy} superseded the job`);
+  if (job.prState !== 'draft' && job.prState !== 'ready') {
+    reject(`the PR is ${job.prState ?? 'not recorded'}, not open`);
+  }
+  const maxRounds = job.maxRounds + 1;
+  return {
+    patch: { stage: 'build', status: 'pending', completedAt: null, maxRounds },
+    events: [
+      {
+        type: 'job.reopened',
+        payload: {
+          reason: ctx.reason,
+          fromHead: job.ciHead,
+          kind: 'rejected',
+          item: ctx.item,
+          maxRounds,
         },
       },
     ],

@@ -162,6 +162,7 @@ describe('reportBody events', () => {
     ['stage.failed', FAIL],
     ['recovery.failed', FAIL],
     ['job.interrupted', FAIL],
+    ['receipt.failed', FAIL],
     ['job.blocked', WAIT],
     ['stage.completed', OK],
     ['job.completed', OK],
@@ -192,9 +193,10 @@ describe('mailed events', () => {
         'verification.flaky',
         'runner.stopped',
         'pr.merged',
+        'receipt.failed',
       ]),
     );
-    expect(REPORTED_EVENTS).toHaveLength(7);
+    expect(REPORTED_EVENTS).toHaveLength(8);
   });
 
   it('marks a merge as good news and prints the receipt under the PR line', () => {

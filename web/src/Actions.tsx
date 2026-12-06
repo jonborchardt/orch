@@ -40,6 +40,8 @@ const LABEL: Record<DashboardAction, string> = {
   'fix-conflicts': 'Fix merge conflicts with the base',
   answer: 'Answer the question',
   'edit-spec': 'Edit spec.md',
+  'accept-item': 'Accept an acceptance item',
+  'reject-item': 'Reject an acceptance item',
 };
 
 const STAGES = ['spec', 'build', 'simplify', 'review', 'approve', 'pr', 'ci'] as const;
@@ -104,8 +106,10 @@ function effect(a: DashboardAction, d: JobDetailView, to: string): string {
       return 'Validates the text and replaces the registered spec.md, as orch job artifact add --replace does. The job stays in needs-human; pick the resume-to-spec choice afterwards so the spec challenger reviews the edit.';
     case 'refresh-pr':
       return "Re-reads the PR from GitHub; it never merges. A merge a person made there is recorded and closes the ticket unless an unchecked box, another active job on the ticket, or the job's state holds it.";
-    // An answer is described by the action its choice maps to.
+    // An answer is described by the action its choice maps to; the acceptance panel words its own.
     case 'answer':
+    case 'accept-item':
+    case 'reject-item':
       return '';
   }
 }
@@ -158,6 +162,8 @@ export function Actions({
   const shown = picked ? picked.action : open;
 
   const finished = detail.job.status === 'completed' || detail.job.status === 'cancelled';
+  // The server refuses the merge while an acceptance item is not accepted; say so on the button.
+  const awaiting = detail.acceptance?.waiting ?? null;
   // The server lists what the workflow allows here; the client only decides prominence.
   const allowed = new Set(detail.actions);
   const kind = detail.blocker?.kind;
@@ -381,19 +387,35 @@ export function Actions({
         <>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {allowed.has('merge') &&
-              tip(
-                'merge',
-                <Button
-                  variant="contained"
-                  color="success"
-                  onClick={() => {
-                    start('merge');
-                  }}
-                  disabled={busy}
-                >
-                  Merge
-                </Button>,
-              )}
+              (awaiting === null ? (
+                tip(
+                  'merge',
+                  <Button
+                    variant="contained"
+                    color="success"
+                    onClick={() => {
+                      start('merge');
+                    }}
+                    disabled={busy}
+                  >
+                    Merge
+                  </Button>,
+                )
+              ) : (
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <Button
+                    variant="contained"
+                    color="success"
+                    disabled
+                    aria-describedby="merge-awaiting"
+                  >
+                    Merge
+                  </Button>
+                  <Typography id="merge-awaiting" variant="body2" data-testid="merge-awaiting">
+                    {awaiting}: {detail.acceptance?.step}.
+                  </Typography>
+                </Stack>
+              ))}
             {allowed.has('refresh-pr') &&
               tip(
                 'refresh-pr',

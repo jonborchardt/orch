@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PrState } from '../src/core/workflow.ts';
 import { changesBetween, commitsBetween } from '../src/git/worktree.ts';
 import { detail } from '../src/server/api.ts';
-import { getJob, recordMerge, recordPrState } from '../src/storage/jobs.ts';
+import { getJob, recordEvent, recordMerge, recordPrState } from '../src/storage/jobs.ts';
 import { jobs } from '../src/storage/schema.ts';
 import { type Ctx, head, start, verify } from './drive.ts';
 import {
@@ -110,6 +110,7 @@ describe('detail().merge', () => {
       ],
       changedFiles: ['src/a.ts', 'src/b.ts'],
       outstanding: [],
+      receiptError: null,
     });
   });
 
@@ -132,6 +133,19 @@ describe('detail().merge', () => {
       changedFiles: [],
       outstanding: [],
     });
+  });
+
+  it('receiptError is the newest receipt.failed until a receipt.written follows (ticket 0377)', () => {
+    const c = jobWithTwoCommits();
+    observe(c, 'merged', head(c.wt));
+    const receipt = (type: string, reason?: string) =>
+      recordEvent(store, c.id, { token: c.token }, type, reason ? { reason, source: 'merge' } : {});
+    expect(detail(store, c.id).merge?.receiptError).toBeNull();
+    receipt('receipt.failed', 'first');
+    receipt('receipt.failed', 'second');
+    expect(detail(store, c.id).merge?.receiptError).toBe('second');
+    receipt('receipt.written');
+    expect(detail(store, c.id).merge?.receiptError).toBeNull();
   });
 
   it('after a squash merge, outstanding is only what the worktree added since (AC10)', () => {

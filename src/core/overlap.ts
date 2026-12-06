@@ -85,7 +85,8 @@ export function overlapRecord(
     repeated: f.events.some(
       (e) =>
         e.createdAt >= first.at &&
-        (e.type === 'job.reopened' ||
+        // A reopen for a rejected acceptance item is a person's call, not a base move.
+        ((e.type === 'job.reopened' && e.payload['kind'] !== 'rejected') ||
           (e.type === 'job.reworked' && e.payload['integration'] === true)),
     ),
   };
