@@ -120,7 +120,8 @@ const READABLE = 12;
 
 /**
  * The least scale a drawing may take: at it, text of `variant`, sized in the drawing's own units,
- * renders at the smallest readable size.
+ * renders at the smallest readable size. The type is in rem, so this holds at the browser's
+ * default root size.
  */
 export const readableScale = (variant: 'body2' | 'caption'): number =>
   READABLE /

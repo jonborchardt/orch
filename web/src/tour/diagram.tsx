@@ -28,9 +28,11 @@ export const minDrawnWidth = (units: number, variant: 'body2' | 'caption'): numb
   Math.ceil(units * readableScale(variant));
 
 /**
- * The frame of a drawing. Below the `md` breakpoint the drawing is never smaller than `minWidth`
- * by `minHeight`, and where the slide is narrower the frame scrolls sideways (by touch, or by
- * the arrow keys once Tab has reached it) and the page does not.
+ * The frame of a drawing. Below the `md` breakpoint the drawing is never narrower than `minWidth`
+ * or shorter than `minHeight`, and where the slide is narrower the frame scrolls sideways (by
+ * touch, or by the arrow keys once Tab has reached it) and the page does not. A line under the
+ * frame says so, shown exactly where the frame cuts the drawing off: by a container query, since
+ * the drawing's edge alone reads as a fault.
  */
 export function DrawingFrame({
   name,
@@ -44,23 +46,37 @@ export function DrawingFrame({
   children: ReactNode;
 }) {
   return (
-    <Box
-      role="group"
-      aria-label={name}
-      tabIndex={0}
-      data-drawing-frame
-      sx={(theme) => ({
-        overflowX: 'auto',
-        // The drawing's width is the frame's affair: it never widens a grid track or the page.
-        contain: 'inline-size',
-        '& > svg': {
-          minWidth,
-          minHeight,
-          [theme.breakpoints.up('md')]: { minWidth: 0, minHeight: 0 },
-        },
-      })}
-    >
-      {children}
+    // The drawing's width is the frame's affair: it never widens a grid track or the page.
+    <Box sx={{ containerType: 'inline-size' }}>
+      <Box
+        role="group"
+        aria-label={name}
+        tabIndex={0}
+        data-drawing-frame
+        sx={(theme) => ({
+          overflowX: 'auto',
+          '& > svg': {
+            minWidth,
+            minHeight,
+            [theme.breakpoints.up('md')]: { minWidth: 0, minHeight: 0 },
+          },
+        })}
+      >
+        {children}
+      </Box>
+      <Typography
+        variant="body2"
+        color="text.secondary"
+        data-scroll-cue
+        sx={(theme) => ({
+          display: 'none',
+          [theme.breakpoints.down('md')]: {
+            [`@container (width < ${String(minWidth)}px)`]: { display: 'block' },
+          },
+        })}
+      >
+        Scroll sideways to see the whole drawing.
+      </Typography>
     </Box>
   );
 }

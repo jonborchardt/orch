@@ -1037,6 +1037,8 @@ for (const width of [800, 1440]) {
         await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
         `section ${String(section)} fits the width`,
       ).toBe(true);
+      // No drawing is cut off on a wide window, so none says it scrolls (ticket 0403).
+      if (width === 1440) await expect(main.locator('[data-scroll-cue]:visible')).toHaveCount(0);
       // The system and the lifecycle (ticket 0392), then Day to day and What is next (ticket
       // 0389): their diagrams' labels.
       if ([2, 4, 10, 13].includes(section)) {
@@ -1113,6 +1115,10 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
       const box = must(await frame.boundingBox());
       expect(box.x + box.width, name).toBeLessThanOrEqual(390.5);
       await expect(frame, name).toHaveCSS('overflow-x', 'auto');
+      // Cut off at the frame's edge, the drawing says it scrolls, in type as readable as its own.
+      const cue = frame.locator('xpath=following-sibling::*[@data-scroll-cue]');
+      await expect(cue, name).toBeVisible();
+      await expect(cue, name).toHaveText('Scroll sideways to see the whole drawing.');
     }
     // Opt-in, as e2e/screenshots.spec.ts: the narrow slide as drawn, for a person to read.
     const shots = process.env['ORCH_SCREENSHOT_DIR'];
