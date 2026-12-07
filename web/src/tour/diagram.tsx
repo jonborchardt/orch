@@ -16,9 +16,73 @@ import {
 import { type ReactNode, useId } from 'react';
 
 import type { StepId } from '../../../src/server/types.ts';
-import { visuallyHidden } from '../theme.ts';
+import { readableScale, visuallyHidden } from '../theme.ts';
 import { DrawnIcon, Icon, type IconName } from '../tourIcons.tsx';
 import { TREATMENTS, type TreatmentKind } from './semantics.tsx';
+
+/**
+ * The least width, in pixels, a drawing `units` wide is drawn at: the width at which its smallest
+ * type (`variant`, sized in the drawing's units) is still readable.
+ */
+export const minDrawnWidth = (units: number, variant: 'body2' | 'caption'): number =>
+  Math.ceil(units * readableScale(variant));
+
+/**
+ * The frame of a drawing. Below the `md` breakpoint the drawing is never narrower than `minWidth`
+ * or shorter than `minHeight`, and where the slide is narrower the frame scrolls sideways (by
+ * touch, or by the arrow keys once Tab has reached it) and the page does not. A line under the
+ * frame says so, shown exactly where the frame cuts the drawing off: by a container query, since
+ * the drawing's edge alone reads as a fault.
+ */
+export function DrawingFrame({
+  name,
+  minWidth,
+  minHeight,
+  children,
+}: {
+  name: string;
+  minWidth: number;
+  minHeight?: number;
+  children: ReactNode;
+}) {
+  return (
+    // The drawing's width is the frame's affair: it never widens a grid track or the page.
+    <Box sx={{ containerType: 'inline-size' }}>
+      <Box
+        role="group"
+        aria-label={name}
+        tabIndex={0}
+        data-drawing-frame
+        sx={(theme) => ({
+          overflowX: 'auto',
+          '& > svg': {
+            minWidth,
+            minHeight,
+            [theme.breakpoints.up('md')]: { minWidth: 0, minHeight: 0 },
+          },
+        })}
+      >
+        {children}
+      </Box>
+      <Typography
+        variant="body2"
+        color="text.secondary"
+        data-scroll-cue
+        sx={(theme) => ({
+          display: 'none',
+          [theme.breakpoints.down('md')]: {
+            [`@container (width < ${String(minWidth)}px)`]: { display: 'block' },
+          },
+        })}
+      >
+        Scroll sideways to see the whole drawing.
+      </Typography>
+    </Box>
+  );
+}
+
+/** Every diagram is this many units wide. */
+const DIAGRAM_WIDTH = 800;
 
 /** A diagram: an image named by its `<title>` and described, in full, by its `<desc>`. */
 export function Diagram({
@@ -33,30 +97,40 @@ export function Diagram({
   children: ReactNode;
 }) {
   const id = useId();
+  // The smallest type a diagram draws is a `Label` or a `small` card.
+  const minWidth = minDrawnWidth(DIAGRAM_WIDTH, 'body2');
   return (
-    <Box
-      component="svg"
-      role="img"
-      viewBox={`0 0 800 ${String(height)}`}
-      aria-labelledby={`${id}-name`}
-      aria-describedby={`${id}-desc`}
-      // Text and strokes take the scheme's text colour. The type scales with the drawing: every
-      // diagram is 800 units wide, so a label is the prose size on a projector and
-      // body size in a narrow window.
-      sx={{
-        display: 'block',
-        width: '100%',
-        maxHeight: '45vh',
-        my: 2,
-        color: 'text.primary',
-        fill: 'currentColor',
-        typography: 'body1',
-      }}
+    <DrawingFrame
+      name={name}
+      minWidth={minWidth}
+      minHeight={Math.ceil((minWidth * height) / DIAGRAM_WIDTH)}
     >
-      <title id={`${id}-name`}>{name}</title>
-      <desc id={`${id}-desc`}>{desc}</desc>
-      {children}
-    </Box>
+      <Box
+        component="svg"
+        role="img"
+        viewBox={`0 0 ${String(DIAGRAM_WIDTH)} ${String(height)}`}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-desc`}
+        // Text and strokes take the scheme's text colour. The type scales with the drawing, so a
+        // label is the prose size on a projector and shrinks with the window. Below the `md`
+        // breakpoint it stops at the minimum drawn width, where the smallest label is still
+        // readable: a narrower window keeps that width and the frame scrolls sideways, and the
+        // height cap gives way to the same minimum.
+        sx={{
+          display: 'block',
+          width: '100%',
+          maxHeight: '45vh',
+          my: 2,
+          color: 'text.primary',
+          fill: 'currentColor',
+          typography: 'body1',
+        }}
+      >
+        <title id={`${id}-name`}>{name}</title>
+        <desc id={`${id}-desc`}>{desc}</desc>
+        {children}
+      </Box>
+    </DrawingFrame>
   );
 }
 

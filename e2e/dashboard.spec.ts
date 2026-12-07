@@ -910,79 +910,88 @@ const TOUR_SLIDES = [
   'next',
 ];
 
+/** Every element of the slide ends inside the page. A drawing wider than the page scrolls inside
+ * its frame (ticket 0403), so only what a frame holds is exempt: the frame itself must fit. */
+const MAIN_FITS =
+  "[...document.querySelectorAll('main *')].every((e) => e.parentElement?.closest('[data-drawing-frame]') || e.getBoundingClientRect().right <= window.innerWidth + 0.5)";
+
 // Tour (ticket 0360): the charts of "Results so far" over a worst case served in place of the
 // seeded store: three-digit counts beside weeks under the minimum, a 30-character model name.
+async function serveWorstCase(page: Page): Promise<void> {
+  const HOUR_MS = 3_600_000;
+  const WEEK_MS = 7 * 24 * HOUR_MS;
+  const week = (n: number, of: number, failed: number, runs: number, flaky: number) => ({
+    unattended: { n, of, rate: of === 0 ? null : n / of, interventions: {} },
+    verification: { runs, failed, flaky: { byRule: flaky ? { rerun: flaky } : {} } },
+    stages: [],
+  });
+  const weeks = [
+    week(123, 456, 321, 987, 123),
+    week(2, 3, 1, 4, 1), // under the minimum
+    week(100, 100, 100, 100, 100),
+    week(999, 999, 0, 999, 0),
+  ];
+  await page.route('**/api/metrics**', (route) => {
+    const since = new URL(route.request().url()).searchParams.get('since');
+    return route.fulfill({
+      json:
+        since === null
+          ? {
+              ...week(456, 789, 123, 999, 100),
+              stages: ['spec', 'build', 'simplify', 'review', 'approve', 'pr', 'ci'].map(
+                (stage, i) => ({
+                  stage,
+                  totalMs: (i === 1 ? 100 : 1) * HOUR_MS,
+                  perVisit: { medianMs: null, p90Ms: null, n: 100, of: 120 },
+                }),
+              ),
+            }
+          : weeks[Math.floor(Date.parse(since) / WEEK_MS) % weeks.length],
+    });
+  });
+  // A hundred tickets in each of the seven bins.
+  const minutes = [20, 45, 90, 180, 300, 600, 1800];
+  await page.route('**/api/runs**', (route) =>
+    route.fulfill({
+      json: {
+        tickets: Array.from({ length: 700 }, (_, i) => ({
+          elapsedMs: (minutes[i % minutes.length] ?? 0) * 60_000,
+        })),
+      },
+    }),
+  );
+  const model = 'claude-opus-4-20260101-preview';
+  expect(model).toHaveLength(30);
+  await page.route('**/api/agents**', (route) =>
+    route.fulfill({
+      json: {
+        byModel: {
+          reviewers: [
+            'security',
+            'correctness',
+            'code-quality',
+            'ui-design',
+            'ux',
+            'accessibility',
+          ].map((role, i) => ({
+            role,
+            model,
+            reviews: 999 - i,
+            // One pair with the longest bar, one with next to none.
+            objections: i === 0 ? 999 : 100 + i,
+            realCatches: i === 1 ? 999 : 100 + i,
+          })),
+        },
+      },
+    }),
+  );
+}
+
 for (const width of [800, 1440]) {
   test(`tour at ${String(width)}px: no section overflows, no chart label collides or is clipped`, async ({
     page,
   }) => {
-    const HOUR_MS = 3_600_000;
-    const WEEK_MS = 7 * 24 * HOUR_MS;
-    const week = (n: number, of: number, failed: number, runs: number, flaky: number) => ({
-      unattended: { n, of, rate: of === 0 ? null : n / of, interventions: {} },
-      verification: { runs, failed, flaky: { byRule: flaky ? { rerun: flaky } : {} } },
-      stages: [],
-    });
-    const weeks = [
-      week(123, 456, 321, 987, 123),
-      week(2, 3, 1, 4, 1), // under the minimum
-      week(100, 100, 100, 100, 100),
-      week(999, 999, 0, 999, 0),
-    ];
-    await page.route('**/api/metrics**', (route) => {
-      const since = new URL(route.request().url()).searchParams.get('since');
-      return route.fulfill({
-        json:
-          since === null
-            ? {
-                ...week(456, 789, 123, 999, 100),
-                stages: ['spec', 'build', 'simplify', 'review', 'approve', 'pr', 'ci'].map(
-                  (stage, i) => ({
-                    stage,
-                    totalMs: (i === 1 ? 100 : 1) * HOUR_MS,
-                    perVisit: { medianMs: null, p90Ms: null, n: 100, of: 120 },
-                  }),
-                ),
-              }
-            : weeks[Math.floor(Date.parse(since) / WEEK_MS) % weeks.length],
-      });
-    });
-    // A hundred tickets in each of the seven bins.
-    const minutes = [20, 45, 90, 180, 300, 600, 1800];
-    await page.route('**/api/runs**', (route) =>
-      route.fulfill({
-        json: {
-          tickets: Array.from({ length: 700 }, (_, i) => ({
-            elapsedMs: (minutes[i % minutes.length] ?? 0) * 60_000,
-          })),
-        },
-      }),
-    );
-    const model = 'claude-opus-4-20260101-preview';
-    expect(model).toHaveLength(30);
-    await page.route('**/api/agents**', (route) =>
-      route.fulfill({
-        json: {
-          byModel: {
-            reviewers: [
-              'security',
-              'correctness',
-              'code-quality',
-              'ui-design',
-              'ux',
-              'accessibility',
-            ].map((role, i) => ({
-              role,
-              model,
-              reviews: 999 - i,
-              // One pair with the longest bar, one with next to none.
-              objections: i === 0 ? 999 : 100 + i,
-              realCatches: i === 1 ? 999 : 100 + i,
-            })),
-          },
-        },
-      }),
-    );
+    await serveWorstCase(page);
 
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/#/tour');
@@ -1028,6 +1037,8 @@ for (const width of [800, 1440]) {
         await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
         `section ${String(section)} fits the width`,
       ).toBe(true);
+      // No drawing is cut off on a wide window, so none says it scrolls (ticket 0403).
+      if (width === 1440) await expect(main.locator('[data-scroll-cue]:visible')).toHaveCount(0);
       // The system and the lifecycle (ticket 0392), then Day to day and What is next (ticket
       // 0389): their diagrams' labels.
       if ([2, 4, 10, 13].includes(section)) {
@@ -1072,6 +1083,60 @@ test('tour: Next, Next, then Back, Forward and a reload keep the slide (AC3)', a
   await expect(status).toContainText('3 of 13');
 });
 
+// Ticket 0403: a drawing's type is sized in the drawing's own units, so the rendered size is the
+// computed size times the drawing's on-screen scale. Below its minimum drawn width a drawing
+// keeps its size and its frame scrolls.
+test('tour at 390px: every diagram and chart label renders at 12px or more (ticket 0403)', async ({
+  page,
+}) => {
+  await serveWorstCase(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/tour');
+  const main = page.getByRole('main');
+  const drawn: Record<string, number> = {};
+  for (const [i, id] of TOUR_SLIDES.entries()) {
+    await page.goto(`/#/tour/${id}`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+    if (id === 'results') await expect(main.getByRole('img')).toHaveCount(5);
+    const drawings = await main.locator('svg[role="img"]:has(> title)').all();
+    drawn[id] = drawings.length;
+    for (const [n, drawing] of drawings.entries()) {
+      const name = `${id}: ${(await drawing.locator('title').textContent()) ?? ''}`;
+      const smallest = await page.evaluate<number>(
+        `(() => { const svg = [...document.querySelectorAll('main svg[role="img"]')].filter((s) => s.querySelector(':scope > title'))[${String(n)}]; const scale = svg.getScreenCTM()?.a ?? 0; const sizes = [...svg.querySelectorAll('text')].map((t) => parseFloat(getComputedStyle(t).fontSize) * scale); return sizes.length === 0 ? 0 : Math.min(...sizes); })()`,
+      );
+      expect(smallest, name).toBeGreaterThanOrEqual(12);
+      // Its frame is named, takes the keyboard's focus, and fits the page: it scrolls, not the page.
+      const frame = drawing.locator('xpath=..');
+      await expect(frame, name).toHaveAttribute('tabindex', '0');
+      await expect(frame, name).toHaveAccessibleName(/\S/);
+      await frame.focus();
+      await expect(frame, name).toBeFocused();
+      const box = must(await frame.boundingBox());
+      expect(box.x + box.width, name).toBeLessThanOrEqual(390.5);
+      await expect(frame, name).toHaveCSS('overflow-x', 'auto');
+      // Cut off at the frame's edge, the drawing says it scrolls, in type as readable as its own.
+      const cue = frame.locator('xpath=following-sibling::*[@data-scroll-cue]');
+      await expect(cue, name).toBeVisible();
+      await expect(cue, name).toHaveText('Scroll sideways to see the whole drawing.');
+    }
+    // Opt-in, as e2e/screenshots.spec.ts: the narrow slide as drawn, for a person to read.
+    const shots = process.env['ORCH_SCREENSHOT_DIR'];
+    if (shots && drawings.length > 0) {
+      await page.screenshot({ path: `${shots}/tour-${id}-390.png`, fullPage: true });
+    }
+  }
+  // Every drawing on main was measured: none passes for want of a drawing.
+  expect(drawn).toMatchObject({
+    'what-orch-is': 1,
+    'how-it-works': 1,
+    'day-to-day': 1,
+    'non-goals': 1,
+    next: 1,
+    results: 5,
+  });
+});
+
 test('tour at 390px: the navigator is a numbered strip above the slide that jumps by keyboard (AC4)', async ({
   page,
 }) => {
@@ -1095,11 +1160,7 @@ test('tour at 390px: the navigator is a numbered strip above the slide that jump
   // The strip sits clear of the slide's heading.
   expect(overlaps(must(await nav.boundingBox()), must(await heading.boundingBox()))).toBe(false);
   // The slide fits the width (the app bar's Sections row is wider than 390px on every section).
-  expect(
-    await page.evaluate(
-      "[...document.querySelectorAll('main *')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 0.5)",
-    ),
-  ).toBe(true);
+  expect(await page.evaluate(MAIN_FITS)).toBe(true);
   // Tab to a later slide's link, then Enter follows it.
   const target = nav.getByRole('link', { name: /^7\. orch didn't invent queues/ });
   await expect(target).toHaveText('7');
@@ -1141,12 +1202,7 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
     await expect(main.getByRole('table').first()).toBeVisible();
     await expect(page.getByRole('banner')).toHaveCount(0);
     expect(await fits(), id).toBe(true);
-    expect(
-      await page.evaluate(
-        "[...document.querySelectorAll('main *')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 0.5)",
-      ),
-      id,
-    ).toBe(true);
+    expect(await page.evaluate(MAIN_FITS), id).toBe(true);
     // Every cell of every table is inside the page and shows all its text: reflowed, not clipped.
     const clipped =
       await page.evaluate(`[...document.querySelectorAll('main table td, main table tbody th')]
