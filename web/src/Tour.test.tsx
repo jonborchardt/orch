@@ -316,16 +316,17 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     const length = window.history.length;
     for (const [i, [id, title]] of CARRIED.entries()) {
       if (i > 0) {
+        // With the focus on Next, as from the keyboard: it moves to the new slide's heading.
+        next().focus();
         fireEvent.click(next());
         await showing(main, id);
         expect(window.location.hash).toBe(`#/tour/${id}`);
+        expect(document.activeElement).toBe(within(main).getByRole('heading', { level: 2 }));
       }
       expect(shown(main)).toEqual({ title, position: `${String(i + 1)} of ${N}: ${title}` });
     }
     expect(window.history.length).toBe(length + CARRIED.length - 1);
     expect(next()).toBeDisabled();
-    // Next became disabled under the focus: focus moved to the heading, never the body.
-    expect(document.activeElement).toBe(within(main).getByRole('heading', { level: 2 }));
     for (let i = TITLES.length - 2; i >= 0; i--) {
       fireEvent.click(previous());
       await showing(main, IDS[i] ?? '');
@@ -744,11 +745,14 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     expect(
       rows.flat().filter((c) => c === 'not covered by the 2026-12-06 reading').length,
     ).toBeGreaterThan(0);
+    // The conclusion is the headline, said once: no paragraph under the table restates it
+    // (ticket 0396 AC2).
     const text = section.textContent;
-    expect(text).toContain(
-      'did not invent ticket queues, autonomous agents, review, verification or auto-merge',
+    expect(within(section).getByRole('heading', { level: 2 })).toHaveTextContent(
+      "orch didn't invent queues, agents, review or auto-merge. What it adds is integrating them into one code-gated, traceable delivery lifecycle.",
     );
-    expect(text).toContain('locally controlled, code-gated, traceable delivery lifecycle');
+    expect(text.match(/invent/g)).toHaveLength(1);
+    expect(text.match(/delivery lifecycle/g)).toHaveLength(1);
     // The source note names every model with its example, label and date.
     expect(note).toContain('docs/landscape.md');
     expect(note).toContain('2026-12-06');
@@ -790,6 +794,22 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     };
     for (const tool of TOOLS.slice(0, -1)) item(tool);
     expect(paragraphs.filter((p) => p.textContent.startsWith('orch '))).toHaveLength(0);
+    // Memorable (ticket 0396 AC3): Beads and Gas Town first, above the matrix, and each item at
+    // most two sentences and 260 characters after the tool's name, the second naming orch.
+    const items = [...section.querySelectorAll<HTMLElement>('[data-compare]')];
+    expect(items.map((p) => p.dataset['compare'])).toEqual(TOOLS.slice(0, -1));
+    const table = within(section).getByRole('table');
+    for (const p of items) {
+      const tool = p.dataset['compare'] ?? '';
+      const said = p.textContent.slice(tool.length + 1);
+      expect(said.length, tool).toBeLessThanOrEqual(260);
+      expect(said.split(/[.!?]\s/).length, tool).toBeLessThanOrEqual(2);
+      expect(said, tool).toMatch(/\borch\b/);
+      expect(
+        p.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+        tool,
+      ).toBeTruthy();
+    }
     const beads = item('Beads');
     expect(beads).toMatch(/took its dependency-aware ticket model from it/);
     expect(beads).toMatch(/Beads is a work-state system; orch is a delivery control plane/);
@@ -824,7 +844,12 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     // Not found is never stated as absent.
     expect(merge('Cursor cloud agents')).not.toMatch(/does not merge|cannot merge|never merges/);
     const text = section.textContent;
-    expect(text).toContain("Automatic merging is not orch's differentiator");
+    // The headline says auto-merge is not the differentiator, once (ticket 0396 AC2).
+    expect(text.match(/differentiator/g)).toHaveLength(1);
+    expect(text).not.toContain('Automatic merging is not');
+    // One line leads into Boundaries and use, without restating that group's headline (AC4).
+    const bridges = [...section.querySelectorAll('[data-bridge]')].map((b) => b.textContent);
+    expect(bridges).toEqual(["Next: exactly where orch's own guarantees end."]);
     expect(text).toContain(
       'A merge queue gives stronger pre-merge integration assurance than orch',
     );
@@ -962,7 +987,12 @@ describe('Tour: the opening slides (ticket 0392)', () => {
         .map((h) => h.textContent),
     ).toEqual([...names, 'What this Tour will show']);
     expect(models[2]).toHaveTextContent(/person handles exceptions/);
-    expect(main.querySelectorAll('section ul > li')).toHaveLength(3);
+    // What the Tour will show, as the owner's preview says it (ticket 0396 AC1).
+    expect([...main.querySelectorAll('section ul > li')].map((li) => li.textContent)).toEqual([
+      'How orch delivers a change.',
+      'What it enforces, and what it has already delivered.',
+      'How it differs from systems you already know, and where its guarantees end.',
+    ]);
     // Conceptual only: no duration, count, or other measured figure.
     expect(section(main)).not.toMatch(/\d/);
     expect(fetched).not.toHaveBeenCalled();
@@ -1431,6 +1461,21 @@ describe('Tour: the opening slides (ticket 0392)', () => {
     ]) {
       expect(text).toMatch(stated);
     }
+    // What is inferred stays unconfirmed, and what is not captured is named (ticket 0396 AC5).
+    const held = (name: string) =>
+      [...main.querySelectorAll('[data-class]')].find((e) => e.getAttribute('data-class') === name)
+        ?.textContent ?? '';
+    expect(held('Inferred')).toMatch(/not confirmed/);
+    for (const missing of [
+      /the model's private reasoning/,
+      /superseded artifact text \(old versions of a rewritten specification: only a fingerprint is kept\)/,
+      /which model actually ran/,
+    ]) {
+      expect(held('Not captured')).toMatch(missing);
+    }
+    // One line leads into the Landscape group, without restating its headline (AC4).
+    const bridges = [...main.querySelectorAll('[data-bridge]')].map((b) => b.textContent);
+    expect(bridges).toEqual(['Next: where this sits among the systems you already know.']);
     // No id is written on the slide: the real ones are only behind the links.
     expect(text).not.toMatch(/job-[0-9a-f]{8}|\b0?3(?:55|66)\b|#?281\b/);
     // One read, GET with no body, never repeated.
@@ -1560,9 +1605,47 @@ describe('Tour sources (AC10, AC11, AC14)', () => {
         'each gate judges one commit',
         'audit-grade',
         'immutable',
+        // The discovery audit's other unqualified claims (ticket 0396 AC6; docs/tour.md, Final
+        // review, has one row per claim with where the Tour qualifies it).
+        'guarantees correctness',
+        'code decides whether work is correct',
+        'independent reviewers',
+        'branch protection requires',
+        'cannot auto-merge',
+        'every state change is recorded',
+        'every refusal is recorded',
+        'pinned to the same commit',
+        'parallelism caused',
+        'every intervention is',
       ]) {
         expect(source.toLowerCase(), path).not.toContain(gone);
       }
+    }
+  });
+
+  it('says the tagline on at most two slides (ticket 0396 AC2)', () => {
+    const slides = ['why', 'how', 'landscape', 'boundaries'].map((m) => tour[`./tour/${m}.tsx`]);
+    expect(slides.every((s) => s !== undefined)).toBe(true);
+    const said = slides.join('\n').match(/Unattended, not unchecked/g) ?? [];
+    expect(said.length).toBeGreaterThanOrEqual(1);
+    expect(said.length).toBeLessThanOrEqual(2);
+  });
+
+  it('keeps every figure of the reference installation in reference.ts, and no path of a machine (ticket 0396)', () => {
+    // A figure in a slide module would outlive the snapshot it came from: slides read REFERENCE.
+    const figures = REFERENCE.figures.flatMap((f) =>
+      'denominator' in f ? [`${String(f.value)} of ${String(f.denominator)}`] : [],
+    );
+    expect(figures.length).toBeGreaterThanOrEqual(4);
+    for (const [path, source] of Object.entries(tour)) {
+      if (path.endsWith('/reference.ts')) continue;
+      for (const figure of figures) {
+        expect(source, path).not.toContain(figure);
+        expect(source, path).not.toContain(figure.replace(' of ', ' / '));
+      }
+      expect(source, path).not.toMatch(
+        /\b[A-Z]:[\\/](?!\/)|\/(?:Users|home)\/|AppData|localhost|127\.0\.0\.1/,
+      );
     }
   });
 

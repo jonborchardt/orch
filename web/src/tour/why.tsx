@@ -459,8 +459,10 @@ export const WHY: TourSlide[] = [
         </Typography>
         <Points>
           <Point icon="arrow">How orch delivers a change.</Point>
-          <Point icon="lock">What it enforces and records.</Point>
-          <Point icon="scale">How it differs from other systems.</Point>
+          <Point icon="lock">What it enforces, and what it has already delivered.</Point>
+          <Point icon="scale">
+            How it differs from systems you already know, and where its guarantees end.
+          </Point>
         </Points>
       </>
     ),

@@ -162,21 +162,15 @@ export function TourPage({
     };
   }, [presenting, onPresent]);
 
-  // Focus stays on the control that was used; when there is none (an arrow key from the page, or a
-  // button that just became disabled), it goes to the slide's heading, never to the body. Only on
-  // a slide change: opening the page leaves focus where the browser put it.
+  // After every slide change the focus goes to the new slide's heading, however the change was
+  // made (Next, an arrow key, the navigator, Back), so the keyboard and a screen reader start at
+  // the top of the new slide. Only on a change: opening the page leaves focus where the browser
+  // put it.
   const focused = useRef(index);
   useEffect(() => {
     if (focused.current === index) return;
     focused.current = index;
-    const active = document.activeElement;
-    if (
-      active === null ||
-      active === document.body ||
-      (active instanceof HTMLButtonElement && active.disabled)
-    ) {
-      heading.current?.focus();
-    }
+    heading.current?.focus();
   }, [index]);
 
   if (slide === undefined) return null;

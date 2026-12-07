@@ -1,7 +1,7 @@
 /**
  * The Tour's slide layout (ticket 0390): the headline, a one-line takeaway, the primary visual,
  * and an optional detail region. The headline is the slide's one `h2`; the shell focuses it after
- * a slide change made without a focused control.
+ * every slide change.
  */
 import { Box, Typography } from '@mui/material';
 import type { ReactNode, Ref } from 'react';

@@ -6,7 +6,7 @@
  */
 import { TableCell, TableRow, Typography } from '@mui/material';
 
-import { Columns, Grid, Lead, Panel } from './diagram.tsx';
+import { Bridge, Columns, Grid, Lead, Panel } from './diagram.tsx';
 import type { TourSlide } from './slides.ts';
 import { SourceNote } from './SourceNote.tsx';
 
@@ -279,35 +279,38 @@ const MATRIX: [
   ],
 ];
 
-/** One sentence or two per tool, opening with its name: the difference that matters. */
+/**
+ * At most two sentences per tool, opening with its name: what it is strong at, then how orch
+ * differs. Beads and Gas Town, the two an executive is likeliest to know, come first.
+ */
 const DIFFERENCES: [tool: string, text: string][] = [
   [
     'Beads',
-    'is a dependency-aware work tracker for agents, shared between people and machines, with many integrations and use without any factory. orch shares its ideas and took its dependency-aware ticket model from it, as concepts and no code: blocking dependencies, computed readiness, refused cycles, an atomic claim, agent-discovered work. The scope differs: Beads is a work-state system; orch is a delivery control plane that adds stages, executed verification, review, and a merge that closes the ticket only on proof. Beads does not try to be a software factory.',
+    'shares work state between people and machines and needs no factory; orch took its dependency-aware ticket model from it. Beads is a work-state system; orch is a delivery control plane that closes a ticket only on a verified merge.',
   ],
   [
     'Gas Town',
-    'runs many long-lived agents at once under a daemon that restarts them, and an agent, the Refinery, merges; for a failure it judges pre-existing, it files a bug and merges. orch keeps one controller and one Claude child, holds merge eligibility in code, and never merges past a failing check. Daemon and concurrency breadth against code-held merge eligibility is a different architectural choice, not a lesser one.',
+    'runs many agents under a daemon, and an agent decides the merge; orch runs one Claude child and never merges past a failing check. Daemon and concurrency breadth against code-held merge eligibility is a different architectural choice, not a lesser one.',
   ],
   [
     'AO',
-    '(agent-orchestrator, now Orchestrator.inc) orchestrates sessions: many agents and agent types, a live board, mobile control, cloud workers. It makes exact-head merges a person asks for, with the head and its checks read fresh from GitHub. orch enforces a lifecycle: the stages before the merge are code an agent cannot skip, so the merge can run without a person.',
+    'orchestrates sessions: many agents and agent types, a live board, mobile control, and exact-head merges a person asks for. orch enforces a lifecycle: the stages before the merge are code an agent cannot skip, so the merge can run without a person.',
   ],
   [
     'Gas City',
-    'is a platform for building factories, the closest design here to code-run gates: its Go dispatcher runs each step check. It is concurrent and survives crashes; its default pack publishes a PR only when authorized and has no merge step. With Gas City you build the factory and choose its gates; in orch they are fixed, and it merges itself.',
+    'is a platform for building factories: concurrent, crash-surviving, with step checks its Go dispatcher runs. With Gas City you build the factory and choose its gates; in orch they are fixed, and orch merges itself.',
   ],
   [
     'Claude Code',
-    '(its own features) gives parallel sessions locally and in the cloud with zero setup, first-party support and team policies; the host merges. orch uses Claude Code as its worker and adds what sits outside the session: stages decided in code, verification orch runs, recorded review and approval, its own exact-head merge. They compose rather than compete.',
+    'gives parallel sessions locally and in the cloud with zero setup and first-party support; the host merges. orch uses it as its worker and adds what sits outside the session: stages decided in code, verification orch runs, its own exact-head merge.',
   ],
   [
     'OpenHands software factory',
-    "runs concurrent developer agents with any agent and model, and a deterministic watchdog merges the exact head on a current base: the closest system here to orch's merge rule. orch executes the verification itself and pins it to a commit, rather than reading a status a review automation reports, and gates the stages before the merge in code.",
+    'runs concurrent developer agents with any agent and model, and a deterministic watchdog merges the exact head on a current base. orch executes the verification itself and pins it to a commit, rather than reading a status a review automation reports.',
   ],
   [
     'Factory (Droid)',
-    'runs hosted orchestrator agents at scale on cloud computers, with many integrations and enterprise controls; auto-merge is per PR, and in its CVE remediation the rule to merge only after a person selects Merge PR is an instruction it does not enforce. In orch, the rule that a merge needs verified evidence is code.',
+    'runs hosted orchestrator agents at scale on cloud computers, with enterprise controls; in its CVE remediation the merge-after-approval rule is an instruction. In orch, the rule that a merge needs verified evidence is code.',
   ],
   [
     'Tessl Factory',
@@ -315,7 +318,7 @@ const DIFFERENCES: [tool: string, text: string][] = [
   ],
   [
     'Mastra Factory',
-    "moves issues through board phases to a reviewed PR, with team boards and integrations; the agent moves its own card, a person makes the merge decision, and agents also have a merge tool. In orch no agent moves a ticket to its next stage: the controller does, after code validated the stage's artifact.",
+    "moves issues through board phases to a reviewed PR, with team boards and integrations; the agent moves its own card and a person merges. In orch no agent moves a ticket to its next stage: the controller does, after code validated the stage's artifact.",
   ],
 ];
 
@@ -429,11 +432,6 @@ export const LANDSCAPE: TourSlide[] = [
     body: (
       <>
         <Models />
-        <Lead>
-          orch did not invent ticket queues, autonomous agents, review, verification or auto-merge:
-          each exists in a system compared here. Its difference is integrating them into a locally
-          controlled, code-gated, traceable delivery lifecycle.
-        </Lead>
         <SourceNote>
           {SOURCE}, &quot;By category&quot; and &quot;Named comparisons&quot;; each model through
           its example. Interactive coding assistants: Claude Code&apos;s own features, documented,
@@ -456,12 +454,16 @@ export const LANDSCAPE: TourSlide[] = [
     takeaway: 'The orchestration systems compared on 2026-12-06:',
     body: (
       <>
+        <Columns count={3}>
+          {DIFFERENCES.map(([tool, text]) => (
+            <Panel key={tool}>
+              <Typography data-compare={tool}>
+                <strong>{tool}</strong> {text}
+              </Typography>
+            </Panel>
+          ))}
+        </Columns>
         <Matrix />
-        {DIFFERENCES.map(([tool, text]) => (
-          <Typography key={tool} sx={{ my: 1.5 }} data-compare={tool}>
-            <strong>{tool}</strong> {text}
-          </Typography>
-        ))}
         <SourceNote>
           {SOURCE}, &quot;Named comparisons, 2026-12-06&quot;: its Matrix and one entry per tool,
           read 2026-12-06. Beads: demonstrated, 2026-12-06. Gas Town: demonstrated, re-read
@@ -482,10 +484,6 @@ export const LANDSCAPE: TourSlide[] = [
     body: (
       <>
         <Agents />
-        <Lead>
-          Automatic merging is not orch&apos;s differentiator: several systems land agent-written
-          work with nobody acting at merge time.
-        </Lead>
         <Grid name="The four merge assurances" columns={['Merge assurance', 'Who provides it']}>
           {ASSURANCES.map(([assurance, who]) => (
             <TableRow key={assurance} data-assurance={assurance}>
@@ -512,6 +510,7 @@ export const LANDSCAPE: TourSlide[] = [
           trade: one person, one machine, about one ticket at a time per repository, Claude Code and
           GitHub only, and assurance no stronger than the checks the repository commits.
         </Typography>
+        <Bridge>Next: exactly where orch&apos;s own guarantees end.</Bridge>
         <SourceNote>
           {SOURCE}, &quot;Adjacent: task-to-PR coding agents&quot;, &quot;Adjacent: merge queues and
           the four merge assurances&quot;, &quot;Claude Code&apos;s own orchestration&quot; and

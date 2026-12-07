@@ -10,6 +10,7 @@ import { STAGES } from '../format.ts';
 import { jobHref } from '../tabs.ts';
 import { EXAMPLE_JOB, useExampleJob } from '../tourReads.tsx';
 import {
+  Bridge,
   Card,
   Columns,
   Diagram,
@@ -466,7 +467,7 @@ const CLASSES: { name: string; kind: TreatmentKind; holds: string }[] = [
     name: 'Not captured',
     kind: 'unavailable',
     holds:
-      "a model's reasoning, old versions of a rewritten specification, and which model actually ran",
+      "the model's private reasoning; superseded artifact text (old versions of a rewritten specification: only a fingerprint is kept); which model actually ran",
   },
 ];
 
@@ -510,6 +511,7 @@ function Records() {
         The record is traceable: it is local and readable in the dashboard, and it can be
         cross-checked against Git and GitHub. It is not signed or tamper-proof.
       </Lead>
+      <Bridge>Next: where this sits among the systems you already know.</Bridge>
     </>
   );
 }

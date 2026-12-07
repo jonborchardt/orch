@@ -175,25 +175,37 @@ test('screenshots: the Landscape group of the Tour', async ({ page }) => {
   }
 });
 
-// The six opening slides (ticket 0392) as a projector shows them: 1920x1080, light theme. The
-// loop above captures the same slides at 1440x900.
-test('screenshots: light at 1920x1080, the opening slides of the Tour', async ({ page }) => {
-  mkdirSync(dir, { recursive: true });
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  const main = page.getByRole('main');
-  for (const [i, id] of TOUR_SLIDES.slice(0, 6).entries()) {
-    await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
-    if (id === 'already-operating') {
-      await expect(
-        main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),
-      ).toHaveCount(3);
+// Every slide as a projector shows it (ticket 0396): all thirteen at 1920x1080, then the five
+// with the most on them at 1280x720, light theme. The loop above captures them at 1440x900.
+for (const [width, height, ids] of [
+  [1920, 1080, TOUR_SLIDES],
+  [
+    1280,
+    720,
+    ['already-operating', 'how-it-works', 'what-it-records', 'guarantees-end', 'delivery-data'],
+  ],
+] as const) {
+  test(`screenshots: light at ${String(width)}x${String(height)}, the Tour`, async ({ page }) => {
+    test.setTimeout(120_000);
+    mkdirSync(dir, { recursive: true });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width, height });
+    const main = page.getByRole('main');
+    for (const id of ids) {
+      await page.goto(`/#/tour/${id}`);
+      await expect(main.getByRole('status').first()).toContainText(
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
+      );
+      if (id === 'already-operating') {
+        await expect(
+          main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),
+        ).toHaveCount(3);
+      }
+      await page.screenshot({
+        path: join(dir, `tour-${id}-light-${String(width)}x${String(height)}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
     }
-    await page.screenshot({
-      path: join(dir, `tour-${id}-light-1920.png`),
-      fullPage: true,
-      animations: 'disabled',
-    });
-  }
-});
+  });
+}

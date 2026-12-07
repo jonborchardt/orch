@@ -370,6 +370,15 @@ export function Point({ icon, children }: { icon: IconName; children: ReactNode 
   );
 }
 
+/** One line at the foot of a slide that leads into the next group. */
+export function Bridge({ children }: { children: ReactNode }) {
+  return (
+    <Typography color="text.secondary" sx={{ my: 2 }} data-bridge>
+      {children}
+    </Typography>
+  );
+}
+
 export function Lead({ children }: { children: ReactNode }) {
   return (
     <Typography variant="h5" component="p" sx={{ mb: 2 }}>

@@ -147,7 +147,7 @@ navigator ("Tour slides": the four groups Why, How, Landscape, Boundaries and us
 slide marked, a progress bar). On a wide screen it is the full list beside the slide; below the
 theme's `md` breakpoint and while presenting it is a compact strip in the page flow above the
 slide, each group's name then one numbered link per slide (named "<n>. <title>"), always visible,
-never over the slide. After a change made without a focused control, focus goes to the slide's
+never over the slide. After every slide change, however it was made, focus goes to the new slide's
 heading. **Present** hides the app bar and shows the navigator as the strip; **Exit presentation**
 (the same button) and Escape leave it, Escape closing Help first, and leaving the Tour ends it; it
 is not in the URL. Nothing in the Tour opens, expands, or hides content: no disclosure, accordion,
@@ -178,7 +178,8 @@ pull request and two links to the repository on GitHub.
 The first six slides are the opening of the story:
 
 - **`beyond-coding`**: three operating models side by side (AI-assisted coding, an autonomous
-  coding agent, orch) and what the Tour will show; no measured figure.
+  coding agent, orch) and what the Tour will show (how orch delivers, what it enforces and has
+  already delivered, how it differs and where its guarantees end); no measured figure.
 - **`what-orch-is`**: one diagram with the control plane at the centre, a drawn boundary between
   what is local and what is external (Anthropic, GitHub), labelled arrows with the feedback paths
   for rework and for a person, then what orch decides against what agents decide.
@@ -195,7 +196,9 @@ The first six slides are the opening of the story:
 - **`more-than-a-prompt`**: agent judgment, orch enforcement and human authority side by side,
   and three things an agent cannot do.
 - **`what-it-records`**: a table of eleven questions with what is recorded for each, and the four
-  classes of evidence (recorded, reconstructable, inferred, not captured). Each row ends with an
+  classes of evidence (recorded, reconstructable, inferred, not captured; the last names the
+  model's private reasoning, superseded artifact text, and which model actually ran), then one
+  line that leads into the Landscape group. Each row ends with an
   "example" link to one real change of the author's installation; the dashboard ones are shown
   only when `GET /api/jobs/job-16793858` answers, so another installation shows only the pull
   request on GitHub.
@@ -206,14 +209,16 @@ note, and ranks nothing:
 
 - **`landscape`**: nine operating models against eight dimensions in one table, each model through
   its example in landscape.md; a cell that page does not state reads "not covered by the
-  2026-12-06 reading". Then the conclusion: orch did not invent the parts, it integrates them.
+  2026-12-06 reading". The conclusion (orch did not invent the parts, it integrates them) is the
+  headline, said once.
 - **`alternatives`**: landscape.md's Matrix of ten systems (Beads, Gas Town, AO, Gas City, Claude
-  Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch), then one
-  paragraph per system other than orch, opening with its name.
+  Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch), under one
+  panel per system other than orch, Beads and Gas Town first: at most two sentences opening with
+  its name, what it is strong at and how orch differs.
 - **`assurance-alternatives`**: Claude Code, GitHub Copilot coding agent, Devin, and Cursor cloud
-  agents side by side, each with how its merge happens; that automatic merging is not orch's
-  differentiator; the four merge assurances with who provides each; that a merge queue gives
-  stronger pre-merge integration assurance than orch; and the nine-part combination.
+  agents side by side, each with how its merge happens; the four merge assurances with who
+  provides each; that a merge queue gives stronger pre-merge integration assurance than orch; the
+  nine-part combination; and one line that leads into Boundaries and use.
 
 On a narrow screen the two wide tables reflow: each row becomes a block of its cells, each under
 its column's name.
@@ -240,8 +245,11 @@ The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries
   those two in a new tab.
 
 `e2e/dashboard.spec.ts` fails if two labels of a drawing touch or one leaves it, on the diagrams of
-the second, fourth and eleventh slides and the chart of the twelfth, at 800 and 1440 pixels
-wide.
+the second, fourth and eleventh slides and the chart of the twelfth, and if any slide is wider than
+the page, at 1920x1080, 1440x900, 1280x720, 800 and 390 pixels wide. It also walks every slide for
+one `h2` and no skipped heading level, works Next, the navigator and presentation mode with Tab and
+Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
+the final review and the 15-minute walkthrough.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in

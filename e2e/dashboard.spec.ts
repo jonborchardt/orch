@@ -918,16 +918,29 @@ const TOUR_SLIDES = [
 const MAIN_FITS =
   "[...document.querySelectorAll('main *')].every((e) => e.parentElement?.closest('[data-drawing-frame]') || e.getBoundingClientRect().right <= window.innerWidth + 0.5)";
 
-// Tour (tickets 0360, 0395): every slide fits the width, and no label of a drawing (the three
-// diagrams and the delivery-data chart) collides with another or leaves it.
-for (const width of [800, 1440]) {
-  test(`tour at ${String(width)}px: no section overflows, no drawing label collides or is clipped`, async ({
+// Tour (tickets 0360, 0395, 0396): at a projector's sizes, a laptop's, a narrow window's and a
+// phone's, every slide fits the width, and no label of a drawing (the three diagrams and the
+// delivery-data chart) collides with another or leaves it.
+for (const [width, height] of [
+  [1920, 1080],
+  [1440, 900],
+  [1280, 720],
+  [800, 900],
+  [390, 844],
+] as const) {
+  test(`tour at ${String(width)}x${String(height)}: no section overflows, no drawing label collides or is clipped`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height });
     await page.goto('/#/tour');
     const main = page.getByRole('main');
     const status = main.getByRole('status').first();
+    // At 390px the app bar's Sections row is wider than the page on every section of the
+    // dashboard, so there the whole page is measured while presenting, which hides the app bar.
+    if (width === 390) {
+      await main.getByRole('button', { name: 'Present' }).click();
+      await expect(page.getByRole('banner')).toHaveCount(0);
+    }
     /** Fails if a label of the drawing touches another or leaves it; `least` labels at minimum. */
     const checkLabels = async (drawing: Locator, least: number): Promise<void> => {
       const name = (await drawing.locator('title').textContent()) ?? '';
@@ -964,8 +977,12 @@ for (const width of [800, 1440]) {
         await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
         `section ${String(section)} fits the width`,
       ).toBe(true);
+      expect(
+        await page.evaluate(MAIN_FITS),
+        `section ${String(section)} ends inside the page`,
+      ).toBe(true);
       // No drawing is cut off on a wide window, so none says it scrolls (ticket 0403).
-      if (width === 1440) await expect(main.locator('[data-scroll-cue]:visible')).toHaveCount(0);
+      if (width >= 1280) await expect(main.locator('[data-scroll-cue]:visible')).toHaveCount(0);
       // The system and the lifecycle (ticket 0392) and the failures of using-orch (ticket 0395):
       // their diagrams' labels.
       if ([2, 4, 11].includes(section)) {
@@ -1319,4 +1336,134 @@ test('tour: the Boundaries and use slides open from the navigator', async ({ pag
     await expect(a).toHaveAttribute('rel', 'noopener');
   }
   await expect(main.locator('section a[target="_blank"]')).toHaveCount(2);
+});
+
+// Ticket 0396: the Tour's heading outline. One h2 per slide, the headline, and no level skipped
+// from the page's h1 down.
+test('tour: every slide has one h2 and skips no heading level', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/#/tour');
+  const main = page.getByRole('main');
+  for (const [i, id] of TOUR_SLIDES.entries()) {
+    await page.goto(`/#/tour/${id}`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+    const levels = await page.evaluate<number[]>(
+      "[...document.querySelectorAll('main :is(h1, h2, h3, h4, h5, h6)')].map((h) => Number(h.tagName.slice(1)))",
+    );
+    expect(levels.slice(0, 2), id).toEqual([1, 2]);
+    expect(
+      levels.filter((l) => l === 2),
+      id,
+    ).toHaveLength(1);
+    levels.forEach((level, n) => {
+      expect(level - (levels[n - 1] ?? 0), `${id}: heading ${String(n + 1)}`).toBeLessThanOrEqual(
+        1,
+      );
+    });
+  }
+});
+
+// Ticket 0396: the keyboard's own path, never a scripted focus. Next, a navigator link and an
+// arrow key each move one slide and leave a visible focus on the new slide's heading, in the
+// page and while presenting.
+test('tour: Tab and Enter work Next, the navigator and presentation mode, and focus lands on the new heading', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/#/tour');
+  const main = page.getByRole('main');
+  const heading = main.getByRole('heading', { level: 2 });
+  const nav = page.getByRole('navigation', { name: 'Tour slides' });
+  const tabTo = async (target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<void> => {
+    // By its text while stepping; the last line is the check that it is this very element.
+    const text = await target.textContent();
+    for (let i = 0; i < 80; i++) {
+      if ((await page.evaluate('document.activeElement?.textContent ?? null')) === text) break;
+      await page.keyboard.press(key);
+    }
+    await expect(target).toBeFocused();
+  };
+  const landed = async (id: string, headline: RegExp): Promise<void> => {
+    await expect(page).toHaveURL(new RegExp(`#/tour/${id}$`));
+    await expect(heading).toHaveText(headline);
+    await expect(heading).toBeFocused();
+    await expect(main.locator('h2:focus-visible'), id).toHaveCount(1);
+  };
+  await tabTo(main.getByRole('button', { name: 'Next' }));
+  await page.keyboard.press('Enter');
+  await landed('what-orch-is', /^orch is a local software factory/);
+  // The navigator beside the slide: its links are before the heading in the Tab order.
+  await tabTo(nav.getByRole('link', { name: /^5\. Agents make judgments/ }), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await landed('more-than-a-prompt', /^Agents make judgments/);
+  await page.keyboard.press('ArrowRight');
+  await landed('what-it-records', /^Every change leaves a record/);
+  // Presenting: the same three ways, with the navigator as the strip above the slide.
+  await tabTo(main.getByRole('button', { name: 'Present' }), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('banner')).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Exit presentation' })).toBeFocused();
+  await tabTo(main.getByRole('button', { name: 'Next' }), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await landed('landscape', /^orch didn't invent queues/);
+  await tabTo(nav.getByRole('link', { name: /^10\. orch enforces the process/ }), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await landed('guarantees-end', /^orch enforces the process/);
+  await page.keyboard.press('ArrowLeft');
+  await landed('assurance-alternatives', /^Auto-merge isn't the differentiator/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('banner')).toBeVisible();
+});
+
+// Ticket 0396: the Tour changes nothing. Every slide is opened and every link on it followed,
+// the "example" links included: the example job's read is answered with a seeded job's detail,
+// as on the author's installation, so they are shown. Links out of the dashboard are not
+// followed; each opens a new tab.
+test('tour: walking every slide and following every link issues only GET requests', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(`${r.method()} ${new URL(r.url()).pathname}`));
+  const detail = await page.request.get(`/api/jobs/${state().ids.completed}`);
+  expect(detail.ok()).toBe(true);
+  const body = await detail.text();
+  await page.route('**/api/jobs/job-16793858', (route) =>
+    route.fulfill({ contentType: 'application/json', body }),
+  );
+  await page.goto('/#/tour');
+  const main = page.getByRole('main');
+  const followed: string[] = [];
+  let external = 0;
+  for (const [i, id] of TOUR_SLIDES.entries()) {
+    await page.goto(`/#/tour/${id}`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+    if (id === 'what-it-records') await expect(main.locator('section a')).toHaveCount(11);
+    if (id === 'using-orch') await expect(main.locator('section a')).toHaveCount(6);
+    const hrefs = await page.evaluate<string[]>(
+      "[...new Set([...document.querySelectorAll('main section a')].map((a) => a.getAttribute('href') ?? ''))]",
+    );
+    for (const href of hrefs) {
+      const link = main.locator(`section a[href="${href}"]`).first();
+      if (!href.startsWith('#')) {
+        await expect(link, href).toHaveAttribute('target', '_blank');
+        await expect(link, href).toHaveAttribute('rel', 'noopener');
+        external += 1;
+        continue;
+      }
+      await link.click();
+      await expect(page, href).toHaveURL((url) => url.hash === href);
+      await page.waitForLoadState('networkidle');
+      followed.push(href);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`#/tour/${id}$`));
+      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+    }
+  }
+  // The walk left the Tour and came back: the links were followed, not only counted.
+  expect(followed.length).toBeGreaterThanOrEqual(15);
+  expect(external).toBe(3);
+  expect(requests.length).toBeGreaterThan(followed.length);
+  expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
 });
