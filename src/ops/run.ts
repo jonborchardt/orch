@@ -28,6 +28,7 @@ import {
   outOfOrderLine,
   preferIndependent,
 } from '../core/admission.ts';
+import { unaccepted } from '../core/acceptance.ts';
 import { nextChild, type SlotEntry } from '../core/child-slot.ts';
 import { apiUnreachable, claudeLimit, limitUntil } from '../core/claude-limit.ts';
 import { runForeground } from '../core/exec.ts';
@@ -64,6 +65,7 @@ import { listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsAfter, latestEventsByJob, listEvents, maxEventId } from '../storage/events.ts';
 import {
+  acceptanceEntries,
   attachSession,
   claimJob,
   getJob,
@@ -1628,7 +1630,11 @@ function passedOver(store: Store, session: RunnerSession): PassedEntry[] {
   const jobFacts = (jobId: string | null): PassedOver['job'] => {
     if (jobId === null) return null;
     const job = getJob(store.db, jobId); // job rows are never deleted
-    return { ...job, waits: waitingOn(store.db, job).length > 0 };
+    return {
+      ...job,
+      waits: waitingOn(store.db, job).length > 0,
+      unaccepted: unaccepted(acceptanceEntries(store.db, job, job.ciHead)).length,
+    };
   };
   const suspended = new Set(suspendedRepos(session).map((s) => s.repo));
   return [

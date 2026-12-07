@@ -72,6 +72,8 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
   for (const j of completed) {
     if (rows.get(j.id)?.blocker?.kind !== 'stopped') continue;
     const code = stops.get(j.id)?.get('runner.stopped')?.payload['code'];
+    // That stop is stale once every item is accepted (the card above shows the ones still left).
+    if (code === 'awaiting-acceptance') continue;
     const key = j.ticketId === null ? '?' : ticketKey(j.ticketId);
     const step = typeof code === 'string' ? personMergeStep(code, j.id, key) : null;
     if (step !== null) item({ kind: 'person-merge', ...base(j), text: step });
