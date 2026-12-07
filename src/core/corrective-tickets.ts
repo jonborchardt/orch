@@ -176,3 +176,73 @@ export function correctiveDecision(f: CorrectiveFacts): CorrectiveDecision {
   if (d.kind !== 'file') return d;
   return { ...d, as: f.class !== 'unknown' && template.fix === 'build' ? 'bug' : 'question' };
 }
+
+/**
+ * After-fix jobs a cause's outcome needs before it is judged (docs/metrics.md "Corrective
+ * outcome"). It labels a reading and gates nothing.
+ */
+export const OUTCOME_JOBS = 10;
+
+export const OUTCOME_VERDICTS = ['stopped', 'reduced', 'persists', 'too early'] as const;
+export type OutcomeVerdict = (typeof OUTCOME_VERDICTS)[number];
+
+/** One side of a fix: jobs, a cause's incidents in them, and incidents per job (null for no job). */
+export interface OutcomeSide {
+  jobs: number;
+  incidents: number;
+  rate: number | null;
+}
+
+export function outcomeSide(jobs: number, incidents: number): OutcomeSide {
+  return { jobs, incidents, rate: jobs === 0 ? null : incidents / jobs };
+}
+
+/** `too early` under `OUTCOME_JOBS` after-jobs; then `stopped`, `reduced`, or `persists`. */
+export function outcomeVerdict(before: OutcomeSide, after: OutcomeSide): OutcomeVerdict {
+  if (after.jobs < OUTCOME_JOBS) return 'too early';
+  if (after.incidents === 0) return 'stopped';
+  if (before.rate !== null && after.rate !== null && after.rate < before.rate) return 'reduced';
+  return 'persists';
+}
+
+/** One incident placed on a side of a fix. */
+export interface PlacedIncident {
+  cause: Cause;
+  repo: string;
+  stage: string | null;
+  after: boolean;
+}
+
+/**
+ * The causes that may have taken `cause`'s place after its fix: each other cause with an
+ * after-fix incident sharing a repository or a stage with one of `cause`'s before-fix incidents,
+ * whose after-rate is above its before-rate (a null before-rate counts as lower). Sorted.
+ */
+export function alongside(
+  cause: Cause,
+  incidents: readonly PlacedIncident[],
+  jobs: { before: number; after: number },
+): Cause[] {
+  const was = incidents.filter((i) => i.cause === cause && !i.after);
+  const repos = new Set(was.map((i) => i.repo));
+  const stages = new Set(was.flatMap((i) => (i.stage === null ? [] : [i.stage])));
+  const candidates = new Set(
+    incidents
+      .filter(
+        (i) =>
+          i.cause !== cause &&
+          i.after &&
+          (repos.has(i.repo) || (i.stage !== null && stages.has(i.stage))),
+      )
+      .map((i) => i.cause),
+  );
+  const count = (d: Cause, after: boolean) =>
+    incidents.filter((i) => i.cause === d && i.after === after).length;
+  return [...candidates]
+    .filter((d) => {
+      const before = outcomeSide(jobs.before, count(d, false)).rate;
+      const after = outcomeSide(jobs.after, count(d, true)).rate ?? 0;
+      return before === null || after > before;
+    })
+    .sort();
+}

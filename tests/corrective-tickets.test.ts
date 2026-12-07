@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  alongside,
   CORRECTIVE_DAYS,
   CORRECTIVE_JOBS,
   CORRECTIVE_OUTCOMES,
@@ -9,6 +10,10 @@ import {
   type CorrectiveFacts,
   correctiveTitle,
   inWindow,
+  OUTCOME_JOBS,
+  outcomeSide as side,
+  outcomeVerdict,
+  type PlacedIncident,
   templateOf,
   TEMPLATES,
 } from '../src/core/corrective-tickets.ts';
@@ -150,5 +155,55 @@ describe('corrective tickets rule', () => {
         { id, key: 'title' },
       ]);
     }
+  });
+});
+
+describe('corrective outcome rule (ticket 0385)', () => {
+  const N = OUTCOME_JOBS;
+  const before = side(10, 4); // rate 0.4
+
+  it('is too early under N after-jobs, then stopped, reduced, or persists (AC3)', () => {
+    expect(N).toBe(10);
+    expect(outcomeVerdict(before, side(N - 1, 0))).toBe('too early');
+    expect(outcomeVerdict(before, side(0, 0))).toBe('too early');
+    expect(outcomeVerdict(before, side(N, 0))).toBe('stopped');
+    expect(outcomeVerdict(before, side(N, 3))).toBe('reduced');
+    expect(outcomeVerdict(before, side(N, 4))).toBe('persists');
+    expect(outcomeVerdict(before, side(N, 5))).toBe('persists');
+    expect(outcomeVerdict(side(0, 0), side(N, 1))).toBe('persists');
+    expect(outcomeVerdict(side(0, 0), side(N, 0))).toBe('stopped');
+    expect(side(0, 0)).toEqual({ jobs: 0, incidents: 0, rate: null });
+  });
+
+  it('lists the causes that rose where the stopped one was, sorted', () => {
+    const at = (
+      cause: PlacedIncident['cause'],
+      after: boolean,
+      repo = 'r1',
+      stage: string | null = 'review',
+    ): PlacedIncident => ({ cause, repo, stage, after });
+    const jobs = { before: 10, after: 10 };
+    const incidents = [
+      at('review-budget', false),
+      // Rose from nothing, same repository and stage.
+      at('scope-gap', true),
+      // Same stage in another repository; before-rate 0.1, after 0.2.
+      at('merge-conflict', false, 'r2', 'review'),
+      at('merge-conflict', true, 'r2', 'review'),
+      at('merge-conflict', true, 'r2', 'review'),
+      // Did not rise: 1 before, 1 after.
+      at('environment', false),
+      at('environment', true),
+      // Rose, but neither repository nor stage is shared.
+      at('ci-provider', true, 'r3', 'ci'),
+    ];
+    expect(alongside('review-budget', incidents, jobs)).toEqual(['merge-conflict', 'scope-gap']);
+    // A null before-rate counts as lower.
+    expect(alongside('review-budget', incidents, { before: 0, after: 10 })).toEqual([
+      'environment',
+      'merge-conflict',
+      'scope-gap',
+    ]);
+    expect(alongside('review-budget', [at('review-budget', false)], jobs)).toEqual([]);
   });
 });

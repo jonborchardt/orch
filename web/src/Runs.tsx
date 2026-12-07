@@ -290,6 +290,9 @@ const CLASSES = [
 ] as const satisfies readonly (keyof RunsHeadline['incidentsByClass'])[];
 const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'None' : xs.join(', '));
 type CauseRow = RunsHeadline['incidentsByCause'][number];
+type Side = RunsHeadline['incidentOutcomes'][number]['before'];
+const side = (s: Side) =>
+  `${String(s.incidents)} in ${String(s.jobs)} jobs (${s.rate === null ? UNAVAILABLE : s.rate.toFixed(2)})`;
 const CAUSE_COLUMNS: [string, (c: CauseRow) => React.ReactNode][] = [
   ['Cause', (c) => c.cause],
   ['Class', (c) => c.class],
@@ -399,6 +402,37 @@ function Attribution({ headline: h }: { headline: RunsHeadline }) {
           ...CLASSES.map((k) => String(by[k])),
         ])}
         empty="No incidents."
+      />
+      <Titled
+        title="Corrective outcome"
+        definition={d.incidentOutcomes}
+        head={['Cause', 'Class', 'Ticket', 'Fixed', 'Before', 'After', 'Verdict']}
+        rows={h.incidentOutcomes.map((o) => [
+          o.cause,
+          o.class,
+          <Link key="t" href={`#/tickets/${String(o.ticket)}`}>
+            {o.ticket}
+          </Link>,
+          o.fixedAt ?? 'Not merged',
+          side(o.before),
+          side(o.after),
+          o.alongside.length === 0
+            ? o.verdict
+            : `${o.verdict}, alongside ${o.alongside.join(', ')}`,
+        ])}
+        empty="No linked corrective tickets."
+      />
+      <Titled
+        title="Unattended trend"
+        definition={d.unattendedTrend}
+        head={['Week (UTC Monday)', 'Unattended', 'Adjusted', ...CLASSES]}
+        rows={Object.entries(h.unattendedTrend).map(([week, w]) => [
+          week,
+          `${String(w.unattended.n)} of ${String(w.unattended.of)}`,
+          `${String(w.adjusted.n)} of ${String(w.adjusted.of)}, ${String(w.adjusted.excluded)} excluded`,
+          ...CLASSES.map((k) => `${String(w.byClass[k].raw)} / ${String(w.byClass[k].adjusted)}`),
+        ])}
+        empty="No finished controller-run jobs."
       />
     </>
   );
