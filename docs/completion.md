@@ -60,18 +60,48 @@ roadmap is aimed at outcomes and not at a list of tickets.
 
 - **Intended outcome:** a problem with one ticket or one repository never stops other eligible
   work, and deferred work is taken again when its condition changes.
-- **Observed by:** a metric, not yet computed: controller runs that ended, or sat idle, while an
-  eligible ticket was ready. The behaviour that exists today is pinned by
-  `tests/run-pass-over.test.ts`.
+- **Observed by:** `orch metrics`' queue liveness (`liveness` in `src/ops/metrics.ts`,
+  [metrics.md](metrics.md#queue-liveness)): controller runs that ended, or sat idle in an
+  empty-queue wait, while an eligible ticket was ready, and the ready spans over 24 hours that
+  nobody took. The behaviour that exists today is pinned by `tests/run-pass-over.test.ts`.
 - **Threshold:** to be set from the first baseline.
+- **First reading (2026-12-07, not a threshold):** `orch metrics --until 2026-12-07T21:59:00Z`,
+  read on a read-only copy of the database and session logs; cut-off 2026-12-07T21:59:00Z;
+  covered from 2026-12-05T16:14:14.725Z, the first `take` line (one slot, orch's; the other two
+  slots have none).
+  - Idle time and idle time with an eligible ticket: **unknown**, 0 of 0 queue waits. No `wait`
+    line is recorded yet.
+  - Runs that ended with an eligible ticket: **3**, of 6 covered of 23 run ends. All three are
+    coded `orch-rebuilt` (2026-12-07T00:44:48Z with 2 eligible tickets, 05:27:11Z with 5,
+    16:03:35Z with 6), and the recovery reading below shows each continued by a `resume` 2.8 to
+    3.1 seconds later. The 17 ends not covered are before the first `take` line, or in a session
+    whose first run ended before it.
+  - Ready spans over 24 hours: **85**, median 77.1 hours, P90 220.1 hours. 32 are still ready at
+    the cut-off, all in mortal-doctrine, where no controller has run since 2026-12-01T09:34:07Z
+    (the longest, ticket 203, since 2026-11-27T08:59:21Z: 253.0 hours); 52 ended taken (47 orch,
+    5 mortal-doctrine); 1 ended blocked by a dependency.
+  - The replay does not apply retake rules, rank order, a pending `orch stop next`, or
+    repository problems ([metrics.md](metrics.md#limits-of-the-replay)).
+- **Proposed threshold (proposed, not accepted):** over any window of at least 7 days in which at
+  least one queue wait and one run end are covered: (a) no covered queue wait has more than 2
+  minutes with an eligible ticket (`liveness.idle.waits[].eligibleMs` at most 120000; the wait
+  re-reads the queue every 60 seconds); and (b) `liveness.ends.rows` is empty, not counting an
+  end coded `stopped` (a person asked for it) or an end coded `orch-rebuilt` whose `recovery`
+  row shows `continuedBy` set within 60 seconds. An end coded `finished` counts whatever its
+  reason: `orch stop next` is recorded as `finished`, like an empty queue, and no code reads the
+  reason, so the person who asked for that stop excuses its row by the reason recorded on it.
+  Untaken spans carry no threshold: a ticket ready in a repository nobody started a controller
+  for is a person's choice, and the list is there to be read. The first reading has no sample for
+  (a) and three rows for (b), all `orch-rebuilt` and continued within 60 seconds.
 
 ### 3. Recovery
 
 - **Intended outcome:** an interrupted controller, session, or machine loses nothing and duplicates
   nothing; continuing needs one command at most.
 - **Observed by:** a documented guarantee (state lives in the database, artifacts, and Git, never in
-  a conversation: [operations.md](operations.md)), and a metric, not yet computed: interruptions
-  counted with what each one lost, duplicated, and needed to continue. Parts are pinned today by
+  a conversation: [operations.md](operations.md)), and `orch metrics`' recovery (`recovery` in
+  `src/ops/metrics.ts`, [metrics.md](metrics.md#recovery)): interruptions counted with what each
+  one lost, duplicated, and needed to continue. Parts are pinned today by
   `tests/recovery.test.ts`.
 - **Threshold:** 0 work lost, 0 work duplicated, and at most 1 command to continue after an
   interrupted controller, session, or machine. This is the user's stated outcome in ticket 0295.
@@ -79,6 +109,20 @@ roadmap is aimed at outcomes and not at a list of tickets.
   of the database and session logs, reports **0** ends coded `interrupted` of 3 ends, over 5 runs
   (2 open, not covered) in 4 sessions; covered from the first session log entry,
   2026-11-29T17:51:18Z. What an interruption lost or duplicated is not computed.
+- **First reading (2026-12-07, not a threshold):** `orch metrics --until 2026-12-07T21:59:00Z`,
+  read on a read-only copy of the database and session logs; cut-off 2026-12-07T21:59:00Z;
+  interruptions are covered from the first session log entry, 2026-11-29T17:51:18Z, and their
+  affected jobs from the first `take` line, 2026-12-05T16:14:14.725Z.
+  - Interruptions: **8** (`rebuild` 7, `stop` 1); no `kill`, `limit`, or `limit-wait`.
+  - Lost work: **0** ms, known for 3 of 8. Duplicated jobs: **0**, known for 2 of 8. The other
+    five have unknown affected jobs (their runs are before the first `take` line, or in a
+    session whose first run ended before it); the third covered one, 2026-12-07T16:03:35Z, has
+    unknown duplicates because its two jobs were unfinished at the cut-off.
+  - Commands to continue: at most **1**. All 8 were continued by a `resume`: the 7 rebuilds
+    after 1.9 to 3.1 seconds (the controller's own hand-off, counted as 1), the stop after 40.7
+    seconds.
+  - Lost work is an upper bound, and nothing recorded tells a machine interruption from a kill
+    ([metrics.md](metrics.md#limits-of-the-recovery-reading)).
 
 ### 4. Merge assurance
 
@@ -485,3 +529,9 @@ are the first judgement and stay as written.
   reworded.
 - 2026-12-06: ticket 0387 added a note to dimension 5's review recommending a status for each of the
   7 inferred causes; no cause status, verdict, criterion, or threshold changed.
+- 2026-12-07: ticket 0386 made `orch metrics` compute queue liveness and recovery cost, corrected
+  the "Observed by" lines of dimensions 2 and 3 to name them, added a first reading (cut-off
+  2026-12-07T21:59:00Z) to each, and proposed a threshold for dimension 2. The threshold is
+  proposed, not accepted: dimension 2's threshold line still reads "to be set from the first
+  baseline" until the user decides, dimension 3's absolute threshold is unchanged, and no
+  criterion was reworded and no verdict re-judged.

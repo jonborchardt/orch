@@ -328,7 +328,7 @@ orch start --repo ../api  # only that repository; one such controller per reposi
 orch do 85                # one ticket: start its job, continue it, or merge it
 orch do 85 --fast         # the same, but a new job is a fast job (see below)
 orch status               # what needs you (a link per choice), controller, ticket, job, what happens next
-orch metrics              # unattended rate, time to merge, stage times, controller sessions, tickets per active hour, corrective tickets per 100 merged jobs (--since, --until, --repo, --type, --mode, --build, --max-in-flight)
+orch metrics              # unattended rate, time to merge, stage times, controller sessions, queue liveness, recovery cost, tickets per active hour, corrective tickets per 100 merged jobs (--since, --until, --repo, --type, --mode, --build, --max-in-flight)
 orch stop next            # finish the current ticket, start no other, exit
 orch stop                 # end the current session now; the job is kept, never cancelled
 orch stop --repo ../api   # with several controllers: that repository's (also stop next, resume)

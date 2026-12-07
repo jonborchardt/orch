@@ -405,7 +405,10 @@ describe('metrics filters', () => {
     const text = formatMetrics(m);
     expect(text).toContain('Unattended completion: 0 of 0 (n/a)');
     expect(text).toContain('Creation to merge: median n/a, P90 n/a (0 of 0)');
-    expect(text).not.toMatch(/\d(ms|s|m|h|%)\b/);
+    // Queue liveness is not a cohort value: a ticket still ready in the window is a real sample.
+    const cohort = text.replace(/^Queue liveness[\s\S]*?\n\n/m, '');
+    expect(cohort).not.toBe(text);
+    expect(cohort).not.toMatch(/\d(ms|s|m|h|%)\b/);
   });
 });
 
