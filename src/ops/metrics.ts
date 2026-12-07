@@ -4,13 +4,24 @@
  * instrumented, or estimated. Every definition and denominator is in docs/metrics.md; a sample
  * whose input was not recorded is left out of the value and shown by `n of of`.
  */
+import {
+  alongside,
+  CORRECTIVE_EVENT,
+  outcomeSide,
+  type OutcomeSide,
+  outcomeVerdict,
+  type OutcomeVerdict,
+  type PlacedIncident,
+} from '../core/corrective-tickets.ts';
 import { UsageError } from '../core/errors.ts';
 import { FLAKY_EVENT } from '../core/flake.ts';
 import {
   ACTIONS,
   attributeInterventions,
   type Cause,
+  CAUSES,
   classOf,
+  type Intervention,
   INTERVENTION_CLASSES,
   type InterventionClass,
   type ResolutionTally,
@@ -200,6 +211,30 @@ export interface CauseIncidents {
   jobs: string[];
 }
 
+/** One cause against one linked ticket's fix (docs/metrics.md "Corrective outcome"). */
+export interface CauseOutcome {
+  cause: Cause;
+  class: InterventionClass;
+  ticket: number;
+  /** The earliest merge of the ticket's jobs; null when none merged (every job is before). */
+  fixedAt: string | null;
+  /** Cohort controller-run jobs created before the fix, and the cause's incidents in them. */
+  before: OutcomeSide;
+  /** Created at or after it; `jobs` is the sample size. */
+  after: OutcomeSide;
+  verdict: OutcomeVerdict;
+  /** `stopped` only: other causes that rose after the fix where this one was (sorted). */
+  alongside: Cause[];
+}
+
+/** One finish week's raw and adjusted readings (docs/metrics.md "Unattended trend"). */
+export interface WeekUnattended {
+  /** `adjusted` leaves out the incidents of the jobs `unattended.adjusted` excludes. */
+  byClass: Record<InterventionClass, { raw: number; adjusted: number }>;
+  unattended: { n: number; of: number };
+  adjusted: { n: number; of: number; excluded: number };
+}
+
 /** Incidents (`attributeInterventions`) of the cohort's controller-run jobs. */
 export interface Attribution {
   /** `perJob`: incidents / `jobs.controllerRun`, null when that is 0. */
@@ -208,6 +243,10 @@ export interface Attribution {
   byCause: CauseIncidents[];
   /** Per UTC week (its Monday) of the job's finish, ascending: incidents per class. */
   trend: Record<string, Record<InterventionClass, number>>;
+  /** One entry per (cause, linked ticket), by cause then ticket. */
+  outcomes: CauseOutcome[];
+  /** Per UTC finish week (its Monday), ascending. */
+  unattendedTrend: Record<string, WeekUnattended>;
 }
 
 export interface Metrics {
@@ -745,10 +784,13 @@ const perClass = () =>
 function attribution(
   store: Store,
   runs: readonly { job: Job; attended: boolean; finish: number; events: readonly Event[] }[],
+  inRepo: ReadonlyMap<string, Job>,
 ): { attribution: Attribution; excluded: number } {
   let excluded = 0;
   const byClass = perClass();
   const trend: Record<string, Record<InterventionClass, number>> = {};
+  const unattendedTrend: Record<string, WeekUnattended> = {};
+  const placed: { job: Job; ivs: Intervention[] }[] = [];
   const byCause = new Map<
     Cause,
     {
@@ -761,13 +803,34 @@ function attribution(
   >();
   for (const { job, attended, finish, events } of runs) {
     const ivs = attributeInterventions(job, events, RUNNER_SESSION);
-    if (attended && ivs.length > 0 && ivs.every((iv) => iv.class === 'inherently-human')) {
-      excluded += 1;
-    }
+    placed.push({ job, ivs });
+    const out = attended && ivs.length > 0 && ivs.every((iv) => iv.class === 'inherently-human');
+    if (out) excluded += 1;
     const week = Number.isNaN(finish) ? null : weekOf(new Date(finish).toISOString());
+    const w =
+      week === null
+        ? null
+        : (unattendedTrend[week] ??= {
+            byClass: Object.fromEntries(
+              INTERVENTION_CLASSES.map((k) => [k, { raw: 0, adjusted: 0 }]),
+            ) as WeekUnattended['byClass'],
+            unattended: { n: 0, of: 0 },
+            adjusted: { n: 0, of: 0, excluded: 0 },
+          });
+    if (w !== null) {
+      w.unattended.of += 1;
+      if (!attended) w.unattended.n += 1;
+      if (out) w.adjusted.excluded += 1;
+      w.adjusted.n = w.unattended.n;
+      w.adjusted.of = w.unattended.of - w.adjusted.excluded;
+    }
     for (const iv of ivs) {
       byClass[iv.class] += 1;
       if (week !== null) (trend[week] ??= perClass())[iv.class] += 1;
+      if (w !== null) {
+        w.byClass[iv.class].raw += 1;
+        if (!out) w.byClass[iv.class].adjusted += 1;
+      }
       let c = byCause.get(iv.cause);
       if (c === undefined) {
         c = {
@@ -821,8 +884,81 @@ function attribution(
         }))
         .sort((a, b) => b.incidents - a.incidents || (a.cause < b.cause ? -1 : 1)),
       trend: Object.fromEntries(Object.entries(trend).sort(([a], [b]) => a.localeCompare(b))),
+      outcomes: outcomes(store, inRepo, placed),
+      unattendedTrend: Object.fromEntries(
+        Object.entries(unattendedTrend).sort(([a], [b]) => a.localeCompare(b)),
+      ),
     },
   };
+}
+
+/**
+ * Each (cause, linked ticket) of the `--repo` jobs `inRepo`, whatever their finish, with the
+ * cause's incidents among the cohort's controller-run jobs `placed` before and after the ticket's
+ * first merge; see docs/metrics.md "Corrective outcome".
+ */
+function outcomes(
+  store: Store,
+  inRepo: ReadonlyMap<string, Job>,
+  placed: readonly { job: Job; ivs: readonly Intervention[] }[],
+): CauseOutcome[] {
+  const links = new Map<string, { cause: Cause; ticket: number }>();
+  const link = (cause: Cause, ticket: number) =>
+    links.set(`${cause} ${String(ticket)}`, { cause, ticket });
+  for (const e of eventsOfType(store.db, CORRECTIVE_EVENT)) {
+    const { cause, ticket } = e.payload;
+    if (inRepo.has(e.jobId) && typeof ticket === 'number' && CAUSES.includes(cause as Cause)) {
+      link(cause as Cause, ticket);
+    }
+  }
+  const rows = listCauses(store.db).filter((c) => c.status !== 'rejected' && inRepo.has(c.jobId));
+  const named = eventsByJob(store.db, [...new Set(rows.map((r) => r.jobId))]);
+  for (const r of rows) {
+    const job = inRepo.get(r.jobId);
+    const events = named.get(r.jobId) ?? [];
+    if (job === undefined || !events.some((e) => e.type === 'runner.session')) continue;
+    for (const iv of attributeInterventions(job, events, RUNNER_SESSION))
+      link(iv.cause, r.ticketId);
+  }
+  if (links.size === 0) return [];
+
+  const fixed = new Map<number, string>();
+  for (const { job, mergedAt } of mergedJobs(store.db)) {
+    if (job.ticketId === null) continue;
+    const was = fixed.get(job.ticketId);
+    if (was === undefined || Date.parse(mergedAt) < Date.parse(was))
+      fixed.set(job.ticketId, mergedAt);
+  }
+  return [...links.values()]
+    .sort((a, b) => (a.cause < b.cause ? -1 : a.cause > b.cause ? 1 : a.ticket - b.ticket))
+    .map(({ cause, ticket }) => {
+      const fixedAt = fixed.get(ticket) ?? null;
+      const fix = fixedAt === null ? Infinity : Date.parse(fixedAt);
+      const isAfter = (job: Job) => Date.parse(job.createdAt) >= fix;
+      const jobs = { before: 0, after: 0 };
+      const incidents: PlacedIncident[] = [];
+      for (const { job, ivs } of placed) {
+        const after = isAfter(job);
+        jobs[after ? 'after' : 'before'] += 1;
+        for (const iv of ivs)
+          incidents.push({ cause: iv.cause, repo: iv.repo, stage: iv.stage, after });
+      }
+      const of = (after: boolean) =>
+        incidents.filter((i) => i.cause === cause && i.after === after).length;
+      const before = outcomeSide(jobs.before, of(false));
+      const after = outcomeSide(jobs.after, of(true));
+      const verdict = outcomeVerdict(before, after);
+      return {
+        cause,
+        class: classOf(cause),
+        ticket,
+        fixedAt,
+        before,
+        after,
+        verdict,
+        alongside: verdict === 'stopped' ? alongside(cause, incidents, jobs) : [],
+      };
+    });
 }
 
 /**
@@ -903,7 +1039,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     jobs = jobs.filter(repoFilter(jobs, filter.repo));
     slots = repoSlots([...allTickets(db), ...all], [...new Set(jobs.map((j) => j.repo))].sort());
   }
-  const inRepo = new Set(jobs.map((j) => j.id));
+  const inRepo = new Map(jobs.map((j) => [j.id, j]));
   if (filter.mode !== undefined) jobs = jobs.filter((j) => j.mode === filter.mode);
   if (filter.type !== undefined) {
     const types = new Map(allTickets(db).map((t) => [t.id, t.type]));
@@ -966,6 +1102,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
         events: full.get(job.id) ?? [],
       };
     }),
+    inRepo,
   );
   const { excluded } = attributed;
   const adjustedOf = controllerRun - excluded;

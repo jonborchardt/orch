@@ -33,6 +33,8 @@ const EMPTY: RunsHeadline = {
   },
   incidentsByCause: [],
   incidentTrend: {},
+  incidentOutcomes: [],
+  unattendedTrend: {},
   interventions: {},
   timeToMerge: { medianMs: null, p90Ms: null, n: 0, of: 0 },
   repeatBuildRate: { repeats: 0, visits: 0, rate: null },
@@ -44,6 +46,8 @@ const EMPTY: RunsHeadline = {
     incidentsByClass: 'By class definition.',
     incidentsByCause: 'By cause definition.',
     incidentTrend: 'Trend definition.',
+    incidentOutcomes: 'Outcome definition.',
+    unattendedTrend: 'Unattended trend definition.',
     interventions: 'Interventions definition.',
     timeToMerge: 'Time to merge definition.',
     repeatBuildRate: 'Repeat build definition.',
@@ -298,4 +302,64 @@ it('shows the adjusted rate beside the raw one, and the incident tables with job
   const trend = screen.getByRole('table', { name: 'Incident trend' });
   // Week, then inherently-human, recoverable, unnecessary, system-defect, external, unknown.
   expect(within(trend).getByText('2026-11-30').closest('tr')?.textContent).toBe('2026-11-30060000');
+});
+
+it('shows the corrective outcome and the raw and adjusted unattended trend (ticket 0385)', async () => {
+  const counts = (raw: number, adjusted: number) => ({ raw, adjusted });
+  const none = counts(0, 0);
+  headline = {
+    ...POPULATED,
+    incidentOutcomes: [
+      {
+        cause: 'review-budget',
+        class: 'recoverable',
+        ticket: 12,
+        fixedAt: '2026-11-30T10:00:00.000Z',
+        before: { jobs: 4, incidents: 4, rate: 1 },
+        after: { jobs: 10, incidents: 0, rate: 0 },
+        verdict: 'stopped',
+        alongside: ['orch-defect'],
+      },
+    ],
+    unattendedTrend: {
+      '2026-11-30': {
+        byClass: {
+          'inherently-human': counts(2, 0),
+          recoverable: counts(1, 1),
+          unnecessary: none,
+          'system-defect': none,
+          external: none,
+          unknown: none,
+        },
+        unattended: { n: 5, of: 8 },
+        adjusted: { n: 5, of: 6, excluded: 2 },
+      },
+    },
+  };
+  await mount();
+  const outcome = screen.getByRole('table', { name: 'Corrective outcome' });
+  expect(within(outcome).getByRole('link', { name: '0012' })).toHaveAttribute(
+    'href',
+    '#/tickets/12',
+  );
+  expect(outcome.textContent).toContain('4 in 4 jobs (1.00 per job)');
+  expect(outcome.textContent).toContain('0 in 10 jobs (0.00 per job)');
+  expect(outcome.textContent).toContain('stopped, alongside orch-defect');
+
+  const trend = screen.getByRole('table', { name: 'Unattended trend' });
+  const row = within(trend).getByText('2026-11-30').closest('tr');
+  expect(row?.textContent).toBe('2026-11-305 of 85 of 6, 2 excluded2 / 01 / 10 / 00 / 00 / 00 / 0');
+  expect(
+    within(trend).getByRole('columnheader', { name: 'recoverable (raw / adjusted)' }),
+  ).toBeInTheDocument();
+});
+
+it('says so when there is no corrective outcome or unattended trend (ticket 0385)', async () => {
+  await mount();
+  expect(screen.getByRole('table', { name: 'Corrective outcome' }).textContent).toContain(
+    'No linked corrective tickets.',
+  );
+  expect(screen.getByRole('table', { name: 'Unattended trend' }).textContent).toContain(
+    'No finished controller-run jobs.',
+  );
 });

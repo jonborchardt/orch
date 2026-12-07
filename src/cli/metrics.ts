@@ -1,5 +1,6 @@
 /** `orch metrics`: parse the filters, call the read model (ops/metrics.ts), print it. */
 import { UsageError } from '../core/errors.ts';
+import type { OutcomeSide } from '../core/corrective-tickets.ts';
 import { INTERVENTION_CLASSES } from '../core/intervention.ts';
 import { TICKET_TYPES } from '../core/tickets.ts';
 import { JOB_MODES } from '../core/workflow.ts';
@@ -141,6 +142,28 @@ function formatAttribution(m: Metrics): string[] {
     }),
     `Incident trend (by finish week, UTC Monday)${weeks.length === 0 ? ': none' : ':'}`,
     ...weeks.map(([week, by]) => `  ${week}: ${counts(by)}`),
+    ...formatOutcomes(m),
+  ];
+}
+
+const side = (s: OutcomeSide) => `${n(s.incidents)} in ${n(s.jobs)} jobs (${num(s.rate)})`;
+
+function formatOutcomes(m: Metrics): string[] {
+  const { outcomes, unattendedTrend } = m.attribution;
+  const weeks = Object.entries(unattendedTrend);
+  return [
+    `Corrective outcome (incidents before and after each linked ticket's first merge)${outcomes.length === 0 ? ': none' : ':'}`,
+    ...outcomes.map(
+      (o) =>
+        `  ${o.cause} (${o.class}), ticket ${n(o.ticket)}, fixed ${o.fixedAt ?? 'not merged'}: before ${side(o.before)}, after ${side(o.after)}; ${o.verdict}${o.alongside.length === 0 ? '' : `, alongside ${o.alongside.join(', ')}`}`,
+    ),
+    `Unattended trend (by finish week, UTC Monday; incidents raw/adjusted)${weeks.length === 0 ? ': none' : ':'}`,
+    ...weeks.map(([week, w]) => {
+      const classes = INTERVENTION_CLASSES.filter((k) => w.byClass[k].raw > 0).map(
+        (k) => `${k} ${n(w.byClass[k].raw)}/${n(w.byClass[k].adjusted)}`,
+      );
+      return `  ${week}: unattended ${n(w.unattended.n)} of ${n(w.unattended.of)}, adjusted ${n(w.adjusted.n)} of ${n(w.adjusted.of)} (${n(w.adjusted.excluded)} excluded); ${classes.length === 0 ? 'no incidents' : classes.join(', ')}`;
+    }),
   ];
 }
 
