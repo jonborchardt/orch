@@ -180,7 +180,7 @@ function Lifecycle() {
       desc={
         `${PATH.map((b) => `${b.title ?? ''} (${(b.lines ?? []).join(' ')})`).join(', then ')}. ` +
         'Sent back: Spec challenge to Spec (rework: changes requested); Review to Build ' +
-        '(rework: blocking findings); Approve to Spec or Build (rework: scope gap); CI to Build ' +
+        '(rework: blocking findings); Approve to Spec (rework: scope gap); CI to Build ' +
         '(rework: CI failed, one re-run, then repair). ' +
         `${said(PERSON)}: ${EXIT}.`
       }
@@ -278,14 +278,16 @@ const STEPS: [step: string, produces: string, by: string, requires: string][] = 
 ];
 const STEP_COLUMNS = ['Step', 'Produces', 'By', 'orch requires before progress'];
 
-/** A table whose cells wrap anywhere, so it fits a narrow screen without scrolling. */
+/** A table whose cells wrap anywhere to fit a narrow screen; the `whole` column never breaks. */
 function Grid({
   name,
   columns,
+  whole,
   children,
 }: {
   name: string;
   columns: string[];
+  whole?: string;
   children: ReactNode;
 }) {
   return (
@@ -294,7 +296,9 @@ function Grid({
         <TableHead>
           <TableRow>
             {columns.map((c) => (
-              <TableCell key={c}>{c}</TableCell>
+              <TableCell key={c} sx={c === whole ? { whiteSpace: 'nowrap' } : undefined}>
+                {c}
+              </TableCell>
             ))}
           </TableRow>
         </TableHead>
@@ -511,18 +515,18 @@ function Records() {
   const here = useExampleJob();
   return (
     <>
-      <Grid name="What orch records for every change" columns={RECORD_COLUMNS}>
+      <Grid name="What orch records for every change" columns={RECORD_COLUMNS} whole="Example">
         {RECORD.map(([question, recorded, example]) => (
           <TableRow key={question}>
             <TableCell component="th" scope="row">
               {question}
             </TableCell>
             <TableCell>{recorded}</TableCell>
-            <TableCell>
+            <TableCell sx={{ whiteSpace: 'nowrap' }}>
               {(here || example === EXAMPLE.pr) && (
                 <Link
                   href={example}
-                  aria-label={`example: ${question}`}
+                  aria-label={`example: ${question}${example === EXAMPLE.pr ? ' (pull request on GitHub, opens in a new tab)' : ''}`}
                   {...(example === EXAMPLE.pr && { target: '_blank', rel: 'noopener' })}
                 >
                   example
