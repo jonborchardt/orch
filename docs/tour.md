@@ -8,9 +8,7 @@ The Tour's competitor slides present the named comparisons in
 [landscape.md](landscape.md#named-comparisons): Beads, Gas Town, AO, and six other orchestration or
 autonomous-delivery systems, then the adjacent task-to-PR agents and merge queues, each claim
 labelled demonstrated, documented, claimed, unverified, or not applicable, with its source. A slide
-states only what that section states, with its label and date, and keeps its qualifiers (a merge
-queue's pre-merge integration test is stronger than `orch`'s; automatic merging is not `orch`'s
-differentiator; no "only tool" without the comparison's name and date).
+states only what that section states, with its label, date, and qualifiers.
 
 The rule for refreshing it:
 
