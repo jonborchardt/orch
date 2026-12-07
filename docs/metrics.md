@@ -432,8 +432,10 @@ considered.
   line of the slots in scope.
 - **Idle** is the span of a `queue` wait: its `start` line to its `end` line, else to the run's
   `end`; an open wait of an open run is not measured. It is clipped to `[since, until)`. Limit,
-  rate, outage, probe, and checkout waits hold one ticket up and belong to
-  [Recovery](#recovery), not here.
+  rate, outage, and probe waits hold one ticket up and belong to [Recovery](#recovery), not here.
+  A checkout wait (the ticket's checkout did not answer Git at dispatch) is reported by neither
+  block: the queue is not empty, so it is not idle, and no job exists yet, so it interrupts no
+  work. Its line stays in the session log.
 - **Untaken span:** a maximal interval in which a ticket was ready, overlapping the window, longer
   than `UNTAKEN_MS` (24 hours). A span still open is measured to `--until`, else to the time of
   the read. `readyBecause` is the recorded change that made it ready (`created`,
@@ -514,7 +516,9 @@ Lost work is an upper bound: it is the stage's wall-clock time up to the interru
 commits and artifacts the stage had produced survive it. A rebuild's hand-off runs `orch resume`
 itself and the log does not tell it from a person's, so it counts 1 command: an upper bound too.
 Nothing recorded tells a machine interruption from a kill, so no `machine` kind exists. A job
-with no ticket is affected only through a `limit-wait` line that names it.
+with no ticket is affected only through a `limit-wait` line that names it. A checkout wait is not
+an interruption (see [Queue liveness](#queue-liveness)): it holds up a ticket that has no job yet,
+so there is no stage time to redo, and the time it took is not counted here.
 
 ## Corrective tickets
 

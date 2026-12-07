@@ -26,7 +26,10 @@ const END_KINDS: Record<string, InterruptionKind> = {
   'api-unreachable': 'limit',
 };
 const NOT_INTERRUPTIONS = ['finished', 'discarded'];
-/** The waits that hold one ticket up and are waited out by the controller itself. */
+/**
+ * The waits that hold a job up and are waited out by the controller itself. Not `checkout`: that
+ * wait comes before the ticket has a job, so it interrupts no work (docs/metrics.md).
+ */
 const LIMIT_WAITS = ['limit', 'rate', 'outage', 'probe'];
 
 export interface JobFacts {

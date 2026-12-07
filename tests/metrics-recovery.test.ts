@@ -73,6 +73,8 @@ beforeAll(() => {
     take('s1', 23, t3),
     ...wait('s1', 30, 40, 'limit', 'elapsed', j.limited),
     ...wait('s1', 41, 42, 'queue'),
+    // A checkout wait has no job yet: neither an interruption nor idle time (docs/metrics.md).
+    ...wait('s1', 43, 44, 'checkout', 'elapsed'),
     end('s1', 50, 'stopped'),
     end('s1', 55, 'discarded'),
     open('start', 's2', 60),

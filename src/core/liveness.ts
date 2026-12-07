@@ -421,7 +421,7 @@ export function liveness(input: {
       }
       unpaired();
       for (const [from, to] of spans) {
-        if (from >= hi || to < lo) continue;
+        if (from >= hi || to <= lo) continue;
         const [a, b] = [Math.max(from, lo), Math.min(to, hi)];
         const parts = run.covered
           ? tickets.map((t) => ({ id: t.id, parts: eligible(t, run, a, b) }))
