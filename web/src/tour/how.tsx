@@ -4,18 +4,7 @@
  * `what-it-records` links each row to one real change of the author's installation, shown only
  * where that job exists (`useExampleJob`); the pull request link is the Tour's one link out.
  */
-import {
-  Link,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-} from '@mui/material';
-import type { ReactNode } from 'react';
+import { Link, Stack, TableCell, TableRow, Typography } from '@mui/material';
 
 import { STAGES } from '../format.ts';
 import { jobHref } from '../tabs.ts';
@@ -25,6 +14,7 @@ import {
   Columns,
   Diagram,
   Flow,
+  Grid,
   Label,
   Lead,
   Panel,
@@ -277,36 +267,6 @@ const STEPS: [step: string, produces: string, by: string, requires: string][] = 
   ],
 ];
 const STEP_COLUMNS = ['Step', 'Produces', 'By', 'orch requires before progress'];
-
-/** A table whose cells wrap anywhere to fit a narrow screen; the `whole` column never breaks. */
-function Grid({
-  name,
-  columns,
-  whole,
-  children,
-}: {
-  name: string;
-  columns: string[];
-  whole?: string;
-  children: ReactNode;
-}) {
-  return (
-    <TableContainer sx={{ my: 2 }}>
-      <Table size="small" aria-label={name} sx={{ '& td, & th': { overflowWrap: 'anywhere' } }}>
-        <TableHead>
-          <TableRow>
-            {columns.map((c) => (
-              <TableCell key={c} sx={c === whole ? { whiteSpace: 'nowrap' } : undefined}>
-                {c}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>{children}</TableBody>
-      </Table>
-    </TableContainer>
-  );
-}
 
 function Steps() {
   return (
