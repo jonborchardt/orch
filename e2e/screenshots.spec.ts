@@ -21,7 +21,7 @@ const state = (): E2eState => {
 test.skip(!dir, 'set ORCH_SCREENSHOT_DIR to capture screenshots');
 test.use({ baseURL: state().url });
 
-/** The Tour's slides in order: the six of ticket 0392, then the five carried over. */
+/** The Tour's slides in order: the six of ticket 0392, the three of ticket 0394, then four carried over. */
 const TOUR_SLIDES = [
   'beyond-coding',
   'what-orch-is',
@@ -29,7 +29,9 @@ const TOUR_SLIDES = [
   'how-it-works',
   'more-than-a-prompt',
   'what-it-records',
-  'differs',
+  'landscape',
+  'alternatives',
+  'assurance-alternatives',
   'day-to-day',
   'results',
   'non-goals',
@@ -96,7 +98,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const main = page.getByRole('main');
       for (const [i, id] of TOUR_SLIDES.entries()) {
         await page.goto(`/#/tour/${id}`);
-        await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 11`);
+        await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
         if (id === 'results') await expect(main.getByRole('heading', { level: 4 })).toHaveCount(11);
         await shot(`tour-${id}`);
       }
@@ -155,6 +157,35 @@ for (const scheme of ['light', 'dark'] as const) {
   }
 }
 
+// The Landscape group (ticket 0394): its three slides at 1440x900 and 1280x720 in the light
+// theme, the two comparison slides at 390px, and the matrix in the dark theme.
+test('screenshots: the Landscape group of the Tour', async ({ page }) => {
+  test.setTimeout(120_000);
+  mkdirSync(dir, { recursive: true });
+  const main = page.getByRole('main');
+  const sizes: [scheme: 'light' | 'dark', width: number, height: number, ids: string[]][] = [
+    ['light', 1440, 900, ['landscape', 'alternatives', 'assurance-alternatives']],
+    ['light', 1280, 720, ['landscape', 'alternatives', 'assurance-alternatives']],
+    ['light', 390, 844, ['alternatives', 'assurance-alternatives']],
+    ['dark', 1440, 900, ['alternatives']],
+  ];
+  for (const [scheme, width, height, ids] of sizes) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height });
+    for (const id of ids) {
+      await page.goto(`/#/tour/${id}`);
+      await expect(main.getByRole('status').first()).toContainText(
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
+      );
+      await page.screenshot({
+        path: join(dir, `tour-${id}-${scheme}-${String(width)}x${String(height)}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  }
+});
+
 // The six opening slides (ticket 0392) as a projector shows them: 1920x1080, light theme. The
 // loop above captures the same slides at 1440x900.
 test('screenshots: light at 1920x1080, the opening slides of the Tour', async ({ page }) => {
@@ -164,7 +195,7 @@ test('screenshots: light at 1920x1080, the opening slides of the Tour', async ({
   const main = page.getByRole('main');
   for (const [i, id] of TOUR_SLIDES.slice(0, 6).entries()) {
     await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 11`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
     if (id === 'already-operating') {
       await expect(
         main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),

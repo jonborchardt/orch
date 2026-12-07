@@ -18,6 +18,19 @@ export const weight = { regular: 400, semibold: 600, bold: 700 } as const;
 /** Sizes outside the typography variants: code blocks, the progress line, inline code. */
 export const textSize = { code: '12px', progress: '0.875rem', inlineCode: '0.92em' } as const;
 
+/** Visually hidden, still read by assistive technology (a `style` or an `sx` value). */
+export const visuallyHidden = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  margin: '-1px',
+  padding: 0,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+} as const;
+
 /** The one mapping from a job's state to its colour (a palette role). */
 export const statusColor = {
   needsHuman: 'error',
