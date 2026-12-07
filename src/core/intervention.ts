@@ -257,3 +257,28 @@ export function attributeInterventions(
   }
   return out;
 }
+
+/** How a cause's incidents ended, as `orch metrics` and a corrective ticket's body both read it. */
+export interface ResolutionTally {
+  /** Resolutions per choice label. */
+  choices: Record<string, number>;
+  /** Resolved by a `job.resumed` whose head did not change. */
+  unchanged: number;
+  unresolved: number;
+}
+
+/** Count `iv` into `tally`; `events` are its job's, to read the type of the resolving event. */
+export function tallyResolution(
+  tally: ResolutionTally,
+  iv: Intervention,
+  events: readonly { id: number; type: string }[],
+): void {
+  const r = iv.resolution;
+  if (r === null) {
+    tally.unresolved += 1;
+    return;
+  }
+  if (r.choice !== null) tally.choices[r.choice.label] = (tally.choices[r.choice.label] ?? 0) + 1;
+  const type = events.find((e) => e.id === r.id)?.type;
+  if (type === 'job.resumed' && r.headChanged === false) tally.unchanged += 1;
+}
