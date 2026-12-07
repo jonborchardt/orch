@@ -2013,8 +2013,9 @@ function refused(e: Entry | undefined, why: string): void {
  * an in-progress ticket the queue continues (`resumeJobOf`), else the best ready one. With a
  * ticket in flight it steps it when due (`step`), gives it the child slot when it needs a Claude
  * session (`launchJob`), and waits until it is due again: the only wait between two CI reads or
- * two merge calls. A ticket that could not be finished stays passed over (`passesOver`); its dependents are
- * not ready until it is done. Returns why the run ended, or null when `orch stop` interrupted it.
+ * two merge calls. A ticket that could not be finished stays passed over (`passesOver`); its
+ * dependents are not ready until it is done. Returns why the run ended, or null when `orch stop`
+ * interrupted it.
  */
 async function runLoop(
   run: Run,

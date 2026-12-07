@@ -124,8 +124,9 @@ describe('a new session and a ticket whose acceptance items were decided meanwhi
     expect(status(id)).toBe('done');
     expect(merges()).toHaveLength(1);
     expect(l.calls).toHaveLength(0);
-    // Taken as a resume. No Claude child ran, so the job carries no `runner.session` event: the
-    // pick is on the session log's `take` line.
+    // Taken as a resume. `runner.session` records a Claude process that ended (its outcome, exit
+    // code, pid, seconds; metrics count each as a child), and none ran here, so the job carries
+    // none: the pick is on the session log's `take` line.
     expect(evidence().filter((e) => e.kind === 'take')).toMatchObject([
       { ticket: id, how: 'next', pick: 'resume' },
     ]);
