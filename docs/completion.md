@@ -348,8 +348,8 @@ Verdict: not yet observable
 **Note (2026-12-06, ticket 0387): recommended statuses for the inferred causes.** The 5 of 89 (5.6)
 counts five corrective tickets (0361, 0365, 0366, 0370, 0377) with **7 pairs** (correcting ticket,
 corrected job) on jobs merged in the period: 0377 has three, and a ticket counts once
-([metrics.md](metrics.md#corrective-tickets)). Pairs on jobs merged before the period (for example
-0370 on job-7ac890c7, ticket 0157) are outside the count and are not judged here.
+([metrics.md](metrics.md#corrective-tickets)). Pairs on jobs merged before the period are outside the
+count and are not judged here.
 
 The statuses and categories below are recommendations: this ticket changed no cause, every pair is
 still `inferred`, and `orch ticket cause set` records a status, never a category. Each `file:line`
