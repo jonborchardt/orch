@@ -312,5 +312,11 @@ describe('RateChart (ticket 0395 AC4)', () => {
     expect(chart.textContent).not.toContain('3 of 19');
     expect(MIN_REVIEWS).toBe(20);
     expect(rateText(3, 151)).toBe('3 of 151 (2.0%)');
+    // Below `md` it keeps a readable width in a named frame that scrolls, as a diagram does
+    // (ticket 0403); the rendered size is measured in e2e/dashboard.spec.ts.
+    const frame = screen.getByRole('group', { name: 'Objections' });
+    expect(frame).toHaveAttribute('tabindex', '0');
+    expect(frame).toHaveStyle({ overflowX: 'auto' });
+    expect(chart.parentElement).toBe(frame);
   });
 });
