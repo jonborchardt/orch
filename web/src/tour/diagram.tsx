@@ -150,7 +150,6 @@ export function Flow({
   const from = points.at(-2);
   if (tip === undefined || from === undefined) return null;
   const angle = (Math.atan2(tip[1] - from[1], tip[0] - from[0]) * 180) / Math.PI;
-  const at = `${String(tip[0])} ${String(tip[1])}`;
   return (
     <Box component="g" sx={tone === undefined ? undefined : { color: `${tone}.main` }}>
       <polyline
@@ -159,7 +158,9 @@ export function Flow({
         stroke="currentColor"
         strokeDasharray={dashed ? '6 4' : undefined}
       />
-      <path d={`M ${at} l -6 -4 v 8 z`} transform={`rotate(${String(angle)} ${at})`} />
+      <g transform={`rotate(${String(angle)} ${String(tip[0])} ${String(tip[1])})`}>
+        <Arrow x={tip[0]} y={tip[1]} />
+      </g>
     </Box>
   );
 }
