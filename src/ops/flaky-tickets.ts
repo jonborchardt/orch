@@ -9,7 +9,7 @@ import { type FailedTest, passedOnRerun } from '../core/flake.ts';
 import {
   FLAKY_TICKET_DAYS,
   flakyDecision,
-  type FlakyMatch,
+  type FilingMatch,
   flakyTicketTitle,
   liveMatch,
 } from '../core/flaky-tickets.ts';
@@ -49,6 +49,43 @@ export function trackedTickets(
     );
     return liveMatch(own.filter((x) => ids.has(x.id)))?.id ?? null;
   });
+}
+
+/**
+ * What `filingDecision` reads, for every rule by which orch files a ticket: the tickets of `repo`
+ * that `findDuplicates` matches to `title`, each `done` one with whether the sighting (at `at`,
+ * on `head` in `cwd`) is after its fix, and orch's filings there in the last 24 hours.
+ */
+export function filingFacts(
+  store: Store,
+  repo: string,
+  title: string,
+  sighting: { at: string; cwd: string; head: string },
+  nowMs: number,
+): { matches: FilingMatch[]; filedToday: number } {
+  const repoTickets = allTickets(store.db).filter((t) => t.repo === repo);
+  const closed = new Map(
+    ticketEventsOfTypes(store.db, ['ticket.completed']).map((e) => [e.ticketId, e.createdAt]),
+  );
+  const merges = verifiedMerges(store.db, repo);
+  const matched = new Set(findDuplicates({ title, body: null }, repoTickets).map((m) => m.id));
+  const matches: FilingMatch[] = repoTickets
+    .filter((t) => matched.has(t.id))
+    .map((t) => {
+      const base = { id: t.id, status: t.status, priority: t.priority };
+      if (t.status !== 'done') return { ...base, closedAt: null, postFix: false };
+      const closedAt = closed.get(t.id) ?? t.updatedAt;
+      const commit = merges.filter((x) => x.ticketId === t.id).at(-1)?.mergeCommit;
+      const contained =
+        commit === undefined ||
+        tryGit(sighting.cwd, 'merge-base', '--is-ancestor', commit, sighting.head) !== undefined;
+      return { ...base, closedAt, postFix: sighting.at > closedAt && contained };
+    });
+  const filedToday = repoTickets.filter(
+    // A split's follow-up is also `orch`, but has no originating job.
+    (t) => t.origin === 'orch' && t.originJob !== null && Date.parse(t.createdAt) >= nowMs - DAY_MS,
+  ).length;
+  return { matches, filedToday };
 }
 
 /**
@@ -93,36 +130,14 @@ export function fileFlakyTickets(
     const needsHuman = [...firstAt].some(([j, at]) =>
       eventsOfTypes(store.db, j, ['job.blocked']).some((e) => e.createdAt >= at),
     );
-    const repoTickets = allTickets(store.db).filter((t) => t.repo === test.repo);
     const title = flakyTicketTitle(test.file, test.name);
-    const closed = new Map(
-      ticketEventsOfTypes(store.db, ['ticket.completed']).map((e) => [e.ticketId, e.createdAt]),
+    const { matches, filedToday } = filingFacts(
+      store,
+      test.repo,
+      title,
+      { at: runAt, cwd: job.worktreePath ?? job.repoPath, head: run.head },
+      nowMs,
     );
-    const merges = verifiedMerges(store.db, test.repo);
-    const matched = new Set(findDuplicates({ title, body: null }, repoTickets).map((m) => m.id));
-    const matches: FlakyMatch[] = repoTickets
-      .filter((t) => matched.has(t.id))
-      .map((t) => {
-        const base = { id: t.id, status: t.status, priority: t.priority };
-        if (t.status !== 'done') return { ...base, closedAt: null, postFix: false };
-        const closedAt = closed.get(t.id) ?? t.updatedAt;
-        const commit = merges.filter((x) => x.ticketId === t.id).at(-1)?.mergeCommit;
-        const contained =
-          commit === undefined ||
-          tryGit(
-            job.worktreePath ?? job.repoPath,
-            'merge-base',
-            '--is-ancestor',
-            commit,
-            run.head,
-          ) !== undefined;
-        return { ...base, closedAt, postFix: runAt > closedAt && contained };
-      });
-    const filedToday = repoTickets.filter(
-      // A split's follow-up is also `orch`, but has no originating job.
-      (t) =>
-        t.origin === 'orch' && t.originJob !== null && Date.parse(t.createdAt) >= nowMs - DAY_MS,
-    ).length;
     const decision = flakyDecision({
       class: test.class,
       jobs: test.jobs,

@@ -87,6 +87,17 @@ describe('a needs-human stop', () => {
     ]);
     // Only what is printed changed: the result and the runner.stopped event keep the reason.
     expect(eventsOf(jobId, 'runner.stopped').map((e) => e.payload['reason'])).toEqual([reason]);
+    // The stop is where orch looks for a recurring cause (ticket 0384): one decision, here `none`.
+    expect(eventsOf(jobId, 'corrective.decision').map((e) => e.payload)).toEqual([
+      {
+        kind: 'none',
+        reason: 'below-threshold',
+        cause: 'unknown',
+        class: 'unknown',
+        jobs: 1,
+        ticket: null,
+      },
+    ]);
 
     // The summary prints the same brief, before the reason.
     const text = formatSummary(s);

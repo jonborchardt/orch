@@ -351,6 +351,12 @@ export type Covered =
   | { exempt: string; ticket: string }
   | { outside: string; test: string };
 const PASSES = { ops: ['controllerPass', 'queuePass'] } as const;
+const CORRECTIVE_OUTSIDE = {
+  outside:
+    'three controller-run jobs of one repository must stop for the same cause within a week, ' +
+    "and a walk's few passes never build that history: only seeded jobs do",
+  test: 'tests/corrective-tickets-ops.test.ts',
+} as const;
 /**
  * Where each stage action and controller outcome is in the vocabulary. A change that adds an
  * entry to one of the three lists adds its operation here and to `OFFERS`
@@ -413,6 +419,14 @@ export const COVERAGE = {
     // ticket in flight taken again, no entry lost. admit-prereview.test.ts admits beside a
     // ci-authority job in its pre-review ci pass (ticket 0353).
     admit: { ops: ['overlapPass'] },
+  },
+  /** `CORRECTIVE_OUTCOMES` in core/corrective-tickets.ts: the decision each stop records. */
+  correctiveOutcomes: {
+    // A pass that stops a job records one decision per unresolved cause; one job is below the threshold.
+    none: PASSES,
+    file: CORRECTIVE_OUTSIDE,
+    note: CORRECTIVE_OUTSIDE,
+    'not-filed': CORRECTIVE_OUTSIDE,
   },
 } satisfies Record<string, Record<string, Covered>>;
 
