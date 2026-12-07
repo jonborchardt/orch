@@ -75,6 +75,7 @@ import {
 import type { Job } from '../storage/schema.ts';
 import { ticketJobs, waitingOn } from '../storage/tickets.ts';
 import { briefLines, type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
+import { fileCorrectiveTickets } from './corrective-tickets.ts';
 import { needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
 import { loadConfig, resumeFactoryJob, specResumeSteps } from './factory.ts';
@@ -486,6 +487,12 @@ function leave(store: Store, jobId: string, note?: (job: Job) => Note | null): s
     const { token } = claimJob(store, jobId, { session: RUNNER_SESSION });
     try {
       if (n !== null) recordEvent(store, jobId, { token }, n.type, n.payload);
+      // A recorded stop is where orch looks for a recurring cause; filing evidence, like
+      // `flaky.not-filed`, and never part of the stop (decision
+      // 2026-12-06-orch-files-corrective-tickets).
+      if (n?.type === 'runner.stopped') {
+        fileCorrectiveTickets(store, jobId, { token }, RUNNER_SESSION);
+      }
     } finally {
       releaseJob(store, jobId, { token });
     }
@@ -578,7 +585,7 @@ function limitLine(exit: ChildExit): string {
 }
 
 /** Events that follow a stop without anything having happened to the job. */
-const AFTER_STOP = /^(job\.(claimed|released)|mail\.)/;
+const AFTER_STOP = /^(job\.(claimed|released)|mail\.|corrective\.)/;
 
 /** The same stop is already the last thing on record: `orch do` again changed nothing. */
 function sameStop(store: Store, jobId: string, code: string, reason: string): boolean {

@@ -74,8 +74,9 @@ Every ticket records who filed it, once, at creation; no command edits it. `orig
   exits 3 and files nothing.
 - `person`: `orch ticket add` without a job, and every ticket the dashboard files (it ignores any
   origin fields a request sends).
-- `orch`: the follow-up `orch ticket split` writes, and the `bug` ticket orch files for a
-  recurring unreliable test (below).
+- `orch`: the follow-up `orch ticket split` writes, the `bug` ticket orch files for a
+  recurring unreliable test, and the corrective ticket it files for a recurring intervention
+  cause (both below).
 
 ### Unreliable tests orch files
 
@@ -104,6 +105,39 @@ days classes it `intermittent` and it failed in at least 3 jobs. The rule is `fl
   filing error leaves `flaky.filing-failed` and never changes the run's result.
 - An agent's later `orch ticket add` for the test is refused in favour of the tracked ticket (the
   rule in Duplicates), and `orch factory next` shows its key on the `Flaky` line.
+
+### Corrective tickets orch files
+
+When the factory controller gives a job up (`blocked` or `needs-human`), right after it records
+`runner.stopped`, orch looks at the causes of that job's unresolved interventions (the incidents
+`orch metrics` attributes). A cause qualifies when it stopped at least 3 controller-run jobs of
+the repository in the last 7 days. The rule is `correctiveDecision` in
+`src/core/corrective-tickets.ts`, applied by `src/ops/corrective-tickets.ts`; decision
+[2026-12-06-orch-files-corrective-tickets](decisions/2026-12-06-orch-files-corrective-tickets.md).
+
+- Classes: `recoverable`, `unnecessary`, and `system-defect` causes qualify; `inherently-human`
+  never; `external` only `ci-provider` and `environment`, which orch could detect or route;
+  `unknown` only as a question.
+- The ticket is titled `Recurring intervention: <cause>`, and the repository's tickets are matched
+  to it with `findDuplicates`, a person's ticket of that title included. An open or in-progress
+  match (the lowest id) gets a `ticket.note` naming the job and its event; nothing new is filed.
+  Else the most recently closed `done` match decides: an occurrence after its close (and, when
+  its merged job recorded a merge commit, in a job whose `HEAD` contains it) files a new ticket
+  that names it and is linked `related`; otherwise nothing. Only `dropped` or `duplicate` matches
+  file nothing. This is the unreliable-test rule's decision (`filingDecision`), not a copy.
+- A new ticket is P2, area `core`, origin `orch`, with `originJob` the stopped job and
+  `originTicket` that job's ticket. For `ci-not-reported`, `ci-provider`, and `environment` it is
+  a `bug` with the template's boxes, ready at once. For every other cause it is a `question` whose
+  brief says what was seen and what would decide it. The agent rules below do not apply.
+- The body gives the pattern and its count, up to 5 jobs with their event ids, how the
+  occurrences were resolved, the impact (jobs, stops handed to a person, hours in `needs-human`),
+  the autonomous behaviour wanted as the cause's template states it, and the related tickets.
+- The cap is the one above: at most 5 `orch` tickets with an `originJob` per repository in the
+  last 24 hours, counted over both rules.
+- Every evaluated cause leaves one `corrective.decision` event on the job (`kind`: `none`, `file`,
+  `note`, or `not-filed`; `reason`, `cause`, `class`, `jobs`, `ticket`), and is not evaluated
+  again for the same intervention. A filing error leaves `corrective.filing-failed` and never
+  changes the controller's result for the ticket.
 
 Tickets filed before the field existed have no origin (`null`, shown as `unknown`), and no filter
 matches them. `list` (and `order`, `ready`, `blocked`, `next`) take `--origin person|agent|orch`,
