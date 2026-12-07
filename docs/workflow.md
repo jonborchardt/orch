@@ -62,7 +62,9 @@ How a ticket becomes merged software, in order. Each step links to its detailed 
     ([Verified integration and reconciliation](#verified-integration-and-reconciliation)).
 18. **Next ticket.** The controller first takes again an escalation a person has since decided,
     then continues a stranded in-progress ticket (its job released, pending, running,
-    failed, or interrupted, not waiting for a person), else takes the next ready ticket,
+    failed, or interrupted, not waiting for a person) or one whose completed job has every
+    acceptance item accepted and its PR unmerged (straight to the merge), else takes the next
+    ready ticket,
     passing over one it could not finish, or ends the run on an outcome that would hit every ticket
     ([Factory controller](#factory-controller)).
 

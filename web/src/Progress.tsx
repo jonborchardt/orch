@@ -22,7 +22,7 @@ import type {
 } from '../../src/server/types.ts';
 import { ago, localTime } from './format.ts';
 import { type DetailTab, type TabName, stepTab } from './tabs.ts';
-import { textSize, weight } from './theme.ts';
+import { textSize, visuallyHidden, weight } from './theme.ts';
 
 /** Glyph and words per step state, so colour is never the only cue. */
 /** A flow node's state: a step state, or `skipped` for a stage a fast job never visits. */
@@ -49,19 +49,6 @@ function useStepColor(): Record<FlowState, string> {
     skipped: palette.text.disabled,
   };
 }
-
-/** Visually hidden, still read by assistive technology. */
-const HIDDEN = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  margin: -1,
-  padding: 0,
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-  border: 0,
-} as const;
 
 const stepText = (s: Progress['steps'][number]) => `${s.label}: ${STEP[s.state].words}`;
 
@@ -148,14 +135,14 @@ export function RoundIndicator({
           label={
             <>
               {round === 0 ? 'Round: none' : `Round ${count}`}
-              <span style={HIDDEN}>. {title}</span>
+              <span style={visuallyHidden}>. {title}</span>
             </>
           }
         />
       ) : (
         <span tabIndex={0} data-testid="round">
           <span aria-hidden>{round === 0 ? '-' : count}</span>
-          <span style={HIDDEN}>{title}</span>
+          <span style={visuallyHidden}>{title}</span>
         </span>
       )}
     </Tooltip>

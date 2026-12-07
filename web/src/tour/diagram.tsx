@@ -3,12 +3,86 @@
  * its boxes, lines, arrows and labels, and the icon list, lead paragraph, panel and columns the
  * slides' prose uses. Shared by the group modules; every value comes from the theme.
  */
-import { Box, Typography } from '@mui/material';
+import {
+  Box,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
 import { type ReactNode, useId } from 'react';
 
 import type { StepId } from '../../../src/server/types.ts';
+import { readableScale, visuallyHidden } from '../theme.ts';
 import { DrawnIcon, Icon, type IconName } from '../tourIcons.tsx';
 import { TREATMENTS, type TreatmentKind } from './semantics.tsx';
+
+/**
+ * The least width, in pixels, a drawing `units` wide is drawn at: the width at which its smallest
+ * type (`variant`, sized in the drawing's units) is still readable.
+ */
+export const minDrawnWidth = (units: number, variant: 'body2' | 'caption'): number =>
+  Math.ceil(units * readableScale(variant));
+
+/**
+ * The frame of a drawing. Below the `md` breakpoint the drawing is never narrower than `minWidth`
+ * or shorter than `minHeight`, and where the slide is narrower the frame scrolls sideways (by
+ * touch, or by the arrow keys once Tab has reached it) and the page does not. A line under the
+ * frame says so, shown exactly where the frame cuts the drawing off: by a container query, since
+ * the drawing's edge alone reads as a fault.
+ */
+export function DrawingFrame({
+  name,
+  minWidth,
+  minHeight,
+  children,
+}: {
+  name: string;
+  minWidth: number;
+  minHeight?: number;
+  children: ReactNode;
+}) {
+  return (
+    // The drawing's width is the frame's affair: it never widens a grid track or the page.
+    <Box sx={{ containerType: 'inline-size' }}>
+      <Box
+        role="group"
+        aria-label={name}
+        tabIndex={0}
+        data-drawing-frame
+        sx={(theme) => ({
+          overflowX: 'auto',
+          '& > svg': {
+            minWidth,
+            minHeight,
+            [theme.breakpoints.up('md')]: { minWidth: 0, minHeight: 0 },
+          },
+        })}
+      >
+        {children}
+      </Box>
+      <Typography
+        variant="body2"
+        color="text.secondary"
+        data-scroll-cue
+        sx={(theme) => ({
+          display: 'none',
+          [theme.breakpoints.down('md')]: {
+            [`@container (width < ${String(minWidth)}px)`]: { display: 'block' },
+          },
+        })}
+      >
+        Scroll sideways to see the whole drawing.
+      </Typography>
+    </Box>
+  );
+}
+
+/** Every diagram is this many units wide. */
+const DIAGRAM_WIDTH = 800;
 
 /** A diagram: an image named by its `<title>` and described, in full, by its `<desc>`. */
 export function Diagram({
@@ -23,30 +97,40 @@ export function Diagram({
   children: ReactNode;
 }) {
   const id = useId();
+  // The smallest type a diagram draws is a `Label` or a `small` card.
+  const minWidth = minDrawnWidth(DIAGRAM_WIDTH, 'body2');
   return (
-    <Box
-      component="svg"
-      role="img"
-      viewBox={`0 0 800 ${String(height)}`}
-      aria-labelledby={`${id}-name`}
-      aria-describedby={`${id}-desc`}
-      // Text and strokes take the scheme's text colour. The type scales with the drawing: every
-      // diagram is 800 units wide, so a label is the prose size on a projector and
-      // body size in a narrow window.
-      sx={{
-        display: 'block',
-        width: '100%',
-        maxHeight: '45vh',
-        my: 2,
-        color: 'text.primary',
-        fill: 'currentColor',
-        typography: 'body1',
-      }}
+    <DrawingFrame
+      name={name}
+      minWidth={minWidth}
+      minHeight={Math.ceil((minWidth * height) / DIAGRAM_WIDTH)}
     >
-      <title id={`${id}-name`}>{name}</title>
-      <desc id={`${id}-desc`}>{desc}</desc>
-      {children}
-    </Box>
+      <Box
+        component="svg"
+        role="img"
+        viewBox={`0 0 ${String(DIAGRAM_WIDTH)} ${String(height)}`}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-desc`}
+        // Text and strokes take the scheme's text colour. The type scales with the drawing, so a
+        // label is the prose size on a projector and shrinks with the window. Below the `md`
+        // breakpoint it stops at the minimum drawn width, where the smallest label is still
+        // readable: a narrower window keeps that width and the frame scrolls sideways, and the
+        // height cap gives way to the same minimum.
+        sx={{
+          display: 'block',
+          width: '100%',
+          maxHeight: '45vh',
+          my: 2,
+          color: 'text.primary',
+          fill: 'currentColor',
+          typography: 'body1',
+        }}
+      >
+        <title id={`${id}-name`}>{name}</title>
+        <desc id={`${id}-desc`}>{desc}</desc>
+        {children}
+      </Box>
+    </DrawingFrame>
   );
 }
 
@@ -297,6 +381,78 @@ export function Lead({ children }: { children: ReactNode }) {
 /** A bordered box of prose: one of several things shown side by side. */
 export function Panel({ children }: { children: ReactNode }) {
   return <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2 }}>{children}</Box>;
+}
+
+/**
+ * A table whose cells wrap anywhere to fit a narrow screen; the `whole` column never breaks. With
+ * `stack`, below the `md` breakpoint each row becomes a block of its cells, each under its
+ * column's name, so a wide table reflows instead of scrolling. The header row is then only
+ * visually hidden, and the rows and cells carry explicit roles (the callers' `role="row"`,
+ * `"rowheader"` and `"cell"`), so the table keeps its semantics at every width.
+ */
+export function Grid({
+  name,
+  columns,
+  whole,
+  stack = false,
+  children,
+}: {
+  name: string;
+  columns: string[];
+  whole?: string;
+  stack?: boolean;
+  children: ReactNode;
+}) {
+  const block = { xs: 'block', md: 'table-cell' };
+  return (
+    <TableContainer sx={{ my: 2 }}>
+      <Table
+        size="small"
+        role="table"
+        aria-label={name}
+        sx={(theme) => ({
+          '& td, & th': { overflowWrap: 'anywhere' },
+          ...(stack && {
+            // Column and row names break between words only.
+            '& thead th, & tr > :first-child': { overflowWrap: 'break-word' },
+            '& thead, & thead th': { [theme.breakpoints.down('md')]: visuallyHidden },
+            '& tbody tr': { display: { xs: 'block', md: 'table-row' } },
+            '& tbody th, & tbody td': {
+              display: block,
+              borderBottomStyle: { xs: 'none', md: 'solid' },
+            },
+            '& tbody tr > :first-child': { borderTop: { xs: 1, md: 0 }, borderColor: 'divider' },
+            ...Object.fromEntries(
+              columns.map((c, i) => [
+                `& tbody tr > :nth-child(${String(i + 1)})::before`,
+                {
+                  content: { xs: JSON.stringify(c), md: 'none' },
+                  display: 'block',
+                  color: 'text.secondary',
+                  typography: 'caption',
+                },
+              ]),
+            ),
+          }),
+        })}
+      >
+        <TableHead role="rowgroup">
+          <TableRow role="row">
+            {columns.map((c) => (
+              <TableCell
+                key={c}
+                role="columnheader"
+                sx={c === whole ? { whiteSpace: 'nowrap' } : undefined}
+              >
+                {c}
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        <TableBody>{children}</TableBody>
+      </Table>
+    </TableContainer>
+  );
 }
 
 /** Panels side by side on a wide screen, stacked on a narrow one. */

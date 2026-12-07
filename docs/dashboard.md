@@ -160,18 +160,19 @@ form is the figure, a short label, and a period only where one is given),
 in dashboard" hash link, a job's through `jobHref`),
 `SourceNote`, and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
 gate, executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
-unavailable or incomplete evidence), each an icon, a label, and a palette role. It has eleven
-slides: the six of the Why and How groups (ticket 0392), one carried over from ticket 0348 under a
-provisional id, and the four of Boundaries and use (ticket 0395), with four static diagrams (the
-system around the control plane, the lifecycle of a full job, what stops a wrong merge by kind of
-tool, what happens when something goes wrong) and one bar chart. Every unordered list item and
-every box of a diagram carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
+unavailable or incomplete evidence), each an icon, a label, and a palette role. It has thirteen
+slides: the six of the Why and How groups (ticket 0392), the three of the Landscape group (ticket
+0394), and the four of Boundaries and use (ticket 0395), with three static diagrams (the system
+around the control plane, the lifecycle of a full job, what happens when something goes wrong) and
+one bar chart. Below the theme's `md` breakpoint a drawing keeps the width at which its smallest
+label is still readable and scrolls sideways in its own frame (ticket 0403). Every unordered list
+item and every box of a diagram carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
 technology; no icon package). It is reached from the button on Home, not from a Sections tab. It
 is not about this installation's live state, so the Factory status box and the Installed build
 warning are not rendered on it and the runner poll rests. Help stays. The Tour reads
 `/api` only through `web/src/tourReads.tsx`, each read once, when a slide that needs it is first
 shown, with GET, never polled: `/api/metrics` for the third slide and `/api/jobs/job-16793858` for
-the sixth and the ninth. A link out of a slide goes into the dashboard's own sections, but for one
+the sixth and the eleventh. A link out of a slide goes into the dashboard's own sections, but for one
 pull request and two links to the repository on GitHub.
 
 The first six slides are the opening of the story:
@@ -199,11 +200,25 @@ The first six slides are the opening of the story:
   only when `GET /api/jobs/job-16793858` answers, so another installation shows only the pull
   request on GitHub.
 
-The seventh, **How it differs from other AI coding tools**, is one diagram and four points built
-from [landscape.md](landscape.md); it names products only as examples of cloud agents and ranks
-none.
+The Landscape group (`web/src/tour/landscape.tsx`) states only what
+[landscape.md](landscape.md) states, with its basis label and read date in each slide's source
+note, and ranks nothing:
 
-The last four, the **Boundaries and use** group (`web/src/tour/boundaries.tsx`), close it:
+- **`landscape`**: nine operating models against eight dimensions in one table, each model through
+  its example in landscape.md; a cell that page does not state reads "not covered by the
+  2026-12-06 reading". Then the conclusion: orch did not invent the parts, it integrates them.
+- **`alternatives`**: landscape.md's Matrix of ten systems (Beads, Gas Town, AO, Gas City, Claude
+  Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch), then one
+  paragraph per system other than orch, opening with its name.
+- **`assurance-alternatives`**: Claude Code, GitHub Copilot coding agent, Devin, and Cursor cloud
+  agents side by side, each with how its merge happens; that automatic merging is not orch's
+  differentiator; the four merge assurances with who provides each; that a merge queue gives
+  stronger pre-merge integration assurance than orch; and the nine-part combination.
+
+On a narrow screen the two wide tables reflow: each row becomes a block of its cells, each under
+its column's name.
+
+The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries.tsx`), close it:
 
 - **`guarantees-end`**: what orch enforces, what depends on the environment, and what is not
   guaranteed, side by side with their treatments, then one line of deliberate product boundaries.
@@ -225,7 +240,7 @@ The last four, the **Boundaries and use** group (`web/src/tour/boundaries.tsx`),
   those two in a new tab.
 
 `e2e/dashboard.spec.ts` fails if two labels of a drawing touch or one leaves it, on the diagrams of
-the second, fourth, seventh and ninth slides and the chart of the tenth, at 800 and 1440 pixels
+the second, fourth and eleventh slides and the chart of the twelfth, at 800 and 1440 pixels
 wide.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
