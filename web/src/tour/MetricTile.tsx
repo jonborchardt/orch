@@ -6,6 +6,7 @@
  */
 import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from '@mui/material';
 
+import { Icon } from '../tourIcons.tsx';
 import { Treatment } from './semantics.tsx';
 
 /** Below this many samples a chart, a week of one, or a tile shows no figure. */
@@ -57,7 +58,11 @@ export function MetricTile({
       <Typography variant="body2">Population: {population}</Typography>
       <Typography variant="body2">Window: {period}</Typography>
       <Accordion disableGutters elevation={0} slotProps={{ heading: { component: 'div' } }}>
-        <AccordionSummary aria-label={`Definition of ${label}`} sx={{ px: 0 }}>
+        <AccordionSummary
+          aria-label={`Definition of ${label}`}
+          expandIcon={<Icon name="chevronDown" />}
+          sx={{ px: 0 }}
+        >
           Definition
         </AccordionSummary>
         <AccordionDetails sx={{ px: 0 }}>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { ThemeProvider } from '@mui/material';
+import { Box, ThemeProvider } from '@mui/material';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -138,6 +138,8 @@ describe('EvidenceDisclosure (ticket 0390 AC9)', () => {
     // Markdown: a list item and a code block, never the raw syntax.
     expect(within(dialog).getByText('one item')).toBeInTheDocument();
     expect(dialog.querySelector('pre')).toHaveTextContent('a command');
+    // A long command wraps rather than scrolling sideways, so a keyboard reader sees all of it.
+    expect(getComputedStyle(one('[role="dialog"] pre')).whiteSpace).toBe('pre-wrap');
     expect(dialog).not.toHaveTextContent('```');
     expect(dialog).toHaveTextContent('Source: docs/tour.md');
     expect(within(dialog).getByRole('link', { name: 'Open in dashboard' })).toHaveAttribute(
@@ -222,6 +224,23 @@ describe('semantic treatments (ticket 0390 AC10)', () => {
       'Unavailable or incomplete evidence',
     ]);
     expect(new Set(kinds.map((k) => TREATMENTS[k].icon)).size).toBe(8);
+  });
+
+  it('draws every label in the text colour, and the role colour only on the icon (4.5:1 for text)', () => {
+    show(
+      <>
+        <Box data-probe="text" sx={{ color: 'text.primary' }} />
+        <Box data-probe="warning" sx={{ color: 'warning.main' }} />
+        <Treatment kind="humanDecision" />
+        <Treatment kind="unavailable" />
+      </>,
+    );
+    const color = (selector: string) => getComputedStyle(one(selector)).color;
+    const text = color('[data-probe="text"]');
+    expect(color('[data-treatment="humanDecision"] .MuiChip-label')).toBe(text);
+    expect(color('[data-treatment="humanDecision"] > svg')).toBe(color('[data-probe="warning"]'));
+    expect(color('[data-probe="warning"]')).not.toBe(text);
+    expect(color('[data-treatment="unavailable"] .MuiChip-label')).toBe(text);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   Drawer,
   LinearProgress,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   ListSubheader,
@@ -62,16 +63,17 @@ function Navigator({ index, onPick }: { index: number; onPick?: () => void }) {
           {g.slides.map((s) => {
             const i = SLIDES.indexOf(s);
             return (
-              <ListItemButton
-                key={s.id}
-                component="a"
-                href={`#/tour/${s.id}`}
-                selected={i === index}
-                aria-current={i === index ? 'step' : undefined}
-                onClick={onPick}
-              >
-                <ListItemText primary={`${String(i + 1)}. ${s.title}`} />
-              </ListItemButton>
+              <ListItem key={s.id} disablePadding>
+                <ListItemButton
+                  component="a"
+                  href={`#/tour/${s.id}`}
+                  selected={i === index}
+                  aria-current={i === index ? 'step' : undefined}
+                  onClick={onPick}
+                >
+                  <ListItemText primary={`${String(i + 1)}. ${s.title}`} />
+                </ListItemButton>
+              </ListItem>
             );
           })}
         </List>

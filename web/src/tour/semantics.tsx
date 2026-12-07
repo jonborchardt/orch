@@ -1,7 +1,8 @@
 /**
  * The Tour's semantic treatments (ticket 0390): one look for each kind of claim a slide makes, so
  * meaning never rests on colour alone. Each has an icon from `tourIcons.tsx`, a text label, and a
- * palette role of `theme.ts` (`default` is the text colour).
+ * palette role of `theme.ts` (`default` is the text colour). The role colours the icon and the
+ * border; the label is always the text colour, which meets 4.5:1 where a role colour may not.
  */
 import { Chip } from '@mui/material';
 
@@ -37,6 +38,10 @@ export function Treatment({ kind, label }: { kind: TreatmentKind; label?: string
       icon={<Icon name={t.icon} />}
       label={label ?? t.label}
       data-treatment={kind}
+      sx={{
+        color: 'text.primary',
+        '& > svg': { color: t.color === 'default' ? 'inherit' : `${t.color}.main` },
+      }}
     />
   );
 }

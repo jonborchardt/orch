@@ -4,7 +4,15 @@
  * link is a plain hash link, so the slide's address stays in history and Back returns to it; a job
  * target is built with `jobHref`.
  */
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Link } from '@mui/material';
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Link,
+} from '@mui/material';
 import { useId, useState } from 'react';
 
 import { Markdown } from '../Markdown.tsx';
@@ -50,7 +58,10 @@ export function EvidenceDisclosure({
       <Dialog open={open} onClose={close} aria-labelledby={`${id}-title`} maxWidth="md" fullWidth>
         <DialogTitle id={`${id}-title`}>{title}</DialogTitle>
         <DialogContent>
-          <Markdown text={excerpt} />
+          {/* A command wraps instead of scrolling, so all of it is readable without a pointer. */}
+          <Box sx={{ '& pre': { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }}>
+            <Markdown text={excerpt} />
+          </Box>
           <SourceNote>{source}</SourceNote>
           {href !== undefined && (
             <Link href={href} sx={{ display: 'inline-block', mt: 1 }}>

@@ -7,7 +7,7 @@
  * server computed. **Reference installation**: the dated snapshot of `tour/reference.ts`, the
  * author's figures, never read from this installation and never shown as its own.
  */
-import { Alert, Box, Link, Typography } from '@mui/material';
+import { Alert, Box, Chip, Divider, Link, Stack, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import type { AgentsView, Metrics, RunsView } from '../../src/server/types.ts';
@@ -550,9 +550,18 @@ function Reference() {
   const id = useId();
   return (
     <Box component="section" aria-labelledby={id} sx={{ mt: 4 }}>
-      <Typography id={id} variant="h5" component="h3">
-        Reference installation
-      </Typography>
+      <Divider sx={{ mb: 3 }} />
+      <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Typography id={id} variant="h5" component="h3">
+          Reference installation
+        </Typography>
+        <Chip
+          variant="outlined"
+          icon={<Icon name="clock" />}
+          label="Dated snapshot, not live"
+          data-reference-label
+        />
+      </Stack>
       <Typography sx={{ mb: 2 }}>
         Not this installation: a snapshot of the author&apos;s installation, taken{' '}
         {REFERENCE.takenAt}. {REFERENCE.source}.

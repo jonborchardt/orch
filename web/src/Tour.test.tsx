@@ -348,6 +348,9 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     }
     const links = within(nav).getAllByRole('link');
     expect(links.map((a) => a.getAttribute('href'))).toEqual(IDS.map((id) => `#/tour/${id}`));
+    // Valid list markup: each link sits in its own list item.
+    for (const a of links)
+      expect(a.parentElement?.closest('li')?.parentElement?.tagName).toBe('UL');
     const current = nav.querySelectorAll('[aria-current]');
     expect(current).toHaveLength(1);
     expect(current[0]).toHaveTextContent(`4. ${titleOf('roles')}`);
@@ -1023,7 +1026,9 @@ describe('Tour: Results so far (tickets 0349, 0390)', () => {
     const text = reference().textContent;
     expect(text).toContain(`taken ${REFERENCE.takenAt}`);
     expect(text).toContain(REFERENCE.source);
-    expect(text).toMatch(/^Reference installationNot this installation/);
+    // Set apart from the live block by a rule and a labelled treatment, not only a heading.
+    expect(text).toMatch(/^Reference installationDated snapshot, not liveNot this installation/);
+    expect(reference().querySelector('hr')).not.toBeNull();
     const tiles = reference().querySelectorAll('[data-metric]');
     expect(tiles).toHaveLength(REFERENCE.figures.length);
     REFERENCE.figures.forEach((f, i) => {
