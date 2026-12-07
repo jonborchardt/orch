@@ -338,14 +338,20 @@ it('shows the corrective outcome and the raw and adjusted unattended trend (tick
   };
   await mount();
   const outcome = screen.getByRole('table', { name: 'Corrective outcome' });
-  expect(within(outcome).getByRole('link', { name: '12' })).toHaveAttribute('href', '#/tickets/12');
-  expect(outcome.textContent).toContain('4 in 4 jobs (1.00)');
-  expect(outcome.textContent).toContain('0 in 10 jobs (0.00)');
+  expect(within(outcome).getByRole('link', { name: '0012' })).toHaveAttribute(
+    'href',
+    '#/tickets/12',
+  );
+  expect(outcome.textContent).toContain('4 in 4 jobs (1.00 per job)');
+  expect(outcome.textContent).toContain('0 in 10 jobs (0.00 per job)');
   expect(outcome.textContent).toContain('stopped, alongside orch-defect');
 
   const trend = screen.getByRole('table', { name: 'Unattended trend' });
   const row = within(trend).getByText('2026-11-30').closest('tr');
   expect(row?.textContent).toBe('2026-11-305 of 85 of 6, 2 excluded2 / 01 / 10 / 00 / 00 / 00 / 0');
+  expect(
+    within(trend).getByRole('columnheader', { name: 'recoverable (raw / adjusted)' }),
+  ).toBeInTheDocument();
 });
 
 it('says so when there is no corrective outcome or unattended trend (ticket 0385)', async () => {

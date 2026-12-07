@@ -23,6 +23,7 @@ import { fetchRepos, fetchRuns } from './api.ts';
 import { w, weight } from './format.ts';
 import { duration, Polled, UNAVAILABLE, usePolled } from './polled.tsx';
 import { Pick } from './TicketDetail.tsx';
+import { ticketHref, ticketKey } from './ticketState.ts';
 
 const pct = (x: number | null) => (x === null ? UNAVAILABLE : `${(x * 100).toFixed(1)}%`);
 const num = (x: number | null) => (x === null ? UNAVAILABLE : String(x));
@@ -292,7 +293,7 @@ const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'None' : x
 type CauseRow = RunsHeadline['incidentsByCause'][number];
 type Side = RunsHeadline['incidentOutcomes'][number]['before'];
 const side = (s: Side) =>
-  `${String(s.incidents)} in ${String(s.jobs)} jobs (${s.rate === null ? UNAVAILABLE : s.rate.toFixed(2)})`;
+  `${String(s.incidents)} in ${String(s.jobs)} jobs (${s.rate === null ? UNAVAILABLE : s.rate.toFixed(2)} per job)`;
 const CAUSE_COLUMNS: [string, (c: CauseRow) => React.ReactNode][] = [
   ['Cause', (c) => c.cause],
   ['Class', (c) => c.class],
@@ -410,8 +411,8 @@ function Attribution({ headline: h }: { headline: RunsHeadline }) {
         rows={h.incidentOutcomes.map((o) => [
           o.cause,
           o.class,
-          <Link key="t" href={`#/tickets/${String(o.ticket)}`}>
-            {o.ticket}
+          <Link key="t" href={ticketHref(o.ticket)}>
+            {ticketKey(o.ticket)}
           </Link>,
           o.fixedAt ?? 'Not merged',
           side(o.before),
@@ -425,7 +426,12 @@ function Attribution({ headline: h }: { headline: RunsHeadline }) {
       <Titled
         title="Unattended trend"
         definition={d.unattendedTrend}
-        head={['Week (UTC Monday)', 'Unattended', 'Adjusted', ...CLASSES]}
+        head={[
+          'Week (UTC Monday)',
+          'Unattended',
+          'Adjusted',
+          ...CLASSES.map((k) => `${k} (raw / adjusted)`),
+        ]}
         rows={Object.entries(h.unattendedTrend).map(([week, w]) => [
           week,
           `${String(w.unattended.n)} of ${String(w.unattended.of)}`,
