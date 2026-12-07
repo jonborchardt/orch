@@ -153,14 +153,17 @@ export function TourPage({
       // The arrows belong to a text field while it has focus, and to Help while it is open.
       if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
       if (dialogOpen()) return;
-      const to = Math.min(LAST, Math.max(0, index + step));
-      if (to !== index) go(to);
+      // From the address, not this render's index: a key pressed after a hash change but before
+      // the re-render would otherwise step from the old slide and go nowhere.
+      const at = indexOf(/^#\/tour\/([^/?]+)/.exec(window.location.hash)?.[1] ?? null);
+      const to = Math.min(LAST, Math.max(0, at + step));
+      if (to !== at) go(to);
     };
     window.addEventListener('keydown', on);
     return () => {
       window.removeEventListener('keydown', on);
     };
-  }, [index, presenting, onPresent]);
+  }, [presenting, onPresent]);
 
   // Focus stays on the control that was used; when there is none (an arrow key from the page, or a
   // button that just became disabled), it goes to the slide's heading, never to the body. Only on
