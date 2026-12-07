@@ -183,8 +183,7 @@ export function correctiveDecision(f: CorrectiveFacts): CorrectiveDecision {
  */
 export const OUTCOME_JOBS = 10;
 
-export const OUTCOME_VERDICTS = ['stopped', 'reduced', 'persists', 'too early'] as const;
-export type OutcomeVerdict = (typeof OUTCOME_VERDICTS)[number];
+export type OutcomeVerdict = 'stopped' | 'reduced' | 'persists' | 'too early';
 
 /** One side of a fix: jobs, a cause's incidents in them, and incidents per job (null for no job). */
 export interface OutcomeSide {
