@@ -138,6 +138,8 @@ function formatSessions(m: Metrics): string[] {
 
 /** Printed for a null in the queue blocks: nothing recorded says, which is not 0. */
 const UNKNOWN = 'unknown';
+const knownDur = (ms: number | null) => (ms === null ? UNKNOWN : dur(ms));
+const knownNum = (x: number | null) => (x === null ? UNKNOWN : n(x));
 const UNTAKEN_SHOWN = 10;
 const slot = (r: { slot: string | null; session: string | null }) =>
   `slot ${r.slot ?? 'every repository'}, session ${r.session ?? 'none'}`;
@@ -152,14 +154,13 @@ function formatLiveness(m: Metrics): string[] {
   }
   const ignored =
     l.filtersIgnored.length === 0 ? '' : ` (--${l.filtersIgnored.join(' and --')} not applied)`;
-  const d = (ms: number | null) => (ms === null ? UNKNOWN : dur(ms));
   const u = l.untaken;
   return [
     `Queue liveness: covered from ${l.coverageFrom ?? 'no take line'}${ignored}`,
-    `  idle in queue waits: ${d(l.idle.ms)}, with an eligible ticket ${d(l.idle.eligibleMs)} (${n(l.idle.n)} of ${n(l.idle.of)} waits covered)`,
+    `  idle in queue waits: ${knownDur(l.idle.ms)}, with an eligible ticket ${knownDur(l.idle.eligibleMs)} (${n(l.idle.n)} of ${n(l.idle.of)} waits covered)`,
     ...l.idle.waits.map(
       (w) =>
-        `    wait ${w.from} to ${w.to}, ${slot(w)}: ${dur(w.ms)}, eligible ${d(w.eligibleMs)}; tickets ${w.tickets === null ? UNKNOWN : list(w.tickets)}`,
+        `    wait ${w.from} to ${w.to}, ${slot(w)}: ${dur(w.ms)}, eligible ${knownDur(w.eligibleMs)}; tickets ${w.tickets === null ? UNKNOWN : list(w.tickets)}`,
     ),
     `  runs ended with an eligible ticket: ${n(l.ends.count)} (${n(l.ends.n)} of ${n(l.ends.of)} ends covered); by code: ${counts(l.ends.byCode)}`,
     ...l.ends.rows.map(
@@ -182,15 +183,14 @@ function formatRecovery(m: Metrics): string[] {
   if (r === null) {
     return [`Recovery: n/a, no controller slot resolves for ${m.sessions.unresolved.join(', ')}`];
   }
-  const d = (ms: number | null) => (ms === null ? UNKNOWN : dur(ms));
-  const k = (x: number | null) => (x === null ? UNKNOWN : n(x));
+  const kinds = INTERRUPTION_KINDS.filter((kind) => r.byKind[kind] !== undefined);
   return [
-    `Recovery: ${n(r.count)} interruptions; by kind: ${list(INTERRUPTION_KINDS.flatMap((kind) => (r.byKind[kind] === undefined ? [] : [`${kind} ${n(r.byKind[kind])}`])))}`,
+    `Recovery: ${n(r.count)} interruptions; by kind: ${list(kinds.map((kind) => `${kind} ${n(r.byKind[kind] ?? 0)}`))}`,
     `  covered from: ${r.coverageFrom ?? 'no take line'}`,
-    `  lost work: ${d(r.lost.ms)} (${n(r.lost.n)} of ${n(r.lost.of)} known); duplicated jobs: ${k(r.duplicated.jobs)} (${n(r.duplicated.n)} of ${n(r.duplicated.of)} known); most commands to continue: ${k(r.maxCommands)}`,
+    `  lost work: ${knownDur(r.lost.ms)} (${n(r.lost.n)} of ${n(r.lost.of)} known); duplicated jobs: ${knownNum(r.duplicated.jobs)} (${n(r.duplicated.n)} of ${n(r.duplicated.of)} known); most commands to continue: ${knownNum(r.maxCommands)}`,
     ...r.rows.map(
       (i) =>
-        `  ${i.at} ${i.kind} (${i.code ?? 'unrecorded'}), ${slot(i)}: jobs ${i.jobs === null ? UNKNOWN : list(i.jobs)}; lost ${d(i.lostMs)}, duplicated ${k(i.duplicated)}; continued by ${i.continuedBy ?? UNKNOWN} after ${d(i.gapMs)}, commands ${k(i.commands)}`,
+        `  ${i.at} ${i.kind} (${i.code ?? 'unrecorded'}), ${slot(i)}: jobs ${i.jobs === null ? UNKNOWN : list(i.jobs)}; lost ${knownDur(i.lostMs)}, duplicated ${knownNum(i.duplicated)}; continued by ${i.continuedBy ?? UNKNOWN} after ${knownDur(i.gapMs)}, commands ${knownNum(i.commands)}`,
     ),
   ];
 }

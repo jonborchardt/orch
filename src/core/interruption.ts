@@ -177,7 +177,7 @@ export function recoveryTotals(rows: readonly Interruption[]): RecoveryTotals {
   const byKind: RecoveryTotals['byKind'] = {};
   for (const r of rows) byKind[r.kind] = (byKind[r.kind] ?? 0) + 1;
   const known = (xs: readonly (number | null)[]) => xs.filter((x) => x !== null);
-  const sum = (xs: readonly number[]) => (xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0));
+  const sum = (xs: readonly number[]) => (xs.length === 0 ? null : whole(xs));
   const lostMs = known(rows.map((r) => r.lostMs));
   const dup = known(rows.map((r) => r.duplicated));
   const commands = known(rows.map((r) => r.commands));
