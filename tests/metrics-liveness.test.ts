@@ -98,7 +98,6 @@ describe('queue liveness', () => {
 
   it('lists a run that ended with a ready ticket, and leaves a run before the first take line out of n', () => {
     expect(l.ends).toEqual({
-      count: 1,
       byCode: { finished: 1 },
       n: 1,
       of: 2,

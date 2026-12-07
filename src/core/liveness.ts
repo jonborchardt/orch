@@ -51,11 +51,11 @@ export interface TicketEventFacts {
   createdAt: string;
 }
 
-/** A job's unfinished time: creation to finish, `to` null while unfinished. */
+/** A job's unfinished time: creation to finish, `finishedAt` null while unfinished. */
 export interface JobSpan {
   ticketId: number | null;
-  from: number;
-  to: number | null;
+  createdAt: number;
+  finishedAt: number | null;
 }
 
 export type ReadyBecause =
@@ -153,8 +153,9 @@ export function readySpans(
     }
     for (const j of jobs) {
       if (j.ticketId !== ticket.id) continue;
-      changes.push({ at: j.from, apply: () => (active += 1) });
-      if (j.to !== null) changes.push({ at: Math.max(j.to, j.from), apply: () => (active -= 1) });
+      changes.push({ at: j.createdAt, apply: () => (active += 1) });
+      if (j.finishedAt !== null)
+        changes.push({ at: Math.max(j.finishedAt, j.createdAt), apply: () => (active -= 1) });
     }
     changes.sort((a, b) => a.at - b.at);
 

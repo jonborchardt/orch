@@ -162,7 +162,7 @@ function formatLiveness(m: Metrics): string[] {
       (w) =>
         `    wait ${w.from} to ${w.to}, ${slot(w)}: ${dur(w.ms)}, eligible ${knownDur(w.eligibleMs)}; tickets ${w.tickets === null ? UNKNOWN : list(w.tickets)}`,
     ),
-    `  runs ended with an eligible ticket: ${n(l.ends.count)} (${n(l.ends.n)} of ${n(l.ends.of)} ends covered); by code: ${counts(l.ends.byCode)}`,
+    `  runs ended with an eligible ticket: ${n(l.ends.rows.length)} (${n(l.ends.n)} of ${n(l.ends.of)} ends covered); by code: ${counts(l.ends.byCode)}`,
     ...l.ends.rows.map(
       (r) =>
         `    end ${r.at}, ${slot(r)}: ${r.code ?? 'unrecorded'}, ${r.reason ?? 'no reason'}; ${n(r.tickets.length)} tickets: ${list(r.tickets)}`,

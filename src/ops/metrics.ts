@@ -168,7 +168,6 @@ export interface Liveness extends QueueBlock {
   idle: { ms: number | null; eligibleMs: number | null; n: number; of: number; waits: IdleWait[] };
   /** Covered run ends with an eligible ticket, of the `of` run ends in the window (`n` covered). */
   ends: {
-    count: number;
     byCode: Record<string, number>;
     n: number;
     of: number;
@@ -1103,12 +1102,7 @@ function queueBlocks(
   });
   // A span still open is measured to the cut-off: `--until`, else the time of this read.
   const cutoff = Math.min(hi, Date.now());
-  const ready = readySpans(
-    tickets,
-    ticketEvents,
-    jobs.map((j) => ({ ticketId: j.ticketId, from: j.createdAt, to: j.finishedAt })),
-    cutoff,
-  );
+  const ready = readySpans(tickets, ticketEvents, jobs, cutoff);
   // Which slot a repository's tickets belong to, as `--repo` resolves it; asked once each.
   const slotOf = new Map<string, ReturnType<typeof repoSlots>>();
   const inSlot = (repo: string, slot: string | null): boolean => {
@@ -1147,7 +1141,7 @@ function queueBlocks(
         of: rows.waits.length,
         waits: rows.waits,
       },
-      ends: { count: rows.ends.rows.length, byCode, ...rows.ends },
+      ends: { byCode, ...rows.ends },
       untaken: {
         thresholdMs: UNTAKEN_MS,
         count: untakenMs.length,
