@@ -38,3 +38,7 @@ Unchanged: the Tour operates nothing, reads only those three aggregate read mode
 polls, computes no business rule in the browser, and takes every colour, size and spacing from
 `web/src/theme.ts`. `docs/tour.md` is the Tour's source document: audience, slide registry,
 snapshot, and the rules for updating it.
+
+Ticket 0392 made three narrow exceptions to the paragraph above and to the rules on links and
+reference figures: see
+[2026-12-06-tour-opening-reads-and-links](2026-12-06-tour-opening-reads-and-links.md).

@@ -21,14 +21,14 @@ const state = (): E2eState => {
 test.skip(!dir, 'set ORCH_SCREENSHOT_DIR to capture screenshots');
 test.use({ baseURL: state().url });
 
-/** The Tour's slides in order (ticket 0390): the eleven carried over, by provisional id. */
+/** The Tour's slides in order: the six of ticket 0392, then the five carried over. */
 const TOUR_SLIDES = [
-  'problem',
-  'orch-is',
-  'stage-flow',
-  'roles',
-  'records',
-  'gates',
+  'beyond-coding',
+  'what-orch-is',
+  'already-operating',
+  'how-it-works',
+  'more-than-a-prompt',
+  'what-it-records',
   'differs',
   'day-to-day',
   'results',
@@ -100,12 +100,12 @@ for (const scheme of ['light', 'dark'] as const) {
       }
       // The navigator as the always-visible strip at the narrow width.
       if (width < 900) {
-        await page.goto('/#/tour/roles');
+        await page.goto('/#/tour/how-it-works');
         await expect(page.getByRole('navigation', { name: 'Tour slides' })).toBeVisible();
         await shot('tour-navigator-strip');
       }
-      // Presentation mode on a carried-over slide: the strip above the slide.
-      await page.goto('/#/tour/stage-flow');
+      // Presentation mode on a slide with a drawing: the strip above the slide.
+      await page.goto('/#/tour/how-it-works');
       await main.getByRole('button', { name: 'Present' }).click();
       await expect(page.getByRole('banner')).toHaveCount(0);
       await expect(page.getByRole('navigation', { name: 'Tour slides' })).toBeVisible();
@@ -141,6 +141,37 @@ for (const scheme of ['light', 'dark'] as const) {
         fullPage: true,
         animations: 'disabled',
       });
+      // Already operating (ticket 0392) on the same empty installation: three unavailable values.
+      await page.goto('/#/tour/already-operating');
+      await expect(live.getByText('Not recorded')).toHaveCount(3);
+      await page.screenshot({
+        path: join(dir, `tour-already-operating-empty-${scheme}-${String(width)}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
     });
   }
 }
+
+// The six opening slides (ticket 0392) as a projector shows them: 1920x1080, light theme. The
+// loop above captures the same slides at 1440x900.
+test('screenshots: light at 1920x1080, the opening slides of the Tour', async ({ page }) => {
+  mkdirSync(dir, { recursive: true });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const main = page.getByRole('main');
+  for (const [i, id] of TOUR_SLIDES.slice(0, 6).entries()) {
+    await page.goto(`/#/tour/${id}`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 11`);
+    if (id === 'already-operating') {
+      await expect(
+        main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),
+      ).toHaveCount(3);
+    }
+    await page.screenshot({
+      path: join(dir, `tour-${id}-light-1920.png`),
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});

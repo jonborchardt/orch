@@ -1,6 +1,6 @@
 /**
- * The drawing helpers of the carried-over Tour slides (ticket 0348, moved here by ticket 0390):
- * a described SVG diagram, its boxes, lines and arrows, and the icon list and lead paragraph the
+ * The drawing helpers of the Tour's slides (tickets 0348, 0390, 0392): a described SVG diagram,
+ * its boxes, lines, arrows and labels, and the icon list, lead paragraph, panel and columns the
  * slides' prose uses. Shared by the group modules; every value comes from the theme.
  */
 import { Box, Typography } from '@mui/material';
@@ -8,6 +8,7 @@ import { type ReactNode, useId } from 'react';
 
 import type { StepId } from '../../../src/server/types.ts';
 import { DrawnIcon, Icon, type IconName } from '../tourIcons.tsx';
+import { TREATMENTS, type TreatmentKind } from './semantics.tsx';
 
 /** A diagram: an image named by its `<title>` and described, in full, by its `<desc>`. */
 export function Diagram({
@@ -60,6 +61,8 @@ export interface BoxSpec {
   dashed?: boolean;
   /** Caption lines a size down, for a box too narrow for the diagram's own type. */
   small?: boolean;
+  /** The kind of claim the box makes: its outline takes the treatment's palette role. */
+  treatment?: TreatmentKind;
 }
 
 /**
@@ -77,17 +80,24 @@ export function Card({
   lines = [],
   dashed = false,
   small = false,
+  treatment,
 }: BoxSpec) {
   const rows = (title === undefined ? 0 : 1) + lines.length;
   const rowY = (row: number) => y + (h * (row + 1)) / (rows + 1);
   const size = Math.min(18, h - 12);
   const mid = x + (w + (rows === 1 ? size + 8 : 0)) / 2;
+  const role = treatment === undefined ? 'default' : TREATMENTS[treatment].color;
   return (
     <Box
       component="g"
       textAnchor="middle"
       dominantBaseline="central"
-      sx={small ? { typography: 'body2' } : undefined}
+      data-treatment={treatment}
+      sx={{
+        ...(small && { typography: 'body2' }),
+        // The role colours the box's edge only; the text keeps the text colour, and the box says its kind in words.
+        ...(role !== 'default' && { '& > rect': { color: `${role}.main` } }),
+      }}
     >
       <rect
         x={x}
@@ -96,6 +106,7 @@ export function Card({
         height={h}
         fill="none"
         stroke="currentColor"
+        strokeWidth={treatment === undefined ? undefined : 2}
         strokeDasharray={dashed ? '6 4' : undefined}
       />
       <DrawnIcon name={icon} x={x + 6} y={rowY(0) - size / 2} size={size} />
@@ -120,6 +131,69 @@ export function Line({ from, to }: { from: [number, number]; to: [number, number
 /** An arrowhead pointing right, its tip at `x`, `y`. */
 export function Arrow({ x, y }: { x: number; y: number }) {
   return <path d={`M ${String(x)} ${String(y)} l -6 -4 v 8 z`} />;
+}
+
+/**
+ * A line through `points` with an arrowhead at its end, pointing the way the last leg runs.
+ * Dashed is the way to a person; `tone` is a palette role (rework is drawn in `error`).
+ */
+export function Flow({
+  points,
+  dashed = false,
+  tone,
+}: {
+  points: [number, number][];
+  dashed?: boolean;
+  tone?: 'error' | 'warning' | undefined;
+}) {
+  const tip = points.at(-1);
+  const from = points.at(-2);
+  if (tip === undefined || from === undefined) return null;
+  const angle = (Math.atan2(tip[1] - from[1], tip[0] - from[0]) * 180) / Math.PI;
+  const at = `${String(tip[0])} ${String(tip[1])}`;
+  return (
+    <Box component="g" sx={tone === undefined ? undefined : { color: `${tone}.main` }}>
+      <polyline
+        points={points.map((p) => p.join(',')).join(' ')}
+        fill="none"
+        stroke="currentColor"
+        strokeDasharray={dashed ? '6 4' : undefined}
+      />
+      <path d={`M ${at} l -6 -4 v 8 z`} transform={`rotate(${String(angle)} ${at})`} />
+    </Box>
+  );
+}
+
+/** Lines of a label a size down. */
+const LABEL_LINE = 16;
+
+/** A label beside an arrow or a boundary: one text of one or more lines, read as one phrase. */
+export function Label({
+  x,
+  y,
+  lines,
+  anchor = 'start',
+}: {
+  x: number;
+  y: number;
+  lines: string[];
+  anchor?: 'start' | 'middle' | 'end';
+}) {
+  return (
+    <Box
+      component="text"
+      textAnchor={anchor}
+      dominantBaseline="central"
+      sx={{ typography: 'body2' }}
+    >
+      {lines.map((line, i) => (
+        <tspan key={line} x={x} y={y + i * LABEL_LINE}>
+          {line}
+          {i < lines.length - 1 ? ' ' : ''}
+        </tspan>
+      ))}
+    </Box>
+  );
 }
 
 /** Every label a box draws, as its diagram's description reads it. */
@@ -175,25 +249,25 @@ export const STAGE_ICON: Record<Exclude<StepId, 'done'>, IconName> = {
   pr: 'pullRequest',
   ci: 'play',
 };
-export const MERGED = { label: 'Merged', icon: 'merge' } as const;
 /** Two rows of four, so a label keeps its size: the flow turns back under the first row. */
 export const STEP = { perRow: 4, pitch: 200, w: 176, h: 66, x: 12, y: 5, rowPitch: 80 };
 
 /** A box of a title and two lines, tall enough that no two of its rows touch. */
 export const TALL = 78;
 
-export function Points({ children }: { children: ReactNode }) {
+/** `dense`: the body size, for a list beside another or under a drawing. */
+export function Points({ children, dense = false }: { children: ReactNode; dense?: boolean }) {
   return (
     <Box
       component="ul"
       sx={{
-        typography: 'h5',
+        typography: dense ? 'body1' : 'h5',
         listStyle: 'none',
         m: 0,
         pl: 0,
-        '& li': { display: 'flex', gap: 1.5, mb: 1.5 },
+        '& li': { display: 'flex', gap: 1.5, mb: dense ? 0.5 : 1.5 },
         // The icon sits on the item's first line.
-        '& li > svg': { mt: 0.5 },
+        '& li > svg': { mt: dense ? 0 : 0.5 },
       }}
     >
       {children}
@@ -216,5 +290,26 @@ export function Lead({ children }: { children: ReactNode }) {
     <Typography variant="h5" component="p" sx={{ mb: 2 }}>
       {children}
     </Typography>
+  );
+}
+
+/** A bordered box of prose: one of several things shown side by side. */
+export function Panel({ children }: { children: ReactNode }) {
+  return <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2 }}>{children}</Box>;
+}
+
+/** Panels side by side on a wide screen, stacked on a narrow one. */
+export function Columns({ count, children }: { count: number; children: ReactNode }) {
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', md: `repeat(${String(count)}, 1fr)` },
+        gap: 2,
+        my: 2,
+      }}
+    >
+      {children}
+    </Box>
   );
 }

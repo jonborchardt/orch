@@ -1,8 +1,9 @@
 /**
  * The Tour's slides in order, by group (ticket 0390). Each slide has its own address,
- * `#/tour/<id>`. The eleven slides carried over from ticket 0348 keep provisional ids; the
- * tickets of the redesign series add the slides of `REGISTRY` to their group's module and remove
- * the carried-over slides theirs supersede. `docs/tour.md` holds the registry with its questions.
+ * `#/tour/<id>`. The Why and How groups hold their registry slides (ticket 0392); the slides
+ * carried over from ticket 0348 in the other two groups keep provisional ids until the tickets of
+ * the redesign series add the slides of `REGISTRY` to their group's module and remove the
+ * carried-over slides theirs supersede. `docs/tour.md` holds the registry with its questions.
  */
 import type { ReactNode } from 'react';
 
@@ -15,7 +16,7 @@ export interface TourSlide {
   /** Kebab-case, unique, and the slide's address: `#/tour/<id>`. */
   id: string;
   title: string;
-  /** One line under the headline; the carried-over slides have none. */
+  /** One line under the headline, where the slide has one. */
   takeaway?: string | undefined;
   /** The primary visual and its prose. */
   body: ReactNode;
@@ -50,6 +51,11 @@ export const REGISTRY: { group: string; id: string; question: string }[] = [
     group: 'How',
     id: 'more-than-a-prompt',
     question: 'What happens if an agent tries to proceed without sufficient evidence?',
+  },
+  {
+    group: 'How',
+    id: 'what-it-records',
+    question: 'If I want to know why something happened, what can I inspect?',
   },
   { group: 'Landscape', id: 'landscape', question: 'What category of system is orch?' },
   {

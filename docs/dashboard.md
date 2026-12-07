@@ -135,8 +135,10 @@ Images, video, Markdown, and plain text are sent inline (Markdown as `text/plain
 **Tour** (`#/tour/<slide-id>`, `web/src/Tour.tsx` and `web/src/tour/`) is a technical product
 demonstration of orch for a senior technical audience, presented by the author or explored alone;
 [tour.md](tour.md) is its source document (audience, slide registry, reference snapshot, update
-rules) and [2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md)
-the decision behind it. Each slide has its own address: `#/tour` and an unknown id open the first
+rules);
+[2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md) and
+[2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md)
+are the decisions behind it. Each slide has its own address: `#/tour` and an unknown id open the first
 slide, every slide change is a history entry, so Back, Forward, a reload, and a link out and back
 all land on the same slide. It moves with Previous and Next, the left and right arrow keys
 (ignored in a text field, while Help is open, and with a modifier), and a grouped section
@@ -151,28 +153,49 @@ is not in the URL. Nothing in the Tour opens, expands, or hides content: no disc
 dialog, tooltip, or "show more"; a test walks every slide and fails on any such element. The slides live one module per group under `web/src/tour/` with the shared parts:
 the slide layout (`Slide.tsx`: headline, one-line takeaway, visual, optional detail), `MetricTile`
 (value, denominator, population, window, and a visible one-sentence "Definition:" line; below five
-samples or with a missing field it shows the unavailable treatment, never a figure),
+samples or with a missing field it shows the unavailable treatment, never a figure; its compact
+form is the figure, a short label, and a period only where one is given),
 `EvidenceExcerpt` (a quoted Markdown excerpt shown on the slide, its source, and an optional "Open
 in dashboard" hash link, a job's through `jobHref`),
 `SourceNote`, and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
 gate, executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
-unavailable or incomplete evidence), each an icon, a label, and a palette role. For now it carries
-the eleven slides of ticket 0348 under provisional ids, with ten static diagrams, one on every
-slide but the results (the problem, architecture, stage flow, roles, the record, the proofs pinned
-to one commit, what stops a wrong merge by kind of tool, a day with orch, what is kept and left
-out, what is in place and next). Every list item, every box of a diagram, and every chart title
-carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
+unavailable or incomplete evidence), each an icon, a label, and a palette role. It has eleven
+slides: the six of the Why and How groups (ticket 0392) and five carried over from ticket 0348
+under provisional ids, with six static diagrams (the system around the control plane, the
+lifecycle of a full job, what stops a wrong merge by kind of tool, a day with orch, what is kept
+and left out, what is in place and next). Every list item, every box of a diagram, and every chart
+title carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
 technology; no icon package). It is reached from the button on Home, not from a Sections tab. It
 is not about this installation's live state, so the Factory status box and the Installed build
-warning are not rendered on it and the runner poll rests. Help stays. Only the results slide reads
-`/api`; a link out of a slide goes only into the dashboard's own sections.
+warning are not rendered on it and the runner poll rests. Help stays. Three slides read `/api`,
+each once, when it is first shown, with GET, never polled: the results slide, and through
+`web/src/tourReads.tsx` the third (`/api/metrics`) and the sixth (`/api/jobs/job-16793858`). A link
+out of a slide goes into the dashboard's own sections, but for one pull request on GitHub.
 
-The fifth, **What orch records, and why**, is the telemetry section, and is static like the rest:
-every accepted change appends an event to the job's history in the same transaction, each gate
-decision is recomputed from that record (stage events, artifacts, verification runs, review
-verdicts, CI results, merge evidence, controller actions, ticket history), and the record is one
-local SQLite file that is sent nowhere; it names the job's Events and Artifacts tabs,
-`orch job events`, and `orch metrics` as the places to read it.
+The first six slides are the opening of the story:
+
+- **`beyond-coding`**: three operating models side by side (AI-assisted coding, an autonomous
+  coding agent, orch) and what the Tour will show; no measured figure.
+- **`what-orch-is`**: one diagram with the control plane at the centre, a drawn boundary between
+  what is local and what is external (Anthropic, GitHub), labelled arrows with the feedback paths
+  for rework and for a person, then what orch decides against what agents decide.
+- **`already-operating`**: the five figures of the reference snapshot as compact tiles under the
+  author's first-person headline, one line defining "unattended", and one region labelled **This
+  installation** with three values from one `/api/metrics` read (`delivered.tickets`,
+  `unattended.n` of `unattended.of`, and `timeToMerge`'s median and P90, a job's creation to its
+  verified merge); a missing field reads "Not recorded", a sample under five "Not enough data
+  yet", and a failed read is an alert inside that region.
+- **`how-it-works`**: the lifecycle of a full job as one diagram (the main path from ticket to
+  verified merge, orch's own verification run as its own box, four rework arrows, one dashed way
+  out to a person), a legend naming each kind of step, a table of what each step produces, who
+  produces it, and what orch requires, and one line on the variants.
+- **`more-than-a-prompt`**: agent judgment, orch enforcement and human authority side by side,
+  and three things an agent cannot do.
+- **`what-it-records`**: a table of eleven questions with what is recorded for each, and the four
+  classes of evidence (recorded, reconstructable, inferred, not captured). Each row ends with an
+  "example" link to one real change of the author's installation; the dashboard ones are shown
+  only when `GET /api/jobs/job-16793858` answers, so another installation shows only the pull
+  request on GitHub.
 
 The seventh, **How it differs from other AI coding tools**, is one diagram and four points built
 from [landscape.md](landscape.md); it names products only as examples of cloud agents and ranks
@@ -197,7 +220,7 @@ drawn. Every label has a line and a column to itself: under a weekly chart the c
 named once in the left margin, a date names its month only where the month changes, and a stage's
 bar sits beside its name. `e2e/dashboard.spec.ts` serves a worst case (three-digit counts, a long
 model name) and fails if two labels of a chart touch or one leaves its chart; it runs the same
-label check on the diagrams of the seventh, eighth, and eleventh slides. Under the charts, a
+label check on the diagrams of the second, fourth, seventh, eighth, and eleventh slides. Under the charts, a
 metric tile counts tickets delivered by a verified merge (`delivered.tickets`; "Not recorded" when
 absent), then an "Open in dashboard: Runs" link to `#/runs`. **Reference installation** shows the
 dated snapshot of the author's installation (`web/src/tour/reference.ts`, commands and definitions

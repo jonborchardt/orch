@@ -4,7 +4,7 @@
  * installation. The Tour shows it beside, and labelled apart from, this installation's live
  * results. To update it, rerun every command at one moment, replace the figures and `takenAt`
  * together, and do the same in `docs/tour.md` (its "Reference snapshot" section, which also holds
- * the counting rule of the event walk). Later tickets add their own dated blocks.
+ * the counting rule of the event walk).
  */
 
 export interface ReferenceFigure {
@@ -18,25 +18,33 @@ export interface ReferenceFigure {
   definition: string;
   /** The read-only command that printed it, verbatim. */
   command: string;
+  /** The label of the compact tile on the `already-operating` slide. */
+  short: string;
+  /** The day the count starts, where the number means nothing without it. */
+  since?: string;
 }
 
 const METRICS = 'orch metrics --json';
-const PRS =
+const PR_LIST =
   'gh pr list --repo jonborchardt/orch --state merged --search "merged:>=2026-11-23" ' +
-  '--limit 1000 --json headRefName ' +
-  `--jq '[.[] | select(.headRefName | startswith("factory/job-"))] | length'`;
+  '--limit 1000 --json headRefName ';
+/** Two counts: the pull requests of factory jobs, then every merged pull request. */
+const PRS =
+  `${PR_LIST}--jq '[.[] | select(.headRefName | startswith("factory/job-"))] | length'` +
+  ` && ${PR_LIST}--jq 'length'`;
 const EVENTS =
   'orch job list --json, then orch job events <id> --limit 100000 --json for each completed job';
 
 export const REFERENCE = {
   /** When the commands ran, UTC. */
-  takenAt: '2026-12-07 06:22 UTC',
+  takenAt: '2026-12-07 07:30 UTC',
   source:
     "The author's orch installation: its local SQLite record and the orch repository on GitHub",
   figures: [
     {
       label: 'Verified tickets delivered',
-      value: 291,
+      short: 'tickets delivered by a verified merge',
+      value: 292,
       population: "Tickets of every repository in the author's record",
       window: 'Whole record, to 2026-12-07',
       definition:
@@ -46,8 +54,9 @@ export const REFERENCE = {
     },
     {
       label: 'Unattended completion',
+      short: 'controller-run jobs merged unattended',
       value: 235,
-      denominator: 278,
+      denominator: 279,
       population: "Finished jobs the controller ran, every repository in the author's record",
       window: 'Whole record, to 2026-12-07',
       definition:
@@ -57,8 +66,9 @@ export const REFERENCE = {
     },
     {
       label: 'Exact-head merges',
-      value: 298,
-      denominator: 299,
+      short: 'merges at the exact commit orch verified',
+      value: 299,
+      denominator: 300,
       population: "Recorded merges of the author's completed jobs, every repository",
       window: 'Whole record, to 2026-12-07',
       definition:
@@ -68,8 +78,10 @@ export const REFERENCE = {
     },
     {
       label: 'Merged-tree matches since tree comparison began',
-      value: 74,
-      denominator: 74,
+      short: 'merged trees identical to the verified tree',
+      since: '2026-12-01',
+      value: 75,
+      denominator: 75,
       population: 'Recorded merges whose evidence compares the merged tree with the verified tree',
       window: '2026-12-01 (first comparison) to 2026-12-07',
       definition:
@@ -79,12 +91,15 @@ export const REFERENCE = {
     },
     {
       label: 'orch PRs merged from factory jobs',
-      value: 192,
-      population: 'Merged pull requests of the orch repository whose branch a factory job made',
+      short: "orch's own pull requests merged from factory jobs",
+      since: '2026-11-23',
+      value: 193,
+      denominator: 196,
+      population: 'Pull requests of the orch repository merged on or after 2026-11-23',
       window: '2026-11-23 to 2026-12-07',
       definition:
-        'Pull requests of jonborchardt/orch merged on or after 2026-11-23 whose head branch ' +
-        'starts with factory/job-.',
+        'Merged pull requests of jonborchardt/orch whose head branch starts with factory/job-, ' +
+        'out of all merged since 2026-11-23.',
       command: PRS,
     },
   ] satisfies ReferenceFigure[],
