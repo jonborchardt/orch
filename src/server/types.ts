@@ -542,6 +542,8 @@ export interface RunsHeadline {
   incidentsByClass: Metrics['attribution']['byClass'];
   incidentsByCause: Metrics['attribution']['byCause'];
   incidentTrend: Metrics['attribution']['trend'];
+  incidentOutcomes: Metrics['attribution']['outcomes'];
+  unattendedTrend: Metrics['attribution']['unattendedTrend'];
   /** Jobs per intervention cause. */
   interventions: Record<string, number>;
   timeToMerge: Dist;

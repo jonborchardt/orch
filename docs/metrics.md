@@ -174,6 +174,39 @@ filter through the cohort, and change none of the readings above.
 - **Trend** (`attribution.trend`). Incidents per class, keyed by the UTC week (its Monday,
   `YYYY-MM-DD`) in which the job finished, weeks ascending; every week lies in the filtered
   period. A job with no recorded finish time is in no week.
+- **Unattended trend** (`attribution.unattendedTrend`). Per UTC finish week (its Monday,
+  ascending, a job with no finish time in none): `byClass`, each class's `raw` incidents and
+  `adjusted` incidents, which leave out the incidents of the jobs `unattended.adjusted` excludes
+  (so only `inherently-human` ever drops); `unattended` `{ n, of }`, the raw counts; and
+  `adjusted` `{ n, of, excluded }`, the adjusted counts. Summed over the weeks they equal
+  `byClass[k].incidents`, `unattended.n` and `.of`, and `unattended.adjusted`. `trend` is
+  unchanged, and the raw numbers never depend on attribution.
+
+#### Corrective outcome
+
+`attribution.outcomes` reads whether a recurring cause stopped after the ticket meant to fix it
+merged (decision [2026-12-07-corrective-outcome](decisions/2026-12-07-corrective-outcome.md)). It
+is a reading only: nothing files, reopens, or gates from it.
+
+- **Link.** Ticket T is linked to cause C when a `corrective.decision` event with `cause` C names
+  T in `ticket` (any kind), or T has a `ticket_causes` row whose status is not `rejected` on a
+  controller-run job with an incident of C. Links are looked for over every job `--repo` matches,
+  whatever its finish time; the other filters do not apply to them.
+- **Fix time** (`fixedAt`). The earliest merge time among T's jobs; null when none merged.
+- **Split.** A cohort controller-run job is _after_ when its `createdAt` is at or after the fix
+  time, else _before_; with no fix time every job is before. A fix merged before `--since` puts
+  every cohort job after it, one merged at or after `--until` every job before it.
+- **Sides** (`before`, `after`). `{ jobs, incidents, rate }`: the side's jobs, C's incidents in
+  them, and incidents per job (null when the side has no job). `after.jobs` is the sample size.
+- **Verdict**, in this order, with N = `OUTCOME_JOBS` = 10 (`src/core/corrective-tickets.ts`):
+  `too early` with fewer than N after-jobs; `stopped` with no incident of C after; `reduced`
+  when the before-rate is not null and the after-rate is lower; else `persists`.
+- **Alongside** (`stopped` only; else empty). The sorted causes D other than C with an after-fix
+  incident that shares a repository or a stage with one of C's before-fix incidents, and whose
+  after-rate is above its before-rate (a null or 0 before-rate counts as lower): a failure that
+  may have moved rather than stopped. The text prints `stopped, alongside D, E`.
+
+One entry per (cause, linked ticket), by cause and then ticket.
 
 ### Repeat visits
 
@@ -340,24 +373,26 @@ for the Tour's "Results so far" section.
 
 ### Headline metrics (dashboard)
 
-The dashboard's Runs view leads with ten values of `metrics()` for a chosen repository and period
+The dashboard's Runs view leads with twelve values of `metrics()` for a chosen repository and period
 (`headline` on `GET /api/runs`, [dashboard.md](dashboard.md)). Each label's tooltip is the sentence
 below, sent in the response from `HEADLINE_DEFINITIONS` in `src/server/api.ts`;
 `tests/analytics.test.ts` fails when the two differ. The two rates that `metrics()` has only as
 counts are divided on the server and are null when the denominator is 0.
 
-| headline                  | definition                                                                                                                                                                                  | value in `metrics()`                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Unattended rate           | Controller-run jobs the controller merged with no intervention, out of finished controller-run jobs.                                                                                        | `unattended.n`, `.of`, `.rate`                    |
-| Adjusted unattended rate  | Unattended controller-run jobs, out of finished controller-run jobs less the attended ones whose incidents are all inherently human; shown beside the unattended rate, never instead of it. | `unattended.adjusted`                             |
-| Incidents by class        | Incidents of finished controller-run jobs per intervention class, and per finished controller-run job.                                                                                      | `attribution.byClass`                             |
-| Incidents by cause        | Incidents of finished controller-run jobs per cause code, most first, with their repositories, stages, resolutions, corrective tickets, and up to five most recent jobs.                    | `attribution.byCause`                             |
-| Incident trend            | Incidents of finished controller-run jobs per intervention class, by the UTC week (its Monday) in which the job finished.                                                                   | `attribution.trend`                               |
-| Interventions by cause    | Finished controller-run jobs per intervention cause; a job may have several.                                                                                                                | `unattended.interventions`                        |
-| Time to merge             | Median and P90 of the time from a job being created to its first verified merge, over completed jobs.                                                                                       | `timeToMerge`                                     |
-| Repeat build rate         | Build visits that are neither the first build of their job nor a delivery pass, out of all build visits.                                                                                    | `repeats / visits` of the `build` row of `stages` |
-| Verification wait         | Median and P90 of the time a verification run waited before it started, over the runs that recorded a wait.                                                                                 | `verificationWait`                                |
-| Verification failure rate | Verification runs that failed, out of all verification runs.                                                                                                                                | `verification.failed / verification.runs`         |
+| headline                  | definition                                                                                                                                                                                    | value in `metrics()`                              |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Unattended rate           | Controller-run jobs the controller merged with no intervention, out of finished controller-run jobs.                                                                                          | `unattended.n`, `.of`, `.rate`                    |
+| Adjusted unattended rate  | Unattended controller-run jobs, out of finished controller-run jobs less the attended ones whose incidents are all inherently human; shown beside the unattended rate, never instead of it.   | `unattended.adjusted`                             |
+| Incidents by class        | Incidents of finished controller-run jobs per intervention class, and per finished controller-run job.                                                                                        | `attribution.byClass`                             |
+| Incidents by cause        | Incidents of finished controller-run jobs per cause code, most first, with their repositories, stages, resolutions, corrective tickets, and up to five most recent jobs.                      | `attribution.byCause`                             |
+| Incident trend            | Incidents of finished controller-run jobs per intervention class, by the UTC week (its Monday) in which the job finished.                                                                     | `attribution.trend`                               |
+| Corrective outcome        | Per cause and linked corrective ticket, the cause's incidents in controller-run jobs created before and after the ticket's first merge, with a verdict once ten jobs follow the fix.          | `attribution.outcomes`                            |
+| Unattended trend          | Per UTC finish week, incidents per class raw and adjusted, and the unattended and adjusted unattended counts; adjusted leaves out the attended jobs whose incidents are all inherently human. | `attribution.unattendedTrend`                     |
+| Interventions by cause    | Finished controller-run jobs per intervention cause; a job may have several.                                                                                                                  | `unattended.interventions`                        |
+| Time to merge             | Median and P90 of the time from a job being created to its first verified merge, over completed jobs.                                                                                         | `timeToMerge`                                     |
+| Repeat build rate         | Build visits that are neither the first build of their job nor a delivery pass, out of all build visits.                                                                                      | `repeats / visits` of the `build` row of `stages` |
+| Verification wait         | Median and P90 of the time a verification run waited before it started, over the runs that recorded a wait.                                                                                   | `verificationWait`                                |
+| Verification failure rate | Verification runs that failed, out of all verification runs.                                                                                                                                  | `verification.failed / verification.runs`         |
 
 ## Corrective tickets
 
