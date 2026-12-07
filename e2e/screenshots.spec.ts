@@ -90,7 +90,9 @@ for (const scheme of ['light', 'dark'] as const) {
 
       // The Tour, one shot per slide by its address (ticket 0390); the results charts once they
       // have drawn or said why not. At 1440 the navigator is beside every slide, at 800 the strip.
-      await open('#/tour', (p) => expect(p.getByRole('heading', { name: 'Tour' })).toBeVisible());
+      await open('#/tour', (p) =>
+        expect(p.getByRole('heading', { level: 1, name: 'Tour' })).toBeVisible(),
+      );
       const main = page.getByRole('main');
       for (const [i, id] of TOUR_SLIDES.entries()) {
         await page.goto(`/#/tour/${id}`);
