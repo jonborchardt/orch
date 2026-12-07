@@ -136,8 +136,9 @@ Images, video, Markdown, and plain text are sent inline (Markdown as `text/plain
 demonstration of orch for a senior technical audience, presented by the author or explored alone;
 [tour.md](tour.md) is its source document (audience, slide registry, reference snapshot, update
 rules);
-[2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md) and
-[2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md)
+[2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md),
+[2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md) and
+[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md)
 are the decisions behind it. Each slide has its own address: `#/tour` and an unknown id open the first
 slide, every slide change is a history entry, so Back, Forward, a reload, and a link out and back
 all land on the same slide. It moves with Previous and Next, the left and right arrow keys
@@ -160,17 +161,18 @@ in dashboard" hash link, a job's through `jobHref`),
 `SourceNote`, and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
 gate, executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
 unavailable or incomplete evidence), each an icon, a label, and a palette role. It has eleven
-slides: the six of the Why and How groups (ticket 0392) and five carried over from ticket 0348
-under provisional ids, with six static diagrams (the system around the control plane, the
-lifecycle of a full job, what stops a wrong merge by kind of tool, a day with orch, what is kept
-and left out, what is in place and next). Every list item, every box of a diagram, and every chart
-title carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
+slides: the six of the Why and How groups (ticket 0392), one carried over from ticket 0348 under a
+provisional id, and the four of Boundaries and use (ticket 0395), with four static diagrams (the
+system around the control plane, the lifecycle of a full job, what stops a wrong merge by kind of
+tool, what happens when something goes wrong) and one bar chart. Every unordered list item and
+every box of a diagram carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
 technology; no icon package). It is reached from the button on Home, not from a Sections tab. It
 is not about this installation's live state, so the Factory status box and the Installed build
-warning are not rendered on it and the runner poll rests. Help stays. Three slides read `/api`,
-each once, when it is first shown, with GET, never polled: the results slide, and through
-`web/src/tourReads.tsx` the third (`/api/metrics`) and the sixth (`/api/jobs/job-16793858`). A link
-out of a slide goes into the dashboard's own sections, but for one pull request on GitHub.
+warning are not rendered on it and the runner poll rests. Help stays. The Tour reads
+`/api` only through `web/src/tourReads.tsx`, each read once, when a slide that needs it is first
+shown, with GET, never polled: `/api/metrics` for the third slide and `/api/jobs/job-16793858` for
+the sixth and the ninth. A link out of a slide goes into the dashboard's own sections, but for one
+pull request and two links to the repository on GitHub.
 
 The first six slides are the opening of the story:
 
@@ -201,32 +203,30 @@ The seventh, **How it differs from other AI coding tools**, is one diagram and f
 from [landscape.md](landscape.md); it names products only as examples of cloud agents and ranks
 none.
 
-The ninth, **Results so far** (`#/tour/results`, `web/src/Results.tsx`), has two labelled
-regions. **This installation** draws five charts of aggregates, read once when the slide is first
-shown and never polled: `GET /api/metrics` (`metrics` in
-`src/ops/metrics.ts`, what `orch metrics --json` prints; optional `since` and `until` instants
-select jobs finished in `[since, until)`, and an unparsable instant or `since >= until` is a 400)
-once for the whole history and once for each of the last eight UTC weeks (Monday start), plus
-`/api/runs` and `/api/agents`. The charts: the share of finished controller-run jobs merged with no
-person involved, per week (`unattended`); merged tickets by time to merge with the median and
-nearest-rank P90 (`elapsedMs` of `/api/runs` `tickets`, the summed spans of a ticket's jobs, not
-`orch metrics`' creation to merge); each stage's share of stage time (`stages[].totalMs`);
-objections and confirmed catches per reviewer role and model (`byModel.reviewers`, summed over
-the same-as-author and fell-back split, the five pairs with most reviews); and the verification
-failure rate per week with the flagged flaky runs (`verification`). Every chart states its period
-and sample size; below five samples it reads "Not enough data yet", and a week below five is drawn
-as an empty gap, never a rate. Each chart is an SVG image whose description holds every figure
-drawn. Every label has a line and a column to itself: under a weekly chart the counts sit in rows
-named once in the left margin, a date names its month only where the month changes, and a stage's
-bar sits beside its name. `e2e/dashboard.spec.ts` serves a worst case (three-digit counts, a long
-model name) and fails if two labels of a chart touch or one leaves its chart; it runs the same
-label check on the diagrams of the second, fourth, seventh, eighth, and eleventh slides. Under the charts, a
-metric tile counts tickets delivered by a verified merge (`delivered.tickets`; "Not recorded" when
-absent), then an "Open in dashboard: Runs" link to `#/runs`. **Reference installation** shows the
-dated snapshot of the author's installation (`web/src/tour/reference.ts`, commands and definitions
-in [tour.md](tour.md)): its date and source, one tile per figure with its population, window and
-definition, and, under the tiles, an evidence excerpt with the read-only commands that printed them
-and its source. Nothing in it is read from this installation.
+The last four, the **Boundaries and use** group (`web/src/tour/boundaries.tsx`), close it:
+
+- **`guarantees-end`**: what orch enforces, what depends on the environment, and what is not
+  guaranteed, side by side with their treatments, then one line of deliberate product boundaries.
+- **`using-orch`**: what a person does in six numbered steps, five panels for where to look in the
+  dashboard (Tickets and Jobs always linked; the example job's Verification and Findings tabs,
+  ticket 0355 and the job where a person decided only when `/api/jobs/job-16793858` answers), one
+  line on preventable stops, and one diagram of what happens when something goes wrong: each kind
+  of failure is either recovered within its budget or stops for a person, and a decision only a
+  person can make goes straight to the stop.
+- **`delivery-data`**: one region labelled **Reference installation** with the snapshot's date: a
+  bar chart of the reviewer objection rate of Sonnet against Haiku in four roles over the window
+  in which both were drawn (a group under 20 reviews draws no bar), the removal of Sonnet from
+  those pools and Haiku's rate since, the builders' first-pass verification by model, and the
+  snapshot's commands. Then the limits in one line and a five-step A/B flow for trying a new model.
+  Nothing on it is read from this installation.
+- **`what-changes`**: five implications for an engineering leader, where orch is today (the
+  delivered-ticket count labelled as the reference installation's, with its date), the closing
+  line, and links to Jobs, Runs, Agents, and the repository and its landscape analysis on GitHub,
+  those two in a new tab.
+
+`e2e/dashboard.spec.ts` fails if two labels of a drawing touch or one leaves it, on the diagrams of
+the second, fourth, seventh and ninth slides and the chart of the tenth, at 800 and 1440 pixels
+wide.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in

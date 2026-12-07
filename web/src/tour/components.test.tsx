@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { theme } from '../theme.ts';
 import { EvidenceExcerpt } from './EvidenceExcerpt.tsx';
 import { MetricTile, MIN_SAMPLE } from './MetricTile.tsx';
+import { RateChart, MIN_REVIEWS, rateText } from './RateChart.tsx';
 import { REFERENCE } from './reference.ts';
 import { TREATMENTS, Treatment, type TreatmentKind } from './semantics.tsx';
 import { Slide } from './Slide.tsx';
@@ -263,5 +264,34 @@ describe('reference snapshot (ticket 0390 AC12)', () => {
       }
       expect(f.command).toMatch(/^(?:orch metrics|gh pr list|orch job list) /);
     }
+  });
+});
+
+describe('RateChart (ticket 0395 AC4)', () => {
+  it('draws a bar per group of at least 20, and none for a smaller group, with x of n (p%)', () => {
+    show(
+      <RateChart
+        name="Objections"
+        context="Window a to b"
+        noun="reviews"
+        rows={[
+          { label: 'Big', n: 5, of: 20 },
+          { label: 'Small', n: 3, of: 19 },
+        ]}
+      />,
+    );
+    const chart = screen.getByRole('img', { name: 'Objections' });
+    expect(chart).toHaveAccessibleDescription(
+      'Window a to b. Big: 5 of 20 (25.0%); Small: 19 reviews, under 20: no bar.',
+    );
+    expect(
+      [...chart.querySelectorAll('[data-bar]')].map((b) => b.getAttribute('data-bar')),
+    ).toEqual(['Big']);
+    expect(chart.querySelector('[data-bar]')).toHaveAttribute('width', String(0.25 * 440));
+    // The small group shows its count, never a rate.
+    expect(chart.textContent).toContain('19 reviews, under 20: no bar');
+    expect(chart.textContent).not.toContain('3 of 19');
+    expect(MIN_REVIEWS).toBe(20);
+    expect(rateText(3, 151)).toBe('3 of 151 (2.0%)');
   });
 });

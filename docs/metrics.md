@@ -335,8 +335,8 @@ duration), and `failedRun` (a failed `verification_runs` row, timed at `complete
 keeps its own population, every job bucketed by event time with unfinished jobs included, and
 counts failed verification runs from rows, not events. `/api/runs` takes `total`, `completed`,
 `cancelled`, `active`, and `completionRate` from `metrics(store, { repo })`. `GET /api/metrics`
-(optional `since` and `until`, the same `[since, until)` cohort) returns `metrics()` unchanged,
-for the Tour's "Results so far" section.
+(optional `since` and `until`, the same `[since, until)` cohort) returns `metrics()` unchanged;
+the Tour's `already-operating` slide reads it without a window.
 
 ### Headline metrics (dashboard)
 

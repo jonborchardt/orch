@@ -417,7 +417,7 @@ function Authority() {
 // --- What it records ---
 
 /** The one real change behind the "example" links, on the author's installation. */
-const EXAMPLE = {
+export const EXAMPLE = {
   ticket: '#/tickets/355',
   decided: 'job-7dbd59f9',
   pr: 'https://github.com/jonborchardt/orch/pull/281',

@@ -893,7 +893,10 @@ test('a ?choose= link opens that choice to confirm and performs nothing until Co
   expect(await stage()).toBe('approve');
 });
 
-/** The Tour's slides in order: the six of ticket 0392, then the five carried over from ticket 0348. */
+/**
+ * The Tour's slides in order: the six of ticket 0392, the one carried over from ticket 0348, then
+ * the four of Boundaries and use (ticket 0395).
+ */
 const TOUR_SLIDES = [
   'beyond-coding',
   'what-orch-is',
@@ -902,86 +905,18 @@ const TOUR_SLIDES = [
   'more-than-a-prompt',
   'what-it-records',
   'differs',
-  'day-to-day',
-  'results',
-  'non-goals',
-  'next',
+  'guarantees-end',
+  'using-orch',
+  'delivery-data',
+  'what-changes',
 ];
 
-// Tour (ticket 0360): the charts of "Results so far" over a worst case served in place of the
-// seeded store: three-digit counts beside weeks under the minimum, a 30-character model name.
+// Tour (tickets 0360, 0395): every slide fits the width, and no label of a drawing (the four
+// diagrams and the delivery-data chart) collides with another or leaves it.
 for (const width of [800, 1440]) {
-  test(`tour at ${String(width)}px: no section overflows, no chart label collides or is clipped`, async ({
+  test(`tour at ${String(width)}px: no section overflows, no drawing label collides or is clipped`, async ({
     page,
   }) => {
-    const HOUR_MS = 3_600_000;
-    const WEEK_MS = 7 * 24 * HOUR_MS;
-    const week = (n: number, of: number, failed: number, runs: number, flaky: number) => ({
-      unattended: { n, of, rate: of === 0 ? null : n / of, interventions: {} },
-      verification: { runs, failed, flaky: { byRule: flaky ? { rerun: flaky } : {} } },
-      stages: [],
-    });
-    const weeks = [
-      week(123, 456, 321, 987, 123),
-      week(2, 3, 1, 4, 1), // under the minimum
-      week(100, 100, 100, 100, 100),
-      week(999, 999, 0, 999, 0),
-    ];
-    await page.route('**/api/metrics**', (route) => {
-      const since = new URL(route.request().url()).searchParams.get('since');
-      return route.fulfill({
-        json:
-          since === null
-            ? {
-                ...week(456, 789, 123, 999, 100),
-                stages: ['spec', 'build', 'simplify', 'review', 'approve', 'pr', 'ci'].map(
-                  (stage, i) => ({
-                    stage,
-                    totalMs: (i === 1 ? 100 : 1) * HOUR_MS,
-                    perVisit: { medianMs: null, p90Ms: null, n: 100, of: 120 },
-                  }),
-                ),
-              }
-            : weeks[Math.floor(Date.parse(since) / WEEK_MS) % weeks.length],
-      });
-    });
-    // A hundred tickets in each of the seven bins.
-    const minutes = [20, 45, 90, 180, 300, 600, 1800];
-    await page.route('**/api/runs**', (route) =>
-      route.fulfill({
-        json: {
-          tickets: Array.from({ length: 700 }, (_, i) => ({
-            elapsedMs: (minutes[i % minutes.length] ?? 0) * 60_000,
-          })),
-        },
-      }),
-    );
-    const model = 'claude-opus-4-20260101-preview';
-    expect(model).toHaveLength(30);
-    await page.route('**/api/agents**', (route) =>
-      route.fulfill({
-        json: {
-          byModel: {
-            reviewers: [
-              'security',
-              'correctness',
-              'code-quality',
-              'ui-design',
-              'ux',
-              'accessibility',
-            ].map((role, i) => ({
-              role,
-              model,
-              reviews: 999 - i,
-              // One pair with the longest bar, one with next to none.
-              objections: i === 0 ? 999 : 100 + i,
-              realCatches: i === 1 ? 999 : 100 + i,
-            })),
-          },
-        },
-      }),
-    );
-
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/#/tour');
     const main = page.getByRole('main');
@@ -1018,29 +953,19 @@ for (const width of [800, 1440]) {
       const section = i + 1;
       await page.goto(`/#/tour/${id}`);
       await expect(status).toContainText(`${String(section)} of 11`);
-      if (section === 9) {
-        await expect(main.getByRole('heading', { level: 2, name: 'Results so far' })).toBeVisible();
-        await expect(main.getByRole('img')).toHaveCount(5);
-      }
       expect(
         await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
         `section ${String(section)} fits the width`,
       ).toBe(true);
-      // The system and the lifecycle (ticket 0392), then How it differs, Day to day, and What is
-      // next (ticket 0389): their diagrams' labels.
-      if ([2, 4, 7, 8, 11].includes(section)) {
+      // The system and the lifecycle (ticket 0392), How it differs (ticket 0389), and the
+      // failures of using-orch (ticket 0395): their diagrams' labels.
+      if ([2, 4, 7, 9].includes(section)) {
         await checkLabels(main.getByRole('img'), 10);
       }
-      if (section === 9) {
-        for (const chart of await main.getByRole('img').all()) await checkLabels(chart, 14);
-        // Opt-in, as e2e/screenshots.spec.ts: the worst case as drawn, for a person to read.
-        const shots = process.env['ORCH_SCREENSHOT_DIR'];
-        if (shots) {
-          await page.screenshot({
-            path: `${shots}/tour-results-worst-case-${String(width)}.png`,
-            fullPage: true,
-          });
-        }
+      // The objection-rate chart of delivery-data: a name and a figure per bar.
+      if (section === 10) {
+        await expect(main.getByRole('img')).toHaveCount(1);
+        await checkLabels(main.getByRole('img'), 4);
       }
     }
   });
@@ -1182,12 +1107,12 @@ test('tour: presentation mode hides the app bar and shows the strip; Exit and Es
   const nav = page.getByRole('navigation', { name: 'Tour slides' });
   await expect(nav).toBeVisible();
   await expect(main.getByRole('button', { name: 'Slides' })).toHaveCount(0);
-  await nav.getByRole('link', { name: '9. Results so far' }).click();
-  await expect(heading).toHaveText('Results so far');
+  await nav.getByRole('link', { name: /^9\. You write tickets and handle exceptions/ }).click();
+  await expect(heading).toHaveText(/^You write tickets and handle exceptions/);
   await expect(page.getByRole('banner')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('banner')).toBeVisible();
-  await expect(page).toHaveURL(/#\/tour\/results$/);
+  await expect(page).toHaveURL(/#\/tour\/using-orch$/);
   await main.getByRole('button', { name: 'Present' }).click();
   await expect(page.getByRole('banner')).toHaveCount(0);
   await main.getByRole('button', { name: 'Exit presentation' }).click();
@@ -1231,24 +1156,61 @@ for (const [mode, width] of [
     for (const [i, id] of TOUR_SLIDES.entries()) {
       await page.goto(`/#/tour/${id}`);
       await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 11`);
-      if (id === 'results') {
-        await expect(main.getByText('Tickets delivered by a verified merge')).toBeVisible();
-      }
       if (mode === 'presenting') await expect(page.getByRole('banner')).toHaveCount(0);
       expect(await main.locator(EXPANDABLE).count(), id).toBe(0);
     }
   });
 }
 
-test('tour: Back from Open in dashboard returns to the same slide (AC7)', async ({ page }) => {
-  await page.goto('/#/tour/results');
+test('tour: Back from a link into the dashboard returns to the same slide (AC7)', async ({
+  page,
+}) => {
+  await page.goto('/#/tour/what-changes');
   const main = page.getByRole('main');
-  await main.getByRole('link', { name: /^Open in dashboard/ }).click();
+  await main.getByRole('link', { name: 'Runs', exact: true }).click();
   await expect(page).toHaveURL(/#\/runs$/);
   await expect(
     page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Runs' }),
   ).toHaveAttribute('aria-current', 'page');
   await page.goBack();
-  await expect(page).toHaveURL(/#\/tour\/results$/);
-  await expect(main.getByRole('heading', { level: 2, name: 'Results so far' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/tour\/what-changes$/);
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText(
+    /^As implementation gets cheaper/,
+  );
+});
+
+// Boundaries and use (ticket 0395): the four slides through the navigator, in order, each with
+// what it is for; the example links of using-orch are absent here (the example job is a 404).
+test('tour: the Boundaries and use slides open from the navigator', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/#/tour/differs');
+  const main = page.getByRole('main');
+  const nav = page.getByRole('navigation', { name: 'Tour slides' });
+  const heading = main.getByRole('heading', { level: 2 });
+  const read = page.waitForResponse((r) => r.url().endsWith('/api/jobs/job-16793858'));
+  const slides: [n: number, id: string, headline: RegExp][] = [
+    [8, 'guarantees-end', /^orch enforces the process/],
+    [9, 'using-orch', /^You write tickets and handle exceptions/],
+    [10, 'delivery-data', /^Recording who did what/],
+    [11, 'what-changes', /^As implementation gets cheaper/],
+  ];
+  for (const [n, id, headline] of slides) {
+    await nav.getByRole('link', { name: new RegExp(`^${String(n)}\\. `) }).click();
+    await expect(page).toHaveURL(new RegExp(`#/tour/${id}$`));
+    await expect(heading).toHaveText(headline);
+    await expect(main.getByRole('status').first()).toContainText(`${String(n)} of 11`);
+  }
+  await expect(main.getByRole('region', { name: 'This installation' })).toHaveCount(0);
+  await page.goto('/#/tour/delivery-data');
+  await expect(main.getByRole('region', { name: 'Reference installation' })).toBeVisible();
+  await expect(main.getByRole('img', { name: /^Reviewer objection rate/ })).toBeVisible();
+  // using-orch read the example job once, when the navigator first opened it.
+  expect((await read).status()).toBe(404);
+  await page.goto('/#/tour/using-orch');
+  await expect(main.locator('section a')).toHaveCount(2);
+  await page.goto('/#/tour/what-changes');
+  for (const a of await main.locator('section a[target="_blank"]').all()) {
+    await expect(a).toHaveAttribute('rel', 'noopener');
+  }
+  await expect(main.locator('section a[target="_blank"]')).toHaveCount(2);
 });
