@@ -270,7 +270,7 @@ const STEP_COLUMNS = ['Step', 'Produces', 'By', 'orch requires before progress']
 
 function Steps() {
   return (
-    <Grid name="What each step produces and requires" columns={STEP_COLUMNS}>
+    <Grid name="What each step produces and requires" columns={STEP_COLUMNS} whole="Step">
       {STEPS.map(([name, ...cells]) => (
         <TableRow key={name}>
           <TableCell component="th" scope="row">
@@ -377,7 +377,7 @@ function Authority() {
 // --- What it records ---
 
 /** The one real change behind the "example" links, on the author's installation. */
-const EXAMPLE = {
+export const EXAMPLE = {
   ticket: '#/tickets/355',
   decided: 'job-7dbd59f9',
   pr: 'https://github.com/jonborchardt/orch/pull/281',

@@ -1,10 +1,8 @@
 /**
  * The Tour's slides in order, by group (ticket 0390). Each slide has its own address,
- * `#/tour/<id>`. The Why and How groups hold their registry slides (ticket 0392), and so does the
- * Landscape group (ticket 0394); the slides carried over from ticket 0348 in the last group keep
- * provisional ids until the ticket of the redesign series adds the slides of `REGISTRY` to its
- * module and removes the carried-over slides they supersede. `docs/tour.md` holds the registry
- * with its questions.
+ * `#/tour/<id>`. Every group holds its registry slides: Why and How (ticket 0392), Landscape
+ * (ticket 0394) and Boundaries and use (ticket 0395), so `SLIDES` and `REGISTRY` list the same
+ * ids. `docs/tour.md` holds the registry with its questions.
  */
 import type { ReactNode } from 'react';
 

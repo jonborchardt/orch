@@ -1,10 +1,10 @@
 /**
- * The Tour's two reads beyond `Results.tsx` (ticket 0392, decision
- * 2026-12-06-tour-opening-reads-and-links): `GET /api/metrics` for the live box of the
- * `already-operating` slide, and `GET /api/jobs/<EXAMPLE_JOB>` for the "example" links of
- * `what-it-records`. Each is read once, when its slide is first shown, and never again: the
- * answers live in `TourReads`, which the shell mounts for as long as the Tour is open. No poll,
- * no write.
+ * The Tour's only reads (tickets 0392 and 0395, decisions
+ * 2026-12-06-tour-opening-reads-and-links and 2026-12-07-tour-boundaries-and-use):
+ * `GET /api/metrics` for the live box of the `already-operating` slide, and
+ * `GET /api/jobs/<EXAMPLE_JOB>` for the "example" links of `what-it-records` and `using-orch`.
+ * Each is read once, when a slide that needs it is first shown, and never again: the answers live
+ * in `TourReads`, which the shell mounts for as long as the Tour is open. No poll, no write.
  */
 import {
   createContext,
@@ -19,11 +19,11 @@ import {
 import type { Metrics } from '../../src/server/types.ts';
 import { errorText, fetchDetail, fetchMetrics } from './api.ts';
 
-/** The one real change the "example" links of `what-it-records` point at. */
+/** The one real change the "example" links of `what-it-records` and `using-orch` point at. */
 export const EXAMPLE_JOB = 'job-16793858';
 
 const READS = {
-  /** A reply missing a field reads as no data, as on the results slide. */
+  /** A reply missing a field reads as no data. */
   metrics: (): Promise<Partial<Metrics>> => fetchMetrics(),
   /** Only whether this installation has the job: true when the read answers. */
   job: (): Promise<boolean> => fetchDetail(EXAMPLE_JOB).then(() => true),

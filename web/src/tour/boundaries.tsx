@@ -1,286 +1,548 @@
 /**
- * The Boundaries and use group: the slides carried over from ticket 0348 until ticket 0390's
- * series replaces them. The results slide's body is `Results`, which the shell keeps mounted so
- * that it reads only once.
+ * The Boundaries and use group (ticket 0395): where orch's guarantees end, what a person does day
+ * to day, what the recorded draws let you learn about models, and what changes for an engineering
+ * leader. Every figure is the reference installation's, from `MODELS` and `REFERENCE`, labelled
+ * with its date; nothing here reads this installation but `useExampleJob`, which decides whether
+ * the "example" links into the author's own jobs are shown.
  */
-import { RESULTS_TITLE } from '../Results.tsx';
+import { Box, Link, Stack, Typography } from '@mui/material';
+import { type ReactNode, useId } from 'react';
+
+import { jobHref } from '../tabs.ts';
 import type { IconName } from '../tourIcons.tsx';
+import { EXAMPLE_JOB, useExampleJob } from '../tourReads.tsx';
 import {
-  across,
   Card,
-  Cards,
-  Chain,
+  Columns,
   Diagram,
+  Flow,
+  Label,
   Lead,
   Line,
+  Panel,
   Point,
   Points,
   said,
-  STEP,
-  TALL,
   type BoxSpec,
 } from './diagram.tsx';
+import { EvidenceExcerpt } from './EvidenceExcerpt.tsx';
+import { EXAMPLE } from './how.tsx';
+import { RateChart } from './RateChart.tsx';
+import { MODELS, REFERENCE } from './reference.ts';
+import { Treatment, type TreatmentKind } from './semantics.tsx';
 import type { TourSlide } from './slides.ts';
 
-// --- Day to day ---
-
-const DAY: BoxSpec[] = [
-  ...across({ x: STEP.x, y: 5, w: STEP.w, h: TALL, pitch: STEP.pitch }, [
-    { icon: 'list', title: 'File tickets', lines: ['a title and criteria,', 'one local queue'] },
-    { icon: 'terminal', title: 'orch start', lines: ['the controller works', 'the queue'] },
-    { icon: 'monitor', title: 'Dashboard', lines: ['the queue, each stage,', 'its evidence'] },
-  ]),
-  // As tall as the drawing: a stop's brief and answers, and evidence to accept.
-  {
-    x: STEP.x + 3 * STEP.pitch,
-    y: 5,
-    w: STEP.w,
-    h: 120,
-    icon: 'bell',
-    title: 'Needs you',
-    lines: ['a stop: a brief,', 'one-click answers;', 'evidence to accept', 'before it merges'],
-    dashed: true,
-  },
-];
-const REST: BoxSpec = {
-  x: STEP.x,
-  y: 95,
-  w: 2 * STEP.pitch + STEP.w,
-  h: 30,
-  icon: 'arrow',
-  lines: ['Everything else proceeds without you'],
-};
-
-function Day() {
+/** A numbered flow of steps; a person's decision is drawn with the `humanDecision` treatment. */
+function Steps({ name, steps }: { name: string; steps: (ReactNode | { decision: string })[] }) {
   return (
-    <Diagram
-      name="A day with orch"
-      desc={`${DAY.map(said).join(', then ')}. ${said(REST)}.`}
-      height={130}
+    <Box
+      component="ol"
+      aria-label={name}
+      sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, listStyle: 'none', p: 0, my: 2 }}
     >
-      <Chain boxes={DAY} />
-      <Card {...REST} />
-    </Diagram>
+      {steps.map((step, i) => {
+        const n = String(i + 1);
+        return (
+          <Box component="li" key={n} data-step={n} sx={{ display: 'flex', alignItems: 'center' }}>
+            {step !== null && typeof step === 'object' && 'decision' in step ? (
+              <Treatment kind="humanDecision" label={`${n}. ${step.decision}`} />
+            ) : (
+              <Typography
+                component="span"
+                sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: 1.5, py: 0.5 }}
+              >
+                {n}. {step}
+              </Typography>
+            )}
+          </Box>
+        );
+      })}
+    </Box>
   );
 }
 
-// --- The boundary ---
-
-const NON_GOALS: [label: string, icon: IconName][] = [
-  ['Uncoordinated parallelism', 'parallel'],
-  ['Live steering', 'chat'],
-  ['Cloud or daemon', 'cloud'],
-  ['Team sync', 'people'],
-  ['More AI-judged reviewers', 'sparkle'],
-  ['Gate-skipping flags', 'flag'],
-];
-const KEPT: [label: string, icon: IconName][] = [
-  ['One person', 'person'],
-  ['One machine', 'laptop'],
-  ['Every gate, every time', 'lock'],
-];
-const KEPT_HEAD: BoxSpec = { x: 5, y: 5, w: 250, h: 30, icon: 'checkCircle', title: 'Kept' };
-const OUT_HEAD: BoxSpec = {
-  x: 285,
-  y: 5,
-  w: 510,
-  h: 30,
-  icon: 'ban',
-  title: 'Left out on purpose',
-};
-/** Rows under the two headings: one column of what is kept, two of what is left out. */
-const BOUNDARY: BoxSpec[] = [
-  ...KEPT.map(([label, icon], i) => ({
-    x: 5,
-    y: 45 + i * 35,
-    w: 250,
-    h: 28,
-    icon,
-    lines: [label],
-  })),
-  ...NON_GOALS.map(([label, icon], i) => ({
-    x: 285 + (i % 2) * 260,
-    y: 45 + Math.floor(i / 2) * 35,
-    w: 250,
-    h: 28,
-    icon,
-    lines: [label],
-  })),
-];
-
-function Boundary() {
-  const list = (items: [string, IconName][]) => items.map(([label]) => label).join(', ');
+/** A heading of the slide's prose, under the headline. */
+function Heading({ id, children }: { id?: string; children: ReactNode }) {
   return (
-    <Diagram
-      name="What orch keeps, and what it leaves out"
-      desc={`${said(KEPT_HEAD)}: ${list(KEPT)}. ${said(OUT_HEAD)}: ${list(NON_GOALS)}.`}
-      height={148}
-    >
-      <Line from={[270, 5]} to={[270, 143]} />
-      <Cards boxes={[KEPT_HEAD, OUT_HEAD, ...BOUNDARY]} />
-    </Diagram>
+    <Typography id={id} variant="h5" component="h3" sx={{ mt: 3, mb: 1 }}>
+      {children}
+    </Typography>
   );
 }
 
-// --- What is next ---
+// --- Where guarantees end ---
 
-const NEXT_ROW = { x: 5, w: 250, h: TALL, pitch: 270 };
-const IN_PLACE = across({ ...NEXT_ROW, y: 5 }, [
+const GUARANTEES: {
+  who: string;
+  kind: TreatmentKind;
+  items: [text: ReactNode, icon: IconName][];
+}[] = [
   {
-    icon: 'bars',
-    title: 'Measured: CI overlap',
-    lines: ['off by default because', 'quality fell (provisional)'],
+    who: 'Enforced by orch',
+    kind: 'codeGate',
+    items: [
+      ['legal progression', 'arrow'],
+      ['required registered evidence', 'receipt'],
+      ['verification validity', 'check'],
+      ['recorded review and approval conditions', 'magnifier'],
+      ['delivery eligibility', 'pullRequest'],
+      ["exact-head merges on orch's merge path", 'merge'],
+      ['a recorded merge confirmation and tree comparison', 'commit'],
+    ],
   },
-  { icon: 'ban', title: 'Rejected', lines: ['two builders at once'] },
   {
-    icon: 'doc',
-    title: 'Written and reviewed',
-    lines: ['the definition of finished,', 'eight dimensions'],
+    who: 'Depends on the environment',
+    kind: 'inferred',
+    items: [
+      ['test-suite quality and coverage', 'terminal'],
+      ['GitHub configuration and required checks', 'sliders'],
+      ['branch protection', 'shield'],
+      ['external service availability', 'cloud'],
+      ["the local machine's integrity", 'laptop'],
+      ["the repository's verification policy", 'doc'],
+    ],
   },
-]);
-const NEXT_STEPS = across({ ...NEXT_ROW, y: 13 + TALL }, [
-  { icon: 'loop', title: 'Next: learn', lines: ['each stop to a cause,', 'then corrective work'] },
-  { icon: 'clock', title: 'Next: measure', lines: ['queue liveness,', 'recovery cost'] },
-  { icon: 'branch', title: 'Next: onboard', lines: ['a second repository', 'from the docs alone'] },
-]);
-const ALWAYS: BoxSpec = {
+  {
+    who: 'Not guaranteed',
+    kind: 'blocking',
+    items: [
+      ['absence of defects', 'target'],
+      ['every agent judgment or review being right', 'sparkle'],
+      ['full filesystem confinement', 'layers'],
+      ['cryptographic audit integrity', 'lock'],
+      ['hidden model reasoning', 'question'],
+      ['full preservation of superseded artifacts', 'database'],
+      ['preventing actions outside orch, such as a person merging directly on GitHub', 'person'],
+      [
+        <>
+          preventing every merge race without GitHub&apos;s up-to-date rule (<code>detected</code>{' '}
+          against <code>prevented</code>)
+        </>,
+        'parallel',
+      ],
+    ],
+  },
+];
+
+function Guarantees() {
+  return (
+    <Columns count={GUARANTEES.length}>
+      {GUARANTEES.map((g) => (
+        <Box key={g.who} component="section" aria-label={g.who}>
+          <Box sx={{ mb: 1 }}>
+            <Treatment kind={g.kind} label={g.who} />
+          </Box>
+          <Points dense>
+            {g.items.map(([text, icon]) => (
+              <Point key={icon} icon={icon}>
+                {text}
+              </Point>
+            ))}
+          </Points>
+        </Box>
+      ))}
+    </Columns>
+  );
+}
+
+// --- Using orch ---
+
+/** A kind of failure of docs/operations.md, in its row of the left column. */
+const kind = (row: number, text: string, icon: BoxSpec['icon']): BoxSpec => ({
   x: 5,
-  y: 21 + 2 * TALL,
-  w: 790,
-  h: 30,
-  icon: 'lock',
-  lines: ['Always: the fit test, and every gate kept'],
+  y: 5 + row * 42,
+  w: 380,
+  h: 34,
+  icon,
+  lines: [text],
+  small: true,
+});
+/** The kinds retried within a budget. */
+const RETRIED: BoxSpec[] = [
+  kind(0, 'Review rejects the round', 'magnifier'),
+  kind(1, 'CI fails', 'bolt'),
+  kind(2, 'PR conflicts at merge', 'merge'),
+  kind(3, 'Claude exits without moving the job', 'sparkle'),
+  kind(4, 'CI pending, GitHub unreadable, merge waiting', 'hourglass'),
+  kind(5, 'Controller interrupted', 'terminal'),
+];
+/** The one kind that goes straight to a person. */
+const DECISION = kind(6, 'A decision only a person can make', 'question');
+const BUDGET: BoxSpec = {
+  x: 430,
+  y: 99,
+  w: 150,
+  h: 56,
+  icon: 'loop',
+  lines: ['Recovered', 'within budget?'],
+  small: true,
 };
+const CONTINUES: BoxSpec = {
+  x: 615,
+  y: 35,
+  w: 180,
+  h: 56,
+  icon: 'checkCircle',
+  lines: ['The factory', 'continues'],
+  small: true,
+  treatment: 'passing',
+};
+const STOPS: BoxSpec = {
+  x: 615,
+  y: 200,
+  w: 180,
+  h: 86,
+  icon: 'person',
+  lines: ['The ticket stops;', 'a person decides'],
+  small: true,
+  dashed: true,
+  treatment: 'humanDecision',
+};
+const mid = (b: BoxSpec) => b.y + b.h / 2;
+/** The vertical line the retried kinds join before their one arrow into the budget check. */
+const BUS = { x: 405, top: 22, bottom: 232 };
 
-function Next() {
+function Failures() {
   return (
     <Diagram
-      name="What is in place, and what is next"
+      name="What happens when something goes wrong"
       desc={
-        `In place: ${IN_PLACE.map(said).join('; ')}. ` +
-        `${NEXT_STEPS.map(said).join('; ')}. ${said(ALWAYS)}.`
+        `Kinds of failure, each retried within its budget: ${RETRIED.map(said).join('; ')}. ` +
+        `Then: ${said(BUDGET)} Yes: recovered within budget, so the factory continues ` +
+        `(${said(CONTINUES)}). No: the ticket stops, so a person decides (${said(STOPS)}). ` +
+        `${said(DECISION)}: straight to the stop.`
       }
-      height={ALWAYS.y + ALWAYS.h + 5}
+      height={296}
     >
-      <Cards boxes={[...IN_PLACE, ...NEXT_STEPS, ALWAYS]} />
+      {RETRIED.map((b) => (
+        <Line key={said(b)} from={[b.x + b.w, mid(b)]} to={[BUS.x, mid(b)]} />
+      ))}
+      <Line from={[BUS.x, BUS.top]} to={[BUS.x, BUS.bottom]} />
+      <Flow
+        points={[
+          [BUS.x, mid(BUDGET)],
+          [BUDGET.x, mid(BUDGET)],
+        ]}
+      />
+      <Flow
+        points={[
+          [BUDGET.x + BUDGET.w, mid(BUDGET)],
+          [598, mid(BUDGET)],
+          [598, mid(CONTINUES)],
+          [CONTINUES.x, mid(CONTINUES)],
+        ]}
+      />
+      <Flow
+        points={[
+          [598, mid(BUDGET)],
+          [598, 230],
+          [STOPS.x, 230],
+        ]}
+        dashed
+        tone="warning"
+      />
+      <Flow
+        points={[
+          [DECISION.x + DECISION.w, mid(DECISION)],
+          [STOPS.x, mid(DECISION)],
+        ]}
+        dashed
+        tone="warning"
+      />
+      <Label x={604} y={104} lines={['Yes']} />
+      <Label x={604} y={150} lines={['No']} />
+      {[...RETRIED, DECISION, BUDGET, CONTINUES, STOPS].map((b) => (
+        <Card key={said(b)} {...b} />
+      ))}
     </Diagram>
+  );
+}
+
+const PANELS: {
+  name: string;
+  where: string;
+  links: [text: string, href: string, example: boolean][];
+}[] = [
+  {
+    name: 'Ready backlog',
+    where: 'Tickets page: ordered by dependencies, rank and priority',
+    links: [['Tickets', '#/tickets', false]],
+  },
+  {
+    name: 'Current job progress',
+    where: 'Jobs page: stage timeline, live session',
+    links: [['Jobs', '#/jobs', false]],
+  },
+  {
+    name: 'Review / verification artifact',
+    where: 'Reviews and Verification tabs on a job',
+    links: [
+      ['example: verification', jobHref(EXAMPLE_JOB, 'Verification'), true],
+      ['example: findings', jobHref(EXAMPLE_JOB, 'Findings'), true],
+    ],
+  },
+  {
+    name: 'Merge receipt',
+    where: 'The ticket page and the PR body',
+    links: [['example: a merged ticket', EXAMPLE.ticket, true]],
+  },
+  {
+    name: 'Escalation brief',
+    where: 'The reason, plus one-click answers that are existing operations',
+    links: [['example: a decision', jobHref(EXAMPLE.decided, 'Events'), true]],
+  },
+];
+
+function Using() {
+  // The example links point at the author's own jobs: shown only where this installation has them.
+  const here = useExampleJob();
+  return (
+    <>
+      <Steps
+        name="What a person does"
+        steps={[
+          'Define intended work',
+          'File tickets with acceptance criteria',
+          <code key="start">orch start</code>,
+          'Watch if you like',
+          { decision: 'Resolve exceptions' },
+          'Inspect delivered changes and their evidence',
+        ]}
+      />
+      <Columns count={PANELS.length}>
+        {PANELS.map((p) => (
+          <Panel key={p.name}>
+            <Typography variant="h6" component="h3">
+              {p.name}
+            </Typography>
+            <Typography>{p.where}</Typography>
+            {p.links
+              .filter(([, , example]) => here || !example)
+              .map(([text, href]) => (
+                <Link key={href} href={href} sx={{ display: 'block', mt: 1 }}>
+                  {text}
+                </Link>
+              ))}
+          </Panel>
+        ))}
+      </Columns>
+      <Typography sx={{ my: 2 }} data-line="stops">
+        Not every stop is a real decision. orch still hits preventable operational stops, and most
+        past stops haven&apos;t been attributed to a cause yet.
+      </Typography>
+      <Failures />
+    </>
+  );
+}
+
+// --- Delivery data ---
+
+const [SONNET, HAIKU] = MODELS.reviewers;
+const [OPUS, FABLE] = MODELS.builders;
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
+const ROLES = MODELS.roles.join(', ');
+const WINDOW = `${MODELS.window.from} to ${MODELS.window.to}`;
+
+const COMMANDS = [
+  `Taken ${MODELS.takenAt} with these read-only commands:`,
+  '',
+  '```',
+  ...MODELS.commands,
+  '```',
+].join('\n');
+
+function DeliveryData() {
+  const id = useId();
+  return (
+    <>
+      <Typography sx={{ my: 2 }} data-line="compared">
+        What can be compared, per role and model: objection rates, blocking findings, revisions,
+        finding dispositions, review duration, delivery time, rework, corrective tickets and
+        interventions.
+      </Typography>
+      <Box
+        component="section"
+        aria-labelledby={id}
+        data-reference
+        sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2, my: 2 }}
+      >
+        <Typography id={id} variant="h6" component="h3">
+          Reference installation
+        </Typography>
+        <Typography color="text.secondary">
+          Not this installation: the author&apos;s own, in a snapshot taken {MODELS.takenAt}.
+        </Typography>
+        <Heading>Reviewer objection rate, both models in the pool</Heading>
+        <Typography>
+          Window: {WINDOW}, the span in which these roles&apos; reviews carry both models. Roles:{' '}
+          {ROLES}. Objections out of reviews.
+        </Typography>
+        <RateChart
+          name="Reviewer objection rate, both models in the pool"
+          context={`Window ${WINDOW}. Roles: ${ROLES}. Objections of reviews (percent)`}
+          noun="reviews"
+          rows={MODELS.reviewers.map((r) => ({ label: r.model, n: r.objections, of: r.reviews }))}
+        />
+        <Typography sx={{ my: 1 }} data-line="removed">
+          A person removed {SONNET.model} from those four pools (between its last draw,{' '}
+          {MODELS.removed.lastDraw}, and the next draw, {MODELS.removed.nextDraw}). The draws show
+          the change; no ticket records it. Since then, {HAIKU.model} alone has objected in{' '}
+          {MODELS.haikuSince.objections} of {MODELS.haikuSince.reviews} reviews (
+          {percent(MODELS.haikuSince.objections / MODELS.haikuSince.reviews)}), from{' '}
+          {MODELS.removed.lastDraw} to {MODELS.takenAt}.
+        </Typography>
+        <Typography sx={{ my: 1 }} data-line="builders">
+          Builders, {OPUS.model} against {FABLE.model}: first-pass verification{' '}
+          {percent(OPUS.firstPass)} of {OPUS.model}&apos;s {OPUS.jobs} jobs against{' '}
+          {percent(FABLE.firstPass)} of {FABLE.model}&apos;s {FABLE.jobs}, counting the jobs with a
+          finished verification run, whole record to {MODELS.takenAt}.{' '}
+          <strong>No change made.</strong>
+        </Typography>
+        <EvidenceExcerpt
+          excerpt={COMMANDS}
+          source="docs/tour.md, Model comparison; web/src/tour/reference.ts"
+        />
+      </Box>
+      <Typography sx={{ my: 2 }} data-line="limits">
+        This is evidence, not proof. An objection rate doesn&apos;t show which reviewer is right,
+        only that Sonnet passed nearly everything. orch never changes its own models: it draws and
+        records, and a person decides.
+      </Typography>
+      <Heading>Trying a new model is an A/B test on real work</Heading>
+      <Steps
+        name="Trying a new model"
+        steps={[
+          "Add the new model to a role's pool, beside the current one",
+          'Each job draws one at random, and the draw is recorded',
+          'Both work the same queue on the same days',
+          'Compare their outcomes',
+          { decision: 'Keep the better one, drop the worse' },
+        ]}
+      />
+      <Typography data-line="ab">
+        When a new model comes out, you don&apos;t have to take its benchmarks on trust. Put it in
+        the pool beside the model you use now and let it do real tickets. For reviewers, the Agents
+        page compares objections, findings the builder actually fixed, and problems that got past
+        them. For builders, it compares first-pass verification, review rounds, CI repairs and
+        escalations. It flags a difference only in reviewer objection rates, once each model has at
+        least 20 reviews and the difference is statistically clear (|z| ≥ 1.96); builder outcomes
+        are shown side by side for a person to read. Then a person keeps the better one: that is how
+        Sonnet came out of the reviewer pools. Repeating this with each new release keeps the
+        factory on the models that work best on your code, and the draws show when each change was
+        made.
+      </Typography>
+    </>
+  );
+}
+
+// --- What changes ---
+
+const IMPLICATIONS: [text: string, icon: IconName][] = [
+  ['Coding capacity and delivery capacity are different things.', 'scale'],
+  ['Work done without continuous supervision needs explicit mechanisms for confidence.', 'lock'],
+  ['Agent judgment is useful without being the sole authority.', 'sparkle'],
+  ['Traceability lets you learn which models, workflows and assurance mechanisms help.', 'receipt'],
+  [
+    'Human attention can go to intent, architecture, exceptions and ambiguous trade-offs.',
+    'person',
+  ],
+];
+
+/** Verified tickets delivered: the first reference figure. */
+const DELIVERED = REFERENCE.figures[0]?.value ?? 0;
+
+const EXPLORE: [text: string, href: string][] = [
+  ['Jobs', '#/jobs'],
+  ['Runs', '#/runs'],
+  ['Agents', '#/agents'],
+  ['Repository and docs on GitHub', 'https://github.com/jonborchardt/orch'],
+  ['Landscape analysis', 'https://github.com/jonborchardt/orch/blob/main/docs/landscape.md'],
+];
+
+function WhatChanges() {
+  return (
+    <>
+      <Points>
+        {IMPLICATIONS.map(([text, icon]) => (
+          <Point key={icon} icon={icon}>
+            {text}
+          </Point>
+        ))}
+      </Points>
+      <Heading>Where orch is today</Heading>
+      <Points dense>
+        <Point icon="bars">
+          Substantial real delivery history: {DELIVERED.toLocaleString()} tickets delivered by a
+          verified merge over its whole record (reference installation, snapshot {REFERENCE.takenAt}
+          ).
+        </Point>
+        <Point icon="layers">An implemented control plane.</Point>
+        <Point icon="shield">Explicit assurance mechanisms.</Point>
+        <Point icon="bell">Ongoing work to reduce unnecessary interruptions.</Point>
+        <Point icon="people">Broader repository and developer adoption still to be shown.</Point>
+      </Points>
+      <Lead>
+        <strong>Autonomous delivery does not have to mean unaccountable delivery.</strong>
+      </Lead>
+      <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        <Typography component="span">Explore:</Typography>
+        {EXPLORE.map(([text, href]) =>
+          href.startsWith('#') ? (
+            <Link key={href} href={href}>
+              {text}
+            </Link>
+          ) : (
+            <Link
+              key={href}
+              href={href}
+              target="_blank"
+              rel="noopener"
+              aria-label={`${text} (opens in a new tab)`}
+            >
+              {text}
+            </Link>
+          ),
+        )}
+      </Stack>
+    </>
   );
 }
 
 export const BOUNDARIES: TourSlide[] = [
   {
-    id: 'day-to-day',
-    title: 'Day to day',
+    id: 'guarantees-end',
+    title: 'orch enforces the process. Correctness still rests on your tests and your environment.',
     body: (
       <>
-        <Day />
-        <Points>
-          <Point icon="list">
-            File tickets: a title and acceptance criteria, into one local queue.
-          </Point>
-          <Point icon="terminal">
-            Run orch start in a terminal. The controller takes the next ready ticket, runs it
-            through every stage, and moves on to the next.
-          </Point>
-          <Point icon="monitor">
-            Open the dashboard to see the queue, each job&apos;s stage, and its evidence.
-          </Point>
-          <Point icon="bell">
-            Answer the &quot;needs you&quot; items on Home: a decision the work stopped for, or a
-            merge left to a person. A stop comes with a brief and one-click answers. A ticket can
-            also ask a person to accept evidence before it merges: a screenshot, video, document or
-            question.
-          </Point>
-          <Point icon="arrow">Everything else proceeds without you.</Point>
-        </Points>
-      </>
-    ),
-  },
-  { id: 'results', title: RESULTS_TITLE, body: null },
-  {
-    id: 'non-goals',
-    title: 'What it deliberately does not do',
-    body: (
-      <>
-        <Boundary />
-        <Points>
-          <Point icon="parallel">
-            Uncoordinated parallelism: one controller per repository. Overlap, a second ticket
-            starting while the first waits for CI, was measured and is kept opt-in and off by
-            default because quality fell (provisional, small samples), and two builders at once was
-            rejected.
-          </Point>
-          <Point icon="chat">Live steering: orch never messages a running session.</Point>
-          <Point icon="cloud">
-            Cloud or daemon: nothing is hosted, and nothing runs after the command exits.
-          </Point>
-          <Point icon="people">
-            Team sync: the queue is one person&apos;s, local and single-user.
-          </Point>
-          <Point icon="sparkle">
-            More AI-judged reviewers: another opinion is not evidence; prove it in code instead.
-          </Point>
-          <Point icon="flag">
-            Gate-skipping flags: no option bypasses a gate, for speed or otherwise.
-          </Point>
-        </Points>
-        <Lead>
-          Known limits: one machine and one person, Claude Code and GitHub only, and it still stops
-          for a person when a decision is not its own to make.
-        </Lead>
+        <Guarantees />
+        <Heading>Deliberate product boundaries</Heading>
+        <Typography data-line="boundaries">
+          Local and single-user · Claude Code and GitHub · foreground orchestration · limited
+          concurrency (one ticket, optionally two during CI) · no general agent hosting · no shared
+          team tracker.
+        </Typography>
       </>
     ),
   },
   {
-    id: 'next',
-    title: 'What is next',
-    body: (
-      <>
-        <Lead>
-          In place: CI overlap, a second ticket starting while the first waits for CI, was measured
-          on real work. It stays off by default because quality fell, a provisional result on small
-          samples.
-        </Lead>
-        <Next />
-        <Points>
-          <Point icon="bars">
-            One ticket at a time, then with overlap: tickets per active hour 0.50 one at a time,
-            0.74 with overlap. Counted in jobs, 27 one at a time and 25 or 26 with overlap:
-            corrective tickets, fixes to work already merged, 0 of 27 one at a time, 3 of 25 with
-            overlap; unattended completion fell from 25 of 27 one at a time to 22 of 26 with
-            overlap; jobs with a blocking finding 4 of 27 one at a time, 7 of 25 with overlap.
-          </Point>
-          <Point icon="ban">Two builders at once was rejected.</Point>
-          <Point icon="doc">
-            In place: a written definition of finished with eight dimensions, and the first review
-            against it.
-          </Point>
-          <Point icon="loop">
-            Next: orch learns from its own interventions. Attributing each stop for a person to a
-            cause has started; filing corrective work for recurring, preventable stops comes next.
-          </Point>
-          <Point icon="clock">Next: measure queue liveness and recovery cost.</Point>
-          <Point icon="branch">
-            Next: onboard a second repository using only the documentation.
-          </Point>
-        </Points>
-        <Lead>The test for new work: it is taken on only when it does at least one of these.</Lead>
-        <Points>
-          <Point icon="check">
-            Proves more: more of what a merge rests on is executed or checked by code.
-          </Point>
-          <Point icon="bell">
-            Interrupts less: a person is needed for fewer decisions, or less often.
-          </Point>
-          <Point icon="receipt">
-            Shows the receipt: the evidence behind a step or a merge is easier to see.
-          </Point>
-          <Point icon="inbox">Lowers intake friction: getting work into the queue is easier.</Point>
-          <Point icon="arrow">
-            Delivers more: more verified work per hour, measured, and never by running a gate less.
-          </Point>
-        </Points>
-      </>
-    ),
+    id: 'using-orch',
+    title: "You write tickets and handle exceptions. You don't have to follow every job.",
+    body: <Using />,
+  },
+  {
+    id: 'delivery-data',
+    title:
+      'Recording who did what lets you judge models and process on observed delivery, not ' +
+      'reputation.',
+    takeaway:
+      'orch draws a model per role per job (randomised by code, fixed and recorded) and records ' +
+      'findings, rework, verification and outcomes.',
+    body: <DeliveryData />,
+  },
+  {
+    id: 'what-changes',
+    title:
+      'As implementation gets cheaper, verification, coordination and integration become the work.',
+    body: <WhatChanges />,
   },
 ];
