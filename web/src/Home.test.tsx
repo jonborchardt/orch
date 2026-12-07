@@ -197,6 +197,20 @@ describe('Home', () => {
     expect(screen.getByText(REBUILD)).toBeInTheDocument();
   });
 
+  it('gives the Tour a prominent entry above what needs you, and no text link under it (ticket 0390 AC8)', async () => {
+    mount('#/');
+    const list = await screen.findByRole('list', { name: 'Needs you' });
+    // getBy: exactly one link names the Tour.
+    const tour = screen.getByRole('link', { name: /tour/i });
+    expect(tour).toHaveAttribute('href', '#/tour');
+    expect(tour).toHaveTextContent('Tour: a guided walkthrough of orch');
+    expect(tour).toHaveClass('MuiButton-contained');
+    const heading = screen.getByRole('heading', { level: 2, name: 'Needs you' });
+    for (const after of [heading, list]) {
+      expect(tour.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it('says nothing needs you, and warns when the web build is newer than the server', async () => {
     home = { needs: [], dashboardStale: true };
     mount('#/');

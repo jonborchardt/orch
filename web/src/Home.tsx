@@ -1,9 +1,10 @@
 /**
  * Home (ticket 0258): what needs a person across every repository, as `GET /api/home` computed
- * it, a warning when this `orch ui` is older than the web build, and links to the Tour and the docs. The
- * Factory status box and the build warning above it are the shared header's.
+ * it, a warning when this `orch ui` is older than the web build, the Tour's entry above what needs
+ * you (ticket 0390), and links to the docs. The Factory status box and the build warning above it
+ * are the shared header's.
  */
-import { Alert, Box, Chip, Link, List, ListItem, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Link, List, ListItem, Stack, Typography } from '@mui/material';
 
 import type { NeedsItem } from '../../src/server/types.ts';
 import { Polled, usePolled } from './polled.tsx';
@@ -79,6 +80,10 @@ export function HomePage({ refreshMs = 4000 }: { refreshMs?: number }) {
           This dashboard server is older than the web build in web/dist: restart orch ui to load it.
         </Alert>
       )}
+      {/* The Tour's entry: prominent, above what needs you (ticket 0390). */}
+      <Button variant="contained" size="large" href="#/tour" sx={{ mb: 3 }}>
+        Tour: a guided walkthrough of orch
+      </Button>
       <Typography variant="subtitle1" component="h2">
         Needs you
       </Typography>
@@ -93,9 +98,6 @@ export function HomePage({ refreshMs = 4000 }: { refreshMs?: number }) {
           ))}
         </List>
       )}
-      <Typography sx={{ mt: 3 }}>
-        <Link href="#/tour">Tour: a guided walkthrough of orch</Link>
-      </Typography>
       <Box component="nav" aria-label="Docs" sx={{ mt: 3 }}>
         <Typography variant="subtitle1" component="h2">
           Docs

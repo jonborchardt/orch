@@ -65,7 +65,8 @@ const RUNS_ROUTE = /^#\/runs\/?$/;
 const AGENTS_ROUTE = /^#\/agents\/?$/;
 const USAGE_ROUTE = /^#\/usage\/?$/;
 // The Tour is a route, not a section: Home links to it and no Sections tab is current on it.
-const TOUR_ROUTE = /^#\/tour\/?$/;
+// `#/tour/<slide-id>` opens that slide; `#/tour` and an unknown id open the first (ticket 0390).
+const TOUR_ROUTE = /^#\/tour(?:\/([^/?]*))?\/?$/;
 const REPOS_ROUTE = /^#\/repos(?:\/([^/?]+))?\/?$/;
 const BOARD_ROUTE = /^#\/jobs\/?(?:\?.*)?$/;
 const LEGACY_BOARD = /^#\/?\?(.*)$/;
@@ -288,6 +289,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   const usageMatch = USAGE_ROUTE.test(hash);
   const reposMatch = REPOS_ROUTE.exec(hash);
   const jobMatch = parseJobRoute(hash);
+  const tourMatch = TOUR_ROUTE.exec(hash);
   const section = ticketMatch
     ? 'Tickets'
     : runsMatch
@@ -298,7 +300,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           ? 'Usage'
           : reposMatch
             ? 'Repos'
-            : TOUR_ROUTE.test(hash)
+            : tourMatch
               ? 'Tour'
               : jobMatch || isBoard(hash)
                 ? 'Jobs'
@@ -306,6 +308,11 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   // Tickets, Runs, and Agents poll what they show and Usage loads on demand; the board, its
   // alert, and filters rest.
   const other = section !== 'Jobs';
+  // The Tour's presentation mode hides the app bar; leaving the Tour ends it (ticket 0390).
+  const [presenting, setPresenting] = useState(false);
+  useEffect(() => {
+    if (section !== 'Tour') setPresenting(false);
+  }, [section]);
 
   // The other sections poll what they show themselves; the job board rests meanwhile.
   const fetcher = useMemo(
@@ -333,8 +340,8 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
 
   // The shared header's one runner poll, on every section: the Factory status box and whether
   // the installed build lags its checkout. A failed request shows no build warning: that is
-  // advice, never an error. Not on the Tour, which is static and names no repository or ticket:
-  // no poll there, and neither element is rendered.
+  // advice, never an error. Not on the Tour, a presentation that is not about this
+  // installation's live state: no poll there, and neither element is rendered.
   const runner = usePolled(section === 'Tour' ? null : fetchRunner, refreshMs);
   const build = runner.data?.build ?? null;
 
@@ -375,111 +382,115 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
 
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <AppBar
-        position="sticky"
-        color="default"
-        elevation={0}
-        sx={{ borderBottom: 1, borderColor: 'divider' }}
-      >
-        {/* Vertical padding and row gap leave room for the shrunk outlined labels, which sit
+      {!(presenting && section === 'Tour') && (
+        <AppBar
+          position="sticky"
+          color="default"
+          elevation={0}
+          sx={{ borderBottom: 1, borderColor: 'divider' }}
+        >
+          {/* Vertical padding and row gap leave room for the shrunk outlined labels, which sit
             above their field; without it they clip at the app bar's top edge or a wrapped row. */}
-        <Toolbar variant="dense" sx={{ columnGap: 1.5, rowGap: 2, py: 1.5, flexWrap: 'wrap' }}>
-          <Typography
-            variant="subtitle1"
-            component="a"
-            href="#/"
-            sx={{ color: 'inherit', textDecoration: 'none' }}
-          >
-            orch factory
-          </Typography>
-          <Box component="nav" aria-label="Sections" sx={{ display: 'flex', gap: 0.5 }}>
-            {SECTIONS.map((s) => (
-              <Button
-                key={s.label}
-                href={s.label === 'Jobs' ? boardHref : s.href}
-                variant={s.label === section ? 'outlined' : 'text'}
-                color="inherit"
-                aria-current={s.label === section ? 'page' : undefined}
-              >
-                {s.label}
-              </Button>
-            ))}
-          </Box>
-          <Help refreshMs={refreshMs} />
-          {/* Job counts and filters belong to the Jobs section only. */}
-          {!other && (
-            <Stack direction="row" spacing={0.5} aria-label="Summary">
-              {CHIPS.map((c) => {
-                const pressed = status === c.filter;
-                return (
-                  <Chip
-                    key={c.filter}
-                    label={counts ? `${String(counts[c.filter])} ${c.label}` : c.label}
-                    color={c.color}
-                    variant={counts?.[c.filter] ? 'filled' : 'outlined'}
-                    aria-pressed={pressed}
-                    onClick={() => {
-                      change({ show: pressed ? 'current' : c.filter });
-                    }}
-                    // A full ring in the text colour reads on filled and outlined chips, light or dark.
-                    sx={
-                      pressed
-                        ? { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 2 }
-                        : undefined
-                    }
-                  />
-                );
-              })}
-            </Stack>
-          )}
-          {/* Board-only controls, wrapping as one group; detail routes have nothing to filter. */}
-          {!jobMatch && !other && (
-            <Box sx={{ ml: 'auto', display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2 }}>
-              <TextField
-                size="small"
-                type="search"
-                label="Filter"
-                placeholder="title, id, stage, branch…"
-                value={text}
-                onChange={(e) => {
-                  change({ q: e.target.value }, true);
-                }}
-                onBlur={flush}
-                slotProps={{ inputLabel: { shrink: true } }}
-                sx={{ minWidth: 200 }}
-              />
-              <Pick
-                size="small"
-                label="Repository"
-                value={repo}
-                onChange={(v) => {
-                  change({ repo: v });
-                }}
-                options={repos}
-                all="All repositories"
-                width={180}
-              />
-              <Pick
-                size="small"
-                label="Show"
-                value={status}
-                onChange={(v) => {
-                  change({ show: v as StatusFilter });
-                }}
-                options={STATUS_FILTERS.map((s) => ({
-                  value: s,
-                  label: counts ? `${s} (${String(counts[s])})` : s,
-                }))}
-                width={140}
-              />
+          <Toolbar variant="dense" sx={{ columnGap: 1.5, rowGap: 2, py: 1.5, flexWrap: 'wrap' }}>
+            <Typography
+              variant="subtitle1"
+              component="a"
+              href="#/"
+              sx={{ color: 'inherit', textDecoration: 'none' }}
+            >
+              orch factory
+            </Typography>
+            <Box component="nav" aria-label="Sections" sx={{ display: 'flex', gap: 0.5 }}>
+              {SECTIONS.map((s) => (
+                <Button
+                  key={s.label}
+                  href={s.label === 'Jobs' ? boardHref : s.href}
+                  variant={s.label === section ? 'outlined' : 'text'}
+                  color="inherit"
+                  aria-current={s.label === section ? 'page' : undefined}
+                >
+                  {s.label}
+                </Button>
+              ))}
             </Box>
-          )}
-        </Toolbar>
-        {/* Fixed-height slot so the page never shifts when a poll starts or ends. */}
-        <Box sx={{ height: 4 }}>
-          {refreshing && <LinearProgress aria-label="Refreshing" sx={{ height: 4 }} />}
-        </Box>
-      </AppBar>
+            <Help refreshMs={refreshMs} />
+            {/* Job counts and filters belong to the Jobs section only. */}
+            {!other && (
+              <Stack direction="row" spacing={0.5} aria-label="Summary">
+                {CHIPS.map((c) => {
+                  const pressed = status === c.filter;
+                  return (
+                    <Chip
+                      key={c.filter}
+                      label={counts ? `${String(counts[c.filter])} ${c.label}` : c.label}
+                      color={c.color}
+                      variant={counts?.[c.filter] ? 'filled' : 'outlined'}
+                      aria-pressed={pressed}
+                      onClick={() => {
+                        change({ show: pressed ? 'current' : c.filter });
+                      }}
+                      // A full ring in the text colour reads on filled and outlined chips, light or dark.
+                      sx={
+                        pressed
+                          ? { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 2 }
+                          : undefined
+                      }
+                    />
+                  );
+                })}
+              </Stack>
+            )}
+            {/* Board-only controls, wrapping as one group; detail routes have nothing to filter. */}
+            {!jobMatch && !other && (
+              <Box
+                sx={{ ml: 'auto', display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2 }}
+              >
+                <TextField
+                  size="small"
+                  type="search"
+                  label="Filter"
+                  placeholder="title, id, stage, branch…"
+                  value={text}
+                  onChange={(e) => {
+                    change({ q: e.target.value }, true);
+                  }}
+                  onBlur={flush}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  sx={{ minWidth: 200 }}
+                />
+                <Pick
+                  size="small"
+                  label="Repository"
+                  value={repo}
+                  onChange={(v) => {
+                    change({ repo: v });
+                  }}
+                  options={repos}
+                  all="All repositories"
+                  width={180}
+                />
+                <Pick
+                  size="small"
+                  label="Show"
+                  value={status}
+                  onChange={(v) => {
+                    change({ show: v as StatusFilter });
+                  }}
+                  options={STATUS_FILTERS.map((s) => ({
+                    value: s,
+                    label: counts ? `${s} (${String(counts[s])})` : s,
+                  }))}
+                  width={140}
+                />
+              </Box>
+            )}
+          </Toolbar>
+          {/* Fixed-height slot so the page never shifts when a poll starts or ends. */}
+          <Box sx={{ height: 4 }}>
+            {refreshing && <LinearProgress aria-label="Refreshing" sx={{ height: 4 }} />}
+          </Box>
+        </AppBar>
+      )}
       {section !== 'Tour' && (
         <>
           <FactoryStatus
@@ -530,7 +541,11 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
                 runner={runner.data}
               />
             ) : section === 'Tour' ? (
-              <TourPage />
+              <TourPage
+                slideId={tourMatch?.[1] ?? null}
+                presenting={presenting}
+                onPresent={setPresenting}
+              />
             ) : section === 'Home' ? (
               <HomePage refreshMs={refreshMs} />
             ) : jobMatch ? (
