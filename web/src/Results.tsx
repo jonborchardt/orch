@@ -14,6 +14,7 @@ import type { AgentsView, Metrics, RunsView } from '../../src/server/types.ts';
 import { errorText, fetchAgents, fetchMetrics, fetchRuns } from './api.ts';
 import { elapsed, STAGES } from './format.ts';
 import { Icon, type IconName } from './tourIcons.tsx';
+import { DrawingFrame, minDrawnWidth } from './tour/diagram.tsx';
 import { EvidenceExcerpt } from './tour/EvidenceExcerpt.tsx';
 import { MetricTile, MIN_SAMPLE } from './tour/MetricTile.tsx';
 import { REFERENCE } from './tour/reference.ts';
@@ -116,25 +117,27 @@ function Chart({
           Not enough data yet ({count(n)} of {String(MIN_SAMPLE)} needed)
         </Typography>
       ) : (
-        <Box
-          component="svg"
-          role="img"
-          viewBox={`0 0 ${String(WIDTH)} ${String(height)}`}
-          aria-labelledby={`${id}-name`}
-          aria-describedby={`${id}-desc`}
-          sx={{
-            display: 'block',
-            width: '100%',
-            my: 1,
-            color: 'text.primary',
-            fill: 'currentColor',
-            typography: 'caption',
-          }}
-        >
-          <title id={`${id}-name`}>{title}</title>
-          <desc id={`${id}-desc`}>{desc}</desc>
-          {children}
-        </Box>
+        <DrawingFrame name={title} minWidth={minDrawnWidth(WIDTH, 'caption')}>
+          <Box
+            component="svg"
+            role="img"
+            viewBox={`0 0 ${String(WIDTH)} ${String(height)}`}
+            aria-labelledby={`${id}-name`}
+            aria-describedby={`${id}-desc`}
+            sx={{
+              display: 'block',
+              width: '100%',
+              my: 1,
+              color: 'text.primary',
+              fill: 'currentColor',
+              typography: 'caption',
+            }}
+          >
+            <title id={`${id}-name`}>{title}</title>
+            <desc id={`${id}-desc`}>{desc}</desc>
+            {children}
+          </Box>
+        </DrawingFrame>
       )}
       <Typography color="text.secondary">
         {period}. {sample}. {note}

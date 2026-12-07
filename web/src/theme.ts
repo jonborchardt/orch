@@ -114,3 +114,14 @@ export const theme = createTheme({
     MuiTextField: { defaultProps: { size: 'small' } },
   },
 });
+
+/** The smallest size, in pixels, at which a drawing's label is still readable. */
+const READABLE = 12;
+
+/**
+ * The least scale a drawing may take: at it, text of `variant`, sized in the drawing's own units,
+ * renders at the smallest readable size.
+ */
+export const readableScale = (variant: 'body2' | 'caption'): number =>
+  READABLE /
+  (parseFloat(String(theme.typography[variant].fontSize)) * theme.typography.htmlFontSize);

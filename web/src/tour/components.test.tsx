@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { theme } from '../theme.ts';
+import { Diagram, minDrawnWidth } from './diagram.tsx';
 import { EvidenceExcerpt } from './EvidenceExcerpt.tsx';
 import { MetricTile, MIN_SAMPLE } from './MetricTile.tsx';
 import { REFERENCE } from './reference.ts';
@@ -30,6 +31,27 @@ function one(selector: string): HTMLElement {
   if (el === null) throw new Error(`nothing matches ${selector}`);
   return el;
 }
+
+describe('Diagram (ticket 0403)', () => {
+  it('is never drawn so narrow that its smallest type is under 12px, and its frame scrolls', () => {
+    // body2 is 13 units in an 800-unit diagram, caption 13 * 12 / 14 in a 400-unit chart.
+    expect((minDrawnWidth(800, 'body2') / 800) * 13).toBeGreaterThanOrEqual(12);
+    expect((minDrawnWidth(400, 'caption') / 400) * ((13 * 12) / 14)).toBeGreaterThanOrEqual(12);
+    expect(minDrawnWidth(800, 'body2')).toBeLessThan(800);
+
+    show(
+      <Diagram name="The system" desc="Every label." height={400}>
+        <text>A label</text>
+      </Diagram>,
+    );
+    const frame = screen.getByRole('group', { name: 'The system' });
+    expect(frame).toHaveAttribute('tabindex', '0');
+    expect(frame).toHaveStyle({ overflowX: 'auto' });
+    // The rendered minimum is measured in a browser: e2e/dashboard.spec.ts, ticket 0403.
+    const drawing = within(frame).getByRole('img', { name: 'The system' });
+    expect(drawing.parentElement).toBe(frame);
+  });
+});
 
 describe('Slide (ticket 0390 AC9)', () => {
   it('renders the headline, the takeaway, the visual, and the detail when given', () => {
