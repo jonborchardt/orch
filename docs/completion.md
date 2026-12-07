@@ -36,6 +36,13 @@ roadmap is aimed at outcomes and not at a list of tickets.
   [metrics.md](metrics.md#attribution-readings)): the same numerator over finished controller-run
   jobs less those whose incidents are all `inherently-human`. It is read beside the raw rate, never
   instead of it, and the threshold below stays on the raw rate.
+- **Added reading:** the corrective outcome (`attribution.outcomes`,
+  [metrics.md](metrics.md#corrective-outcome)): for each cause linked to a corrective ticket, its
+  incidents in the jobs before and after the ticket's first merge, with a verdict (`stopped`,
+  `reduced`, `persists`, or `too early` under ten after-fix jobs) and, for `stopped`, the causes
+  that rose alongside it. Beside it, `attribution.unattendedTrend` gives the raw and adjusted
+  incidents per class and the raw and adjusted unattended counts per finish week. Neither moves
+  the threshold.
 - **Threshold:** at least 84% of finished controller-run jobs unattended, on the raw rate, over any
   later week. Decided by the user on 2026-12-06 (ticket 0388), accepting the threshold proposed on
   2026-11-29 from the baseline below.

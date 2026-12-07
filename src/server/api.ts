@@ -243,6 +243,10 @@ export const HEADLINE_DEFINITIONS: RunsHeadline['definitions'] = {
     'Incidents of finished controller-run jobs per cause code, most first, with their repositories, stages, resolutions, corrective tickets, and up to five most recent jobs.',
   incidentTrend:
     'Incidents of finished controller-run jobs per intervention class, by the UTC week (its Monday) in which the job finished.',
+  incidentOutcomes:
+    "Per cause and linked corrective ticket, the cause's incidents in controller-run jobs created before and after the ticket's first merge, with a verdict once ten jobs follow the fix.",
+  unattendedTrend:
+    'Per UTC finish week, incidents per class raw and adjusted, and the unattended and adjusted unattended counts; adjusted leaves out the attended jobs whose incidents are all inherently human.',
   interventions: 'Finished controller-run jobs per intervention cause; a job may have several.',
   timeToMerge:
     'Median and P90 of the time from a job being created to its first verified merge, over completed jobs.',
@@ -312,6 +316,8 @@ function headline(m: Metrics): RunsHeadline {
     incidentsByClass: m.attribution.byClass,
     incidentsByCause: m.attribution.byCause,
     incidentTrend: m.attribution.trend,
+    incidentOutcomes: m.attribution.outcomes,
+    unattendedTrend: m.attribution.unattendedTrend,
     interventions,
     timeToMerge: m.timeToMerge,
     repeatBuildRate: { repeats, visits, rate: ratio(repeats, visits) },
