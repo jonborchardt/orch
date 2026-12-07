@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  acceptedUnmerged,
   attemptBudget,
   BASE_FAILING,
   CI_PENDING_RETAKE_SECONDS,
@@ -274,5 +275,32 @@ describe('the wait rule', () => {
       expect(waits({ ...f, attempts: MAX_ATTEMPTS })).toBeNull();
     }
     expect(waits({ code: 'no-progress', attempts: 2 })).toBeNull();
+  });
+});
+
+describe('acceptedUnmerged: a completed job a new session takes to its merge (ticket 0398)', () => {
+  const done = {
+    stage: 'completed',
+    status: 'completed',
+    prState: 'ready',
+    supersededBy: null,
+    ownerSession: null,
+    leaseExpiresAt: null,
+  } as const;
+  const all = { total: 2, unaccepted: 0 };
+
+  it('holds once every item is accepted, also under an expired lease', () => {
+    expect(acceptedUnmerged(done, all, NOW)).toBe(true);
+    expect(acceptedUnmerged({ ...done, ...expired }, all, NOW)).toBe(true);
+  });
+
+  it('each condition alone turns it false', () => {
+    expect(acceptedUnmerged({ ...done, stage: 'ci', status: 'pending' }, all, NOW)).toBe(false);
+    expect(acceptedUnmerged({ ...done, status: 'cancelled' }, all, NOW)).toBe(false);
+    expect(acceptedUnmerged({ ...done, prState: 'merged' }, all, NOW)).toBe(false);
+    expect(acceptedUnmerged({ ...done, supersededBy: 'job-00000000' }, all, NOW)).toBe(false);
+    expect(acceptedUnmerged(done, { total: 0, unaccepted: 0 }, NOW)).toBe(false);
+    expect(acceptedUnmerged(done, { total: 2, unaccepted: 1 }, NOW)).toBe(false);
+    expect(acceptedUnmerged({ ...done, ...live }, all, NOW)).toBe(false);
   });
 });
