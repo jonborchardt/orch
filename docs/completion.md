@@ -346,25 +346,25 @@ Verdict: not yet observable
   baseline (none is set), so the period's rate can be judged against the first reading.
 
 **Note (2026-12-06, ticket 0387): recommended statuses for the inferred causes.** The 5 of 89 (5.6)
-is five corrective tickets (0361, 0365, 0366, 0370, 0377) with **7 pairs** (correcting ticket,
+counts five corrective tickets (0361, 0365, 0366, 0370, 0377) with **7 pairs** (correcting ticket,
 corrected job) on jobs merged in the period: 0377 has three, and a ticket counts once
 ([metrics.md](metrics.md#corrective-tickets)). Pairs on jobs merged before the period (for example
 0370 on job-7ac890c7, ticket 0157) are outside the count and are not judged here.
 
 The statuses and categories below are recommendations: this ticket changed no cause, every pair is
-still `inferred`, and `orch ticket cause set` records a status, never a category. A `file:line` is
-in the tree at the fix's first parent, the tree blame read. For a `rejected` row the category
+still `inferred`, and `orch ticket cause set` records a status, never a category. Each `file:line`
+refers to the tree at the fix's first parent, which blame read. For a `rejected` row the category
 describes the defect the correcting ticket fixed.
 
-| Correcting ticket (fix) | Corrected job (ticket, PR) | Recommended status | Category             | Evidence                                                                                                                                                                                                                                                                         |
-| ----------------------- | -------------------------- | ------------------ | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0361 (`a6a8a60`, #293)  | job-53f8c76f (0269, #274)  | `confirmed`        | `presentation`       | 0269 wrote the "Interventions by cause" row as one comma-joined string (`web/src/Runs.tsx:232-239`), the rendering 0361 reports as the bug and replaces.                                                                                                                         |
-| 0365 (`9d0ec92`, #292)  | job-16793858 (0355, #281)  | `rejected`         | `controller-outcome` | The blamed lines are the prose list of escalation choice kinds (`docs/workflow.md:239-240`, `skills/factory/SKILL.md:196`), which 0355 had last extended; the defect (a cancelled job reopens its ticket) was reproduced on 2026-11-29, before 0355 merged on 2026-12-04.        |
-| 0366 (`33bf2b2`, #294)  | job-16793858 (0355, #281)  | `rejected`         | `other`              | The blamed lines list reconciliation outcomes (`src/ops/github.ts:318`, `src/ops/github.ts:351`, `src/server/types.ts:94`), where 0355 had appended `dropped`; the defect (`ci` authority with no required checks) predates 0355, per 0366's ticket.                             |
-| 0370 (`6df4b25`, #296)  | job-450a89ce (0277, #269)  | `rejected`         | `presentation`       | 0277 only reworded the merge-queue sentence of the readiness paragraph (`README.md:212-214`, `src/cli/init.ts:38`), which 0370 kept; the defect (the name heuristic for "policy runs tests") came with ticket 0157 (`dbe2643`, before the period).                               |
-| 0377 (`712286f`, #303)  | job-3ef76367 (0276, #241)  | `confirmed`        | `other`              | 0276 added the receipt write after a recorded merge with its result ignored, the empty note on a repeat call (`src/ops/merge.ts:471`), and the prose "best effort; a failure changes nothing" (`docs/workflow.md:1114`): the silent failure 0377 fixes.                          |
-| 0377 (`712286f`, #303)  | job-6f325699 (0357, #282)  | `rejected`         | `other`              | The blamed lines (`src/ops/merge.ts:515`, `src/ops/merge.ts:518`) are 0276's, moved unchanged by 0357 into `recordConfirmed`. Thinner than the other rejections: 0357 also routed Refresh PR through the same ignored write, widening the defect's reach without introducing it. |
-| 0377 (`712286f`, #303)  | job-6d52099d (0364, #291)  | `confirmed`        | `incomplete-fix`     | 0364 made `writeReceipt` refuse a drifted `pr.md` (`src/ops/github.ts:966-973`) and documented that skip as silent (`docs/workflow.md:446`, the blamed line); 0377's ticket names job-6d52099d as leaving the gap.                                                               |
+| Correcting ticket (fix) | Corrected job (ticket, PR) | Recommended status | Category             | Evidence                                                                                                                                                                                                                                                    |
+| ----------------------- | -------------------------- | ------------------ | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0361 (`a6a8a60`, #293)  | job-53f8c76f (0269, #274)  | `confirmed`        | `presentation`       | 0269 wrote the "Interventions by cause" row as one comma-joined string (`web/src/Runs.tsx:232-239`), the rendering 0361 reports as the bug and replaces.                                                                                                    |
+| 0365 (`9d0ec92`, #292)  | job-16793858 (0355, #281)  | `rejected`         | `controller-outcome` | The blamed lines are the prose list of escalation choice kinds (`docs/workflow.md:239-240`, `skills/factory/SKILL.md:196`), which 0355 had last extended; the defect (a cancelled job reopens its ticket) was reproduced on 2026-11-29, before 0355 merged. |
+| 0366 (`33bf2b2`, #294)  | job-16793858 (0355, #281)  | `rejected`         | `other`              | The blamed lines list reconciliation outcomes (`src/ops/github.ts:318`, `src/ops/github.ts:351`, `src/server/types.ts:94`), where 0355 had appended `dropped`; the defect (`ci` authority with no required checks) predates 0355, per 0366's ticket.        |
+| 0370 (`6df4b25`, #296)  | job-450a89ce (0277, #269)  | `rejected`         | `presentation`       | 0277 only reworded the merge-queue sentence of the readiness paragraph (`README.md:212-214`, `src/cli/init.ts:38`), which 0370 kept; the defect (the name heuristic for "policy runs tests") came with ticket 0157 (`dbe2643`, before the period).          |
+| 0377 (`712286f`, #303)  | job-3ef76367 (0276, #241)  | `confirmed`        | `other`              | 0276 added the receipt write after a recorded merge with its result ignored, the empty note on a repeat call (`src/ops/merge.ts:471`), and the prose "best effort; a failure changes nothing" (`docs/workflow.md:1114`): the silent failure 0377 fixes.     |
+| 0377 (`712286f`, #303)  | job-6f325699 (0357, #282)  | `rejected`         | `other`              | The blamed lines (`src/ops/merge.ts:515`, `src/ops/merge.ts:518`) are 0276's, moved unchanged by 0357 into `recordConfirmed`; thinner than the other rejections, since 0357 also routed Refresh PR through the same ignored write.                          |
+| 0377 (`712286f`, #303)  | job-6d52099d (0364, #291)  | `confirmed`        | `incomplete-fix`     | 0364 made `writeReceipt` refuse a drifted `pr.md` (`src/ops/github.ts:966-973`) and documented that skip as silent (`docs/workflow.md:446`, the blamed line); 0377's ticket names job-6d52099d as leaving the gap.                                          |
 
 What each outcome gives (a ticket leaves the count only when every in-period pair is rejected):
 
@@ -372,8 +372,8 @@ What each outcome gives (a ticket leaves the count only when every in-period pai
   `not met` would read the same.
 - **Every recommendation accepted:** 0365, 0366, and 0370 leave the count (their one in-period pair
   is rejected); 0361 and 0377 stay (0377 keeps two confirmed pairs). 2 of 89 (2.2), at most the
-  accepted 3.0, and confirmed alone would also read 2 of 89 (2.2). The corrective rate would then
-  hold its threshold.
+  accepted 3.0, and a count of confirmed causes alone would also read 2 of 89 (2.2). The corrective
+  rate would then hold its threshold.
 
 A person records them, one command per pair (the job ran none of these):
 
