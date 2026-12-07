@@ -13,6 +13,8 @@ import {
   classOf,
   INTERVENTION_CLASSES,
   type InterventionClass,
+  type ResolutionTally,
+  tallyResolution,
 } from '../core/intervention.ts';
 import type { TicketType } from '../core/tickets.ts';
 import { type JobMode, type Stage, STAGES, TERMINAL_STATUSES } from '../core/workflow.ts';
@@ -191,7 +193,7 @@ export interface CauseIncidents {
   /** Sorted, distinct, without the incidents that name none. */
   stages: string[];
   /** `unchanged`: resolved by a `job.resumed` whose head did not change; `unresolved`: no resolution. */
-  resolution: { choices: Record<string, number>; unchanged: number; unresolved: number };
+  resolution: ResolutionTally;
   /** Sorted ids of the tickets with a non-rejected cause on, or `originJob` of, a job with the cause. */
   correctiveTickets: number[];
   /** At most five job ids, most recent finish first. */
@@ -753,9 +755,7 @@ function attribution(
       ivs: number;
       repos: Set<string>;
       stages: Set<string>;
-      choices: Record<string, number>;
-      unchanged: number;
-      unresolved: number;
+      resolution: ResolutionTally;
       jobs: Map<string, number>;
     }
   >();
@@ -774,9 +774,7 @@ function attribution(
           ivs: 0,
           repos: new Set(),
           stages: new Set(),
-          choices: {},
-          unchanged: 0,
-          unresolved: 0,
+          resolution: { choices: {}, unchanged: 0, unresolved: 0 },
           jobs: new Map(),
         };
         byCause.set(iv.cause, c);
@@ -785,13 +783,7 @@ function attribution(
       c.repos.add(iv.repo);
       if (iv.stage !== null) c.stages.add(iv.stage);
       c.jobs.set(job.id, finish);
-      const r = iv.resolution;
-      if (r === null) c.unresolved += 1;
-      else {
-        if (r.choice !== null) bump(c.choices, r.choice.label);
-        const type = events.find((e) => e.id === r.id)?.type;
-        if (type === 'job.resumed' && r.headChanged === false) c.unchanged += 1;
-      }
+      tallyResolution(c.resolution, iv, events);
     }
   }
   const causes = listCauses(store.db).filter((c) => c.status !== 'rejected');
@@ -816,7 +808,7 @@ function attribution(
           incidents: c.ivs,
           repos: [...c.repos].sort(),
           stages: [...c.stages].sort(),
-          resolution: { choices: c.choices, unchanged: c.unchanged, unresolved: c.unresolved },
+          resolution: c.resolution,
           correctiveTickets: [
             ...new Set(
               [...causes, ...origins].filter((x) => c.jobs.has(x.jobId)).map((x) => x.ticketId),

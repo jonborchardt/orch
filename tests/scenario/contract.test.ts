@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { CORRECTIVE_OUTCOMES } from '../../src/core/corrective-tickets.ts';
 import {
   ACTIONS,
   REPO_ENDING_CODES,
@@ -24,6 +25,7 @@ const LISTS: [string, readonly string[], Record<string, Covered>][] = [
   ['REPO_ENDING_CODES', REPO_ENDING_CODES, COVERAGE.repoEndingCodes],
   ['TICKET_ENDING_CODES', TICKET_ENDING_CODES, COVERAGE.ticketEndingCodes],
   ['TWO_IN_FLIGHT', TWO_IN_FLIGHT, COVERAGE.twoInFlight],
+  ['CORRECTIVE_OUTCOMES', CORRECTIVE_OUTCOMES, COVERAGE.correctiveOutcomes],
 ];
 
 describe('harness membership', () => {
