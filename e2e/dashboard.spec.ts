@@ -893,6 +893,21 @@ test('a ?choose= link opens that choice to confirm and performs nothing until Co
   expect(await stage()).toBe('approve');
 });
 
+/** The Tour's slides in order: the eleven carried over from ticket 0348, by provisional id. */
+const TOUR_SLIDES = [
+  'problem',
+  'orch-is',
+  'stage-flow',
+  'roles',
+  'records',
+  'gates',
+  'differs',
+  'day-to-day',
+  'results',
+  'non-goals',
+  'next',
+];
+
 // Tour (ticket 0360): the charts of "Results so far" over a worst case served in place of the
 // seeded store: three-digit counts beside weeks under the minimum, a 30-character model name.
 for (const width of [800, 1440]) {
@@ -998,7 +1013,10 @@ for (const width of [800, 1440]) {
       });
       expect(problems, name).toEqual([]);
     };
-    for (let section = 1; ; section++) {
+    // Every slide by its address (ticket 0390), in order.
+    for (const [i, id] of TOUR_SLIDES.entries()) {
+      const section = i + 1;
+      await page.goto(`/#/tour/${id}`);
       await expect(status).toContainText(`${String(section)} of 11`);
       if (section === 9) {
         await expect(main.getByRole('heading', { level: 2, name: 'Results so far' })).toBeVisible();
@@ -1023,8 +1041,181 @@ for (const width of [800, 1440]) {
           });
         }
       }
-      if (section === 11) break;
-      await main.getByRole('button', { name: 'Next' }).click();
     }
   });
 }
+
+// Tour shell (ticket 0390): slide addresses, the navigator, presentation mode, and links out.
+test('tour: Next, Next, then Back, Forward and a reload keep the slide (AC3)', async ({ page }) => {
+  await page.goto('/#/tour');
+  const main = page.getByRole('main');
+  const heading = main.getByRole('heading', { level: 2 });
+  await expect(heading).toHaveText('The problem');
+  await main.getByRole('button', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/#\/tour\/orch-is$/);
+  await main.getByRole('button', { name: 'Next' }).click();
+  await expect(page).toHaveURL(/#\/tour\/stage-flow$/);
+  await expect(heading).toHaveText('How a ticket becomes a merged change');
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/tour\/orch-is$/);
+  await expect(heading).toHaveText('Unattended, not unchecked: what orch is');
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/tour\/stage-flow$/);
+  await expect(heading).toHaveText('How a ticket becomes a merged change');
+  await page.reload();
+  await expect(heading).toHaveText('How a ticket becomes a merged change');
+  await expect(main.getByRole('status').first()).toContainText('3 of 11');
+});
+
+test('tour at 390px: the navigator is a numbered strip above the slide that jumps by keyboard (AC4)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/tour/roles');
+  const main = page.getByRole('main');
+  const heading = main.getByRole('heading', { level: 2 });
+  await expect(heading).toHaveText('The roles and their models');
+  await expect(main.getByRole('button', { name: 'Slides' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Previous' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Next' })).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Tour slides' });
+  await expect(nav).toBeVisible();
+  for (const group of ['Why', 'How', 'Landscape', 'Boundaries and use']) {
+    await expect(nav.getByText(group, { exact: true })).toBeVisible();
+  }
+  await expect(nav.getByRole('link')).toHaveCount(11);
+  const current = nav.locator('[aria-current="step"]');
+  await expect(current).toHaveText('4');
+  await expect(current).toHaveAccessibleName('4. The roles and their models');
+  // The strip sits clear of the slide's heading.
+  expect(overlaps(must(await nav.boundingBox()), must(await heading.boundingBox()))).toBe(false);
+  // The slide fits the width (the app bar's Sections row is wider than 390px on every section).
+  expect(
+    await page.evaluate(
+      "[...document.querySelectorAll('main *')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 0.5)",
+    ),
+  ).toBe(true);
+  // Tab to a later slide's link, then Enter follows it.
+  const target = nav.getByRole('link', { name: '7. How it differs from other AI coding tools' });
+  await expect(target).toHaveText('7');
+  const focusedHref = () => page.evaluate("document.activeElement?.getAttribute('href') ?? null");
+  await main.getByRole('button', { name: 'Previous' }).focus();
+  for (let i = 0; i < 20 && (await focusedHref()) !== '#/tour/differs'; i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(target).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/tour\/differs$/);
+  await expect(heading).toHaveText('How it differs from other AI coding tools');
+  await expect(nav).toBeVisible();
+  await expect(current).toHaveText('7');
+});
+
+test('tour at 1440px: the navigator stays beside the slide', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/#/tour/gates');
+  const nav = page.getByRole('navigation', { name: 'Tour slides' });
+  await expect(nav).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Slides' })).toHaveCount(0);
+  // Beside: the list's right edge is left of the heading.
+  const heading = page.getByRole('main').getByRole('heading', { level: 2 });
+  const list = must(await nav.boundingBox());
+  expect(list.x + list.width).toBeLessThanOrEqual(must(await heading.boundingBox()).x);
+  await nav.getByRole('link', { name: '2. Unattended, not unchecked: what orch is' }).click();
+  await expect(page).toHaveURL(/#\/tour\/orch-is$/);
+  await expect(nav.locator('[aria-current="step"]')).toHaveText(
+    '2. Unattended, not unchecked: what orch is',
+  );
+});
+
+test('tour: presentation mode hides the app bar and shows the strip; Exit and Escape restore it (AC6)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/#/tour');
+  const main = page.getByRole('main');
+  const heading = main.getByRole('heading', { level: 2 });
+  await expect(page.getByRole('banner')).toBeVisible();
+  await main.getByRole('button', { name: 'Present' }).click();
+  await expect(page.getByRole('banner')).toHaveCount(0);
+  const exit = main.getByRole('button', { name: 'Exit presentation' });
+  await expect(exit).toBeVisible();
+  await expect(exit).toBeFocused();
+  await main.getByRole('button', { name: 'Next' }).click();
+  await expect(heading).toHaveText('Unattended, not unchecked: what orch is');
+  await page.keyboard.press('ArrowRight');
+  await expect(heading).toHaveText('How a ticket becomes a merged change');
+  // The strip, with nothing to open, even on a wide screen.
+  const nav = page.getByRole('navigation', { name: 'Tour slides' });
+  await expect(nav).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Slides' })).toHaveCount(0);
+  await nav.getByRole('link', { name: '9. Results so far' }).click();
+  await expect(heading).toHaveText('Results so far');
+  await expect(page.getByRole('banner')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(page).toHaveURL(/#\/tour\/results$/);
+  await main.getByRole('button', { name: 'Present' }).click();
+  await expect(page.getByRole('banner')).toHaveCount(0);
+  await main.getByRole('button', { name: 'Exit presentation' }).click();
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Present' })).toBeFocused();
+});
+
+// The owner's rule: nothing in the Tour opens, expands, or hides content.
+const EXPANDABLE = [
+  'details',
+  'summary',
+  'dialog',
+  '[role="dialog"]',
+  '[role="tooltip"]',
+  '[aria-expanded]',
+  '[aria-haspopup]',
+  '.MuiAccordion-root',
+  '.MuiDrawer-root',
+  '.MuiCollapse-root',
+  '.MuiPopover-root',
+  '.MuiPopper-root',
+  '.MuiTooltip-popper',
+  '.MuiMenu-root',
+  '[title]',
+].join(', ');
+for (const [mode, width] of [
+  ['390px', 390],
+  ['1440px', 1440],
+  ['presenting', 1440],
+] as const) {
+  test(`tour ${mode}: no slide has an expandable element or a title attribute (AC9)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/#/tour');
+    const main = page.getByRole('main');
+    if (mode === 'presenting') {
+      await main.getByRole('button', { name: 'Present' }).click();
+      await expect(page.getByRole('banner')).toHaveCount(0);
+    }
+    for (const [i, id] of TOUR_SLIDES.entries()) {
+      await page.goto(`/#/tour/${id}`);
+      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 11`);
+      if (id === 'results') {
+        await expect(main.getByText('Tickets delivered by a verified merge')).toBeVisible();
+      }
+      if (mode === 'presenting') await expect(page.getByRole('banner')).toHaveCount(0);
+      expect(await main.locator(EXPANDABLE).count(), id).toBe(0);
+    }
+  });
+}
+
+test('tour: Back from Open in dashboard returns to the same slide (AC7)', async ({ page }) => {
+  await page.goto('/#/tour/results');
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: /^Open in dashboard/ }).click();
+  await expect(page).toHaveURL(/#\/runs$/);
+  await expect(
+    page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Runs' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/tour\/results$/);
+  await expect(main.getByRole('heading', { level: 2, name: 'Results so far' })).toBeVisible();
+});
