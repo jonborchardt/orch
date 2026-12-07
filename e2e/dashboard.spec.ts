@@ -1452,8 +1452,12 @@ test('tour: walking every slide and following every link issues only GET request
         external += 1;
         continue;
       }
+      const before = requests.length;
       await link.click();
       await expect(page, href).toHaveURL((url) => url.hash === href);
+      // The destination rendered while the recorder was attached: the factory status is not
+      // read on the Tour and is read by every other section as soon as it is shown.
+      await expect.poll(() => requests.slice(before), href).toContain('GET /api/runner');
       await page.waitForLoadState('networkidle');
       followed.push(href);
       await page.goBack();
@@ -1464,6 +1468,6 @@ test('tour: walking every slide and following every link issues only GET request
   // The walk left the Tour and came back: the links were followed, not only counted.
   expect(followed.length).toBeGreaterThanOrEqual(15);
   expect(external).toBe(3);
-  expect(requests.length).toBeGreaterThan(followed.length);
+  expect(requests).toContain('GET /api/jobs/job-16793858');
   expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
 });
