@@ -15,31 +15,21 @@ one `begin` finds) is taken when all four hold (`acceptedUnmerged` in `src/core/
 4. every item is `accepted` for its CI-verified head (`ciHead`), the read the same session's
    retake rule already uses.
 
-Such a ticket is ranked with the stranded ones by `orderTickets`, taken as pick `resume`, counted
-as an attempt, and handed by `begin` straight to `mergeJob`: no Claude session, no new merge
-condition. The facts come from the job row, its acceptance events, and its artifact rows; never
-from GitHub, Git, or `runner.*` events. The passed-over set, a suspended repository, the tickets
-in flight, and the session's scope filter it as they filter a stranded ticket, so within one
-session a ticket that ended `awaiting-acceptance` is still taken again only by `retake`.
+Such a ticket is ranked with the stranded ones, taken as pick `resume`, and handed by `begin`
+straight to `mergeJob`: no Claude session, no new merge condition. The facts come from the job
+row, its acceptance events, and its artifact rows; never from GitHub, Git, or `runner.*` events.
+The same filters apply as to a stranded ticket, so within one session a ticket that ended
+`awaiting-acceptance` is still taken again only by `retake`.
 
-**Why.** The controller stops such a ticket `needs-human` / `awaiting-acceptance` and goes on. If
-its session ended before the person accepted, the retake rule, which lives in the session record,
-was gone, and a new `orch start` resumed only stranded jobs: the ticket sat as "awaiting
-integration" until someone clicked Merge or ran `orch do`. On a merge-authorized repository,
-accepting is the last thing a person does; the merge that follows needs nobody, so the next
-session does it.
+**Why.** The retake rule lives in the session record. If the session that stopped the ticket for
+`awaiting-acceptance` ended before the person accepted, a new `orch start` resumed only stranded
+jobs, and the ticket sat until someone clicked Merge or ran `orch do`. Accepting is the last thing
+a person does; the merge that follows needs nobody, so the next session does it.
 
 **What stays excluded.** A completed job without acceptance items (merged with boxes left open,
 or a ready PR on a repository without the merge opt-in); a job with an item that is pending,
 missing, stale, or rejected; a held, cancelled, or superseded job; a job whose PR is merged on
 record. Each still needs a person or is someone else's.
 
-**Cost.** The merge opt-in is not one of the conditions, as it is not for the retake. On a
-repository outside `mergeRepos`, each new session takes such a ticket once and ends it
-`needs-human` / `not-authorized`, which is true; a merge refused for another reason
-(`head-changed`, `pr-closed`, `github-refused`) is likewise tried once per new session. The
-passed-over set bounds both within a session.
-
-**Evidence.** A job merged this way has no Claude child, so it gets no `runner.session` event;
-the pick is on the session log's `take` line (`pick: resume`) and in the controller's log line,
-which names the job.
+**Cost.** The merge opt-in is not one of the conditions, so on a repository outside `mergeRepos`
+each new session takes such a ticket once and ends it `needs-human` / `not-authorized`.

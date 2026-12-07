@@ -1615,6 +1615,11 @@ export function stranded(store: Store, jobId: string | null): boolean {
   );
 }
 
+/** A job's acceptance entries for its CI-verified head, the read every queue rule decides from. */
+function ciEntries(store: Store, job: Job) {
+  return acceptanceEntries(store.db, job, job.ciHead);
+}
+
 /**
  * The job the queue continues for this in-progress ticket, or null: its stranded active job, or,
  * with no unfinished job, a last job completed on an unmerged PR whose acceptance items a person
@@ -1626,7 +1631,7 @@ function resumeJobOf(store: Store, t: { id: number; activeJob: string | null }):
   if (t.activeJob !== null) return stranded(store, t.activeJob) ? t.activeJob : null;
   const last = ticketJobs(store.db, t.id).at(-1);
   if (last === undefined) return null;
-  const entries = acceptanceEntries(store.db, last, last.ciHead);
+  const entries = ciEntries(store, last);
   const items = { total: entries.length, unaccepted: unaccepted(entries).length };
   return acceptedUnmerged(last, items, now()) ? last.id : null;
 }
@@ -1650,7 +1655,7 @@ function passedOver(store: Store, session: RunnerSession): PassedEntry[] {
     return {
       ...job,
       waits: waitingOn(store.db, job).length > 0,
-      unaccepted: unaccepted(acceptanceEntries(store.db, job, job.ciHead)).length,
+      unaccepted: unaccepted(ciEntries(store, job)).length,
     };
   };
   const suspended = new Set(suspendedRepos(session).map((s) => s.repo));
@@ -1775,11 +1780,10 @@ function queueWait(store: Store, session: RunnerSession): string | null {
 
 /**
  * The queue's next ticket after the retake rule: the best in-progress one it continues (`resume`,
- * with its job `resumeJob`: stranded, or completed with every acceptance item accepted and its PR
- * unmerged, `resumeJobOf`), else the best ready one, both undefined when none. Passed-over
- * tickets (`passed`) stay passed over for the session, across `orch resume` too, until the retake
- * rule takes them again; a suspended repository's tickets and the tickets in flight are never
- * returned.
+ * with its job `resumeJob` from `resumeJobOf`), else the best ready one, both undefined when none.
+ * Passed-over tickets (`passed`) stay passed over for the session, across `orch resume` too, until
+ * the retake rule takes them again; a suspended repository's tickets and the tickets in flight are
+ * never returned.
  */
 export function queueNext(store: Store, session: RunnerSession) {
   // Results hold one entry per ticket.
@@ -1926,10 +1930,9 @@ async function settle(run: Run, e: Entry, ran: TicketResult): Promise<TicketResu
 /**
  * Take the queue's next ticket by its existing selection: a passed-over ticket the retake rule
  * takes again (`nextRetake`; taken directly, the way `orch do` would, so a completed job goes
- * straight to `mergeJob`), else a stranded in-progress ticket or one whose acceptance items were
- * all accepted, else the best ready one (`queueNext`). Null once one was taken; else the
- * passed-over tickets, for the empty queue's reason. `admitted`: it joins a ticket in flight
- * (`admitting`), and the log says so.
+ * straight to `mergeJob`), else an in-progress ticket the queue continues (`resumeJobOf`), else
+ * the best ready one (`queueNext`). Null once one was taken; else the passed-over tickets, for the
+ * empty queue's reason. `admitted`: it joins a ticket in flight (`admitting`), and the log says so.
  */
 async function takeNext(
   run: Run,
@@ -2006,12 +2009,11 @@ function refused(e: Entry | undefined, why: string): void {
 /**
  * The controller's one loop, for `orch start`, `orch do`, and `orch resume`. With nothing in
  * flight it takes a ticket: first `firsts` (`orch do`'s ticket, or what `orch resume` continues),
- * then the queue's choice: a passed-over ticket the retake rule takes again (`nextRetake`), else a
- * stranded in-progress ticket (`stranded`) or one whose completed job's acceptance items were all
- * accepted (`acceptedUnmerged`), else the best ready one. With a ticket in flight it
- * steps it when due (`step`), gives it the child slot when it needs a Claude session
- * (`launchJob`), and waits until it is due again: the only wait between two CI reads or two merge
- * calls. A ticket that could not be finished stays passed over (`passesOver`); its dependents are
+ * then the queue's choice: a passed-over ticket the retake rule takes again (`nextRetake`), else
+ * an in-progress ticket the queue continues (`resumeJobOf`), else the best ready one. With a
+ * ticket in flight it steps it when due (`step`), gives it the child slot when it needs a Claude
+ * session (`launchJob`), and waits until it is due again: the only wait between two CI reads or
+ * two merge calls. A ticket that could not be finished stays passed over (`passesOver`); its dependents are
  * not ready until it is done. Returns why the run ended, or null when `orch stop` interrupted it.
  */
 async function runLoop(
