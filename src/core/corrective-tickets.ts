@@ -142,18 +142,10 @@ export function inWindow(at: string, nowMs: number): boolean {
   return Date.parse(at) >= nowMs - CORRECTIVE_DAYS * 86_400_000;
 }
 
-/** Distinct jobs among `occurrences` (an intervention's job and its root event's time) in the window. */
-export function jobsInWindow(
-  occurrences: readonly { jobId: string; at: string }[],
-  nowMs: number,
-): number {
-  return new Set(occurrences.filter((o) => inWindow(o.at, nowMs)).map((o) => o.jobId)).size;
-}
-
 export interface CorrectiveFacts {
   cause: Cause;
   class: InterventionClass;
-  /** Distinct jobs of the repository the cause stopped within the window (`jobsInWindow`). */
+  /** Distinct jobs of the repository the cause stopped within the window (`inWindow`). */
   jobs: number;
   matches: readonly FilingMatch[];
   /** Tickets orch filed in the repository in the last 24 hours. */

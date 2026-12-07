@@ -12,7 +12,6 @@ import {
   correctiveDecision,
   correctiveTitle,
   inWindow,
-  jobsInWindow,
   templateOf,
 } from '../core/corrective-tickets.ts';
 import {
@@ -171,10 +170,7 @@ function evaluate(store: Store, job: Job, auth: Auth, controller: string, nowMs:
     const window = incidents.filter(
       (i) => i.iv.cause === cause && inWindow(i.root.createdAt, nowMs),
     );
-    const jobs = jobsInWindow(
-      window.map((i) => ({ jobId: i.iv.jobId, at: i.root.createdAt })),
-      nowMs,
-    );
+    const jobs = new Set(window.map((i) => i.iv.jobId)).size;
     const title = correctiveTitle(cause);
     const decision = correctiveDecision({
       cause,

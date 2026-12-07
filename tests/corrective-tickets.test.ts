@@ -8,7 +8,7 @@ import {
   correctiveDecision,
   type CorrectiveFacts,
   correctiveTitle,
-  jobsInWindow,
+  inWindow,
   templateOf,
   TEMPLATES,
 } from '../src/core/corrective-tickets.ts';
@@ -88,21 +88,12 @@ describe('corrective tickets rule', () => {
     expect(correctiveDecision(facts({ class: 'unknown' }))).toMatchObject({ as: 'question' });
   });
 
-  it('counts distinct jobs whose occurrence is inside the 7-day window', () => {
+  it('an occurrence is inside the 7-day window up to and including its edge', () => {
     const now = Date.parse('2026-12-08T00:00:00.000Z');
     const at = (ms: number) => new Date(ms).toISOString();
     const edge = now - CORRECTIVE_DAYS * 86_400_000;
-    expect(
-      jobsInWindow(
-        [
-          { jobId: 'a', at: at(edge) },
-          { jobId: 'a', at: at(now) },
-          { jobId: 'b', at: at(edge - 1) },
-          { jobId: 'c', at: at(now - 1) },
-        ],
-        now,
-      ),
-    ).toBe(2);
+    expect([edge, now, now - 1].map((ms) => inWindow(at(ms), now))).toEqual([true, true, true]);
+    expect(inWindow(at(edge - 1), now)).toBe(false);
   });
 
   it('once qualified, decides as the shared filing decision does', () => {
