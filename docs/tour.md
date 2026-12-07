@@ -48,38 +48,84 @@ removes the carried-over slides its slides supersede.
 ## Reference snapshot
 
 The **Reference installation** figures (`REFERENCE` in `web/src/tour/reference.ts`) were taken
-once, at **2026-12-07 04:11 UTC**, against the author's own orch installation with the installed
-`orch` and the `gh` CLI. Both commands are read-only.
+in one sitting, from **2026-12-07 06:22 UTC** to 06:27 UTC, against the author's own orch
+installation with the installed `orch` and the `gh` CLI. Every command is read-only.
 
 ```sh
 orch metrics --json
 gh pr list --repo jonborchardt/orch --state merged --search "merged:>=2026-11-23" --limit 1000 --json headRefName --jq '[.[] | select(.headRefName | startswith("factory/job-"))] | length'
 ```
 
-| Figure                            | Value            | Population                                                                  | Window                      | Definition                                                                                                                                                                             | From                                         |
-| --------------------------------- | ---------------- | --------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Verified tickets delivered        | 290              | Tickets of every repository in the author's record                          | Whole record, to 2026-12-07 | Distinct tickets of completed jobs with a `pr.merged` event with `ok`, a merge commit, `verified: true`, and a ticket ([metrics.md](metrics.md), Delivered tickets)                    | `delivered.tickets` of `orch metrics --json` |
-| Unattended completion             | 235 of 279 (84%) | Finished controller-run jobs, every repository in the author's record       | Whole record, to 2026-12-07 | Finished controller-run jobs with a `pr.merged` event (`ok`, a merge commit) by the controller and no intervention, out of all finished controller-run jobs ([metrics.md](metrics.md)) | `unattended.n` of `unattended.of`            |
-| orch PRs merged from factory jobs | 191              | Merged pull requests of the orch repository whose branch a factory job made | 2026-11-23 to 2026-12-07    | Pull requests of `github.com/jonborchardt/orch` merged on or after 2026-11-23 whose head branch starts with `factory/job-`, as GitHub lists them                                       | the `gh pr list` command above               |
+`orch metrics` has no aggregate for exact-head merges or tree matches, so those two figures come
+from each merge's evidence (the `pr.merged` event), read with `orch job list --json`, then
+`orch job events <id> --limit 100000 --json` for each completed job. The counting rule, as a Node
+script (`node walk.mjs`; it spawns only those two commands and writes nothing):
 
-Not in the snapshot, because no read-only command reports them as an aggregate:
+```js
+import { execSync } from 'node:child_process';
 
-- **Exact-head merges** (merges of the exact commit orch verified, counted as merges). `orch
-metrics` reports delivered tickets (verified ticket merges, above), not a count of merges at the
-  verified head; each job's merge evidence holds it (`orch job events <job>`).
-- **Merged-tree matches since tree comparison began.** The tree match (`treeMatches` in
-  `src/ops/receipt.ts`) is recorded per merge, in the job's merge evidence; no command aggregates
-  it.
+const run = (cmd) => JSON.parse(execSync(cmd, { encoding: 'utf8', maxBuffer: 1 << 30 }));
+const jobs = run('orch job list --json').filter((j) => j.status === 'completed');
+let merges = 0;
+let exactHead = 0;
+let treeCompared = 0;
+let treeMatches = 0;
+let firstCompared = null;
+for (const job of jobs) {
+  for (const e of run(`orch job events ${job.id} --limit 100000 --json`)) {
+    const p = e.payload;
+    // A recorded merge: a pr.merged event with ok and a merge commit.
+    if (e.type !== 'pr.merged' || !p?.ok || !p.mergeCommit) continue;
+    merges += 1;
+    if (p.head && p.head === p.verifiedHead) exactHead += 1;
+    if ('treeMatches' in p) {
+      treeCompared += 1;
+      if (p.treeMatches === true) treeMatches += 1;
+      if (!firstCompared || e.createdAt < firstCompared) firstCompared = e.createdAt;
+    }
+  }
+}
+console.log(
+  JSON.stringify({
+    jobs: jobs.length,
+    merges,
+    exactHead,
+    treeCompared,
+    treeMatches,
+    firstCompared,
+  }),
+);
+```
 
-Neither is estimated, and neither is copied from `docs/completion.md`. A later ticket may add
-them once a read-only command reports them.
+At the snapshot it printed
+`{"jobs":334,"merges":299,"exactHead":298,"treeCompared":74,"treeMatches":74,"firstCompared":"2026-12-01T01:27:21.176Z"}`.
+The sitting is one moment only when the walk's `jobs` equals `jobs.completed` of the same sitting's
+`orch metrics --json` (334 before and after the walk here); otherwise rerun every command.
+
+| Figure                                          | Value            | Population                                                                  | Window                                                 | Definition                                                                                                                                                                                                | From                                                |
+| ----------------------------------------------- | ---------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Verified tickets delivered                      | 291              | Tickets of every repository in the author's record                          | Whole record, to 2026-12-07                            | Distinct tickets of completed jobs with a `pr.merged` event with `ok`, a merge commit, `verified: true`, and a ticket ([metrics.md](metrics.md), Delivered tickets)                                       | `delivered.tickets` of `orch metrics --json`        |
+| Unattended completion                           | 235 of 278 (84%) | Finished controller-run jobs, every repository in the author's record       | Whole record, to 2026-12-07                            | Finished controller-run jobs with a `pr.merged` event (`ok`, a merge commit) by the controller and no intervention, out of all finished controller-run jobs ([metrics.md](metrics.md))                    | `unattended.n` of `unattended.of`                   |
+| Exact-head merges                               | 298 of 299 (99%) | Recorded merges of the author's completed jobs, every repository            | Whole record, to 2026-12-07                            | Recorded merges (a `pr.merged` event with `ok` and a merge commit) whose `head` equals `verifiedHead`, the commit orch verified, out of all recorded merges                                               | `exactHead` of `merges` from the event walk         |
+| Merged-tree matches since tree comparison began | 74 of 74 (100%)  | Recorded merges whose evidence has the `treeMatches` field                  | 2026-12-01 (first comparison, 01:27 UTC) to 2026-12-07 | Recorded merges with `treeMatches: true` (the merged tree equals the verified tree, `src/ops/receipt.ts`), out of recorded merges whose evidence has the field; the window starts at the first such merge | `treeMatches` of `treeCompared` from the event walk |
+| orch PRs merged from factory jobs               | 192              | Merged pull requests of the orch repository whose branch a factory job made | 2026-11-23 to 2026-12-07                               | Pull requests of `github.com/jonborchardt/orch` merged on or after 2026-11-23 whose head branch starts with `factory/job-`, as GitHub lists them                                                          | the `gh pr list` command above                      |
+
+No figure is estimated or copied from `docs/completion.md`. The slide shows each definition in one
+shorter sentence; the wording above is the full one.
 
 ## Updating the Tour
 
-- **Re-date the snapshot.** Rerun every command above at one moment, then replace the figures and
-  `takenAt` in `web/src/tour/reference.ts` and this section together. Never mix figures from two
-  moments under one date. A later ticket adds its own dated block beside this one rather than
-  editing these figures.
+- **No expandable content.** Nothing in the Tour opens, expands, or hides content: no disclosure,
+  accordion, drawer, dialog, "show more", tooltip carrying content, or `title` attribute. What is
+  worth saying is on the slide; the rest is cut (it may live in this file). A test walks every
+  slide at a wide and a narrow width and while presenting, and fails on any such element.
+- **One-line definitions.** A metric tile's definition is one sentence of at most 140 characters,
+  shown on the tile as "Definition: ..."; the full definition is in the table above.
+- **Re-date the snapshot.** Rerun every command above in one sitting (the metrics, the `gh` count,
+  and the event walk), check that the walk's job count equals `jobs.completed`, then replace every
+  figure and `takenAt` in `web/src/tour/reference.ts` and this section together. Never mix figures
+  from two moments under one date. A later ticket adds its own dated block beside this one rather
+  than editing these figures.
 - **Never present a reference figure as local.** Reference figures appear only under the
   Reference installation heading, with their date and source. This installation's figures come
   only from `/api/metrics`, `/api/runs` and `/api/agents`, read once when the slide opens.

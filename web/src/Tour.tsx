@@ -2,8 +2,10 @@
  * Tour (`#/tour/<slide-id>`, tickets 0348 and 0390): a technical product demonstration of orch,
  * presented by the author or explored alone. This file is the shell: one slide per screen from
  * `tour/slides.ts`, each at its own address, so Back, Forward, a reload, and a link out and back
- * all land on the same slide; a grouped section navigator; Previous and Next and the arrow keys;
- * and presentation mode, whose state `App` holds because it hides the app bar. The slides live in
+ * all land on the same slide; a grouped section navigator, beside the slide on a wide screen and a
+ * compact strip of numbered links above it on a narrow one or while presenting; Previous and Next
+ * and the arrow keys; and presentation mode, whose state `App` holds because it hides the app bar.
+ * Nothing in the Tour opens, expands, or hides content: what is worth saying is on the slide. The slides live in
  * one module per group under `tour/`; the decision record
  * `docs/decisions/2026-12-06-tour-shows-real-evidence.md` and `docs/tour.md` say what a slide may
  * show: real, named, dated examples labelled as the author's installation, links into the
@@ -13,7 +15,6 @@
 import {
   Box,
   Button,
-  Drawer,
   LinearProgress,
   List,
   ListItem,
@@ -24,7 +25,7 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { Results } from './Results.tsx';
 import { Slide } from './tour/Slide.tsx';
@@ -46,18 +47,57 @@ function go(i: number) {
   if (slide) window.location.hash = `#/tour/${slide.id}`;
 }
 
-/** Help, an evidence dialog, or the navigator's drawer: each takes the arrows and Escape. */
-const modalOpen = () => document.querySelector('[role="dialog"], .MuiModal-root') !== null;
+/** The app's Help dialog, the one dialog over the Tour, takes the arrows and Escape. */
+const dialogOpen = () => document.querySelector('[role="dialog"]') !== null;
 
-function Navigator({ index, onPick }: { index: number; onPick?: () => void }) {
+/**
+ * The grouped navigator. `compact`: one line per group, its name then a numbered link per slide,
+ * in the page flow above the slide, so it never covers it; each link's name is "<n>. <title>".
+ */
+function Navigator({ index, compact }: { index: number; compact: boolean }) {
+  const progress = (
+    <LinearProgress
+      variant="determinate"
+      value={((index + 1) / SLIDES.length) * 100}
+      aria-label="Tour progress"
+      sx={{ mx: compact ? 0 : 2, my: 1 }}
+    />
+  );
+  if (compact)
+    return (
+      <Box component="nav" aria-label="Tour slides" sx={{ mb: 2 }}>
+        {progress}
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          {GROUPS.map((g) => (
+            <Stack key={g.name} direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mr: 0.5 }}>
+                {g.name}
+              </Typography>
+              {g.slides.map((s) => {
+                const i = SLIDES.indexOf(s);
+                const n = String(i + 1);
+                return (
+                  <Button
+                    key={s.id}
+                    href={`#/tour/${s.id}`}
+                    size="small"
+                    variant={i === index ? 'contained' : 'outlined'}
+                    aria-current={i === index ? 'step' : undefined}
+                    aria-label={`${n}. ${s.title}`}
+                    sx={{ minWidth: 0 }}
+                  >
+                    {n}
+                  </Button>
+                );
+              })}
+            </Stack>
+          ))}
+        </Stack>
+      </Box>
+    );
   return (
     <Box component="nav" aria-label="Tour slides">
-      <LinearProgress
-        variant="determinate"
-        value={((index + 1) / SLIDES.length) * 100}
-        aria-label="Tour progress"
-        sx={{ mx: 2, my: 1 }}
-      />
+      {progress}
       {GROUPS.map((g) => (
         <List key={g.name} dense subheader={<ListSubheader disableSticky>{g.name}</ListSubheader>}>
           {g.slides.map((s) => {
@@ -69,7 +109,6 @@ function Navigator({ index, onPick }: { index: number; onPick?: () => void }) {
                   href={`#/tour/${s.id}`}
                   selected={i === index}
                   aria-current={i === index ? 'step' : undefined}
-                  onClick={onPick}
                 >
                   <ListItemText primary={`${String(i + 1)}. ${s.title}`} />
                 </ListItemButton>
@@ -94,26 +133,23 @@ export function TourPage({
   const index = indexOf(slideId);
   const slide = SLIDES[index];
   const heading = useRef<HTMLHeadingElement>(null);
-  const navId = useId();
-  const [navOpen, setNavOpen] = useState(false);
-  // Beside the slide on a wide screen; behind a toggle on a narrow one and while presenting.
+  // Beside the slide on a wide screen; a compact strip above it on a narrow one and while presenting.
   const wide = useMediaQuery((t) => t.breakpoints.up('md'), { noSsr: true });
   const collapsed = !wide || presenting;
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      // Escape closes an open dialog or drawer first (MUI handles it there), then leaves the mode.
+      // Escape closes Help first (MUI handles it there), then leaves the mode.
       if (e.key === 'Escape') {
-        if (presenting && !modalOpen()) onPresent?.(false);
+        if (presenting && !dialogOpen()) onPresent?.(false);
         return;
       }
       const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
       if (step === 0) return;
-      // The arrows belong to a text field while it has focus, and to a dialog or drawer while one
-      // is open.
+      // The arrows belong to a text field while it has focus, and to Help while it is open.
       if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
-      if (modalOpen()) return;
+      if (dialogOpen()) return;
       const to = Math.min(LAST, Math.max(0, index + step));
       if (to !== index) go(to);
     };
@@ -123,10 +159,9 @@ export function TourPage({
     };
   }, [index, presenting, onPresent]);
 
-  // Focus stays on the control that was used; when there is none (an arrow key from the page, a
-  // button that just became disabled, or a navigator link that closed with its drawer), it goes
-  // to the slide's heading, never to the body. Only on a slide change: opening the page leaves
-  // focus where the browser put it.
+  // Focus stays on the control that was used; when there is none (an arrow key from the page, or a
+  // button that just became disabled), it goes to the slide's heading, never to the body. Only on
+  // a slide change: opening the page leaves focus where the browser put it.
   const focused = useRef(index);
   useEffect(() => {
     if (focused.current === index) return;
@@ -153,19 +188,6 @@ export function TourPage({
         <Typography variant="h6" component="h1">
           Tour
         </Typography>
-        {collapsed && (
-          <Button
-            variant="outlined"
-            size="large"
-            aria-expanded={navOpen}
-            aria-controls={navOpen ? navId : undefined}
-            onClick={() => {
-              setNavOpen(true);
-            }}
-          >
-            Slides
-          </Button>
-        )}
         <Button
           variant="outlined"
           size="large"
@@ -201,25 +223,11 @@ export function TourPage({
           {presenting ? 'Exit presentation' : 'Present'}
         </Button>
       </Stack>
-      <Drawer
-        open={collapsed && navOpen}
-        onClose={() => {
-          setNavOpen(false);
-        }}
-      >
-        <Box id={navId}>
-          <Navigator
-            index={index}
-            onPick={() => {
-              setNavOpen(false);
-            }}
-          />
-        </Box>
-      </Drawer>
+      {collapsed && <Navigator index={index} compact />}
       <Box sx={{ display: 'flex', gap: 3, alignItems: 'flex-start' }}>
         {!collapsed && (
           <Box sx={{ flexShrink: 0, width: (t) => t.spacing(34) }}>
-            <Navigator index={index} />
+            <Navigator index={index} compact={false} />
           </Box>
         )}
         <Box sx={{ flex: 1, minWidth: 0 }}>

@@ -14,7 +14,7 @@ import type { AgentsView, Metrics, RunsView } from '../../src/server/types.ts';
 import { errorText, fetchAgents, fetchMetrics, fetchRuns } from './api.ts';
 import { elapsed, STAGES } from './format.ts';
 import { Icon, type IconName } from './tourIcons.tsx';
-import { EvidenceDisclosure } from './tour/EvidenceDisclosure.tsx';
+import { EvidenceExcerpt } from './tour/EvidenceExcerpt.tsx';
 import { MetricTile, MIN_SAMPLE } from './tour/MetricTile.tsx';
 import { REFERENCE } from './tour/reference.ts';
 
@@ -506,14 +506,9 @@ function Charts({ data }: { data: Data }) {
   );
 }
 
-/** The snapshot's commands and figures, as the evidence disclosure shows them. */
+/** The read-only commands the snapshot was taken with, shown under its figures. */
 const SNAPSHOT = [
-  `Taken ${REFERENCE.takenAt}. ${REFERENCE.source}.`,
-  '',
-  ...REFERENCE.figures.map(
-    (f) =>
-      `- ${f.label}: ${count(f.value)}${f.denominator === undefined ? '' : ` of ${count(f.denominator)}`}`,
-  ),
+  `Taken ${REFERENCE.takenAt} with these read-only commands:`,
   '',
   '```',
   ...new Set(REFERENCE.figures.map((f) => f.command)),
@@ -535,7 +530,7 @@ function Live({ data }: { data: Data }) {
           value={data.all.delivered?.tickets}
           population="Tickets of this installation's completed jobs"
           period="This installation's whole record"
-          definition="Distinct tickets of completed jobs whose pull request orch merged at the exact commit it verified (delivered.tickets of orch metrics). Merges made before verification are not counted, and a completed job is not a merge."
+          definition="Distinct tickets whose pull request orch merged at the exact commit it verified; a completed job is not a merge."
         />
       </Box>
       <Link href="#/runs" sx={{ display: 'inline-block', mt: 2 }}>
@@ -555,12 +550,7 @@ function Reference() {
         <Typography id={id} variant="h5" component="h3">
           Reference installation
         </Typography>
-        <Chip
-          variant="outlined"
-          icon={<Icon name="clock" />}
-          label="Dated snapshot, not live"
-          data-reference-label
-        />
+        <Chip variant="outlined" icon={<Icon name="clock" />} label="Dated snapshot, not live" />
       </Stack>
       <Typography sx={{ mb: 2 }}>
         Not this installation: a snapshot of the author&apos;s installation, taken{' '}
@@ -586,9 +576,7 @@ function Reference() {
           />
         ))}
       </Box>
-      <EvidenceDisclosure
-        label="How the snapshot was taken"
-        title={`Reference snapshot, ${REFERENCE.takenAt}`}
+      <EvidenceExcerpt
         excerpt={SNAPSHOT}
         source="docs/tour.md, Reference snapshot; web/src/tour/reference.ts"
       />

@@ -21,7 +21,6 @@ const ICONS = {
     'M18 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z M6 7.5v9 M18 9.5c0 4-12 2-12 7',
   chat: 'M4 5h16v11H10l-5 4v-4H4z',
   check: 'M4 12.5l5 5L20 6.5',
-  chevronDown: 'M6 9l6 6 6-6',
   checkCircle: `${CIRCLE} M8 12l3 3 5-6`,
   clock: `${CIRCLE} M12 7v5l3.5 2`,
   cloud: 'M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z',

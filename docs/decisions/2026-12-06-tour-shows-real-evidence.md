@@ -30,6 +30,9 @@ What replaces the rules:
   hard-coded as if they were every installation's (the completion review's merge counts, assurance
   split and scorecard) are removed; a figure still wanted enters the snapshot only when a read-only
   command printed it at the snapshot's moment.
+- **No expandable content.** Nothing in the Tour opens, expands, or hides content (no disclosure,
+  accordion, drawer, dialog, "show more", or tooltip carrying content): what is worth saying is on
+  the slide, and the rest is cut.
 
 Unchanged: the Tour operates nothing, reads only those three aggregate read models with GET, never
 polls, computes no business rule in the browser, and takes every colour, size and spacing from

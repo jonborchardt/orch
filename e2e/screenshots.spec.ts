@@ -89,37 +89,37 @@ for (const scheme of ['light', 'dark'] as const) {
       }
 
       // The Tour, one shot per slide by its address (ticket 0390); the results charts once they
-      // have drawn or said why not. At 1440 the navigator is open beside every slide.
+      // have drawn or said why not. At 1440 the navigator is beside every slide, at 800 the strip.
       await open('#/tour', (p) => expect(p.getByRole('heading', { name: 'Tour' })).toBeVisible());
       const main = page.getByRole('main');
       for (const [i, id] of TOUR_SLIDES.entries()) {
         await page.goto(`/#/tour/${id}`);
         await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 11`);
-        if (id === 'results') await expect(main.getByRole('heading', { level: 4 })).toHaveCount(9);
+        if (id === 'results') await expect(main.getByRole('heading', { level: 4 })).toHaveCount(11);
         await shot(`tour-${id}`);
       }
-      // The navigator open behind its toggle at the narrow width.
+      // The navigator as the always-visible strip at the narrow width.
       if (width < 900) {
         await page.goto('/#/tour/roles');
-        await main.getByRole('button', { name: 'Slides' }).click();
         await expect(page.getByRole('navigation', { name: 'Tour slides' })).toBeVisible();
-        await shot('tour-navigator-open');
-        await page.keyboard.press('Escape');
-        await expect(page.getByRole('navigation', { name: 'Tour slides' })).toHaveCount(0);
+        await shot('tour-navigator-strip');
       }
-      // Presentation mode on a carried-over slide.
+      // Presentation mode on a carried-over slide: the strip above the slide.
       await page.goto('/#/tour/stage-flow');
       await main.getByRole('button', { name: 'Present' }).click();
       await expect(page.getByRole('banner')).toHaveCount(0);
+      await expect(page.getByRole('navigation', { name: 'Tour slides' })).toBeVisible();
       await shot('tour-presentation');
       await main.getByRole('button', { name: 'Exit presentation' }).click();
-      // An evidence disclosure open.
+      // The results slide scrolled to the Reference installation's on-slide evidence excerpt.
       await page.goto('/#/tour/results');
-      await main.getByRole('button', { name: 'How the snapshot was taken' }).click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      await shot('tour-evidence-open');
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('dialog')).toHaveCount(0);
+      const excerpt = main.getByText('Source: docs/tour.md');
+      await excerpt.scrollIntoViewIfNeeded();
+      await expect(excerpt).toBeInViewport();
+      await page.screenshot({
+        path: join(dir, `tour-evidence-excerpt-${scheme}-${String(width)}.png`),
+        animations: 'disabled',
+      });
     });
 
     test(`screenshots: ${scheme} at ${String(width)}px, the Tour's results on an empty installation`, async ({

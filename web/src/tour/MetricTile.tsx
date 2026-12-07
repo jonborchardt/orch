@@ -1,12 +1,12 @@
 /**
  * A metric tile (ticket 0390): one figure with its denominator, the population it counts, its
- * window, and a definition behind a disclosure. A figure is shown only when every part of it was
+ * window, and a one-line definition, all visible. A figure is shown only when every part of it was
  * given and its sample reaches `MIN_SAMPLE`; otherwise the tile shows the unavailable treatment and
- * no number. The tile computes nothing beyond the share of the two counts it was given.
+ * no number. The tile computes nothing beyond the share of the two counts it was given, rounded
+ * down so that a share short of all never reads 100%.
  */
-import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 
-import { Icon } from '../tourIcons.tsx';
 import { Treatment } from './semantics.tsx';
 
 /** Below this many samples a chart, a week of one, or a tile shows no figure. */
@@ -27,6 +27,7 @@ export function MetricTile({
   denominator?: number | null | undefined;
   population: string;
   period: string;
+  /** One sentence of at most 140 characters; the full wording is in docs/tour.md. */
   definition: string;
 }) {
   const missing =
@@ -52,23 +53,12 @@ export function MetricTile({
         <Typography variant="h4" component="p" sx={{ my: 1 }}>
           {value.toLocaleString()}
           {denominator !== undefined &&
-            ` of ${denominator.toLocaleString()} (${String(Math.round((value / denominator) * 100))}%)`}
+            ` of ${denominator.toLocaleString()} (${String(Math.floor((value / denominator) * 100))}%)`}
         </Typography>
       )}
       <Typography variant="body2">Population: {population}</Typography>
       <Typography variant="body2">Window: {period}</Typography>
-      <Accordion disableGutters elevation={0} slotProps={{ heading: { component: 'div' } }}>
-        <AccordionSummary
-          aria-label={`Definition of ${label}`}
-          expandIcon={<Icon name="chevronDown" />}
-          sx={{ px: 0 }}
-        >
-          Definition
-        </AccordionSummary>
-        <AccordionDetails sx={{ px: 0 }}>
-          <Typography variant="body2">{definition}</Typography>
-        </AccordionDetails>
-      </Accordion>
+      <Typography variant="body2">Definition: {definition}</Typography>
     </Box>
   );
 }

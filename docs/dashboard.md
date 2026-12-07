@@ -139,18 +139,21 @@ rules) and [2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows
 the decision behind it. Each slide has its own address: `#/tour` and an unknown id open the first
 slide, every slide change is a history entry, so Back, Forward, a reload, and a link out and back
 all land on the same slide. It moves with Previous and Next, the left and right arrow keys
-(ignored in a text field, while Help, an evidence dialog, or the navigator's drawer is open, and
-with a modifier), and a grouped section navigator ("Tour slides": the four groups Why, How,
-Landscape, Boundaries and use, the current slide marked, a progress bar), which sits beside the
-slide on a wide screen and behind a **Slides** toggle below the theme's `md` breakpoint. After a
-change made without a focused control, focus goes to the slide's heading. **Present** hides the
-app bar and folds the navigator behind its toggle; **Exit presentation** (the same button) and
-Escape leave it, Escape closing an open dialog or drawer first, and leaving the Tour ends it; it is
-not in the URL. The slides live one module per group under `web/src/tour/` with the shared parts:
+(ignored in a text field, while Help is open, and with a modifier), and a grouped section
+navigator ("Tour slides": the four groups Why, How, Landscape, Boundaries and use, the current
+slide marked, a progress bar). On a wide screen it is the full list beside the slide; below the
+theme's `md` breakpoint and while presenting it is a compact strip in the page flow above the
+slide, each group's name then one numbered link per slide (named "<n>. <title>"), always visible,
+never over the slide. After a change made without a focused control, focus goes to the slide's
+heading. **Present** hides the app bar and shows the navigator as the strip; **Exit presentation**
+(the same button) and Escape leave it, Escape closing Help first, and leaving the Tour ends it; it
+is not in the URL. Nothing in the Tour opens, expands, or hides content: no disclosure, accordion,
+dialog, tooltip, or "show more"; a test walks every slide and fails on any such element. The slides live one module per group under `web/src/tour/` with the shared parts:
 the slide layout (`Slide.tsx`: headline, one-line takeaway, visual, optional detail), `MetricTile`
-(value, denominator, population, window, definition; below five samples or with a missing field it
-shows the unavailable treatment, never a figure), `EvidenceDisclosure` (a dialog with a Markdown
-excerpt, its source, and an optional "Open in dashboard" hash link, a job's through `jobHref`),
+(value, denominator, population, window, and a visible one-sentence "Definition:" line; below five
+samples or with a missing field it shows the unavailable treatment, never a figure),
+`EvidenceExcerpt` (a quoted Markdown excerpt shown on the slide, its source, and an optional "Open
+in dashboard" hash link, a job's through `jobHref`),
 `SourceNote`, and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
 gate, executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
 unavailable or incomplete evidence), each an icon, a label, and a palette role. For now it carries
@@ -199,8 +202,8 @@ metric tile counts tickets delivered by a verified merge (`delivered.tickets`; "
 absent), then an "Open in dashboard: Runs" link to `#/runs`. **Reference installation** shows the
 dated snapshot of the author's installation (`web/src/tour/reference.ts`, commands and definitions
 in [tour.md](tour.md)): its date and source, one tile per figure with its population, window and
-definition, and an evidence disclosure with the commands that printed them. Nothing in it is read
-from this installation.
+definition, and, under the tiles, an evidence excerpt with the read-only commands that printed them
+and its source. Nothing in it is read from this installation.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in

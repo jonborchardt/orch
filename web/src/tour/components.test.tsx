@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { Box, ThemeProvider } from '@mui/material';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { theme } from '../theme.ts';
-import { EvidenceDisclosure } from './EvidenceDisclosure.tsx';
+import { EvidenceExcerpt } from './EvidenceExcerpt.tsx';
 import { MetricTile, MIN_SAMPLE } from './MetricTile.tsx';
 import { REFERENCE } from './reference.ts';
 import { TREATMENTS, Treatment, type TreatmentKind } from './semantics.tsx';
@@ -29,14 +29,6 @@ function one(selector: string): HTMLElement {
   const el = document.querySelector<HTMLElement>(selector);
   if (el === null) throw new Error(`nothing matches ${selector}`);
   return el;
-}
-
-/** A native button takes the focus and is pressed by Enter and Space in every browser. */
-function keyboardOperable(el: HTMLElement) {
-  expect(el.tagName).toBe('BUTTON');
-  expect(el).not.toHaveAttribute('tabindex', '-1');
-  el.focus();
-  expect(document.activeElement).toBe(el);
 }
 
 describe('Slide (ticket 0390 AC9)', () => {
@@ -70,21 +62,18 @@ describe('MetricTile (ticket 0390 AC9, AC13)', () => {
       />,
     );
 
-  it('shows the value, denominator, population and period, and a definition that opens by keyboard', async () => {
+  it('shows the value, denominator, population, period, and a visible definition line with no button', () => {
     tile();
     const box = one('[data-metric="Merged unattended"]');
     expect(within(box).getByRole('heading', { level: 4 })).toHaveTextContent('Merged unattended');
     expect(box).toHaveTextContent('235 of 279 (84%)');
     expect(box).toHaveTextContent('Population: Finished controller-run jobs');
     expect(box).toHaveTextContent('Window: Whole record');
-    const summary = screen.getByRole('button', { name: 'Definition of Merged unattended' });
-    expect(summary).toHaveAttribute('aria-expanded', 'false');
-    keyboardOperable(summary);
-    fireEvent.click(summary);
-    await waitFor(() => {
-      expect(summary).toHaveAttribute('aria-expanded', 'true');
-    });
-    expect(screen.getByText('Jobs the controller merged with no person.')).toBeVisible();
+    expect(
+      screen.getByText('Definition: Jobs the controller merged with no person.'),
+    ).toBeVisible();
+    expect(within(box).queryByRole('button')).toBeNull();
+    expect(box.querySelector('[aria-expanded]')).toBeNull();
   });
 
   it.each([
@@ -110,6 +99,11 @@ describe('MetricTile (ticket 0390 AC9, AC13)', () => {
     expect(figure).not.toMatch(/\d/);
   });
 
+  it('rounds the share down, so one short of all never reads 100%', () => {
+    tile({ value: 298, denominator: 299 });
+    expect(one('[data-metric="Merged unattended"]')).toHaveTextContent('298 of 299 (99%)');
+  });
+
   it('shows a count with no denominator at the minimum', () => {
     tile({ value: MIN_SAMPLE, denominator: undefined });
     const box = one('[data-metric="Merged unattended"]');
@@ -118,69 +112,46 @@ describe('MetricTile (ticket 0390 AC9, AC13)', () => {
   });
 });
 
-describe('EvidenceDisclosure (ticket 0390 AC9)', () => {
-  it('opens with its button, shows the excerpt through Markdown, its source and dashboard link, and closes with Escape', async () => {
+describe('EvidenceExcerpt (ticket 0390 AC10)', () => {
+  it('shows its excerpt through Markdown on the slide, its source, and its dashboard link, with no button', () => {
     show(
-      <EvidenceDisclosure
-        label="Show the evidence"
-        title="The evidence"
+      <EvidenceExcerpt
         excerpt={'- one item\n\n```\na command\n```'}
         source="docs/tour.md"
         target="#/runs"
       />,
     );
-    expect(screen.queryByRole('dialog')).toBeNull();
-    const open = screen.getByRole('button', { name: 'Show the evidence' });
-    expect(open).toHaveAttribute('aria-haspopup', 'dialog');
-    keyboardOperable(open);
-    fireEvent.click(open);
-    const dialog = await screen.findByRole('dialog', { name: 'The evidence' });
-    // Markdown: a list item and a code block, never the raw syntax.
-    expect(within(dialog).getByText('one item')).toBeInTheDocument();
-    expect(dialog.querySelector('pre')).toHaveTextContent('a command');
-    // A long command wraps rather than scrolling sideways, so a keyboard reader sees all of it.
-    expect(getComputedStyle(one('[role="dialog"] pre')).whiteSpace).toBe('pre-wrap');
-    expect(dialog).not.toHaveTextContent('```');
-    expect(dialog).toHaveTextContent('Source: docs/tour.md');
-    expect(within(dialog).getByRole('link', { name: 'Open in dashboard' })).toHaveAttribute(
+    // Markdown: a list item and a code block, never the raw syntax, visible without a control.
+    expect(screen.getByText('one item')).toBeVisible();
+    expect(one('pre')).toHaveTextContent('a command');
+    // A long command wraps rather than scrolling sideways.
+    expect(getComputedStyle(one('pre')).whiteSpace).toBe('pre-wrap');
+    expect(document.body).not.toHaveTextContent('```');
+    expect(screen.getByText('Source: docs/tour.md')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open in dashboard' })).toHaveAttribute(
       'href',
       '#/runs',
     );
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
-    // Close is a button in the dialog as well.
-    fireEvent.click(open);
-    const again = await screen.findByRole('dialog', { name: 'The evidence' });
-    keyboardOperable(within(again).getByRole('button', { name: 'Close' }));
-    fireEvent.click(within(again).getByRole('button', { name: 'Close' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('links a job target through jobHref, and shows no link without a target', async () => {
+  it('links a job target through jobHref, and shows no link without a target', () => {
     show(
-      <EvidenceDisclosure
-        label="Job"
-        title="A job"
+      <EvidenceExcerpt
         excerpt="text"
         source="s"
         target={{ job: 'job-0000000a', tab: 'Reviews' }}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Job' }));
-    const dialog = await screen.findByRole('dialog', { name: 'A job' });
-    expect(within(dialog).getByRole('link', { name: 'Open in dashboard' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open in dashboard' })).toHaveAttribute(
       'href',
       '#/jobs/job-0000000a/reviews',
     );
     cleanup();
-    show(<EvidenceDisclosure label="None" title="No link" excerpt="text" source="s" />);
-    fireEvent.click(screen.getByRole('button', { name: 'None' }));
-    const plain = await screen.findByRole('dialog', { name: 'No link' });
-    expect(within(plain).queryByRole('link')).toBeNull();
+    show(<EvidenceExcerpt excerpt="text" source="s" />);
+    expect(screen.getByText('text')).toBeVisible();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });
 
@@ -247,13 +218,13 @@ describe('semantic treatments (ticket 0390 AC10)', () => {
 describe('reference snapshot (ticket 0390 AC12)', () => {
   it('dates every figure once and gives each its population, window, definition, and command', () => {
     expect(REFERENCE.takenAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
-    expect(REFERENCE.figures.length).toBeGreaterThanOrEqual(3);
+    expect(REFERENCE.figures).toHaveLength(5);
     for (const f of REFERENCE.figures) {
       expect(Number.isInteger(f.value)).toBe(true);
       for (const part of [f.label, f.population, f.window, f.definition, f.command]) {
         expect(part.trim()).not.toBe('');
       }
-      expect(f.command).toMatch(/^(?:orch metrics|gh pr list) /);
+      expect(f.command).toMatch(/^(?:orch metrics|gh pr list|orch job list) /);
     }
   });
 });

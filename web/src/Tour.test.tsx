@@ -177,6 +177,19 @@ async function walk(main: HTMLElement) {
   }
   return out;
 }
+/** A wide screen: every `min-width` media query matches (jsdom matches none by default). */
+const wide = () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width'),
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
+};
 const key = (k: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
   fireEvent.keyDown(target, { key: k, ...init });
 
@@ -288,86 +301,92 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     expect(shown(main).position).toMatch(new RegExp(`^10 of ${N}`));
   });
 
-  it('ignores the arrow keys while Help, an evidence dialog, or the navigator is open (AC5)', async () => {
+  it('ignores the arrow keys while Help is open (AC5)', async () => {
     const main = await mount();
-    const settle = () => new Promise((r) => setTimeout(r, 50));
-    const gone = () =>
-      waitFor(() => {
-        expect(document.querySelector('.MuiModal-root')).toBeNull(); // gone after its fade
-      });
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     const help = await screen.findByRole('dialog', { name: 'Help' });
     fireEvent.keyDown(help, { key: 'ArrowRight' });
-    await settle();
+    key('ArrowRight');
+    await new Promise((r) => setTimeout(r, 50));
     expect(shown(main).position).toMatch(new RegExp(`^1 of ${N}`));
     fireEvent.keyDown(help, { key: 'Escape' });
-    await gone();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Slides' }));
-    const nav = await screen.findByRole('navigation', { name: 'Tour slides' });
-    fireEvent.keyDown(nav, { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')).toBeNull(); // gone after its fade
+    });
     key('ArrowRight');
-    await settle();
-    expect(shown(main).position).toMatch(new RegExp(`^1 of ${N}`));
-    fireEvent.keyDown(nav, { key: 'Escape' });
-    await gone();
-
-    await go(main, 'results');
-    fireEvent.click(await screen.findByRole('button', { name: 'How the snapshot was taken' }));
-    const evidence = await screen.findByRole('dialog', { name: /^Reference snapshot/ });
-    fireEvent.keyDown(evidence, { key: 'ArrowRight' });
-    key('ArrowLeft');
-    await settle();
-    expect(shown(main).title).toBe(titleOf('results'));
-    fireEvent.keyDown(evidence, { key: 'Escape' });
-    await gone();
-    key('ArrowRight');
-    await showing(main, 'non-goals');
+    await showing(main, 'orch-is');
   });
 
-  it('has a grouped navigator, named, marking the current slide, that jumps to a slide and its address (AC4)', async () => {
+  it('has a grouped navigator beside the slide on a wide screen, marking the current slide (AC4)', async () => {
+    wide();
     const main = await mount('#/tour/roles');
-    // Collapsed behind a toggle at this width (jsdom matches no media query, so it is narrow).
-    expect(screen.queryByRole('navigation', { name: 'Tour slides' })).toBeNull();
-    const toggle = screen.getByRole('button', { name: 'Slides' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    // Previous and Next stay.
-    expect(previous()).toBeEnabled();
-    expect(next()).toBeEnabled();
-    toggle.focus();
-    expect(document.activeElement).toBe(toggle); // a native button: Enter and Space press it
-    fireEvent.click(toggle);
-    const nav = await screen.findByRole('navigation', { name: 'Tour slides' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    // Focus moved into the drawer, which traps it there.
-    await waitFor(() => {
-      expect(nav.closest('.MuiDrawer-paper')?.contains(document.activeElement)).toBe(true);
-    });
+    const nav = screen.getByRole('navigation', { name: 'Tour slides' });
+    expect(screen.queryByRole('button', { name: 'Slides' })).toBeNull();
     for (const g of ['Why', 'How', 'Landscape', 'Boundaries and use']) {
       expect(within(nav).getByText(g)).toBeInTheDocument();
     }
     const links = within(nav).getAllByRole('link');
     expect(links.map((a) => a.getAttribute('href'))).toEqual(IDS.map((id) => `#/tour/${id}`));
+    expect(links.map((a) => a.textContent)).toEqual(
+      CARRIED.map(([, title], i) => `${String(i + 1)}. ${title}`),
+    );
     // Valid list markup: each link sits in its own list item.
     for (const a of links)
       expect(a.parentElement?.closest('li')?.parentElement?.tagName).toBe('UL');
-    const current = nav.querySelectorAll('[aria-current]');
+    const current = nav.querySelectorAll('[aria-current="step"]');
     expect(current).toHaveLength(1);
     expect(current[0]).toHaveTextContent(`4. ${titleOf('roles')}`);
     const progress = within(nav).getByRole('progressbar', { name: 'Tour progress' });
     expect(Number(progress.getAttribute('aria-valuenow'))).toBeCloseTo((4 / CARRIED.length) * 100);
+    // Beside the slide: the navigator and the slide share a row, the navigator first.
+    const heading = within(main).getByRole('heading', { level: 2 });
+    expect(nav.parentElement?.parentElement?.contains(heading)).toBe(true);
+    fireEvent.click(within(nav).getByRole('link', { name: `9. ${titleOf('results')}` }));
+    await showing(main, 'results');
+    expect(window.location.hash).toBe('#/tour/results');
+    expect(previous()).toBeEnabled();
+    expect(next()).toBeEnabled();
+  });
+
+  it('collapses the navigator into an always-visible numbered strip above the slide on a narrow screen (AC4)', async () => {
+    const main = await mount('#/tour/roles'); // jsdom matches no media query: narrow
+    // Nothing to open: no toggle, and the strip is there.
+    expect(screen.queryByRole('button', { name: 'Slides' })).toBeNull();
+    const nav = screen.getByRole('navigation', { name: 'Tour slides' });
+    for (const g of ['Why', 'How', 'Landscape', 'Boundaries and use']) {
+      expect(within(nav).getByText(g)).toBeInTheDocument();
+    }
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(IDS.map((id) => `#/tour/${id}`));
+    // Each link shows its number, and is named "<n>. <title>", which contains it.
+    CARRIED.forEach(([, title], i) => {
+      expect(links[i]).toHaveTextContent(new RegExp(`^${String(i + 1)}$`));
+      expect(links[i]).toHaveAccessibleName(`${String(i + 1)}. ${title}`);
+    });
+    const current = nav.querySelectorAll('[aria-current="step"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveAccessibleName(`4. ${titleOf('roles')}`);
+    // The current slide's full title is in the status line.
+    expect(shown(main).position).toBe(`4 of ${N}: ${titleOf('roles')}`);
+    expect(within(nav).getByRole('progressbar', { name: 'Tour progress' })).toBeInTheDocument();
+    // In the page flow above the slide, not beside or over it.
+    const heading = within(main).getByRole('heading', { level: 2 });
+    expect(nav.contains(heading)).toBe(false);
+    expect(nav.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(previous()).toBeEnabled();
+    expect(next()).toBeEnabled();
     const target = within(nav).getByRole('link', { name: `9. ${titleOf('results')}` });
     target.focus();
     expect(document.activeElement).toBe(target); // a link: Enter follows it
     fireEvent.click(target);
     await showing(main, 'results');
     expect(window.location.hash).toBe('#/tour/results');
-    await waitFor(() => {
-      expect(screen.queryByRole('navigation', { name: 'Tour slides' })).toBeNull();
-    });
+    // Still there after the jump.
+    expect(screen.getByRole('navigation', { name: 'Tour slides' })).toBeInTheDocument();
   });
 
-  it('presents: hides the app bar, keeps Next, the arrows, the navigator and focus, and Exit or Escape restore it (AC6)', async () => {
+  it('presents: hides the app bar, shows the navigator as the strip, keeps Next, the arrows and focus, and Exit or Escape restore it (AC6)', async () => {
+    wide();
     const main = await mount();
     expect(screen.getByRole('banner')).toBeInTheDocument();
     const present = screen.getByRole('button', { name: 'Present' });
@@ -379,43 +398,44 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     // The same button, renamed: the focus stays on it.
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Exit presentation' }));
     expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull();
+    // The strip, even on a wide screen: numbered links, no list beside the slide.
+    const nav = screen.getByRole('navigation', { name: 'Tour slides' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(IDS.map((_, i) => String(i + 1)));
+    expect(nav.querySelector('li')).toBeNull();
     fireEvent.click(next());
     await showing(main, 'orch-is');
     key('ArrowRight');
     await showing(main, 'stage-flow');
-    fireEvent.click(screen.getByRole('button', { name: 'Slides' }));
-    const nav = await screen.findByRole('navigation', { name: 'Tour slides' });
-    fireEvent.click(within(nav).getByRole('link', { name: `9. ${titleOf('results')}` }));
+    expect(within(nav).getByRole('link', { name: `9. ${titleOf('results')}` })).toHaveAttribute(
+      'href',
+      '#/tour/results',
+    );
+    window.location.hash = '#/tour/results';
     await showing(main, 'results');
-    await waitFor(() => {
-      expect(document.querySelector('.MuiModal-root')).toBeNull();
-    });
     expect(screen.queryByRole('banner')).toBeNull();
-
-    // Escape with a disclosure open closes only the disclosure.
-    fireEvent.click(await screen.findByRole('button', { name: 'How the snapshot was taken' }));
-    const dialog = await screen.findByRole('dialog', { name: /^Reference snapshot/ });
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    await waitFor(() => {
-      expect(document.querySelector('.MuiModal-root')).toBeNull();
-    });
-    expect(screen.queryByRole('banner')).toBeNull();
-    // Then Escape leaves the mode.
+    // Escape leaves the mode.
     key('Escape');
     await waitFor(() => {
       expect(screen.getByRole('banner')).toBeInTheDocument();
     });
     expect(shown(main).title).toBe(titleOf('results'));
 
-    // The visible Exit control restores it too.
+    // The visible Exit control restores it too, and keeps the focus.
     fireEvent.click(screen.getByRole('button', { name: 'Present' }));
     await waitFor(() => {
       expect(screen.queryByRole('banner')).toBeNull();
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Exit presentation' }));
+    const exit = screen.getByRole('button', { name: 'Exit presentation' });
+    exit.focus();
+    fireEvent.click(exit);
     await waitFor(() => {
       expect(screen.getByRole('banner')).toBeInTheDocument();
     });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Present' }));
 
     // Leaving the Tour ends it; it is not in the URL.
     fireEvent.click(screen.getByRole('button', { name: 'Present' }));
@@ -733,10 +753,6 @@ describe('Tour: carried-over slides (ticket 0348, kept by ticket 0390)', () => {
       // A link out of a slide is a hash link into this dashboard, so Back returns to the slide.
       for (const href of s.hrefs) expect(href).toMatch(/^#\/[a-z]/);
     }
-    // Open the evidence too: a disclosure reads nothing.
-    await go(main, 'results');
-    fireEvent.click(await screen.findByRole('button', { name: 'How the snapshot was taken' }));
-    await screen.findByRole('dialog', { name: /^Reference snapshot/ });
     // The shared header's two elements are not on the tour, whatever the runner would say.
     await new Promise((r) => setTimeout(r, 200)); // several refresh intervals
     expect(screen.queryByRole('region', { name: 'Factory status' })).toBeNull();
@@ -802,6 +818,33 @@ describe('Tour sources (AC10, AC11, AC14)', () => {
       // The heading that takes the focus keeps the browser's focus ring.
       expect(source, path).not.toMatch(/outline:/);
     }
+  });
+
+  it('imports no component that opens, expands, or hides content (AC9)', () => {
+    const component =
+      '(?:Accordion\\w*|Drawer|SwipeableDrawer|Dialog\\w*|Collapse|Popover|Popper|Tooltip|Menu\\w*|Select)';
+    const sources = [
+      ['Tour.tsx', tourSource],
+      ['Results.tsx', resultsSource],
+      ...Object.entries(tour),
+    ] as [string, string][];
+    let imports = 0;
+    for (const [path, source] of sources) {
+      for (const [, names = '', from = ''] of source.matchAll(
+        /import\s+([\s\S]*?)\s+from\s+'([^']+)'/g,
+      )) {
+        imports += 1;
+        for (const name of names.split(/[\s{},]+/).filter(Boolean)) {
+          expect(name, path).not.toMatch(new RegExp(`^${component}$`));
+        }
+        expect(from, path).not.toMatch(new RegExp(`/${component}$`));
+      }
+    }
+    // The check reads real imports: the shell's MUI components among them.
+    expect(imports).toBeGreaterThan(sources.length);
+    expect(tourSource).toMatch(
+      /import\s+\{[\s\S]*\bLinearProgress\b[\s\S]*\}\s+from\s+'@mui\/material'/,
+    );
   });
 
   it('shows no figure of this machine on every installation (AC11)', () => {
@@ -948,7 +991,7 @@ describe('Tour: Results so far (tickets 0349, 0390)', () => {
     const tile = live().querySelector('[data-metric="Tickets delivered by a verified merge"]');
     expect(tile).toHaveTextContent('12');
     expect(tile).toHaveTextContent("Window: This installation's whole record");
-    expect(tile).toHaveTextContent(/Merges made before verification are not counted/);
+    expect(tile).toHaveTextContent(/merged at the exact commit it verified/);
     expect(tile?.querySelector('h4')?.textContent).not.toMatch(/\bjobs?\b/);
     expect(tile).toHaveTextContent(/a completed job is not a merge/);
     const [merged, time, stages, review, verification] = charts.map((c) => ({
@@ -1036,16 +1079,28 @@ describe('Tour: Results so far (tickets 0349, 0390)', () => {
       expect(tile).toHaveTextContent(f.label);
       expect(tile).toHaveTextContent(`Population: ${f.population}`);
       expect(tile).toHaveTextContent(`Window: ${f.window}`);
-      expect(within(tile).getAllByRole('button', { name: /^Definition/ })).toHaveLength(1);
-      expect(tile).toHaveTextContent(f.definition);
+      // One visible definition line, nothing to open.
+      const definitions = [...tile.querySelectorAll('p')].filter((p) =>
+        p.textContent.startsWith('Definition: '),
+      );
+      expect(definitions.map((p) => p.textContent)).toEqual([`Definition: ${f.definition}`]);
+      expect(within(tile).queryByRole('button')).toBeNull();
       expect(tile).toHaveTextContent(f.value.toLocaleString());
     });
-    // The snapshot's commands, behind its evidence disclosure.
-    fireEvent.click(
-      within(reference()).getByRole('button', { name: 'How the snapshot was taken' }),
-    );
-    const dialog = await screen.findByRole('dialog', { name: /^Reference snapshot/ });
-    for (const f of REFERENCE.figures) expect(dialog).toHaveTextContent(f.command);
+    // The five figures, each with its denominator where it has one.
+    expect(REFERENCE.figures.map((f) => f.label)).toEqual([
+      'Verified tickets delivered',
+      'Unattended completion',
+      'Exact-head merges',
+      'Merged-tree matches since tree comparison began',
+      'orch PRs merged from factory jobs',
+    ]);
+    for (const f of REFERENCE.figures.slice(1, 4)) expect(f.denominator).toBeGreaterThan(0);
+    // The snapshot's commands and source, on the slide as text: no control in the region.
+    const excerpt = reference().querySelector('blockquote');
+    for (const f of REFERENCE.figures) expect(excerpt).toHaveTextContent(f.command);
+    expect(reference()).toHaveTextContent('Source: docs/tour.md');
+    expect(within(reference()).queryByRole('button')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -1112,5 +1167,82 @@ describe('Tour: Results so far (tickets 0349, 0390)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('no answer');
     expect(live()).toContainElement(screen.getByRole('alert'));
     expect(reference()).toHaveTextContent(REFERENCE.takenAt);
+  });
+
+  /** Every element the owner's rule forbids: anything that opens, expands, or hides content. */
+  const EXPANDABLE = [
+    'details',
+    'summary',
+    'dialog',
+    '[role="dialog"]',
+    '[role="tooltip"]',
+    '[aria-expanded]',
+    '[aria-haspopup]',
+    '.MuiAccordion-root',
+    '.MuiDrawer-root',
+    '.MuiCollapse-root',
+    '.MuiPopover-root',
+    '.MuiPopper-root',
+    '.MuiTooltip-popper',
+    '.MuiMenu-root',
+  ].join(', ');
+
+  it.each([
+    ['a seeded store, wide', seeded, 'wide'],
+    ['a seeded store, narrow', seeded, 'narrow'],
+    ['a seeded store, presenting', seeded, 'presenting'],
+    ['an empty store, wide', emptyStore, 'wide'],
+    ['an empty store, narrow', emptyStore, 'narrow'],
+    ['an empty store, presenting', emptyStore, 'presenting'],
+  ] as const)(
+    'has no expandable element and no title attribute on any slide, on %s (AC9)',
+    async (_, answer, mode) => {
+      serve(answer);
+      if (mode !== 'narrow') wide();
+      const main = await mount();
+      if (mode === 'presenting') {
+        fireEvent.click(screen.getByRole('button', { name: 'Present' }));
+        await waitFor(() => {
+          expect(screen.queryByRole('banner')).toBeNull();
+        });
+      }
+      for (const id of IDS) {
+        await go(main, id);
+        if (id === 'results') {
+          await within(live()).findByRole('heading', {
+            level: 4,
+            name: 'Tickets delivered by a verified merge',
+          });
+        }
+        const found = [...main.querySelectorAll(EXPANDABLE)].map((e) => e.outerHTML.slice(0, 80));
+        expect(found, id).toEqual([]);
+        // A title attribute is hidden detail; SVG <title> and <desc> elements are text
+        // alternatives, and the selector matches only the attribute.
+        const titled = [...main.querySelectorAll('[title]')].map((e) => e.outerHTML.slice(0, 80));
+        expect(titled, id).toEqual([]);
+        // Nothing is open over the Tour either.
+        expect(document.querySelector('.MuiModal-root, [role="tooltip"]'), id).toBeNull();
+      }
+    },
+  );
+
+  it('passes every metric tile a one-sentence definition of at most 140 characters (AC10)', async () => {
+    serve(seeded);
+    await open();
+    await within(live()).findByRole('heading', {
+      level: 4,
+      name: 'Tickets delivered by a verified merge',
+    });
+    const definitions = [...document.querySelectorAll('[data-metric] p')]
+      .map((p) => p.textContent)
+      .filter((t) => t.startsWith('Definition: '))
+      .map((t) => t.slice('Definition: '.length));
+    expect(definitions).toHaveLength(REFERENCE.figures.length + 1);
+    for (const d of definitions) {
+      expect(d.length, d).toBeLessThanOrEqual(140);
+      expect(d, d).not.toMatch(/\n/);
+      expect(d, d).toMatch(/\.$/);
+      expect(d.slice(0, -1), d).not.toMatch(/[.!?]\s/);
+    }
   });
 });
