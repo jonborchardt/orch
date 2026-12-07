@@ -1,6 +1,7 @@
 /** `orch metrics`: parse the filters, call the read model (ops/metrics.ts), print it. */
 import { UsageError } from '../core/errors.ts';
 import type { OutcomeSide } from '../core/corrective-tickets.ts';
+import { INTERRUPTION_KINDS } from '../core/interruption.ts';
 import { INTERVENTION_CLASSES } from '../core/intervention.ts';
 import { TICKET_TYPES } from '../core/tickets.ts';
 import { JOB_MODES } from '../core/workflow.ts';
@@ -42,6 +43,14 @@ apply to them (a run has no ticket type or job mode), so under either the delive
 narrowed numerator over unfiltered active hours; the output says so. Child time is the part of
 a run's active time a Claude child was running, from runner.session events matched by session id;
 no-child time is the rest. Child wait is the time a job needing a child waited for the slot.
+
+Queue liveness and Recovery read the same runs as Controller sessions (so --type and --mode do
+not apply), with the session logs' wait and take lines. Liveness: the time of empty-queue waits,
+the part of it a ticket was eligible, the runs that ended with an eligible ticket, and the
+tickets that sat ready over 24 hours (the ten longest; --json has all). Recovery: one line per
+interruption (a run end not coded finished or discarded, or a limit wait waited out) with the
+jobs it affected, the stage time redone, the jobs that duplicated a cancelled one, and what
+continued the run after how many commands. A value with no evidence prints unknown, never 0.
 
 A date is an ISO date (2026-11-28, UTC midnight) or datetime (2026-11-28T02:15:00Z). Rates,
 medians, and P90s (nearest rank) are over jobs finished in [since, until) and carry "n of m":
@@ -127,6 +136,65 @@ function formatSessions(m: Metrics): string[] {
   ];
 }
 
+/** Printed for a null in the queue blocks: nothing recorded says, which is not 0. */
+const UNKNOWN = 'unknown';
+const UNTAKEN_SHOWN = 10;
+const slot = (r: { slot: string | null; session: string | null }) =>
+  `slot ${r.slot ?? 'every repository'}, session ${r.session ?? 'none'}`;
+const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'none' : xs.join(', '));
+
+function formatLiveness(m: Metrics): string[] {
+  const l = m.liveness;
+  if (l === null) {
+    return [
+      `Queue liveness: n/a, no controller slot resolves for ${m.sessions.unresolved.join(', ')}`,
+    ];
+  }
+  const ignored =
+    l.filtersIgnored.length === 0 ? '' : ` (--${l.filtersIgnored.join(' and --')} not applied)`;
+  const d = (ms: number | null) => (ms === null ? UNKNOWN : dur(ms));
+  const u = l.untaken;
+  return [
+    `Queue liveness: covered from ${l.coverageFrom ?? 'no take line'}${ignored}`,
+    `  idle in queue waits: ${d(l.idle.ms)}, with an eligible ticket ${d(l.idle.eligibleMs)} (${n(l.idle.n)} of ${n(l.idle.of)} waits covered)`,
+    ...l.idle.waits.map(
+      (w) =>
+        `    wait ${w.from} to ${w.to}, ${slot(w)}: ${dur(w.ms)}, eligible ${d(w.eligibleMs)}; tickets ${w.tickets === null ? UNKNOWN : list(w.tickets)}`,
+    ),
+    `  runs ended with an eligible ticket: ${n(l.ends.count)} (${n(l.ends.n)} of ${n(l.ends.of)} ends covered); by code: ${counts(l.ends.byCode)}`,
+    ...l.ends.rows.map(
+      (r) =>
+        `    end ${r.at}, ${slot(r)}: ${r.code ?? 'unrecorded'}, ${r.reason ?? 'no reason'}; ${n(r.tickets.length)} tickets: ${list(r.tickets)}`,
+    ),
+    `  ready over ${n(u.thresholdMs / 3_600_000)} hours and not taken: ${n(u.count)} spans, median ${dur(u.medianMs)}, P90 ${dur(u.p90Ms)}${u.count > UNTAKEN_SHOWN ? ` (the ${n(UNTAKEN_SHOWN)} longest)` : ''}`,
+    ...u.rows
+      .slice(0, UNTAKEN_SHOWN)
+      .map(
+        (r) =>
+          `    ticket ${n(r.ticket)} (${r.repo}): ${r.from} to ${r.to ?? 'still ready'}, ${dur(r.ms)}; ready by ${r.readyBecause}, ended by ${r.endedBy ?? 'nothing yet'}`,
+      ),
+    `  limits: ${l.limits}`,
+  ];
+}
+
+function formatRecovery(m: Metrics): string[] {
+  const r = m.recovery;
+  if (r === null) {
+    return [`Recovery: n/a, no controller slot resolves for ${m.sessions.unresolved.join(', ')}`];
+  }
+  const d = (ms: number | null) => (ms === null ? UNKNOWN : dur(ms));
+  const k = (x: number | null) => (x === null ? UNKNOWN : n(x));
+  return [
+    `Recovery: ${n(r.count)} interruptions; by kind: ${list(INTERRUPTION_KINDS.flatMap((kind) => (r.byKind[kind] === undefined ? [] : [`${kind} ${n(r.byKind[kind])}`])))}`,
+    `  covered from: ${r.coverageFrom ?? 'no take line'}`,
+    `  lost work: ${d(r.lost.ms)} (${n(r.lost.n)} of ${n(r.lost.of)} known); duplicated jobs: ${k(r.duplicated.jobs)} (${n(r.duplicated.n)} of ${n(r.duplicated.of)} known); most commands to continue: ${k(r.maxCommands)}`,
+    ...r.rows.map(
+      (i) =>
+        `  ${i.at} ${i.kind} (${i.code ?? 'unrecorded'}), ${slot(i)}: jobs ${i.jobs === null ? UNKNOWN : list(i.jobs)}; lost ${d(i.lostMs)}, duplicated ${k(i.duplicated)}; continued by ${i.continuedBy ?? UNKNOWN} after ${d(i.gapMs)}, commands ${k(i.commands)}`,
+    ),
+  ];
+}
+
 function formatAttribution(m: Metrics): string[] {
   const a = m.attribution;
   const weeks = Object.entries(a.trend);
@@ -137,7 +205,6 @@ function formatAttribution(m: Metrics): string[] {
     `Incidents by cause${a.byCause.length === 0 ? ': none' : ':'}`,
     ...a.byCause.map((c) => {
       const r = c.resolution;
-      const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'none' : xs.join(', '));
       return `  ${c.cause} (${c.class}): ${n(c.incidents)}; repos ${list(c.repos)}; stages ${list(c.stages)}; choices ${counts(r.choices)}, unchanged ${n(r.unchanged)}, unresolved ${n(r.unresolved)}; corrective tickets ${list(c.correctiveTickets)}; jobs ${list(c.jobs)}`;
     }),
     `Incident trend (by finish week, UTC Monday)${weeks.length === 0 ? ': none' : ':'}`,
@@ -278,6 +345,10 @@ export function formatMetrics(m: Metrics): string {
     '',
     ...formatSessions(m),
     `Child wait: ${dist(m.childWait)}`,
+    '',
+    ...formatLiveness(m),
+    '',
+    ...formatRecovery(m),
     '',
     ...formatCosts(m),
     '',

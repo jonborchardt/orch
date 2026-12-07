@@ -27,6 +27,24 @@ import {
   type ResolutionTally,
   tallyResolution,
 } from '../core/intervention.ts';
+import {
+  type Interruption,
+  interruptions,
+  type JobFacts,
+  type RecoveryTotals,
+  recoveryTotals,
+} from '../core/interruption.ts';
+import {
+  type EligibleEnd,
+  type IdleWait,
+  liveness,
+  LIVENESS_LIMITS,
+  READINESS_EVENTS,
+  readySpans,
+  slotRuns,
+  UNTAKEN_MS,
+  type UntakenSpan,
+} from '../core/liveness.ts';
 import type { TicketType } from '../core/tickets.ts';
 import { type JobMode, type Stage, STAGES, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Store } from '../storage/client.ts';
@@ -44,7 +62,12 @@ import { allIntegrations, allRuns } from '../storage/verification.ts';
 import type { RuntimePaths } from '../core/paths.ts';
 import { repoSlots } from './repo.ts';
 import { RUNNER_SESSION } from './run.ts';
-import { readSessionLog, runnerSlots, type SessionLogEntry } from './runner-state.ts';
+import {
+  readSessionEvidence,
+  readSessionLog,
+  runnerSlots,
+  type SessionLogEntry,
+} from './runner-state.ts';
 import { median, p70, p90, span, terminalAt } from './stats.ts';
 import { repoFilter } from './tickets.ts';
 import { ENDS, type StageVisit, visits } from './usage.ts';
@@ -124,6 +147,46 @@ export interface Sessions {
     runs: { n: number; of: number };
     events: { n: number; of: number };
   } | null;
+}
+
+/** What both queue blocks say about themselves. */
+interface QueueBlock {
+  /** As `sessions.filtersIgnored`: the runs are those of `sessions`. */
+  filtersIgnored: ('type' | 'mode')[];
+  /** The earliest first `take` line of the slots in scope; null when none has one. */
+  coverageFrom: string | null;
+}
+
+/** Queue liveness (docs/metrics.md "Queue liveness"); rules in core/liveness.ts. */
+export interface Liveness extends QueueBlock {
+  /** What the replayed readiness leaves out, in one sentence. */
+  limits: string;
+  /**
+   * Queue waits in the window: `ms` over all `of`, `eligibleMs` over the `n` in covered runs.
+   * Each is null with no wait to sum.
+   */
+  idle: { ms: number | null; eligibleMs: number | null; n: number; of: number; waits: IdleWait[] };
+  /** Covered run ends with an eligible ticket, of the `of` run ends in the window (`n` covered). */
+  ends: {
+    count: number;
+    byCode: Record<string, number>;
+    n: number;
+    of: number;
+    rows: EligibleEnd[];
+  };
+  /** Ready spans longer than `thresholdMs`, longest first. */
+  untaken: {
+    thresholdMs: number;
+    count: number;
+    medianMs: number | null;
+    p90Ms: number | null;
+    rows: UntakenSpan[];
+  };
+}
+
+/** Recovery cost (docs/metrics.md "Recovery"); rules in core/interruption.ts. */
+export interface Recovery extends QueueBlock, RecoveryTotals {
+  rows: Interruption[];
 }
 
 export const LOAD_BUCKETS = ['<0.5', '0.5-0.8', '>=0.8'] as const;
@@ -283,6 +346,9 @@ export interface Metrics {
   /** A point-in-time count: `since` does not apply. Derived from events when `filters.until` is set. */
   unfinished: { total: number; byStage: Record<string, number> };
   sessions: Sessions;
+  /** Null when `sessions.unresolved` names a repository, as the session values are. */
+  liveness: Liveness | null;
+  recovery: Recovery | null;
   /** Median and P90 of `childWaitMs` over the `runner.session` events in the set (docs/metrics.md). */
   childWait: Dist;
   /**
@@ -371,13 +437,6 @@ const JOB_EVENTS = [
 ];
 /** The events an intervention by recorded source is counted from. */
 const SOURCED = new Set(['job.resumed', 'job.cancelled', 'policy.authorized']);
-const TICKET_EVENTS = [
-  'ticket.created',
-  'ticket.dependency-added',
-  'ticket.dependency-removed',
-  'ticket.started',
-  'ticket.completed',
-];
 /** The stages a job works in; `needs-human` and `completed` are never visited. */
 const WORK_STAGES = STAGES.filter((s) => s !== 'needs-human' && s !== 'completed');
 
@@ -431,6 +490,13 @@ export function ciWaitSamples(events: Event[]): { endedAt: string; durationMs: n
 /** A failed verification run; callers time it at its `completedAt`. */
 export const failedRun = (row: VerificationRun): boolean => row.status === 'failed';
 
+/** Whether a run, by its opening entry, is one `--build` and `--max-in-flight` keep. */
+const runFilter =
+  ({ build, maxInFlight }: Pick<MetricsFilter, 'build' | 'maxInFlight'>) =>
+  (open: SessionLogEntry): boolean =>
+    (build === undefined || (open.build ?? '').startsWith(build)) &&
+    (maxInFlight === undefined || (open.maxJobsInFlight ?? 1) === maxInFlight);
+
 /**
  * Controller runs, ends, and sessions of the slots `inScope` admits, in `[lo, hi)`; see
  * docs/metrics.md "Controller sessions" for the units.
@@ -446,9 +512,7 @@ function sessionsOf(
 ): Omit<Sessions, 'filtersIgnored' | 'unresolved'> {
   const { build, maxInFlight } = filter;
   const narrowed = build !== undefined || maxInFlight !== undefined;
-  const ofRun = (open: SessionLogEntry) =>
-    (build === undefined || (open.build ?? '').startsWith(build)) &&
-    (maxInFlight === undefined || (open.maxJobsInFlight ?? 1) === maxInFlight);
+  const ofRun = runFilter(filter);
   let first = Infinity;
   const rows: RunRow[] = [];
   const ends: SessionLogEntry[] = [];
@@ -995,6 +1059,107 @@ function efforts(
     });
 }
 
+/**
+ * Both queue blocks over the runs `sessions` counts: the slots `inScope` admits, the runs
+ * `filter` keeps, in `[lo, hi)`. `repos` narrows the tickets (null for every repository).
+ */
+function queueBlocks(
+  store: Store,
+  all: readonly Job[],
+  eventsOf: (j: Job) => Event[],
+  ticketEvents: readonly TicketEvent[],
+  inScope: (key: string | undefined) => boolean,
+  repos: ReadonlySet<string> | null,
+  filter: MetricsFilter,
+  lo: number,
+  hi: number,
+): Pick<Metrics, 'liveness' | 'recovery'> {
+  const keep = runFilter(filter);
+  const slots = runnerSlots(store.paths)
+    .filter(({ key }) => inScope(key))
+    .map(({ key }) =>
+      slotRuns(
+        key ?? null,
+        readSessionLog(store.paths, key),
+        readSessionEvidence(store.paths, key),
+        keep,
+      ),
+    );
+  const tickets = allTickets(store.db);
+  const jobs: JobFacts[] = all.map((j) => {
+    const events = eventsOf(j);
+    const finished = finishedAt(j, events);
+    const createdAt = Date.parse(j.createdAt);
+    return {
+      id: j.id,
+      ticketId: j.ticketId,
+      createdAt,
+      // A finished job with no recorded finish time was never seen unfinished.
+      finishedAt: Number.isNaN(finished) ? createdAt : finished,
+      cancelled: j.status === 'cancelled',
+      merged: events.some(verifiedMerge),
+      visits: visits(events),
+    };
+  });
+  // A span still open is measured to the cut-off: `--until`, else the time of this read.
+  const cutoff = Math.min(hi, Date.now());
+  const ready = readySpans(
+    tickets,
+    ticketEvents,
+    jobs.map((j) => ({ ticketId: j.ticketId, from: j.createdAt, to: j.finishedAt })),
+    cutoff,
+  );
+  // Which slot a repository's tickets belong to, as `--repo` resolves it; asked once each.
+  const slotOf = new Map<string, ReturnType<typeof repoSlots>>();
+  const inSlot = (repo: string, slot: string | null): boolean => {
+    if (slot === null) return true;
+    let s = slotOf.get(repo);
+    if (s === undefined) slotOf.set(repo, (s = repoSlots([...tickets, ...all], [repo])));
+    return s.inScope(slot);
+  };
+  const rows = liveness({
+    slots,
+    tickets: repos === null ? tickets : tickets.filter((t) => repos.has(t.repo)),
+    ready,
+    inSlot,
+    lo,
+    hi,
+    cutoff,
+  });
+  const firstTake = Math.min(...slots.flatMap((s) => s.firstTakeAt ?? []));
+  const block: QueueBlock = {
+    filtersIgnored: (['type', 'mode'] as const).filter((k) => filter[k] !== undefined),
+    coverageFrom: Number.isFinite(firstTake) ? new Date(firstTake).toISOString() : null,
+  };
+  const covered = rows.waits.filter((w) => w.eligibleMs !== null);
+  const byCode: Record<string, number> = {};
+  for (const r of rows.ends.rows) bump(byCode, r.code ?? 'unrecorded');
+  const untakenMs = rows.untaken.map((u) => u.ms);
+  const interrupted = interruptions(slots, jobs, lo, hi);
+  return {
+    liveness: {
+      ...block,
+      limits: LIVENESS_LIMITS,
+      idle: {
+        ms: rows.waits.length === 0 ? null : sum(rows.waits.map((w) => w.ms)),
+        eligibleMs: covered.length === 0 ? null : sum(covered.map((w) => w.eligibleMs ?? 0)),
+        n: covered.length,
+        of: rows.waits.length,
+        waits: rows.waits,
+      },
+      ends: { count: rows.ends.rows.length, byCode, ...rows.ends },
+      untaken: {
+        thresholdMs: UNTAKEN_MS,
+        count: untakenMs.length,
+        medianMs: median(untakenMs),
+        p90Ms: p90(untakenMs),
+        rows: rows.untaken,
+      },
+    },
+    recovery: { ...block, ...recoveryTotals(interrupted), rows: interrupted },
+  };
+}
+
 const ISO = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
 /**
@@ -1035,9 +1200,11 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   let jobs = all;
   // Without --repo every slot counts.
   let slots: ReturnType<typeof repoSlots> = { inScope: () => true, unresolved: [] };
+  let repos: Set<string> | null = null;
   if (filter.repo !== undefined) {
     jobs = jobs.filter(repoFilter(jobs, filter.repo));
-    slots = repoSlots([...allTickets(db), ...all], [...new Set(jobs.map((j) => j.repo))].sort());
+    repos = new Set(jobs.map((j) => j.repo));
+    slots = repoSlots([...allTickets(db), ...all], [...repos].sort());
   }
   const inRepo = new Map(jobs.map((j) => [j.id, j]));
   if (filter.mode !== undefined) jobs = jobs.filter((j) => j.mode === filter.mode);
@@ -1045,9 +1212,10 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     const types = new Map(allTickets(db).map((t) => [t.id, t.type]));
     jobs = jobs.filter((j) => j.ticketId !== null && types.get(j.ticketId) === filter.type);
   }
+  // Every job's: an interruption's affected jobs are not narrowed by the cohort's filters.
   const events = eventsByJob(
     db,
-    jobs.map((j) => j.id),
+    all.map((j) => j.id),
     JOB_EVENTS,
   );
   const eventsOf = (j: Job) => events.get(j.id) ?? [];
@@ -1260,6 +1428,22 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
           ),
         };
 
+  const ticketEvents = ticketEventsOfTypes(db, READINESS_EVENTS);
+  const queue =
+    slots.unresolved.length > 0
+      ? { liveness: null, recovery: null }
+      : queueBlocks(
+          store,
+          all,
+          eventsOf,
+          ticketEvents,
+          slots.inScope,
+          repos,
+          filter,
+          since ?? -Infinity,
+          until ?? Infinity,
+        );
+
   // Delivered tickets: each one's first verified ticket merge among completed cohort jobs.
   const mergedAt = new Map<number, number>();
   for (const e of completed.flatMap(eventsOf)) {
@@ -1344,12 +1528,13 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       },
       reused: { count: null, covered: 0 },
     },
-    dependencyWait: dependencyWaits(cohort, events, ticketEventsOfTypes(db, TICKET_EVENTS)),
+    dependencyWait: dependencyWaits(cohort, events, ticketEvents),
     unfinished: {
       total: Object.values(byStage).reduce((a, b) => a + b, 0),
       byStage,
     },
     sessions,
+    ...queue,
     childWait: dist(
       childSet.map((e) =>
         typeof e.payload['childWaitMs'] === 'number' ? e.payload['childWaitMs'] : null,
