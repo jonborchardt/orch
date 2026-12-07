@@ -270,7 +270,7 @@ const STEP_COLUMNS = ['Step', 'Produces', 'By', 'orch requires before progress']
 
 function Steps() {
   return (
-    <Grid name="What each step produces and requires" columns={STEP_COLUMNS}>
+    <Grid name="What each step produces and requires" columns={STEP_COLUMNS} whole="Step">
       {STEPS.map(([name, ...cells]) => (
         <TableRow key={name}>
           <TableCell component="th" scope="row">

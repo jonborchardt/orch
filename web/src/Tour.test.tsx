@@ -1288,6 +1288,15 @@ describe('Tour: the opening slides (ticket 0392)', () => {
     expect(requires(STAGES.approve)).toMatch(/commit.*only clean base merges/);
     expect(requires(STAGES.ci)).toMatch(/delivered head/);
     for (const r of rows) expect(r.querySelectorAll('td')).toHaveLength(3);
+    // The Step column is kept whole (ticket 0404): its names break between words only, never
+    // mid-word as the other cells may on a narrow screen.
+    expect(within(table).getByRole('columnheader', { name: 'Step' })).toHaveStyle({
+      whiteSpace: 'nowrap',
+    });
+    for (const r of rows) {
+      expect(r.querySelector('th')).toHaveStyle({ overflowWrap: 'break-word' });
+      expect(r.querySelector('td')).toHaveStyle({ overflowWrap: 'anywhere' });
+    }
 
     const variants = main.querySelector('[data-line="variants"]')?.textContent ?? '';
     for (const stated of [

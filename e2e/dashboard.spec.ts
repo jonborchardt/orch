@@ -918,7 +918,7 @@ const TOUR_SLIDES = [
 const MAIN_FITS =
   "[...document.querySelectorAll('main *')].every((e) => e.parentElement?.closest('[data-drawing-frame]') || e.getBoundingClientRect().right <= window.innerWidth + 0.5)";
 
-// Tour (tickets 0360, 0395): every slide fits the width, and no label of a drawing (the four
+// Tour (tickets 0360, 0395): every slide fits the width, and no label of a drawing (the three
 // diagrams and the delivery-data chart) collides with another or leaves it.
 for (const width of [800, 1440]) {
   test(`tour at ${String(width)}px: no section overflows, no drawing label collides or is clipped`, async ({
