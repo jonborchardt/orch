@@ -107,7 +107,8 @@ more systems read from primary sources on 2026-12-06, every claim labelled and s
   readiness ([docs/tickets.md](docs/tickets.md)).
 - **Autonomous ticket execution.** `orch start` works the ready queue in the foreground, one
   ticket at a time (one controller per repository may run at once), continuing a stranded
-  in-progress ticket (its job released) before a new one, launching `claude -p "/factory <job>"`
+  in-progress ticket (its job released), or merging one whose acceptance items a person has all
+  accepted since, before a new one, launching `claude -p "/factory <job>"`
   for each job.
 - **Independent review and rework.** A spec challenger, a simplifier, three always-on reviewers
   (security, correctness, code quality) plus three UI reviewers when the diff renders UI, and an

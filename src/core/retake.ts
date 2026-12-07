@@ -170,3 +170,28 @@ export function waitsFor(f: PassedOver & { ciOutcome: string | null }): string |
       return null;
   }
 }
+
+/**
+ * Whether a new session's queue takes an in-progress ticket whose last job is this one (decision
+ * 2026-12-07-queue-takes-accepted-unmerged-tickets): completed on an unmerged PR, not superseded,
+ * unheld, with at least one acceptance item and every item accepted for its CI-verified head.
+ * The same facts as the `awaiting-acceptance` case of `retake`, without a session record.
+ */
+export function acceptedUnmerged(
+  job: Pick<
+    Job,
+    'stage' | 'status' | 'prState' | 'supersededBy' | 'ownerSession' | 'leaseExpiresAt'
+  >,
+  items: { total: number; unaccepted: number },
+  now: string,
+): boolean {
+  return (
+    job.stage === 'completed' &&
+    job.status === 'completed' &&
+    job.prState !== 'merged' &&
+    job.supersededBy === null &&
+    (job.ownerSession === null || leaseExpired(job, now)) &&
+    items.total > 0 &&
+    items.unaccepted === 0
+  );
+}

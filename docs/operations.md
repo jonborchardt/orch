@@ -87,7 +87,10 @@ loops:
    in-progress ticket: its active job is `pending` or `running`, not in
    `needs-human` or `completed`, and unowned or with an expired lease (for example one sent back
    with `orch factory resume <job> --to build --release`), and the ticket was not passed over in
-   this session. Take the first in queue order and continue its job the way `orch do` does. Only
+   this session; or, with no unfinished job, its last job is completed on an unmerged PR and a
+   person has accepted every one of its acceptance items (decision
+   2026-12-07-queue-takes-accepted-unmerged-tickets). Take the first in queue order and continue
+   its job the way `orch do` does. Only
    when there is none, read the ready queue (`orch ticket ready` across every repository)
    (decision 2026-11-24-queue-resumes-stranded-tickets).
 2. For the first remaining ticket, find its job: continue the unfinished one, create one
