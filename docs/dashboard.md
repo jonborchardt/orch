@@ -159,10 +159,10 @@ form is the figure, a short label, and a period only where one is given),
 in dashboard" hash link, a job's through `jobHref`),
 `SourceNote`, and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
 gate, executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
-unavailable or incomplete evidence), each an icon, a label, and a palette role. It has eleven
-slides: the six of the Why and How groups (ticket 0392) and five carried over from ticket 0348
-under provisional ids, with six static diagrams (the system around the control plane, the
-lifecycle of a full job, what stops a wrong merge by kind of tool, a day with orch, what is kept
+unavailable or incomplete evidence), each an icon, a label, and a palette role. It has thirteen
+slides: the six of the Why and How groups (ticket 0392), the three of the Landscape group (ticket
+0394), and four carried over from ticket 0348 under provisional ids, with five static diagrams
+(the system around the control plane, the lifecycle of a full job, a day with orch, what is kept
 and left out, what is in place and next). Every list item, every box of a diagram, and every chart
 title carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
 technology; no icon package). It is reached from the button on Home, not from a Sections tab. It
@@ -197,11 +197,25 @@ The first six slides are the opening of the story:
   only when `GET /api/jobs/job-16793858` answers, so another installation shows only the pull
   request on GitHub.
 
-The seventh, **How it differs from other AI coding tools**, is one diagram and four points built
-from [landscape.md](landscape.md); it names products only as examples of cloud agents and ranks
-none.
+The Landscape group (`web/src/tour/landscape.tsx`) states only what
+[landscape.md](landscape.md) states, with its basis label and read date in each slide's source
+note, and ranks nothing:
 
-The ninth, **Results so far** (`#/tour/results`, `web/src/Results.tsx`), has two labelled
+- **`landscape`**: nine operating models against eight dimensions in one table, each model through
+  its example in landscape.md; a cell that page does not state reads "not covered by the
+  2026-12-06 reading". Then the conclusion: orch did not invent the parts, it integrates them.
+- **`alternatives`**: landscape.md's Matrix of ten systems (Beads, Gas Town, AO, Gas City, Claude
+  Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch), then one
+  paragraph per system other than orch, opening with its name.
+- **`assurance-alternatives`**: Claude Code, GitHub Copilot coding agent, Devin, and Cursor cloud
+  agents side by side, each with how its merge happens; that automatic merging is not orch's
+  differentiator; the four merge assurances with who provides each; that a merge queue gives
+  stronger pre-merge integration assurance than orch; and the nine-part combination.
+
+On a narrow screen the two wide tables reflow: each row becomes a block of its cells, each under
+its column's name.
+
+The eleventh, **Results so far** (`#/tour/results`, `web/src/Results.tsx`), has two labelled
 regions. **This installation** draws five charts of aggregates, read once when the slide is first
 shown and never polled: `GET /api/metrics` (`metrics` in
 `src/ops/metrics.ts`, what `orch metrics --json` prints; optional `since` and `until` instants
@@ -220,7 +234,7 @@ drawn. Every label has a line and a column to itself: under a weekly chart the c
 named once in the left margin, a date names its month only where the month changes, and a stage's
 bar sits beside its name. `e2e/dashboard.spec.ts` serves a worst case (three-digit counts, a long
 model name) and fails if two labels of a chart touch or one leaves its chart; it runs the same
-label check on the diagrams of the second, fourth, seventh, eighth, and eleventh slides. Under the charts, a
+label check on the diagrams of the second, fourth, tenth, and thirteenth slides. Under the charts, a
 metric tile counts tickets delivered by a verified merge (`delivered.tickets`; "Not recorded" when
 absent), then an "Open in dashboard: Runs" link to `#/runs`. **Reference installation** shows the
 dated snapshot of the author's installation (`web/src/tour/reference.ts`, commands and definitions

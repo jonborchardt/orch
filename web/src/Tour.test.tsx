@@ -26,8 +26,9 @@ import { GROUPS, REGISTRY, SLIDES } from './tour/slides.ts';
 configure({ asyncUtilTimeout: 10_000 });
 
 /**
- * The eleven slides in order: the six of ticket 0392, then the five carried over from ticket 0348
- * under provisional ids. The new slides' headlines are read from `SLIDES`, never pinned here.
+ * The thirteen slides in order: the six of ticket 0392, the three of the Landscape group (ticket
+ * 0394), then the four carried over from ticket 0348 under provisional ids. The new slides'
+ * headlines are read from `SLIDES`, never pinned here.
  */
 const OPENING = [
   'beyond-coding',
@@ -37,17 +38,20 @@ const OPENING = [
   'more-than-a-prompt',
   'what-it-records',
 ];
+const LANDSCAPE = ['landscape', 'alternatives', 'assurance-alternatives'];
 const KEPT: [id: string, title: string][] = [
-  ['differs', 'How it differs from other AI coding tools'],
   ['day-to-day', 'Day to day'],
   ['results', 'Results so far'],
   ['non-goals', 'What it deliberately does not do'],
   ['next', 'What is next'],
 ];
-/** The carried-over slides ticket 0392 removed: each address now opens the first slide. */
-const REMOVED = ['problem', 'orch-is', 'stage-flow', 'roles', 'records', 'gates'];
+/** The carried-over slides tickets 0392 and 0394 removed: each address now opens the first slide. */
+const REMOVED = ['problem', 'orch-is', 'stage-flow', 'roles', 'records', 'gates', 'differs'];
 const CARRIED: [id: string, title: string][] = [
-  ...OPENING.map((id): [string, string] => [id, SLIDES.find((s) => s.id === id)?.title ?? '']),
+  ...[...OPENING, ...LANDSCAPE].map((id): [string, string] => [
+    id,
+    SLIDES.find((s) => s.id === id)?.title ?? '',
+  ]),
   ...KEPT,
 ];
 const IDS = CARRIED.map(([id]) => id);
@@ -238,8 +242,8 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     expect(window.location.hash).toBe('#/tour/no-such-slide');
   });
 
-  it('has the six opening slides, then the carried-over ones, and a registry of 13 (ticket 0392 AC1)', async () => {
-    expect(IDS).toHaveLength(11);
+  it('has the six opening slides, the Landscape group, then the carried-over ones, and a registry of 13 (ticket 0392 AC1, ticket 0394 AC1)', async () => {
+    expect(IDS).toHaveLength(13);
     expect(SLIDES.map((s) => s.id)).toEqual(IDS);
     expect(SLIDES.map((s) => s.title)).toEqual(TITLES);
     expect(new Set(IDS).size).toBe(IDS.length);
@@ -250,16 +254,30 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     expect(GROUPS.map((g) => g.slides.map((s) => s.id))).toEqual([
       OPENING.slice(0, 3),
       OPENING.slice(3),
-      ['differs'],
+      LANDSCAPE,
       ['day-to-day', 'results', 'non-goals', 'next'],
     ]);
     // The registry: the opening slides lead it, in their groups, what-it-records after
-    // more-than-a-prompt; no carried-over slide has a registry id.
+    // more-than-a-prompt, then the Landscape group with its questions; no carried-over slide
+    // has a registry id.
     expect(REGISTRY).toHaveLength(13);
     expect([...new Set(REGISTRY.map((r) => r.group))]).toEqual(groups);
     expect(REGISTRY.slice(0, 6).map((r) => [r.group, r.id])).toEqual(
       OPENING.map((id, i) => [i < 3 ? 'Why' : 'How', id]),
     );
+    expect(REGISTRY.filter((r) => r.group === 'Landscape')).toEqual([
+      { group: 'Landscape', id: 'landscape', question: 'What category of system is orch?' },
+      {
+        group: 'Landscape',
+        id: 'alternatives',
+        question: 'How does orch differ from orchestrators I already know?',
+      },
+      {
+        group: 'Landscape',
+        id: 'assurance-alternatives',
+        question: 'How does it compare with coding agents and merge automation?',
+      },
+    ]);
     const registry = new Set(REGISTRY.map((r) => r.id));
     for (const [id] of KEPT) expect(registry.has(id)).toBe(false);
     // docs/tour.md's table matches the registry row for row.
@@ -318,7 +336,7 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     await showing(main, 'non-goals');
     // The new slide's title and position are announced politely.
     expect(within(main).getAllByRole('status')[0]).toHaveTextContent(
-      `10 of ${N}: ${titleOf('non-goals')}`,
+      `12 of ${N}: ${titleOf('non-goals')}`,
     );
     // A modifier leaves the key to the browser.
     for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
@@ -331,7 +349,7 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     key('ArrowLeft', {}, field);
     field.remove();
     await new Promise((r) => setTimeout(r, 50));
-    expect(shown(main).position).toMatch(new RegExp(`^10 of ${N}`));
+    expect(shown(main).position).toMatch(new RegExp(`^12 of ${N}`));
   });
 
   it('ignores the arrow keys while Help is open (AC5)', async () => {
@@ -374,7 +392,7 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     // Beside the slide: the navigator and the slide share a row, the navigator first.
     const heading = within(main).getByRole('heading', { level: 2 });
     expect(nav.parentElement?.parentElement?.contains(heading)).toBe(true);
-    fireEvent.click(within(nav).getByRole('link', { name: `9. ${titleOf('results')}` }));
+    fireEvent.click(within(nav).getByRole('link', { name: `11. ${titleOf('results')}` }));
     await showing(main, 'results');
     expect(window.location.hash).toBe('#/tour/results');
     expect(previous()).toBeEnabled();
@@ -408,7 +426,7 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     expect(nav.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(previous()).toBeEnabled();
     expect(next()).toBeEnabled();
-    const target = within(nav).getByRole('link', { name: `9. ${titleOf('results')}` });
+    const target = within(nav).getByRole('link', { name: `11. ${titleOf('results')}` });
     target.focus();
     expect(document.activeElement).toBe(target); // a link: Enter follows it
     fireEvent.click(target);
@@ -443,7 +461,7 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     await showing(main, 'what-orch-is');
     key('ArrowRight');
     await showing(main, 'already-operating');
-    expect(within(nav).getByRole('link', { name: `9. ${titleOf('results')}` })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: `11. ${titleOf('results')}` })).toHaveAttribute(
       'href',
       '#/tour/results',
     );
@@ -490,7 +508,7 @@ describe('Tour shell (tickets 0348, 0390)', () => {
 });
 
 /** The slides with a drawing: the system, the lifecycle, and three of the carried-over ones. */
-const DRAWN = ['what-orch-is', 'how-it-works', 'differs', 'day-to-day', 'non-goals', 'next'];
+const DRAWN = ['what-orch-is', 'how-it-works', 'day-to-day', 'non-goals', 'next'];
 
 describe('Tour: carried-over slides (ticket 0348, kept by ticket 0390)', () => {
   it('has one named, described diagram on each slide that draws one (ticket 0360 AC3)', async () => {
@@ -561,44 +579,6 @@ describe('Tour: carried-over slides (ticket 0348, kept by ticket 0390)', () => {
     ]) {
       expect(coming).toMatch(stated);
     }
-  });
-
-  it('says how orch differs from other AI coding tools, after the record and before day to day (ticket 0389 AC1-AC3)', async () => {
-    const at = IDS.indexOf('differs');
-    expect(IDS[at - 1]).toBe('what-it-records');
-    expect(IDS[at + 1]).toBe('day-to-day');
-    const main = await mount('#/tour/differs');
-    expect(shown(main).position).toBe(`7 of ${N}: ${titleOf('differs')}`);
-    const diagrams = within(main).getAllByRole('img');
-    expect(diagrams).toHaveLength(1);
-    expect(diagrams[0]).toHaveAccessibleName('What stops a wrong merge, by kind of tool');
-    const desc = diagrams[0]?.querySelector('desc')?.textContent ?? '';
-    for (const row of [
-      'Cloud agents: branch protection, and a person reviewing the pull request',
-      "Claude Code's own features: human review",
-      'Worktree GUIs: human review',
-      'Spec frameworks: human review',
-      'Review bots: nothing by themselves: a person acts on their comments',
-      'Merge queues: the queue tests the merged result, but writes no code',
-      'orch: enforced in code: it runs the checks itself, pins them to one commit, and merges only that commit',
-    ]) {
-      expect(desc).toContain(row);
-    }
-    // One box per kind of tool.
-    expect(diagrams[0]?.querySelectorAll('rect')).toHaveLength(7);
-    const prose = main.querySelector('section ul')?.textContent ?? '';
-    for (const stated of [
-      /other tools buy autonomy by leaving assurance to branch protection and human review\. orch enforces it in code\./,
-      /What orch gives up for that: one person, one machine, about one ticket at a time, Claude Code and GitHub only\./,
-      /Source: survey of about 45 tools, 2026-11-24; claimed, not verified, for other tools\./,
-      /Cloud agents, for example Copilot coding agent, Devin and Cursor,/,
-    ]) {
-      expect(prose).toMatch(stated);
-    }
-    // No ranking or score of a product.
-    expect(main.querySelector('section')?.textContent).not.toMatch(
-      /\b(?:best|better|worse|worst|rank\w*|scor\w*)\b/i,
-    );
   });
 
   it('says a stop comes with a brief and answers, and evidence can be asked for, in day to day (ticket 0389 AC6)', async () => {
@@ -689,7 +669,8 @@ describe('Tour: carried-over slides (ticket 0348, kept by ticket 0390)', () => {
     }
     expect(counted.titles).toBe(5);
     expect(counted.items).toBeGreaterThanOrEqual(31);
-    expect(counted.boxes).toBeGreaterThan(45);
+    // 42 boxes: the removed `differs` slide's diagram drew 7 of the former 49 (ticket 0394).
+    expect(counted.boxes).toBeGreaterThan(40);
     // The seven stages, each drawn at least once, each with its own icon.
     expect([...stageIcon.keys()].sort()).toEqual(
       stageLabels.filter((label) => label !== STAGES.done).sort(),
@@ -732,6 +713,250 @@ describe('Tour: carried-over slides (ticket 0348, kept by ticket 0390)', () => {
       expect(box).toHaveTextContent(JOB);
     });
     expect(await screen.findByText(REBUILD)).toBeInTheDocument();
+  });
+});
+
+describe('Tour: the Landscape group (ticket 0394)', () => {
+  /** The slide's own text, its source note, and its text outside every table. */
+  async function open(id: string) {
+    const main = await mount(`#/tour/${id}`);
+    await showing(main, id);
+    const section = main.querySelector('section');
+    if (section === null) throw new Error('no slide');
+    const paragraphs = [...section.querySelectorAll('p')].filter((p) => !p.closest('table'));
+    const notes = paragraphs.filter((p) => p.textContent.startsWith('Source: '));
+    expect(notes, id).toHaveLength(1);
+    return { main, section, paragraphs, note: notes[0]?.textContent ?? '' };
+  }
+  /** A table's header cells, and each body row's cells, by text. */
+  function cells(table: HTMLElement) {
+    return {
+      head: [...table.querySelectorAll('thead th')].map((c) => c.textContent),
+      rows: [...table.querySelectorAll('tbody tr')].map((r) =>
+        [...r.children].map((c) => c.textContent),
+      ),
+    };
+  }
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** `name` in the source note, followed in its own sentence by a basis label. */
+  const labelled = (name: string) =>
+    new RegExp(`${escape(name)}: [^.]*?\\b(?:demonstrated|documented|claimed|unverified)\\b`);
+  /** The ten rows of docs/landscape.md's Matrix, in its order. */
+  const TOOLS = [
+    'Beads',
+    'Gas Town',
+    'AO',
+    'Gas City',
+    'Claude Code',
+    'OpenHands software factory',
+    'Factory (Droid)',
+    'Tessl Factory',
+    'Mastra Factory',
+    'orch',
+  ];
+  const AGENTS = ['Claude Code', 'GitHub Copilot coding agent', 'Devin', 'Cursor cloud agents'];
+
+  it('sets nine operating models against eight dimensions, ends on the conclusion, and draws no picture (AC2, AC5)', async () => {
+    const { main, section, note } = await open('landscape');
+    expect(within(main).queryAllByRole('img')).toHaveLength(0);
+    const { head, rows } = cells(
+      within(section).getByRole('table', { name: 'Operating models compared' }),
+    );
+    expect(head).toEqual([
+      'Operating model',
+      'What work is delegated',
+      'Who coordinates',
+      'Unit of work',
+      'Expected supervision',
+      'What enforces progression',
+      'What counts as delivery',
+      'What evidence is kept',
+      'What stops an inadequately verified change from merging',
+    ]);
+    const models = [
+      'Interactive coding assistants',
+      'Autonomous task-to-PR agents',
+      'Worktree and agent-session managers',
+      'Dependency-aware work trackers',
+      'Multi-agent factories and orchestrators',
+      'Specification frameworks',
+      'Review and attestation systems',
+      'Merge and integration automation',
+      'orch',
+    ];
+    expect(rows).toHaveLength(9);
+    rows.forEach((row, i) => {
+      expect(row).toHaveLength(9);
+      expect(row[0]?.startsWith(models[i] ?? '-'), row[0]).toBe(true);
+      for (const cell of row) expect(cell.trim()).not.toBe('');
+    });
+    expect(rows.at(-1)?.[0]).toBe('orch');
+    // Where docs/landscape.md is silent, the cell says so.
+    expect(
+      rows.flat().filter((c) => c === 'not covered by the 2026-12-06 reading').length,
+    ).toBeGreaterThan(0);
+    const text = section.textContent;
+    expect(text).toContain(
+      'did not invent ticket queues, autonomous agents, review, verification or auto-merge',
+    );
+    expect(text).toContain('locally controlled, code-gated, traceable delivery lifecycle');
+    // The source note names every model with its example, label and date.
+    expect(note).toContain('docs/landscape.md');
+    expect(note).toContain('2026-12-06');
+    for (const model of models) expect(note).toMatch(labelled(model));
+    for (const model of [
+      'Autonomous task-to-PR agents',
+      'Worktree and agent-session managers',
+      'Specification frameworks',
+      'Review and attestation systems',
+    ]) {
+      expect(note).toMatch(new RegExp(`${model}: [^.]*claimed, 2026-11-24`));
+    }
+    expect(note).toMatch(/attestation projects were not re-read on 2026-12-06/);
+  });
+
+  it('compares the orchestration systems in one matrix and one item per tool, each in the source note (AC3, AC5)', async () => {
+    const { section, paragraphs, note } = await open('alternatives');
+    // One table: getByRole fails on two.
+    const { head, rows } = cells(within(section).getByRole('table'));
+    expect(head).toEqual([
+      'Tool',
+      'Primary operating model',
+      'Coordination and autonomy',
+      'What enforces delivery',
+      'Distinctive strength or trade-off',
+    ]);
+    expect(rows.map((r) => r[0])).toEqual(TOOLS);
+    for (const row of rows) expect(row).toHaveLength(5);
+    // Qualifiers of docs/landscape.md's Matrix survive the shortening.
+    const row = (tool: string) => rows.find((r) => r[0] === tool)?.join(' | ') ?? '';
+    expect(row('Gas Town')).toMatch(/the merge is a judgement/);
+    expect(row('orch')).toMatch(/merges if opted in/);
+    expect(row('AO')).toMatch(/a person merges/);
+    // One item per tool but orch, opening with its name.
+    const item = (tool: string) => {
+      const items = paragraphs.filter((p) => p.textContent.startsWith(`${tool} `));
+      expect(items, tool).toHaveLength(1);
+      return items[0]?.textContent ?? '';
+    };
+    for (const tool of TOOLS.slice(0, -1)) item(tool);
+    expect(paragraphs.filter((p) => p.textContent.startsWith('orch '))).toHaveLength(0);
+    const beads = item('Beads');
+    expect(beads).toMatch(/took its dependency-aware ticket model from it/);
+    expect(beads).toMatch(/Beads is a work-state system; orch is a delivery control plane/);
+    const gasTown = item('Gas Town');
+    expect(gasTown).toMatch(/daemon/);
+    expect(gasTown).toMatch(
+      /Daemon and concurrency breadth against code-held merge eligibility is a different architectural choice, not a lesser one\./,
+    );
+    const ao = item('AO');
+    expect(ao).toMatch(/exact-head merges a person asks for/);
+    expect(ao).toMatch(/orch enforces a lifecycle/);
+    expect(note).toContain('docs/landscape.md');
+    expect(note).toContain('2026-12-06');
+    for (const tool of TOOLS) expect(note).toMatch(labelled(tool));
+  });
+
+  it('gives each coding agent its merge path, the four assurances with who provides them, and the merge queue its due (AC4, AC5)', async () => {
+    const { section, note } = await open('assurance-alternatives');
+    const merge = (name: string) =>
+      section.querySelector(`[data-merge="${name}"]`)?.textContent ?? '';
+    for (const name of AGENTS) {
+      expect(within(section).getByRole('heading', { level: 3, name })).toBeInTheDocument();
+    }
+    expect(merge('GitHub Copilot coding agent')).toMatch(
+      /Agent Merge .*combined with GitHub auto-merge.*\(documented, \[GH2\]\)/,
+    );
+    expect(merge('Claude Code')).toMatch(
+      /the host merges\. With GitHub auto-merge and a Claude Approvals policy that does not ask for a person, a change can merge without anyone acting \(documented, \[CC6\] \[CC10\]\)/,
+    );
+    expect(merge('Devin')).toMatch(/a stack merge or GitHub auto-merge.*\(documented, \[DV2\]\)/);
+    expect(merge('Cursor cloud agents')).toMatch(/was not found.*\(unverified/);
+    // Not found is never stated as absent.
+    expect(merge('Cursor cloud agents')).not.toMatch(/does not merge|cannot merge|never merges/);
+    const text = section.textContent;
+    expect(text).toContain("Automatic merging is not orch's differentiator");
+    expect(text).toContain(
+      'A merge queue gives stronger pre-merge integration assurance than orch',
+    );
+    // The four assurances in the ticket's order, each with who provides it, and nothing more.
+    const { head, rows } = cells(
+      within(section).getByRole('table', { name: 'The four merge assurances' }),
+    );
+    expect(head).toEqual(['Merge assurance', 'Who provides it']);
+    expect(rows.map((r) => r[0])).toEqual([
+      '1. Pinning a delivered head to successful verification',
+      '2. Requiring an up-to-date branch',
+      '3. Verifying an integration candidate before merging',
+      '4. Comparing the resulting tree after merging',
+    ]);
+    const who = rows.map((r) => r[1] ?? '');
+    expect(who[0]).toMatch(/^orch: .*AO and the OpenHands watchdog also pin the head/);
+    expect(who[1]).toMatch(/^GitHub's up-to-date rule.*orch's receipt says prevented/);
+    expect(who[2]).toMatch(/^A merge queue: /);
+    expect(who[3]).toMatch(/^orch's detected: /);
+    for (const cell of who) expect(cell).not.toMatch(/\b(?:yes|not needed)\b/i);
+    expect(note).toContain('docs/landscape.md');
+    expect(note).toContain('2026-12-06');
+    for (const name of [
+      ...AGENTS,
+      "GitHub's up-to-date rule",
+      'Merge queue',
+      'AO',
+      'OpenHands watchdog',
+      'Gas City',
+      'orch',
+    ]) {
+      expect(note).toMatch(labelled(name));
+    }
+  });
+
+  it('shows the nine parts of the combination and the advantages of others, and makes none of the claims never made (AC6, AC7)', async () => {
+    const texts: string[] = [];
+    for (const id of LANDSCAPE) {
+      texts.push((await open(id)).section.textContent);
+      cleanup();
+    }
+    const all = texts.join('\n');
+    for (const part of [
+      'a persistent dependency-aware backlog',
+      'autonomous progression',
+      'a code-enforced workflow',
+      'explicitly bound evidence',
+      'verification orch runs itself',
+      'recorded review and approval rationale',
+      'exact-head delivery',
+      'a confirmed merge outcome',
+      'inspectable local history',
+      'concurrency',
+      'cloud execution',
+      'team use',
+      'agent choice',
+      'zero setup',
+      'enterprise governance',
+      'pre-merge integration testing',
+    ]) {
+      expect(all).toContain(part);
+    }
+    for (const sentence of all.split(/(?<=[.:;])\s+/)) {
+      if (/only tool/i.test(sentence)) {
+        expect(sentence).toMatch(/nine systems compared on 2026-12-06/);
+      }
+    }
+    for (const never of [
+      /\b(?:need|needs|require|requires) a (?:person|human) to merge/i,
+      /other tools (?:need|require|leave the merge to) a (?:person|human)/i,
+      /branch protection[^.]*\brequir\w* (?:a person's |human |an )?approv/i,
+      /stronger than a merge queue/i,
+      /branch protection and a person/i,
+      /leaving assurance to branch protection and human review/i,
+      /\bJules\b/,
+      /about 50/,
+      // No ranking or score of a product.
+      /\b(?:best|better|worse|worst|rank\w*|scor\w*)\b/i,
+    ]) {
+      expect(all).not.toMatch(never);
+    }
   });
 });
 

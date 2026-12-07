@@ -3,10 +3,20 @@
  * its boxes, lines, arrows and labels, and the icon list, lead paragraph, panel and columns the
  * slides' prose uses. Shared by the group modules; every value comes from the theme.
  */
-import { Box, Typography } from '@mui/material';
+import {
+  Box,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
 import { type ReactNode, useId } from 'react';
 
 import type { StepId } from '../../../src/server/types.ts';
+import { visuallyHidden } from '../theme.ts';
 import { DrawnIcon, Icon, type IconName } from '../tourIcons.tsx';
 import { TREATMENTS, type TreatmentKind } from './semantics.tsx';
 
@@ -297,6 +307,78 @@ export function Lead({ children }: { children: ReactNode }) {
 /** A bordered box of prose: one of several things shown side by side. */
 export function Panel({ children }: { children: ReactNode }) {
   return <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2 }}>{children}</Box>;
+}
+
+/**
+ * A table whose cells wrap anywhere to fit a narrow screen; the `whole` column never breaks. With
+ * `stack`, below the `md` breakpoint each row becomes a block of its cells, each under its
+ * column's name, so a wide table reflows instead of scrolling. The header row is then only
+ * visually hidden, and the rows and cells carry explicit roles (the callers' `role="row"`,
+ * `"rowheader"` and `"cell"`), so the table keeps its semantics at every width.
+ */
+export function Grid({
+  name,
+  columns,
+  whole,
+  stack = false,
+  children,
+}: {
+  name: string;
+  columns: string[];
+  whole?: string;
+  stack?: boolean;
+  children: ReactNode;
+}) {
+  const block = { xs: 'block', md: 'table-cell' };
+  return (
+    <TableContainer sx={{ my: 2 }}>
+      <Table
+        size="small"
+        role="table"
+        aria-label={name}
+        sx={(theme) => ({
+          '& td, & th': { overflowWrap: 'anywhere' },
+          ...(stack && {
+            // Column and row names break between words only.
+            '& thead th, & tr > :first-child': { overflowWrap: 'break-word' },
+            '& thead, & thead th': { [theme.breakpoints.down('md')]: visuallyHidden },
+            '& tbody tr': { display: { xs: 'block', md: 'table-row' } },
+            '& tbody th, & tbody td': {
+              display: block,
+              borderBottomStyle: { xs: 'none', md: 'solid' },
+            },
+            '& tbody tr > :first-child': { borderTop: { xs: 1, md: 0 }, borderColor: 'divider' },
+            ...Object.fromEntries(
+              columns.map((c, i) => [
+                `& tbody tr > :nth-child(${String(i + 1)})::before`,
+                {
+                  content: { xs: JSON.stringify(c), md: 'none' },
+                  display: 'block',
+                  color: 'text.secondary',
+                  typography: 'caption',
+                },
+              ]),
+            ),
+          }),
+        })}
+      >
+        <TableHead role="rowgroup">
+          <TableRow role="row">
+            {columns.map((c) => (
+              <TableCell
+                key={c}
+                role="columnheader"
+                sx={c === whole ? { whiteSpace: 'nowrap' } : undefined}
+              >
+                {c}
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        <TableBody>{children}</TableBody>
+      </Table>
+    </TableContainer>
+  );
 }
 
 /** Panels side by side on a wide screen, stacked on a narrow one. */

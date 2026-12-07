@@ -29,10 +29,10 @@ request 281).
 
 The target slides, in order, grouped as the navigator groups them. Each slide's address is
 `#/tour/<id>`. The Why and How groups hold their six slides (ticket 0392, `web/src/tour/why.tsx`
-and `how.tsx`). Until a ticket of the redesign series adds the slides of the other two groups
-(`landscape.tsx`, `boundaries.tsx`), five slides carried over from ticket 0348 stand in under
-provisional ids (`differs`, `day-to-day`, `results`, `non-goals`, `next`); each later ticket
-removes the carried-over slides its slides supersede.
+and `how.tsx`), and the Landscape group its three (ticket 0394, `landscape.tsx`). Until a ticket of
+the redesign series adds the slides of the Boundaries and use group (`boundaries.tsx`), four slides
+carried over from ticket 0348 stand in under provisional ids (`day-to-day`, `results`,
+`non-goals`, `next`); each later ticket removes the carried-over slides its slides supersede.
 
 | Group              | id                       | Primary question                                                       |
 | ------------------ | ------------------------ | ---------------------------------------------------------------------- |
@@ -161,7 +161,7 @@ pull requests), with no snapshot date: the date lives here.
   did not.
 - **Keep slide addresses stable.** A slide's id is its address; a new slide takes a registry id
   above, and a removed carried-over slide's id (`problem`, `orch-is`, `stage-flow`, `roles`,
-  `records`, `gates`) simply opens the first slide.
+  `records`, `gates`, `differs`) simply opens the first slide.
 
 ## Competitors and sources
 
