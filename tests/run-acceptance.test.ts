@@ -8,18 +8,25 @@ import { describe, expect, it } from 'vitest';
 
 import { summaryExitCode } from '../src/cli/run.ts';
 import { ticketKey } from '../src/core/tickets.ts';
+import { jobArtifactDir } from '../src/core/paths.ts';
+import { acceptItem } from '../src/ops/acceptance.ts';
 import { dispatchJob } from '../src/ops/dispatch.ts';
-import { getJob } from '../src/storage/jobs.ts';
+import { startSession } from '../src/ops/run.ts';
+import { claimJob, getJob, registerArtifact } from '../src/storage/jobs.ts';
+import { writeArtifact } from './helpers.ts';
 import {
   clone,
   done,
   eventsOf,
+  evidence,
   finish,
   jobsOf,
   launcher,
   merges,
   one,
   queue,
+  quick,
+  SHA,
   status,
   store,
   ticket,
@@ -78,5 +85,69 @@ describe('a merge that waits for a person to accept', () => {
     expect(s.tickets[0]?.next).toContain('?panel=acceptance');
     expect(l.calls).toHaveLength(0);
     expect(merges()).toHaveLength(0);
+  });
+});
+
+/**
+ * What an ended session left (ticket 0398): a job completed on an open PR, its `items` produced
+ * for the verified head, released, and no session record that passed its ticket over.
+ */
+function completedWithEvidence(id: number, items: string[]): string {
+  const jobId = dispatchJob(store, { ticket: id, session: 'earlier', cwd: clone }).job.id;
+  const { token } = claimJob(store, jobId, { session: 'earlier' });
+  for (const item of items) {
+    const rel = `acceptance/${item}/light.png`;
+    writeArtifact(jobArtifactDir(jobId, store.paths), rel, 'PNG');
+    registerArtifact(store, jobId, rel, { token, head: SHA });
+  }
+  finish(getJob(store.db, jobId));
+  return jobId;
+}
+const accept = (jobId: string, item: string) =>
+  acceptItem(store, jobId, { item, session: 'a person', source: 'dashboard' });
+
+describe('a new session and a ticket whose acceptance items were decided meanwhile (ticket 0398)', () => {
+  it('takes the ticket once every item is accepted, as a resume, and merges without a session', async () => {
+    const id = ticket('Shows a screen', { priority: 'P1', body: BODY });
+    const jobId = completedWithEvidence(id, ['a1']);
+    accept(jobId, 'a1');
+    const l = launcher(done);
+    const lines: string[] = [];
+
+    const s = await startSession(
+      store,
+      { mode: 'queue', repo: null },
+      { launch: l.launch, ...quick, log: (line: string) => lines.push(line) },
+    );
+
+    expect(s.tickets).toMatchObject([{ ticketId: id, outcome: 'done', jobId }]);
+    expect(status(id)).toBe('done');
+    expect(merges()).toHaveLength(1);
+    expect(l.calls).toHaveLength(0);
+    // Taken as a resume. `runner.session` records a Claude process that ended (its outcome, exit
+    // code, pid, seconds; metrics count each as a child), and none ran here, so the job carries
+    // none: the pick is on the session log's `take` line.
+    expect(evidence().filter((e) => e.kind === 'take')).toMatchObject([
+      { ticket: id, how: 'next', pick: 'resume' },
+    ]);
+    expect(eventsOf(jobId, 'runner.session')).toEqual([]);
+    expect(lines.join(' ')).toContain(`resuming in-progress job ${jobId}`);
+  });
+
+  it('leaves the ticket alone while one item is not accepted', async () => {
+    const id = ticket('Shows two screens', {
+      priority: 'P1',
+      body: `${BODY}- screenshot: Accept the full state\n`,
+    });
+    const jobId = completedWithEvidence(id, ['a1', 'a2']);
+    accept(jobId, 'a1');
+
+    const s = await queue(launcher(done));
+
+    expect(s.tickets).toEqual([]);
+    expect(status(id)).toBe('in-progress');
+    expect(merges()).toHaveLength(0);
+    expect(eventsOf(jobId, 'runner.session')).toEqual([]);
+    expect(eventsOf(jobId, 'runner.stopped')).toEqual([]);
   });
 });

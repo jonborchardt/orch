@@ -19,3 +19,6 @@ alone: each needs a person or is someone else's. A job left `running` with an ex
 taken over, which is what an expired lease means. A released `failed` or `interrupted` job was
 otherwise reachable only by `orch do`, though `resumeJob` already resumes both (ticket 0305), so
 the queue continues it too.
+
+Changed by [2026-12-07-queue-takes-accepted-unmerged-tickets](2026-12-07-queue-takes-accepted-unmerged-tickets.md):
+a completed job whose acceptance items were all accepted is taken to its merge.
