@@ -21,7 +21,7 @@ const state = (): E2eState => {
 test.skip(!dir, 'set ORCH_SCREENSHOT_DIR to capture screenshots');
 test.use({ baseURL: state().url });
 
-/** The Tour's slides in order: the six of ticket 0392, the three of ticket 0394, then four carried over. */
+/** The Tour's slides in order: the six of ticket 0392, the three of ticket 0394, then ticket 0395's four. */
 const TOUR_SLIDES = [
   'beyond-coding',
   'what-orch-is',
@@ -32,10 +32,10 @@ const TOUR_SLIDES = [
   'landscape',
   'alternatives',
   'assurance-alternatives',
-  'day-to-day',
-  'results',
-  'non-goals',
-  'next',
+  'guarantees-end',
+  'using-orch',
+  'delivery-data',
+  'what-changes',
 ];
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -90,8 +90,8 @@ for (const scheme of ['light', 'dark'] as const) {
         await shot(section || 'home');
       }
 
-      // The Tour, one shot per slide by its address (ticket 0390); the results charts once they
-      // have drawn or said why not. At 1440 the navigator is beside every slide, at 800 the strip.
+      // The Tour, one shot per slide by its address (ticket 0390). At 1440 the navigator is beside
+      // every slide, at 800 the strip.
       await open('#/tour', (p) =>
         expect(p.getByRole('heading', { level: 1, name: 'Tour' })).toBeVisible(),
       );
@@ -99,7 +99,6 @@ for (const scheme of ['light', 'dark'] as const) {
       for (const [i, id] of TOUR_SLIDES.entries()) {
         await page.goto(`/#/tour/${id}`);
         await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
-        if (id === 'results') await expect(main.getByRole('heading', { level: 4 })).toHaveCount(11);
         await shot(`tour-${id}`);
       }
       // The navigator as the always-visible strip at the narrow width.
@@ -115,8 +114,8 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('navigation', { name: 'Tour slides' })).toBeVisible();
       await shot('tour-presentation');
       await main.getByRole('button', { name: 'Exit presentation' }).click();
-      // The results slide scrolled to the Reference installation's on-slide evidence excerpt.
-      await page.goto('/#/tour/results');
+      // delivery-data scrolled to the Reference installation's on-slide evidence excerpt.
+      await page.goto('/#/tour/delivery-data');
       const excerpt = main.getByText('Source: docs/tour.md');
       await excerpt.scrollIntoViewIfNeeded();
       await expect(excerpt).toBeInViewport();
@@ -126,7 +125,7 @@ for (const scheme of ['light', 'dark'] as const) {
       });
     });
 
-    test(`screenshots: ${scheme} at ${String(width)}px, the Tour's results on an empty installation`, async ({
+    test(`screenshots: ${scheme} at ${String(width)}px, the Tour on an empty installation`, async ({
       page,
     }) => {
       mkdirSync(dir, { recursive: true });
@@ -134,18 +133,8 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width, height: 900 });
       // Every live read answers empty, as on a fresh installation.
       await page.route('**/api/metrics**', (route) => route.fulfill({ json: {} }));
-      await page.route('**/api/runs**', (route) => route.fulfill({ json: { tickets: [] } }));
-      await page.route('**/api/agents**', (route) => route.fulfill({ json: { byModel: {} } }));
-      await page.goto('/#/tour/results');
       const live = page.getByRole('region', { name: 'This installation' });
-      await expect(live.getByText(/^Not enough data yet/)).toHaveCount(5);
-      await expect(page.getByRole('region', { name: 'Reference installation' })).toBeVisible();
-      await page.screenshot({
-        path: join(dir, `tour-results-empty-${scheme}-${String(width)}.png`),
-        fullPage: true,
-        animations: 'disabled',
-      });
-      // Already operating (ticket 0392) on the same empty installation: three unavailable values.
+      // Already operating (ticket 0392): three unavailable values.
       await page.goto('/#/tour/already-operating');
       await expect(live.getByText('Not recorded')).toHaveCount(3);
       await page.screenshot({

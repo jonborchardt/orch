@@ -9,10 +9,9 @@
  * one module per group under `tour/`; the decision record
  * `docs/decisions/2026-12-06-tour-shows-real-evidence.md` and `docs/tour.md` say what a slide may
  * show: real, named, dated examples labelled as the author's installation, links into the
- * dashboard's own sections, and live results kept apart from the reference snapshot. The results
- * slide (`Results.tsx`) reads `/api`, and two slides read through `tourReads.tsx`; each read
- * happens once, when its slide is first shown
- * (`docs/decisions/2026-12-06-tour-opening-reads-and-links.md`).
+ * dashboard's own sections, and live results kept apart from the reference snapshot. Its only
+ * `/api` reads are the two of `tourReads.tsx`; each happens once, when a slide that needs it is
+ * first shown (`docs/decisions/2026-12-06-tour-opening-reads-and-links.md`).
  */
 import {
   Box,
@@ -29,13 +28,11 @@ import {
 } from '@mui/material';
 import { useEffect, useRef } from 'react';
 
-import { Results } from './Results.tsx';
 import { Slide } from './tour/Slide.tsx';
 import { GROUPS, SLIDES } from './tour/slides.ts';
 import { TourReads } from './tourReads.tsx';
 
 const LAST = SLIDES.length - 1;
-const RESULTS_ID = 'results';
 
 /** The slide of an address's id; the first for none or an unknown one. */
 const indexOf = (id: string | null) =>
@@ -243,11 +240,7 @@ export function TourPage({
             headingRef={heading}
             visual={
               // The reads of a slide outlive it, so each happens once however often it is shown.
-              <TourReads>
-                {slide.body}
-                {/* Mounted on every slide so that it reads only once. */}
-                <Results shown={slide.id === RESULTS_ID} />
-              </TourReads>
+              <TourReads>{slide.body}</TourReads>
             }
             detail={slide.detail}
           />

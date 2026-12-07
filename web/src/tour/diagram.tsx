@@ -384,7 +384,8 @@ export function Panel({ children }: { children: ReactNode }) {
 }
 
 /**
- * A table whose cells wrap anywhere to fit a narrow screen; the `whole` column never breaks. With
+ * A table whose cells wrap anywhere to fit a narrow screen; the `whole` column breaks between words only
+ * and its header never breaks. With
  * `stack`, below the `md` breakpoint each row becomes a block of its cells, each under its
  * column's name, so a wide table reflows instead of scrolling. The header row is then only
  * visually hidden, and the rows and cells carry explicit roles (the callers' `role="row"`,
@@ -412,6 +413,11 @@ export function Grid({
         aria-label={name}
         sx={(theme) => ({
           '& td, & th': { overflowWrap: 'anywhere' },
+          ...(whole !== undefined && {
+            [`& tr > :nth-child(${String(columns.indexOf(whole) + 1)})`]: {
+              overflowWrap: 'break-word',
+            },
+          }),
           ...(stack && {
             // Column and row names break between words only.
             '& thead th, & tr > :first-child': { overflowWrap: 'break-word' },
