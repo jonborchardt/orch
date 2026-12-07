@@ -49,10 +49,14 @@ export interface PassedOver {
   ageSeconds: number | null;
   /** The job row's `prState` and `ciHead` when the result was recorded; null when not recorded. */
   ended: { prState: string | null; ciHead: string | null } | null;
-  /** The result's job now, with whether it waits on another ticket; null for no job. */
+  /**
+   * The result's job now, with whether it waits on another ticket and how many of its acceptance
+   * items a person has not accepted; null for no job.
+   */
   job:
     | (Pick<Job, 'stage' | 'status' | 'ownerSession' | 'leaseExpiresAt' | 'prState' | 'ciHead'> & {
         waits: boolean;
+        unaccepted: number;
       })
     | null;
   /** Whether the ticket's repository is in `mergeRepos` now. */
@@ -102,6 +106,13 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
       return free && job.stage !== 'completed' && job.status !== 'cancelled'
         ? take('a Merge on the dashboard reopened its job for a moved base')
         : still('its PR waits for a person to merge it');
+    case 'awaiting-acceptance':
+      // Accepted: the merge can go ahead. Rejected: the job went back to build.
+      if (!free || job.status === 'cancelled') return still('its job is held or cancelled');
+      if (job.stage !== 'completed') return take('a rejected acceptance item reopened its job');
+      return job.unaccepted === 0
+        ? take('a person accepted its acceptance items')
+        : still('its acceptance items still wait for a person');
     case 'ci-pending':
       if (free && job.stage !== 'ci') return take('its job left ci');
       return f.endedAfter || (f.ageSeconds !== null && f.ageSeconds >= ciWaitSeconds)
