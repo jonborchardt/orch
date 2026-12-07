@@ -110,6 +110,43 @@ describe('MetricTile (ticket 0390 AC9, AC13)', () => {
     expect(box.querySelector('[data-treatment]')).toBeNull();
     expect(box).toHaveTextContent(/^Merged unattended5Population/);
   });
+
+  it('compact: the figure first, then a short label and its period, with no heading or other line (ticket 0392)', () => {
+    show(<MetricTile compact label="merged unattended" value={235} denominator={279} />);
+    const box = one('[data-metric="merged unattended"]');
+    expect(box).toHaveTextContent(/^235 of 279 \(84%\)merged unattended$/);
+    expect(within(box).queryByRole('heading')).toBeNull();
+    cleanup();
+    show(<MetricTile compact label="tree matches" value={75} denominator={75} period="since X" />);
+    expect(one('[data-metric="tree matches"]')).toHaveTextContent(
+      /^75 of 75 \(100%\)tree matchessince X$/,
+    );
+  });
+
+  it.each([
+    ['a missing value', { value: undefined }, 'Not recorded'],
+    ['a missing denominator', { value: 3, denominator: null }, 'Not recorded'],
+    [
+      'under the minimum sample',
+      { value: 0, denominator: 0 },
+      'Not enough data yet (0 of 5 needed)',
+    ],
+  ])('compact: shows the unavailable treatment and no number for %s', (_, props, text) => {
+    show(<MetricTile compact label="live" {...props} />);
+    const box = one('[data-metric="live"]');
+    expect(box.querySelector('[data-treatment="unavailable"]')).toHaveTextContent(text);
+    expect(box.textContent.replace(text, '')).not.toMatch(/\d/);
+  });
+
+  it('shows a given figure in place of the count, which is then only its sample (ticket 0392)', () => {
+    show(<MetricTile compact label="time" value={7} figure="Median 1h 30m" />);
+    expect(one('[data-metric="time"]')).toHaveTextContent(/^Median 1h 30mtime$/);
+    cleanup();
+    show(<MetricTile compact label="time" value={4} figure="Median 1h 30m" />);
+    expect(one('[data-metric="time"]')).toHaveTextContent(
+      /^Not enough data yet \(4 of 5 needed\)time$/,
+    );
+  });
 });
 
 describe('EvidenceExcerpt (ticket 0390 AC10)', () => {
@@ -221,7 +258,7 @@ describe('reference snapshot (ticket 0390 AC12)', () => {
     expect(REFERENCE.figures).toHaveLength(5);
     for (const f of REFERENCE.figures) {
       expect(Number.isInteger(f.value)).toBe(true);
-      for (const part of [f.label, f.population, f.window, f.definition, f.command]) {
+      for (const part of [f.label, f.short, f.population, f.window, f.definition, f.command]) {
         expect(part.trim()).not.toBe('');
       }
       expect(f.command).toMatch(/^(?:orch metrics|gh pr list|orch job list) /);

@@ -893,14 +893,14 @@ test('a ?choose= link opens that choice to confirm and performs nothing until Co
   expect(await stage()).toBe('approve');
 });
 
-/** The Tour's slides in order: the eleven carried over from ticket 0348, by provisional id. */
+/** The Tour's slides in order: the six of ticket 0392, then the five carried over from ticket 0348. */
 const TOUR_SLIDES = [
-  'problem',
-  'orch-is',
-  'stage-flow',
-  'roles',
-  'records',
-  'gates',
+  'beyond-coding',
+  'what-orch-is',
+  'already-operating',
+  'how-it-works',
+  'more-than-a-prompt',
+  'what-it-records',
   'differs',
   'day-to-day',
   'results',
@@ -1026,8 +1026,9 @@ for (const width of [800, 1440]) {
         await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
         `section ${String(section)} fits the width`,
       ).toBe(true);
-      // How it differs, Day to day, and What is next (ticket 0389): their diagrams' labels.
-      if (section === 7 || section === 8 || section === 11) {
+      // The system and the lifecycle (ticket 0392), then How it differs, Day to day, and What is
+      // next (ticket 0389): their diagrams' labels.
+      if ([2, 4, 7, 8, 11].includes(section)) {
         await checkLabels(main.getByRole('img'), 10);
       }
       if (section === 9) {
@@ -1050,31 +1051,33 @@ test('tour: Next, Next, then Back, Forward and a reload keep the slide (AC3)', a
   await page.goto('/#/tour');
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 2 });
-  await expect(heading).toHaveText('The problem');
+  const status = main.getByRole('status').first();
+  await expect(status).toContainText('1 of 11');
   await main.getByRole('button', { name: 'Next' }).click();
-  await expect(page).toHaveURL(/#\/tour\/orch-is$/);
+  await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
+  await expect(heading).toHaveText(/^orch is a local software factory/);
   await main.getByRole('button', { name: 'Next' }).click();
-  await expect(page).toHaveURL(/#\/tour\/stage-flow$/);
-  await expect(heading).toHaveText('How a ticket becomes a merged change');
+  await expect(page).toHaveURL(/#\/tour\/already-operating$/);
+  await expect(heading).toHaveText(/^I've been using it/);
   await page.goBack();
-  await expect(page).toHaveURL(/#\/tour\/orch-is$/);
-  await expect(heading).toHaveText('Unattended, not unchecked: what orch is');
+  await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
+  await expect(heading).toHaveText(/^orch is a local software factory/);
   await page.goForward();
-  await expect(page).toHaveURL(/#\/tour\/stage-flow$/);
-  await expect(heading).toHaveText('How a ticket becomes a merged change');
+  await expect(page).toHaveURL(/#\/tour\/already-operating$/);
+  await expect(heading).toHaveText(/^I've been using it/);
   await page.reload();
-  await expect(heading).toHaveText('How a ticket becomes a merged change');
-  await expect(main.getByRole('status').first()).toContainText('3 of 11');
+  await expect(heading).toHaveText(/^I've been using it/);
+  await expect(status).toContainText('3 of 11');
 });
 
 test('tour at 390px: the navigator is a numbered strip above the slide that jumps by keyboard (AC4)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/#/tour/roles');
+  await page.goto('/#/tour/how-it-works');
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 2 });
-  await expect(heading).toHaveText('The roles and their models');
+  await expect(main.getByRole('status').first()).toContainText('4 of 11');
   await expect(main.getByRole('button', { name: 'Slides' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'Previous' })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Next' })).toBeVisible();
@@ -1086,7 +1089,7 @@ test('tour at 390px: the navigator is a numbered strip above the slide that jump
   await expect(nav.getByRole('link')).toHaveCount(11);
   const current = nav.locator('[aria-current="step"]');
   await expect(current).toHaveText('4');
-  await expect(current).toHaveAccessibleName('4. The roles and their models');
+  await expect(current).toHaveAccessibleName(/^4\. Every step produces evidence/);
   // The strip sits clear of the slide's heading.
   expect(overlaps(must(await nav.boundingBox()), must(await heading.boundingBox()))).toBe(false);
   // The slide fits the width (the app bar's Sections row is wider than 390px on every section).
@@ -1113,7 +1116,7 @@ test('tour at 390px: the navigator is a numbered strip above the slide that jump
 
 test('tour at 1440px: the navigator stays beside the slide', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/#/tour/gates');
+  await page.goto('/#/tour/what-it-records');
   const nav = page.getByRole('navigation', { name: 'Tour slides' });
   await expect(nav).toBeVisible();
   await expect(page.getByRole('main').getByRole('button', { name: 'Slides' })).toHaveCount(0);
@@ -1121,11 +1124,41 @@ test('tour at 1440px: the navigator stays beside the slide', async ({ page }) =>
   const heading = page.getByRole('main').getByRole('heading', { level: 2 });
   const list = must(await nav.boundingBox());
   expect(list.x + list.width).toBeLessThanOrEqual(must(await heading.boundingBox()).x);
-  await nav.getByRole('link', { name: '2. Unattended, not unchecked: what orch is' }).click();
-  await expect(page).toHaveURL(/#\/tour\/orch-is$/);
+  await nav.getByRole('link', { name: /^2\. orch is a local software factory/ }).click();
+  await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
   await expect(nav.locator('[aria-current="step"]')).toHaveText(
-    '2. Unattended, not unchecked: what orch is',
+    /^2\. orch is a local software factory/,
   );
+});
+
+// What it records (ticket 0392): the example job is on the author's installation only, so here
+// its read is a 404 and the one link left is the pull request on GitHub.
+test('tour: what-it-records shows only the pull request link where the example job is absent', async ({
+  page,
+}) => {
+  const read = page.waitForResponse((r) => r.url().endsWith('/api/jobs/job-16793858'));
+  await page.goto('/#/tour/what-it-records');
+  expect((await read).status()).toBe(404);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('table').getByRole('row')).toHaveCount(12);
+  const links = main.locator('section a');
+  await expect(links).toHaveCount(1);
+  await expect(links).toHaveText('example');
+  await expect(links).toHaveAttribute('href', 'https://github.com/jonborchardt/orch/pull/281');
+  await expect(main.getByRole('alert')).toHaveCount(0);
+});
+
+// Already operating (ticket 0392): the five reference tiles, and the seeded store's own values in
+// the one region labelled as this installation.
+test('tour: already-operating shows five reference tiles and this installation apart', async ({
+  page,
+}) => {
+  await page.goto('/#/tour/already-operating');
+  const main = page.getByRole('main');
+  const live = main.getByRole('region', { name: 'This installation' });
+  await expect(live.locator('[data-metric]')).toHaveCount(3);
+  await expect(main.locator('[data-metric]')).toHaveCount(8);
+  await expect(main.getByText('Reference installation')).toHaveCount(0);
 });
 
 test('tour: presentation mode hides the app bar and shows the strip; Exit and Escape restore it (AC6)', async ({
@@ -1142,9 +1175,9 @@ test('tour: presentation mode hides the app bar and shows the strip; Exit and Es
   await expect(exit).toBeVisible();
   await expect(exit).toBeFocused();
   await main.getByRole('button', { name: 'Next' }).click();
-  await expect(heading).toHaveText('Unattended, not unchecked: what orch is');
+  await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
   await page.keyboard.press('ArrowRight');
-  await expect(heading).toHaveText('How a ticket becomes a merged change');
+  await expect(page).toHaveURL(/#\/tour\/already-operating$/);
   // The strip, with nothing to open, even on a wide screen.
   const nav = page.getByRole('navigation', { name: 'Tour slides' });
   await expect(nav).toBeVisible();

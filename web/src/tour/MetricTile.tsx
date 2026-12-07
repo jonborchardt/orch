@@ -3,7 +3,8 @@
  * window, and a one-line definition, all visible. A figure is shown only when every part of it was
  * given and its sample reaches `MIN_SAMPLE`; otherwise the tile shows the unavailable treatment and
  * no number. The tile computes nothing beyond the share of the two counts it was given, rounded
- * down so that a share short of all never reads 100%.
+ * down so that a share short of all never reads 100%. The compact form (ticket 0392) is the figure
+ * first, then a short label and, when given, its period, with no population or definition line.
  */
 import { Box, Typography } from '@mui/material';
 
@@ -16,28 +17,37 @@ export function MetricTile({
   label,
   value,
   denominator,
+  figure,
   population,
   period,
   definition,
+  compact = false,
 }: {
   label: string;
   /** null or absent: the reply had no such field. */
   value: number | null | undefined;
   /** Absent: a count with no denominator. null: a denominator the reply should have had. */
   denominator?: number | null | undefined;
-  population: string;
-  period: string;
+  /** Text shown in place of the count, which is then only the sample size (a duration). */
+  figure?: string | undefined;
+  /** Not shown by the compact form. */
+  population?: string;
+  period?: string | undefined;
   /** One sentence of at most 140 characters; the full wording is in docs/tour.md. */
-  definition: string;
+  definition?: string;
+  compact?: boolean;
 }) {
   const missing =
     value === null || value === undefined || denominator === null || Number.isNaN(value);
   const sample = missing ? 0 : (denominator ?? value);
+  const heading = (
+    <Typography variant="subtitle1" component={compact ? 'p' : 'h4'}>
+      {label}
+    </Typography>
+  );
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2 }} data-metric={label}>
-      <Typography variant="subtitle1" component="h4">
-        {label}
-      </Typography>
+      {!compact && heading}
       {missing || sample < MIN_SAMPLE ? (
         <Box sx={{ my: 1 }}>
           <Treatment
@@ -51,14 +61,29 @@ export function MetricTile({
         </Box>
       ) : (
         <Typography variant="h4" component="p" sx={{ my: 1 }}>
-          {value.toLocaleString()}
-          {denominator !== undefined &&
-            ` of ${denominator.toLocaleString()} (${String(Math.floor((value / denominator) * 100))}%)`}
+          {figure ??
+            value.toLocaleString() +
+              (denominator === undefined
+                ? ''
+                : ` of ${denominator.toLocaleString()} (${String(Math.floor((value / denominator) * 100))}%)`)}
         </Typography>
       )}
-      <Typography variant="body2">Population: {population}</Typography>
-      <Typography variant="body2">Window: {period}</Typography>
-      <Typography variant="body2">Definition: {definition}</Typography>
+      {compact ? (
+        <>
+          {heading}
+          {period !== undefined && (
+            <Typography variant="body2" color="text.secondary">
+              {period}
+            </Typography>
+          )}
+        </>
+      ) : (
+        <>
+          <Typography variant="body2">Population: {population}</Typography>
+          <Typography variant="body2">Window: {period}</Typography>
+          <Typography variant="body2">Definition: {definition}</Typography>
+        </>
+      )}
     </Box>
   );
 }
