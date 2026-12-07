@@ -368,7 +368,6 @@ export function Grid({
               <TableCell
                 key={c}
                 role="columnheader"
-                scope="col"
                 sx={c === whole ? { whiteSpace: 'nowrap' } : undefined}
               >
                 {c}
