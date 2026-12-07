@@ -104,8 +104,8 @@ When `orch ui` starts, the server records the modification time of `web/dist/ind
 the file is newer, `dashboardStale` is true and Home warns that this server is older than the web
 build and that `orch ui` should be restarted (no file, no warning). Home also links README,
 getting started, workflow, dashboard, and decisions on GitHub's `main`, each in a new tab with
-`rel="noreferrer noopener"`; nothing is fetched for them. Above them, a **Tour** link opens
-`#/tour`.
+`rel="noreferrer noopener"`; nothing is fetched for them. Above **Needs you**, a prominent
+**Tour** button opens `#/tour`.
 
 **Acceptance panel** (`web/src/Acceptance.tsx`). A job with acceptance items
 ([workflow.md](workflow.md#acceptance-items)) shows "Awaiting your acceptance" on its page and on
@@ -132,18 +132,40 @@ nosniff`, `Cache-Control: no-store`, and `Content-Security-Policy: default-src '
 Images, video, Markdown, and plain text are sent inline (Markdown as `text/plain`); `.html`,
 `.svg`, and every unknown type are attachments.
 
-**Tour** (`#/tour`, `web/src/Tour.tsx`) is a guided walkthrough of orch for an audience: eleven
-sections, one per screen, moved with Previous and Next or the left and right arrow keys, with
-ten static diagrams, one on every section but the results (the problem, architecture, stage
-flow, roles, the record, the proofs pinned to one commit, what stops a wrong merge by kind of
-tool, a day with orch, what is kept and left out, what is in place and next). Every list item,
-every box of a diagram, and every chart title carries a decorative icon from
-`web/src/tourIcons.tsx` (inline paths, hidden from assistive technology; no icon package). It is
-reached from the link on Home, not from a Sections tab, and always opens on its first section. It
-names no repository, job, ticket, or person, so the Factory status box and the Installed build
-warning are not rendered on it and the runner poll rests. Help stays. Ten sections are static and
-read nothing from `/api`. Dates and measured figures are shown as text; ticket keys are not, and
-the Tour links nowhere.
+**Tour** (`#/tour/<slide-id>`, `web/src/Tour.tsx` and `web/src/tour/`) is a technical product
+demonstration of orch for a senior technical audience, presented by the author or explored alone;
+[tour.md](tour.md) is its source document (audience, slide registry, reference snapshot, update
+rules) and [2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md)
+the decision behind it. Each slide has its own address: `#/tour` and an unknown id open the first
+slide, every slide change is a history entry, so Back, Forward, a reload, and a link out and back
+all land on the same slide. It moves with Previous and Next, the left and right arrow keys
+(ignored in a text field, while Help is open, and with a modifier), and a grouped section
+navigator ("Tour slides": the four groups Why, How, Landscape, Boundaries and use, the current
+slide marked, a progress bar). On a wide screen it is the full list beside the slide; below the
+theme's `md` breakpoint and while presenting it is a compact strip in the page flow above the
+slide, each group's name then one numbered link per slide (named "<n>. <title>"), always visible,
+never over the slide. After a change made without a focused control, focus goes to the slide's
+heading. **Present** hides the app bar and shows the navigator as the strip; **Exit presentation**
+(the same button) and Escape leave it, Escape closing Help first, and leaving the Tour ends it; it
+is not in the URL. Nothing in the Tour opens, expands, or hides content: no disclosure, accordion,
+dialog, tooltip, or "show more"; a test walks every slide and fails on any such element. The slides live one module per group under `web/src/tour/` with the shared parts:
+the slide layout (`Slide.tsx`: headline, one-line takeaway, visual, optional detail), `MetricTile`
+(value, denominator, population, window, and a visible one-sentence "Definition:" line; below five
+samples or with a missing field it shows the unavailable treatment, never a figure),
+`EvidenceExcerpt` (a quoted Markdown excerpt shown on the slide, its source, and an optional "Open
+in dashboard" hash link, a job's through `jobHref`),
+`SourceNote`, and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
+gate, executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
+unavailable or incomplete evidence), each an icon, a label, and a palette role. For now it carries
+the eleven slides of ticket 0348 under provisional ids, with ten static diagrams, one on every
+slide but the results (the problem, architecture, stage flow, roles, the record, the proofs pinned
+to one commit, what stops a wrong merge by kind of tool, a day with orch, what is kept and left
+out, what is in place and next). Every list item, every box of a diagram, and every chart title
+carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
+technology; no icon package). It is reached from the button on Home, not from a Sections tab. It
+is not about this installation's live state, so the Factory status box and the Installed build
+warning are not rendered on it and the runner poll rests. Help stays. Only the results slide reads
+`/api`; a link out of a slide goes only into the dashboard's own sections.
 
 The fifth, **What orch records, and why**, is the telemetry section, and is static like the rest:
 every accepted change appends an event to the job's history in the same transaction, each gate
@@ -156,8 +178,9 @@ The seventh, **How it differs from other AI coding tools**, is one diagram and f
 from [landscape.md](landscape.md); it names products only as examples of cloud agents and ranks
 none.
 
-The ninth, **Results so far** (`web/src/Results.tsx`), draws five charts of aggregates, read
-once when the section is first shown and never polled: `GET /api/metrics` (`metrics` in
+The ninth, **Results so far** (`#/tour/results`, `web/src/Results.tsx`), has two labelled
+regions. **This installation** draws five charts of aggregates, read once when the slide is first
+shown and never polled: `GET /api/metrics` (`metrics` in
 `src/ops/metrics.ts`, what `orch metrics --json` prints; optional `since` and `until` instants
 select jobs finished in `[since, until)`, and an unparsable instant or `since >= until` is a 400)
 once for the whole history and once for each of the last eight UTC weeks (Monday start), plus
@@ -174,10 +197,13 @@ drawn. Every label has a line and a column to itself: under a weekly chart the c
 named once in the left margin, a date names its month only where the month changes, and a stage's
 bar sits beside its name. `e2e/dashboard.spec.ts` serves a worst case (three-digit counts, a long
 model name) and fails if two labels of a chart touch or one leaves its chart; it runs the same
-label check on the diagrams of the seventh, eighth, and eleventh sections. Under the charts, one
-live line counts `delivered.tickets` (0 when absent), then the dated completion-review lines in
-`Results.tsx` (`REVIEWED`), sourced from [completion.md](completion.md); no read model
-aggregates receipts by assurance level, so the text is the same for any database.
+label check on the diagrams of the seventh, eighth, and eleventh slides. Under the charts, a
+metric tile counts tickets delivered by a verified merge (`delivered.tickets`; "Not recorded" when
+absent), then an "Open in dashboard: Runs" link to `#/runs`. **Reference installation** shows the
+dated snapshot of the author's installation (`web/src/tour/reference.ts`, commands and definitions
+in [tour.md](tour.md)): its date and source, one tile per figure with its population, window and
+definition, and, under the tiles, an evidence excerpt with the read-only commands that printed them
+and its source. Nothing in it is read from this installation.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in
