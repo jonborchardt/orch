@@ -1,24 +1,24 @@
 /**
- * Results so far (ticket 0349): the one Tour section with live numbers. Five small charts drawn
- * from read models orch already has: `GET /api/metrics` (what `orch metrics --json` prints, once
- * for the whole history and once per week), `/api/runs`, and `/api/agents`. Read once, when the
- * section is first shown; never polled. Only aggregates are drawn: nothing here names a job, a
- * ticket, a pull request, a repository, or a person. Under the charts (ticket 0389): the live count
- * of tickets delivered by a merge of the verified commit (`delivered.tickets` of the whole-history
- * reply), then dated text from the completion review of `docs/completion.md`, the same for any
- * database, since no read model aggregates receipts by assurance level.
+ * Results so far (tickets 0349, 0390): the one Tour slide with live numbers, in two labelled
+ * blocks. **This installation**: five small charts and the count of tickets delivered by a merge
+ * of the verified commit, from read models orch already has: `GET /api/metrics` (what
+ * `orch metrics --json` prints, once for the whole history and once per week), `/api/runs`, and
+ * `/api/agents`. Read once, when the slide is first shown; never polled; only aggregates the
+ * server computed. **Reference installation**: the dated snapshot of `tour/reference.ts`, the
+ * author's figures, never read from this installation and never shown as its own.
  */
-import { Alert, Box, Typography } from '@mui/material';
+import { Alert, Box, Chip, Divider, Link, Stack, Typography } from '@mui/material';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import type { AgentsView, Metrics, RunsView } from '../../src/server/types.ts';
 import { errorText, fetchAgents, fetchMetrics, fetchRuns } from './api.ts';
 import { elapsed, STAGES } from './format.ts';
 import { Icon, type IconName } from './tourIcons.tsx';
+import { EvidenceExcerpt } from './tour/EvidenceExcerpt.tsx';
+import { MetricTile, MIN_SAMPLE } from './tour/MetricTile.tsx';
+import { REFERENCE } from './tour/reference.ts';
 
 export const RESULTS_TITLE = 'Results so far';
-/** Below this many samples a chart, or a week of one, shows no figure. */
-export const MIN_SAMPLE = 5;
 const WEEKS = 8;
 const HOUR_MS = 3_600_000;
 const WEEK_MS = 7 * 24 * HOUR_MS;
@@ -105,7 +105,7 @@ function Chart({
     <Box>
       <Typography
         variant="h6"
-        component="h3"
+        component="h4"
         sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
       >
         <Icon name={icon} />
@@ -506,59 +506,89 @@ function Charts({ data }: { data: Data }) {
   );
 }
 
-const SOURCE = 'Source: Completion review, 2026-11-29 to 2026-12-06, docs/completion.md.';
-/** Dated text: what the completion review found, the same for any database. */
-const REVIEWED: [icon: IconName, text: string][] = [
-  ['check', '89 of 89 merges were of the exact commit orch verified.'],
-  [
-    'shield',
-    'Assurance level of those merges: prevented 27 (GitHub required an up-to-date branch, so ' +
-      'the merged code was the checked code); detected 40 (the base could move first, so the ' +
-      'merged code was compared with the verified code after the merge); not recorded 22 ' +
-      '(merged before orch compared them).',
-  ],
-  ['loop', '70 of those 89 delivered tickets were changes to orch itself.'],
-  [
-    'target',
-    'Scorecard against thresholds a person set on 2026-12-06: 3 met: unattended execution, ' +
-      '85.6% against at least 84% (target 90%); merge assurance; useful throughput, 0.59 against ' +
-      'at least 0.5 tickets per active hour. 1 not met: code quality, 5.6 corrective tickets per ' +
-      '100 merged jobs against at most 3.0, under review. 4 not yet observable: queue liveness, ' +
-      'recovery, discovered work, daily usability.',
-  ],
-];
+/** The read-only commands the snapshot was taken with, shown under its figures. */
+const SNAPSHOT = [
+  `Taken ${REFERENCE.takenAt} with these read-only commands:`,
+  '',
+  '```',
+  ...new Set(REFERENCE.figures.map((f) => f.command)),
+  '```',
+].join('\n');
 
-/** What the merges rest on: one live count, then the dated review. */
-function Evidence({ delivered }: { delivered: number }) {
+/** This installation's live block: the charts, the delivered count, and the Runs section. */
+function Live({ data }: { data: Data }) {
   return (
-    <Box
-      component="ul"
-      role="list"
-      sx={{ listStyle: 'none', mt: 3, mb: 0, pl: 0, '& li': { display: 'flex', gap: 1, mb: 1 } }}
-    >
-      <li>
-        <Icon name="merge" />
-        <span>
-          {plural(delivered, 'ticket')} delivered by a merge of the exact commit orch verified, in
-          this machine&apos;s whole record. Merges made before verification are not counted.
-        </span>
-      </li>
-      {REVIEWED.map(([icon, text]) => (
-        <li key={icon}>
-          <Icon name={icon} />
-          <span>
-            {text} {SOURCE}
-          </span>
-        </li>
-      ))}
+    <>
+      <Typography sx={{ mb: 2 }}>
+        Computed from this installation&apos;s record when this slide opened. A chart, a week of
+        one, or a figure with fewer than {String(MIN_SAMPLE)} samples shows no figure.
+      </Typography>
+      <Charts data={data} />
+      <Box sx={{ mt: 3, maxWidth: 'sm' }}>
+        <MetricTile
+          label="Tickets delivered by a verified merge"
+          value={data.all.delivered?.tickets}
+          population="Tickets of this installation's completed jobs"
+          period="This installation's whole record"
+          definition="Distinct tickets whose pull request orch merged at the exact commit it verified; a completed job is not a merge."
+        />
+      </Box>
+      <Link href="#/runs" sx={{ display: 'inline-block', mt: 2 }}>
+        Open in dashboard: Runs
+      </Link>
+    </>
+  );
+}
+
+/** The author's dated snapshot, never this installation's figures. */
+function Reference() {
+  const id = useId();
+  return (
+    <Box component="section" aria-labelledby={id} sx={{ mt: 4 }}>
+      <Divider sx={{ mb: 3 }} />
+      <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Typography id={id} variant="h5" component="h3">
+          Reference installation
+        </Typography>
+        <Chip variant="outlined" icon={<Icon name="clock" />} label="Dated snapshot, not live" />
+      </Stack>
+      <Typography sx={{ mb: 2 }}>
+        Not this installation: a snapshot of the author&apos;s installation, taken{' '}
+        {REFERENCE.takenAt}. {REFERENCE.source}.
+      </Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
+          gap: 2,
+          mb: 2,
+        }}
+      >
+        {REFERENCE.figures.map((f) => (
+          <MetricTile
+            key={f.label}
+            label={f.label}
+            value={f.value}
+            denominator={'denominator' in f ? f.denominator : undefined}
+            population={f.population}
+            period={f.window}
+            definition={f.definition}
+          />
+        ))}
+      </Box>
+      <EvidenceExcerpt
+        excerpt={SNAPSHOT}
+        source="docs/tour.md, Reference snapshot; web/src/tour/reference.ts"
+      />
     </Box>
   );
 }
 
-/** Rendered by the Tour on every section; draws, and reads, only once `shown`. */
+/** Rendered by the Tour on every slide; draws, and reads, only once `shown`. */
 export function Results({ shown }: { shown: boolean }) {
   const [data, setData] = useState<Data | { error: string } | null>(null);
   const started = useRef(false);
+  const id = useId();
   useEffect(() => {
     if (!shown || started.current) return;
     started.current = true;
@@ -568,16 +598,21 @@ export function Results({ shown }: { shown: boolean }) {
   }, [shown]);
 
   if (!shown) return null;
-  if (data === null) return <Typography role="status">Loading the results.</Typography>;
-  if ('error' in data) return <Alert severity="error">{data.error}</Alert>;
   return (
     <>
-      <Typography sx={{ mb: 2 }}>
-        Computed from this machine&apos;s record when this section opened. A chart, or a week of
-        one, with fewer than {String(MIN_SAMPLE)} samples shows no figure.
-      </Typography>
-      <Charts data={data} />
-      <Evidence delivered={data.all.delivered?.tickets ?? 0} />
+      <Box component="section" aria-labelledby={id}>
+        <Typography id={id} variant="h5" component="h3" sx={{ mb: 1 }}>
+          This installation
+        </Typography>
+        {data === null ? (
+          <Typography role="status">Loading the results.</Typography>
+        ) : 'error' in data ? (
+          <Alert severity="error">{data.error}</Alert>
+        ) : (
+          <Live data={data} />
+        )}
+      </Box>
+      <Reference />
     </>
   );
 }

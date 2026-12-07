@@ -25,6 +25,7 @@ const job = (o: Partial<NonNullable<PassedOver['job']>> = {}): NonNullable<Passe
   prState: 'ready',
   ciHead: 'a'.repeat(40),
   waits: false,
+  unaccepted: 0,
   ...o,
 });
 const facts = (o: Partial<PassedOver>): PassedOver => ({
@@ -54,6 +55,16 @@ describe('the retake rule', () => {
       expect(taken(facts({ outcome, code, job: job() }))).toBe(true);
       expect(taken(facts({ outcome, code, job: null }))).toBe(false);
     }
+  });
+
+  it('awaiting-acceptance: once a person accepts every item, or a rejection reopens the job', () => {
+    const code = 'awaiting-acceptance';
+    const done = { stage: 'completed', status: 'completed' } as const;
+    expect(taken(facts({ code, job: job({ ...done, unaccepted: 1 }) }))).toBe(false);
+    expect(taken(facts({ code, job: job({ ...done, unaccepted: 0 }) }))).toBe(true);
+    expect(taken(facts({ code, job: job({ ...done, ...live }) }))).toBe(false);
+    expect(taken(facts({ code, job: job({ stage: 'build', status: 'pending' }) }))).toBe(true);
+    expect(taken(facts({ code, job: job({ status: 'cancelled' }) }))).toBe(false);
   });
 
   it('a merge opt-in skip and not-authorized: once the repository is in mergeRepos', () => {

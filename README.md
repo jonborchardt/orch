@@ -85,19 +85,20 @@ session), a team tracker (the queue is local and single-user), other agents or h
 and GitHub only), a weak test suite (the evidence is only as good as the checks), or large,
 ambiguous work (tickets must be small enough to specify).
 
-| category                   | who decides the steps   | who runs the checks                     | what stops a wrong merge                  | what runs unattended             |
-| -------------------------- | ----------------------- | --------------------------------------- | ----------------------------------------- | -------------------------------- |
-| Cloud, tracker, OSS agents | the agent               | the agent, then CI                      | branch protection and human review        | one task, up to a PR             |
-| Claude Code, worktree GUIs | the person and agent    | the agent, or the person                | human review                              | the sessions a person watches    |
-| Spec frameworks            | a written procedure     | the agent                               | human review                              | one feature's steps              |
-| Review bots                | (comment only)          | an LLM reading the diff                 | a person acting on comments               | a review per PR                  |
-| Merge queues               | (merge only)            | CI, on the merged result                | the queue's test of the merged result     | merging approved PRs             |
-| Gas Town                   | agents, from procedures | the merging agent                       | the merging agent's judgement             | a daemon and supervising agents  |
-| AO                         | an orchestrating agent  | GitHub                                  | a person asks for each merge              | many sessions, under a daemon    |
-| `orch`                     | code                    | `orch`, pinned to a commit, then GitHub | code: exact-head merge, verified evidence | a backlog, to merged if opted in |
+| category                   | who decides the steps   | who runs the checks                     | what stops a wrong merge                           | what runs unattended                          |
+| -------------------------- | ----------------------- | --------------------------------------- | -------------------------------------------------- | --------------------------------------------- |
+| Cloud, tracker, OSS agents | the agent               | the agent, then CI                      | branch rules: human review, or auto-merge on green | one task, to a PR or, with auto-merge, merged |
+| Claude Code, worktree GUIs | the person and agent    | the agent, or the person                | a person, or branch rules and a policy check       | sessions and cloud threads                    |
+| Spec frameworks            | a written procedure     | the agent                               | human review                                       | one feature's steps                           |
+| Review bots                | (comment only)          | an LLM reading the diff                 | a person acting on comments                        | a review per PR                               |
+| Merge queues               | (merge only)            | CI, on the merged result                | the queue's test of the merged result              | merging approved PRs                          |
+| Gas Town                   | agents, from procedures | the merging agent                       | the merging agent's judgement                      | a daemon and supervising agents               |
+| AO                         | an orchestrating agent  | GitHub                                  | a person asks for each merge                       | many sessions, under a daemon                 |
+| `orch`                     | code                    | `orch`, pinned to a commit, then GitHub | code: exact-head merge, verified evidence          | a backlog, to merged if opted in              |
 
-Dated (2026-11-20 to 2026-11-25), sourced, marked demonstrated or claimed, and per category:
-[docs/landscape.md](docs/landscape.md).
+Categories from a 2026-11-24 survey, corrected; named comparisons of Beads, Gas Town, AO, and six
+more systems read from primary sources on 2026-12-06, every claim labelled and sourced:
+[docs/landscape.md](docs/landscape.md#named-comparisons).
 
 ## Key capabilities
 
@@ -528,8 +529,9 @@ Details: [docs/operations.md](docs/operations.md#backup-and-restore).
 - [docs/overview.md](docs/overview.md): the architecture: control and execution planes, sources of
   truth, tickets and jobs, ownership, verification boundaries, recovery, and how `orch` compares
   with Beads, agent-orchestrator, and Gas Town.
-- [docs/landscape.md](docs/landscape.md): where `orch` sits among AI coding tools, by category,
-  each claim dated and marked demonstrated or claimed.
+- [docs/landscape.md](docs/landscape.md): where `orch` sits among AI coding tools, by category
+  and in named comparisons with Beads, Gas Town, AO, and six more, each claim dated, labelled, and
+  sourced.
 - [docs/workflow.md](docs/workflow.md): the ticket lifecycle end to end, stages, transitions,
   artifacts, events, worktrees, verification evidence, CI reconciliation, merging, the controller,
   ownership.

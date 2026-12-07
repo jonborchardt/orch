@@ -21,6 +21,21 @@ const state = (): E2eState => {
 test.skip(!dir, 'set ORCH_SCREENSHOT_DIR to capture screenshots');
 test.use({ baseURL: state().url });
 
+/** The Tour's slides in order: the six of ticket 0392, then the five carried over. */
+const TOUR_SLIDES = [
+  'beyond-coding',
+  'what-orch-is',
+  'already-operating',
+  'how-it-works',
+  'more-than-a-prompt',
+  'what-it-records',
+  'differs',
+  'day-to-day',
+  'results',
+  'non-goals',
+  'next',
+];
+
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [800, 1440]) {
     test(`screenshots: ${scheme} at ${String(width)}px`, async ({ page }) => {
@@ -73,18 +88,92 @@ for (const scheme of ['light', 'dark'] as const) {
         await shot(section || 'home');
       }
 
-      // The Tour, one shot per section; the results charts once they have drawn or said why not.
-      await open('#/tour', (p) => expect(p.getByRole('heading', { name: 'Tour' })).toBeVisible());
-      for (let section = 1; section <= 11; section++) {
-        await expect(page.getByRole('main').getByRole('status').first()).toContainText(
-          `${String(section)} of 11`,
-        );
-        if (section === 9) {
-          await expect(page.getByRole('heading', { level: 3 })).toHaveCount(5);
-        }
-        await shot(`tour-${String(section)}`);
-        if (section < 11) await page.getByRole('button', { name: 'Next' }).click();
+      // The Tour, one shot per slide by its address (ticket 0390); the results charts once they
+      // have drawn or said why not. At 1440 the navigator is beside every slide, at 800 the strip.
+      await open('#/tour', (p) =>
+        expect(p.getByRole('heading', { level: 1, name: 'Tour' })).toBeVisible(),
+      );
+      const main = page.getByRole('main');
+      for (const [i, id] of TOUR_SLIDES.entries()) {
+        await page.goto(`/#/tour/${id}`);
+        await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 11`);
+        if (id === 'results') await expect(main.getByRole('heading', { level: 4 })).toHaveCount(11);
+        await shot(`tour-${id}`);
       }
+      // The navigator as the always-visible strip at the narrow width.
+      if (width < 900) {
+        await page.goto('/#/tour/how-it-works');
+        await expect(page.getByRole('navigation', { name: 'Tour slides' })).toBeVisible();
+        await shot('tour-navigator-strip');
+      }
+      // Presentation mode on a slide with a drawing: the strip above the slide.
+      await page.goto('/#/tour/how-it-works');
+      await main.getByRole('button', { name: 'Present' }).click();
+      await expect(page.getByRole('banner')).toHaveCount(0);
+      await expect(page.getByRole('navigation', { name: 'Tour slides' })).toBeVisible();
+      await shot('tour-presentation');
+      await main.getByRole('button', { name: 'Exit presentation' }).click();
+      // The results slide scrolled to the Reference installation's on-slide evidence excerpt.
+      await page.goto('/#/tour/results');
+      const excerpt = main.getByText('Source: docs/tour.md');
+      await excerpt.scrollIntoViewIfNeeded();
+      await expect(excerpt).toBeInViewport();
+      await page.screenshot({
+        path: join(dir, `tour-evidence-excerpt-${scheme}-${String(width)}.png`),
+        animations: 'disabled',
+      });
+    });
+
+    test(`screenshots: ${scheme} at ${String(width)}px, the Tour's results on an empty installation`, async ({
+      page,
+    }) => {
+      mkdirSync(dir, { recursive: true });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 900 });
+      // Every live read answers empty, as on a fresh installation.
+      await page.route('**/api/metrics**', (route) => route.fulfill({ json: {} }));
+      await page.route('**/api/runs**', (route) => route.fulfill({ json: { tickets: [] } }));
+      await page.route('**/api/agents**', (route) => route.fulfill({ json: { byModel: {} } }));
+      await page.goto('/#/tour/results');
+      const live = page.getByRole('region', { name: 'This installation' });
+      await expect(live.getByText(/^Not enough data yet/)).toHaveCount(5);
+      await expect(page.getByRole('region', { name: 'Reference installation' })).toBeVisible();
+      await page.screenshot({
+        path: join(dir, `tour-results-empty-${scheme}-${String(width)}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+      // Already operating (ticket 0392) on the same empty installation: three unavailable values.
+      await page.goto('/#/tour/already-operating');
+      await expect(live.getByText('Not recorded')).toHaveCount(3);
+      await page.screenshot({
+        path: join(dir, `tour-already-operating-empty-${scheme}-${String(width)}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
     });
   }
 }
+
+// The six opening slides (ticket 0392) as a projector shows them: 1920x1080, light theme. The
+// loop above captures the same slides at 1440x900.
+test('screenshots: light at 1920x1080, the opening slides of the Tour', async ({ page }) => {
+  mkdirSync(dir, { recursive: true });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const main = page.getByRole('main');
+  for (const [i, id] of TOUR_SLIDES.slice(0, 6).entries()) {
+    await page.goto(`/#/tour/${id}`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 11`);
+    if (id === 'already-operating') {
+      await expect(
+        main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),
+      ).toHaveCount(3);
+    }
+    await page.screenshot({
+      path: join(dir, `tour-${id}-light-1920.png`),
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});
