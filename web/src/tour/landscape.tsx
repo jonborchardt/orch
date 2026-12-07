@@ -13,13 +13,12 @@ import { SourceNote } from './SourceNote.tsx';
 /** The study every competitor statement on these slides comes from. */
 const SOURCE = 'docs/landscape.md';
 /** A cell `docs/landscape.md` gives no statement for. */
-export const NOT_COVERED = 'not covered by the 2026-12-06 reading';
-const NC = NOT_COVERED;
+const NC = 'not covered by the 2026-12-06 reading';
 
 // --- Landscape ---
 
 /** The eight dimensions the operating models are compared on, as ticket 0394 names them. */
-export const DIMENSIONS = [
+const DIMENSIONS = [
   'What work is delegated',
   'Who coordinates',
   'Unit of work',
@@ -32,18 +31,16 @@ export const DIMENSIONS = [
 
 /**
  * One row per operating model: its example in `docs/landscape.md` (a "By category" row or a named
- * comparison) and its basis, then one cell per dimension.
+ * comparison), then one cell per dimension.
  */
 const MODELS: {
   model: string;
   example: string;
-  basis: string;
   cells: [string, string, string, string, string, string, string, string];
 }[] = [
   {
     model: 'Interactive coding assistants',
     example: "Claude Code's own features",
-    basis: 'documented, 2026-12-06',
     cells: [
       'sessions, cloud threads, scheduled tasks, PR watches',
       'the agent and the person in the session, or a lead agent',
@@ -58,7 +55,6 @@ const MODELS: {
   {
     model: 'Autonomous task-to-PR agents',
     example: 'cloud agents',
-    basis: 'claimed, 2026-11-24; merge column documented, 2026-12-06',
     cells: [
       'one task, up to a PR, and with auto-merge on, up to the merge',
       'the agent, from a task prompt',
@@ -73,7 +69,6 @@ const MODELS: {
   {
     model: 'Worktree and agent-session managers',
     example: 'worktree GUIs',
-    basis: 'claimed, 2026-11-24',
     cells: [
       'several sessions side by side',
       'the person, choosing what each session does',
@@ -88,7 +83,6 @@ const MODELS: {
   {
     model: 'Dependency-aware work trackers',
     example: 'Beads',
-    basis: 'demonstrated, 2026-12-06',
     cells: [
       'not applicable: it runs no agents; it records work state',
       'any number of agents claim ready work',
@@ -103,7 +97,6 @@ const MODELS: {
   {
     model: 'Multi-agent factories and orchestrators',
     example: 'Gas Town',
-    basis: 'demonstrated, 2026-12-06',
     cells: [
       'the whole delivery, merge included',
       'agents, from written procedures',
@@ -118,7 +111,6 @@ const MODELS: {
   {
     model: 'Specification frameworks',
     example: 'spec frameworks',
-    basis: 'claimed, 2026-11-24',
     cells: [
       'the steps of one feature, as long as the agent keeps to the procedure',
       'a written procedure the agent follows',
@@ -133,7 +125,6 @@ const MODELS: {
   {
     model: 'Review and attestation systems',
     example: 'review bots',
-    basis: 'claimed, 2026-11-24; approvals documented, 2026-12-06',
     cells: [
       'a review of every PR',
       'not applicable: they comment on PRs others open',
@@ -148,7 +139,6 @@ const MODELS: {
   {
     model: 'Merge and integration automation',
     example: 'merge queues',
-    basis: 'documented, 2026-12-06',
     cells: [
       'merging approved PRs',
       'not applicable: they order merges, they do not write code',
@@ -163,7 +153,6 @@ const MODELS: {
   {
     model: 'orch',
     example: 'this repository',
-    basis: 'demonstrated, this repository',
     cells: [
       'a backlog, from ticket to merge',
       'code: the controller and TypeScript transitions',
@@ -202,7 +191,7 @@ function Models() {
 // --- Alternatives ---
 
 /** `docs/landscape.md`'s Matrix, row for row, shortened without changing its meaning. */
-export const MATRIX_COLUMNS = [
+const MATRIX_COLUMNS = [
   'Tool',
   'Primary operating model',
   'Coordination and autonomy',
