@@ -910,6 +910,11 @@ const TOUR_SLIDES = [
   'next',
 ];
 
+/** Every element of the slide ends inside the page. A drawing wider than the page scrolls inside
+ * its frame (ticket 0403), so only what a frame holds is exempt: the frame itself must fit. */
+const MAIN_FITS =
+  "[...document.querySelectorAll('main *')].every((e) => e.parentElement?.closest('[data-drawing-frame]') || e.getBoundingClientRect().right <= window.innerWidth + 0.5)";
+
 // Tour (ticket 0360): the charts of "Results so far" over a worst case served in place of the
 // seeded store: three-digit counts beside weeks under the minimum, a 30-character model name.
 async function serveWorstCase(page: Page): Promise<void> {
@@ -1149,12 +1154,7 @@ test('tour at 390px: the navigator is a numbered strip above the slide that jump
   // The strip sits clear of the slide's heading.
   expect(overlaps(must(await nav.boundingBox()), must(await heading.boundingBox()))).toBe(false);
   // The slide fits the width (the app bar's Sections row is wider than 390px on every section).
-  expect(
-    await page.evaluate(
-      // A drawing wider than the page scrolls inside its frame (ticket 0403): the frame fits.
-      "[...document.querySelectorAll('main *')].every((e) => e.parentElement?.closest('[data-drawing-frame]') || e.getBoundingClientRect().right <= window.innerWidth + 0.5)",
-    ),
-  ).toBe(true);
+  expect(await page.evaluate(MAIN_FITS)).toBe(true);
   // Tab to a later slide's link, then Enter follows it.
   const target = nav.getByRole('link', { name: /^7\. orch didn't invent queues/ });
   await expect(target).toHaveText('7');
@@ -1196,13 +1196,7 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
     await expect(main.getByRole('table').first()).toBeVisible();
     await expect(page.getByRole('banner')).toHaveCount(0);
     expect(await fits(), id).toBe(true);
-    expect(
-      await page.evaluate(
-        // A drawing wider than the page scrolls inside its frame (ticket 0403): the frame fits.
-        "[...document.querySelectorAll('main *')].every((e) => e.parentElement?.closest('[data-drawing-frame]') || e.getBoundingClientRect().right <= window.innerWidth + 0.5)",
-      ),
-      id,
-    ).toBe(true);
+    expect(await page.evaluate(MAIN_FITS), id).toBe(true);
     // Every cell of every table is inside the page and shows all its text: reflowed, not clipped.
     const clipped =
       await page.evaluate(`[...document.querySelectorAll('main table td, main table tbody th')]
