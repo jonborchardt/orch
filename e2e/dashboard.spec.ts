@@ -1156,6 +1156,20 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
       .map((c) => c.textContent)`);
     expect(clipped, id).toEqual([]);
   }
+  // Stacked, the two wide tables keep their table, column-header, row and cell semantics.
+  for (const [id, name, columns] of [
+    ['landscape', 'Operating models compared', 9],
+    ['alternatives', 'Orchestration systems compared', 5],
+  ] as const) {
+    await page.goto(`/#/tour/${id}`);
+    const table = main.getByRole('table', { name });
+    await expect(table).toBeVisible();
+    await expect(table.getByRole('columnheader')).toHaveCount(columns);
+    const rows = table.getByRole('row');
+    expect(await rows.count(), id).toBeGreaterThan(1);
+    await expect(rows.nth(1).getByRole('rowheader')).toHaveCount(1);
+    await expect(rows.nth(1).getByRole('cell')).toHaveCount(columns - 1);
+  }
 });
 
 test('tour at 1440px: the navigator stays beside the slide', async ({ page }) => {

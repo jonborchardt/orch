@@ -13,7 +13,7 @@ import { SourceNote } from './SourceNote.tsx';
 /** The study every competitor statement on these slides comes from. */
 const SOURCE = 'docs/landscape.md';
 /** A cell `docs/landscape.md` gives no statement for. */
-const NC = 'not covered by the 2026-12-06 reading';
+const NOT_COVERED = 'not covered by the 2026-12-06 reading';
 
 // --- Landscape ---
 
@@ -59,10 +59,10 @@ const MODELS: {
       'one task, up to a PR, and with auto-merge on, up to the merge',
       'the agent, from a task prompt',
       'one task',
-      NC,
-      NC,
+      NOT_COVERED,
+      NOT_COVERED,
       'a PR; with auto-merge on, the merge',
-      NC,
+      NOT_COVERED,
       "the host's branch rules (required checks, reviews if configured); several merge on green through the host's auto-merge",
     ],
   },
@@ -74,9 +74,9 @@ const MODELS: {
       'the person, choosing what each session does',
       'a session',
       'each session watched by the person',
-      NC,
-      NC,
-      NC,
+      NOT_COVERED,
+      NOT_COVERED,
+      NOT_COVERED,
       'human review',
     ],
   },
@@ -87,7 +87,7 @@ const MODELS: {
       'not applicable: it runs no agents; it records work state',
       'any number of agents claim ready work',
       'an issue in a persistent dependency graph',
-      NC,
+      NOT_COVERED,
       'the dependency graph decides readiness; the agent decides the rest',
       "an issue closed, at the agent's call",
       'an events history of every change, version-controlled',
@@ -115,10 +115,10 @@ const MODELS: {
       'the steps of one feature, as long as the agent keeps to the procedure',
       'a written procedure the agent follows',
       'one feature',
-      NC,
-      NC,
-      NC,
-      NC,
+      NOT_COVERED,
+      NOT_COVERED,
+      NOT_COVERED,
+      NOT_COVERED,
       'human review',
     ],
   },
@@ -129,10 +129,10 @@ const MODELS: {
       'a review of every PR',
       'not applicable: they comment on PRs others open',
       'a PR someone else opened',
-      NC,
-      NC,
-      NC,
-      NC,
+      NOT_COVERED,
+      NOT_COVERED,
+      NOT_COVERED,
+      NOT_COVERED,
       'nothing by themselves unless made a required check; some approve low-risk PRs by policy',
     ],
   },
@@ -143,10 +143,10 @@ const MODELS: {
       'merging approved PRs',
       'not applicable: they order merges, they do not write code',
       'a PR, tested with the latest base and the PRs ahead of it',
-      NC,
-      NC,
-      NC,
-      NC,
+      NOT_COVERED,
+      NOT_COVERED,
+      NOT_COVERED,
+      NOT_COVERED,
       'the queue tests the integration candidate before landing',
     ],
   },
@@ -170,8 +170,8 @@ function Models() {
   return (
     <Grid name="Operating models compared" columns={['Operating model', ...DIMENSIONS]} stack>
       {MODELS.map((m) => (
-        <TableRow key={m.model} data-model={m.model}>
-          <TableCell component="th" scope="row">
+        <TableRow key={m.model} role="row" data-model={m.model}>
+          <TableCell component="th" scope="row" role="rowheader">
             {m.model}
             {m.model !== 'orch' && (
               <Typography variant="body2" color="text.secondary">
@@ -180,7 +180,9 @@ function Models() {
             )}
           </TableCell>
           {m.cells.map((cell, i) => (
-            <TableCell key={DIMENSIONS[i]}>{cell}</TableCell>
+            <TableCell key={DIMENSIONS[i]} role="cell">
+              {cell}
+            </TableCell>
           ))}
         </TableRow>
       ))}
@@ -321,12 +323,14 @@ function Matrix() {
   return (
     <Grid name="Orchestration systems compared" columns={MATRIX_COLUMNS} stack>
       {MATRIX.map(([tool, ...cells]) => (
-        <TableRow key={tool} data-tool={tool}>
-          <TableCell component="th" scope="row">
+        <TableRow key={tool} role="row" data-tool={tool}>
+          <TableCell component="th" scope="row" role="rowheader">
             {tool}
           </TableCell>
           {cells.map((cell, i) => (
-            <TableCell key={MATRIX_COLUMNS[i + 1]}>{cell}</TableCell>
+            <TableCell key={MATRIX_COLUMNS[i + 1]} role="cell">
+              {cell}
+            </TableCell>
           ))}
         </TableRow>
       ))}
@@ -385,7 +389,7 @@ const ASSURANCES: [assurance: string, who: string][] = [
 ];
 
 /** The nine parts of the combination (docs/landscape.md, Conclusion). */
-export const COMBINATION = [
+const COMBINATION = [
   'a persistent dependency-aware backlog',
   'autonomous progression',
   'a code-enforced workflow',
@@ -440,8 +444,8 @@ export const LANDSCAPE: TourSlide[] = [
           spec frameworks, claimed, 2026-11-24. Review and attestation systems: review bots,
           claimed, 2026-11-24; approvals documented, 2026-12-06; attestation projects were not
           re-read on 2026-12-06. Merge and integration automation: merge queues, documented,
-          2026-12-06. orch: demonstrated, this repository. A cell reading &quot;{NC}&quot; has no
-          statement in {SOURCE}.
+          2026-12-06. orch: demonstrated, this repository. A cell reading &quot;{NOT_COVERED}&quot;
+          has no statement in {SOURCE}.
         </SourceNote>
       </>
     ),

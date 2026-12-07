@@ -669,6 +669,7 @@ describe('Tour: carried-over slides (ticket 0348, kept by ticket 0390)', () => {
     }
     expect(counted.titles).toBe(5);
     expect(counted.items).toBeGreaterThanOrEqual(31);
+    // 42 boxes: the removed `differs` slide's diagram drew 7 of the former 49 (ticket 0394).
     expect(counted.boxes).toBeGreaterThan(40);
     // The seven stages, each drawn at least once, each with its own icon.
     expect([...stageIcon.keys()].sort()).toEqual(

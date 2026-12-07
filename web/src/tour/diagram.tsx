@@ -16,6 +16,7 @@ import {
 import { type ReactNode, useId } from 'react';
 
 import type { StepId } from '../../../src/server/types.ts';
+import { visuallyHidden } from '../theme.ts';
 import { DrawnIcon, Icon, type IconName } from '../tourIcons.tsx';
 import { TREATMENTS, type TreatmentKind } from './semantics.tsx';
 
@@ -311,7 +312,9 @@ export function Panel({ children }: { children: ReactNode }) {
 /**
  * A table whose cells wrap anywhere to fit a narrow screen; the `whole` column never breaks. With
  * `stack`, below the `md` breakpoint each row becomes a block of its cells, each under its
- * column's name, so a wide table reflows instead of scrolling.
+ * column's name, so a wide table reflows instead of scrolling. The header row is then only
+ * visually hidden, and the rows and cells carry explicit roles (the callers' `role="row"`,
+ * `"rowheader"` and `"cell"`), so the table keeps its semantics at every width.
  */
 export function Grid({
   name,
@@ -331,19 +334,20 @@ export function Grid({
     <TableContainer sx={{ my: 2 }}>
       <Table
         size="small"
+        role="table"
         aria-label={name}
-        sx={{
+        sx={(theme) => ({
           '& td, & th': { overflowWrap: 'anywhere' },
           ...(stack && {
-            '& thead': { display: { xs: 'none', md: 'table-header-group' } },
+            // Column and row names break between words only.
+            '& thead th, & tr > :first-child': { overflowWrap: 'break-word' },
+            '& thead, & thead th': { [theme.breakpoints.down('md')]: visuallyHidden },
             '& tbody tr': { display: { xs: 'block', md: 'table-row' } },
             '& tbody th, & tbody td': {
               display: block,
               borderBottomStyle: { xs: 'none', md: 'solid' },
             },
             '& tbody tr > :first-child': { borderTop: { xs: 1, md: 0 }, borderColor: 'divider' },
-            // The row names break between words only.
-            '& tr > :first-child': { overflowWrap: 'break-word' },
             ...Object.fromEntries(
               columns.map((c, i) => [
                 `& tbody tr > :nth-child(${String(i + 1)})::before`,
@@ -356,12 +360,17 @@ export function Grid({
               ]),
             ),
           }),
-        }}
+        })}
       >
-        <TableHead>
-          <TableRow>
+        <TableHead role="rowgroup">
+          <TableRow role="row">
             {columns.map((c) => (
-              <TableCell key={c} sx={c === whole ? { whiteSpace: 'nowrap' } : undefined}>
+              <TableCell
+                key={c}
+                role="columnheader"
+                scope="col"
+                sx={c === whole ? { whiteSpace: 'nowrap' } : undefined}
+              >
                 {c}
               </TableCell>
             ))}
