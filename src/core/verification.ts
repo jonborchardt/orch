@@ -34,7 +34,7 @@ export interface VerificationCheckSpec {
 }
 
 /** Longest `successPattern` or `skipPattern` source accepted (a ReDoS ceiling, with per-line matching). */
-export const MAX_PATTERN_LENGTH = 200;
+const MAX_PATTERN_LENGTH = 200;
 
 /**
  * Which run is the authoritative test gate: `local` (the default) runs the full policy locally
@@ -230,8 +230,7 @@ function parseCheck(item: unknown, where: string): VerificationCheckSpec {
         .replace(/^\.\/+/, '') || '.',
     required,
     timeoutMs,
-    ...(successPattern === undefined ? {} : { successPattern }),
-    ...(skipPattern === undefined ? {} : { skipPattern }),
+    ...patterns({ successPattern, skipPattern }),
   };
 }
 
@@ -252,7 +251,7 @@ function parsePattern(p: unknown, where: string): string | undefined {
 
 /** A check's patterns, each only when set, so a policy without them keeps its exact shape. */
 function patterns(
-  c: VerificationCheckSpec,
+  c: Pick<VerificationCheckSpec, 'successPattern' | 'skipPattern'>,
 ): Pick<VerificationCheckSpec, 'successPattern' | 'skipPattern'> {
   return {
     ...(c.skipPattern === undefined ? {} : { skipPattern: c.skipPattern }),
