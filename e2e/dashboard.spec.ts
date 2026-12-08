@@ -1022,6 +1022,10 @@ test('tour: Next, Next, then Back, Forward and a reload keep the slide (AC3)', a
   await expect(status).toContainText('3 of 13');
 });
 
+/** The smallest rendered size, in pixels, of the text in the `n`th drawing of the slide. */
+const smallestLabel = (n: number): string =>
+  `(() => { const svg = [...document.querySelectorAll('main svg[role="img"]')].filter((s) => s.querySelector(':scope > title'))[${String(n)}]; const scale = svg.getScreenCTM()?.a ?? 0; const sizes = [...svg.querySelectorAll('text')].map((t) => parseFloat(getComputedStyle(t).fontSize) * scale); return sizes.length === 0 ? 0 : Math.min(...sizes); })()`;
+
 // Ticket 0403: a drawing's type is sized in the drawing's own units, so the rendered size is the
 // computed size times the drawing's on-screen scale. Below its minimum drawn width a drawing
 // keeps its size and its frame scrolls.
@@ -1039,9 +1043,7 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
     drawn[id] = drawings.length;
     for (const [n, drawing] of drawings.entries()) {
       const name = `${id}: ${(await drawing.locator('title').textContent()) ?? ''}`;
-      const smallest = await page.evaluate<number>(
-        `(() => { const svg = [...document.querySelectorAll('main svg[role="img"]')].filter((s) => s.querySelector(':scope > title'))[${String(n)}]; const scale = svg.getScreenCTM()?.a ?? 0; const sizes = [...svg.querySelectorAll('text')].map((t) => parseFloat(getComputedStyle(t).fontSize) * scale); return sizes.length === 0 ? 0 : Math.min(...sizes); })()`,
-      );
+      const smallest = await page.evaluate<number>(smallestLabel(n));
       expect(smallest, name).toBeGreaterThanOrEqual(12);
       // Its frame is named, takes the keyboard's focus, and fits the page: it scrolls, not the page.
       const frame = drawing.locator('xpath=..');
@@ -1070,6 +1072,20 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
     'using-orch': 1,
     'delivery-data': 1,
   });
+});
+
+// Ticket 0396: presenting at 1280x720 the height cap, not the width, sets the lifecycle drawing's
+// scale, so its smallest caption is checked there too.
+test('tour presenting at 1280x720: every how-it-works diagram label renders at 12px or more (ticket 0396)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/#/tour/how-it-works');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Present' }).click();
+  await expect(page.getByRole('banner')).toHaveCount(0);
+  await expect(main.locator('svg[role="img"]:has(> title)')).toHaveCount(1);
+  expect(await page.evaluate<number>(smallestLabel(0))).toBeGreaterThanOrEqual(12);
 });
 
 test('tour at 390px: the navigator is a numbered strip above the slide that jumps by keyboard (AC4)', async ({

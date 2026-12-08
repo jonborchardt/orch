@@ -49,8 +49,12 @@ const KINDS = {
   },
 } as const satisfies Record<string, { treatment: TreatmentKind; line: string; legend: string }>;
 
-/** Four boxes to a row; the path runs right, back left along the second row, then right again. */
-const GRID = { x: 12, pitch: 200, w: 176, h: 60, rows: [40, 146, 252] };
+/**
+ * Four boxes to a row; the path runs right, back left along the second row, then right again.
+ * The rows are packed: on a short window the drawing's height sets its scale, so a shorter
+ * drawing keeps its captions readable while presenting in a 1280 by 720 window.
+ */
+const GRID = { x: 12, pitch: 200, w: 176, h: 56, rows: [40, 138, 236] };
 const at = (col: number, row: number) => ({
   x: GRID.x + col * GRID.pitch,
   y: GRID.rows[row] ?? 0,
@@ -134,33 +138,33 @@ const REWORK: {
   {
     label: 'rework: blocking findings',
     points: [
-      [340, 146],
-      [340, 126],
-      [652, 126],
-      [652, 100],
+      [340, 138],
+      [340, 120],
+      [652, 120],
+      [652, 96],
     ],
-    at: [496, 114],
+    at: [496, 109],
   },
   {
     label: 'rework: scope gap',
     points: [
-      [100, 146],
-      [100, 126],
-      [260, 126],
-      [260, 100],
+      [100, 138],
+      [100, 120],
+      [260, 120],
+      [260, 96],
     ],
-    at: [180, 114],
+    at: [180, 109],
   },
   {
     label: 'rework: CI failed, one re-run, then repair',
     points: [
-      [300, 312],
-      [300, 328],
-      [796, 328],
-      [796, 70],
-      [788, 70],
+      [300, 292],
+      [300, 307],
+      [796, 307],
+      [796, 68],
+      [788, 68],
     ],
-    at: [548, 342],
+    at: [548, 321],
   },
 ];
 const EXIT = 'any stage: budget spent or a decision needed';
@@ -176,7 +180,7 @@ function Lifecycle() {
         '(rework: CI failed, one re-run, then repair). ' +
         `${said(PERSON)}: ${EXIT}.`
       }
-      height={356}
+      height={334}
     >
       {PATH.slice(1).map((b, i) => {
         const from = PATH[i];
@@ -190,13 +194,13 @@ function Lifecycle() {
       ))}
       <Flow
         points={[
-          [700, 206],
-          [700, 248],
+          [700, 194],
+          [700, 232],
         ]}
         dashed
         tone="warning"
       />
-      <Label x={692} y={228} lines={[EXIT]} anchor="end" />
+      <Label x={692} y={213} lines={[EXIT]} anchor="end" />
       {[...PATH, PERSON].map((b) => (
         <Card key={said(b)} {...b} small />
       ))}
