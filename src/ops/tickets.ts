@@ -1021,53 +1021,73 @@ export function adoptTicket(
       seedBranch,
       files,
       commitsAhead: ahead,
-      next: 'Nothing was changed. Run the same command with --yes to commit these files to the seed branch, push it, and file the ticket.',
+      next:
+        'Nothing was changed. Run the same command with --yes to ' +
+        (files.length > 0
+          ? 'commit these files to the seed branch, push it, and file the ticket.'
+          : `push the ${String(ahead)} commit${ahead === 1 ? '' : 's'} ahead of ${base ?? 'the base branch'} as the seed branch and file the ticket.`),
     };
   }
 
   switchToNew(root, seedBranch);
   const committed = files.length > 0;
-  // From here the person is on the seed branch; every failure says how to get back.
-  const stuck = (what: string): ValidationError =>
-    new ValidationError(
+  /**
+   * From here the person is on the seed branch; every failure says how to get back. `made`: what
+   * exists by then. No command files a ticket for an existing seed, so a retry is the undo and
+   * `orch ticket adopt` again; the undo steps are written here once.
+   */
+  const stuck = (
+    what: string,
+    made: { commit: boolean; pushed: boolean },
+    check = '',
+  ): ValidationError => {
+    const undo = [
+      ...(made.pushed ? [`git push origin --delete ${seedBranch}`] : []),
+      ...(made.commit ? ['git reset --soft HEAD~1'] : []),
+      `git switch ${branch}`,
+      `git branch -d ${seedBranch}`,
+    ].join(', then ');
+    return new ValidationError(
       `${what} No ticket was filed. You are on ${seedBranch} with your changes` +
-        `${committed ? '' : ' (no commit was made)'}; nothing was lost. ` +
-        `Retry: undo as below, fix the cause (git push -u origin ${seedBranch} shows a push problem), ` +
-        'and run orch ticket adopt again. Undo: ' +
-        [
-          ...(committed ? ['git reset --soft HEAD~1'] : []),
-          `git switch ${branch}`,
-          `git branch -d ${seedBranch}`,
-        ].join(', then ') +
-        '.',
+        `${made.commit ? '' : ' (no commit was made)'}; nothing was lost. ` +
+        `To retry: fix the cause${check}, ` +
+        'run the undo below, then run orch ticket adopt again; it makes a new seed branch. ' +
+        `To give up instead, run only the undo: ${undo}.`,
     );
+  };
   let sha: string;
   try {
     sha = committed ? commitAll(root, `Seed: ${title.trim()}`) : git(root, 'rev-parse', 'HEAD');
   } catch (err) {
-    throw new ValidationError(
-      `Could not commit on ${seedBranch}: ${(err as Error).message}. No ticket was filed and nothing ` +
-        `was pushed. You are on ${seedBranch} with your changes; to go back: git switch ${branch}, ` +
-        `then git branch -d ${seedBranch}.`,
+    throw stuck(
+      `Could not commit on ${seedBranch}: ${(err as Error).message}. Nothing was pushed.`,
+      {
+        commit: false,
+        pushed: false,
+      },
     );
   }
   const pushError = pushBranch(root, seedBranch);
-  if (pushError !== null) throw stuck(`Could not push ${seedBranch} to origin: ${pushError}.`);
+  if (pushError !== null) {
+    throw stuck(
+      `Could not push ${seedBranch} to origin: ${pushError}.`,
+      { commit: committed, pushed: false },
+      ` (git push --dry-run origin ${seedBranch}, run here, shows whether the push would work now)`,
+    );
+  }
   let filed: AddedTicket;
   try {
+    // A seeded ticket is this checkout's and a person's: never another repository's or a job's.
     filed = fileTicket(
       store,
       { ...raw, repo: undefined, fromJob: undefined, role: undefined },
       cwd,
-      {
-        branch: seedBranch,
-        sha,
-      },
+      { branch: seedBranch, sha },
     );
   } catch (err) {
     throw stuck(
-      `${seedBranch} was pushed, but the ticket could not be filed: ${(err as Error).message}. ` +
-        `(Undo also removes it from origin: git push origin --delete ${seedBranch}.)`,
+      `${seedBranch} was pushed, but the ticket could not be filed: ${(err as Error).message}.`,
+      { commit: committed, pushed: true },
     );
   }
   // The push succeeded, so the changes are on origin: now it is safe to leave the seed branch.

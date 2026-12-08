@@ -200,6 +200,11 @@ describe('orch ticket adopt', () => {
 
   it('with only commits ahead of the base makes no commit: the seed is the original HEAD', () => {
     const ahead = commitFile(clone, 'keep.txt', 'k\n');
+    // With no file to commit, the dry run does not speak of committing files.
+    const dry = adopt(clone, false);
+    if (!('dryRun' in dry)) throw new Error('expected a dry run');
+    expect(dry.files).toEqual([]);
+    expect(dry.next).toContain('push the 1 commit ahead of origin/main as the seed branch');
     const t = adopt(clone, true);
     if ('dryRun' in t) throw new Error('expected a ticket');
     expect(t).toMatchObject({ seedBranch: SEED, seedSha: ahead });
@@ -222,9 +227,13 @@ describe('orch ticket adopt', () => {
     const said = (err as Error).message;
     expect(said).toContain(`Could not push ${SEED} to origin`);
     expect(said).toContain('No ticket was filed');
-    expect(said).toContain(`git push -u origin ${SEED}`);
+    // The retry never names a step that fails once the undo has run (the seed branch is gone).
     expect(said).toContain(
-      `git reset --soft HEAD~1, then git switch main, then git branch -d ${SEED}`,
+      `To retry: fix the cause (git push --dry-run origin ${SEED}, run here, shows whether the push would work now), run the undo below, then run orch ticket adopt again`,
+    );
+    expect(said).not.toContain('git push -u');
+    expect(said).toContain(
+      `To give up instead, run only the undo: git reset --soft HEAD~1, then git switch main, then git branch -d ${SEED}.`,
     );
     expect(listTickets(store).total).toBe(0);
     // Never switched back over unpushed work: the commit and the person are on the seed branch.

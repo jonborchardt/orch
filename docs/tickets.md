@@ -80,7 +80,7 @@ A ticket can carry a person's code. `orch ticket adopt "<title>" [classification
   during a merge, rebase, or cherry-pick, and when there is nothing to seed. The base is the one
   a job for the repository gets: the primary checkout's branch, `origin/<base>` when it exists.
 - If the commit, the push, or the filing fails, the checkout stays on the seed branch with the
-  work, no ticket is filed, and the message names the commands that undo it. It never forces,
+  work, no ticket is filed, and the message names the commands that retry or undo it. It never forces,
   resets, or switches back over unpushed work.
 
 A job created for a seeded ticket starts its branch at `seedSha`: `createWorktree` fetches
