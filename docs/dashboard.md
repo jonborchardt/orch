@@ -140,17 +140,18 @@ Images, video, Markdown, and plain text are sent inline (Markdown as `text/plain
 `.svg`, and every unknown type are attachments.
 
 **Tour** (`#/tour/<slide-id>`, `web/src/Tour.tsx` and `web/src/tour/`) is a technical product
-demonstration of orch for a senior technical audience, presented by the author or explored alone;
+demonstration of orch for an engineering team, presented by the author or explored alone;
 [tour.md](tour.md) is its source document (audience, slide registry, reference snapshot, update
 rules);
 [2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md),
-[2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md) and
-[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md)
+[2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md),
+[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md) and
+[2026-12-08-tour-revision](decisions/2026-12-08-tour-revision.md)
 are the decisions behind it. Each slide has its own address: `#/tour` and an unknown id open the first
 slide, every slide change is a history entry, so Back, Forward, a reload, and a link out and back
 all land on the same slide. It moves with Previous and Next, the left and right arrow keys
 (ignored in a text field, while Help is open, and with a modifier), and a grouped section
-navigator ("Tour slides": the four groups Why, How, Landscape, Boundaries and use, the current
+navigator ("Tour slides": the groups Why, How, In practice, Where it fits and Wrap-up, the current
 slide marked, a progress bar). On a wide screen it is the full list beside the slide; below the
 theme's `md` breakpoint and while presenting it is a compact strip in the page flow above the
 slide, each group's name then one numbered link per slide (named "<n>. <title>"), always visible,
@@ -158,101 +159,71 @@ never over the slide. After every slide change, however it was made, focus goes 
 heading. **Present** hides the app bar and shows the navigator as the strip; **Exit presentation**
 (the same button) and Escape leave it, Escape closing Help first, and leaving the Tour ends it; it
 is not in the URL. Nothing in the Tour opens, expands, or hides content: no disclosure, accordion,
-dialog, tooltip, or "show more"; a test walks every slide and fails on any such element. The slides live one module per group under `web/src/tour/` with the shared parts:
-the slide layout (`Slide.tsx`: headline, one-line takeaway, visual, optional detail), `MetricTile`
-(the figure with its denominator and share, a short label, and a period only where one is given),
-and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
-gate, executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
-unavailable or incomplete evidence), each an icon, a label, and a palette role. It has thirteen
-slides: the six of the Why and How groups (ticket 0392), the three of the Landscape group (ticket
-0394), and the four of Boundaries and use (ticket 0395), with three static diagrams (the system
-around the control plane, the lifecycle of a full job, what happens when something goes wrong) and
-one bar chart. Below the theme's `md` breakpoint a drawing keeps the width at which its smallest
-label is still readable and scrolls sideways in its own frame (ticket 0403). Every unordered list
-item and every box of a diagram carries a decorative icon from `web/src/tourIcons.tsx` (inline paths, hidden from assistive
-technology; no icon package). It is reached from the button on Home, not from a Sections tab. It
-is not about this installation's live state, so the Factory status box and the Installed build
-warning are not rendered on it and the runner poll rests. Help stays. The Tour reads
-`/api` only through `web/src/tourReads.tsx`: one read, `/api/jobs/job-16793858`, once, when the
-sixth or the eleventh slide is first shown, with GET, never polled. A link out of a slide goes
-into the dashboard's own sections, but for one pull request and two links to the repository on
-GitHub.
+dialog, tooltip, or "show more"; a test walks every slide and fails on any such element.
 
-The first six slides are the opening of the story:
+`REGISTRY` in `web/src/tour/slides.ts` sets the order and the groups; the slides live one module
+per topic under `web/src/tour/` (`why.tsx`, `how.tsx`, `landscape.tsx`, `boundaries.tsx`) with
+the shared parts: the slide layout (`Slide.tsx`: headline, one-line takeaway, visual, optional
+detail) and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced gate,
+executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
+unavailable or incomplete evidence), each an icon, a label, and a palette role. It has twelve
+slides, with three static diagrams (the local controller and what leaves the machine, the
+lifecycle of a full job in four sections, what happens when something goes wrong), two bar charts,
+and the phase sparklines of `alternatives`. Below the theme's `md` breakpoint a drawing keeps the
+width at which its smallest label is still readable and scrolls sideways in its own frame (ticket
+0403). Every unordered list item and every box of a diagram carries a decorative icon from
+`web/src/tourIcons.tsx` (inline paths, hidden from assistive technology; no icon package). It is
+reached from the button on Home, not from a Sections tab. It is not about this installation's live
+state, so the Factory status box and the Installed build warning are not rendered on it and the
+runner poll rests. Help stays. The Tour reads `/api` only through `web/src/tourReads.tsx`: one
+read, `/api/jobs/job-16793858`, once, when `what-it-records` is first shown, with GET, never
+polled. A link out of a slide goes into the dashboard's own sections, but for one pull request,
+the landscape analysis, and the repository on GitHub.
 
-- **`beyond-coding`**: three operating models side by side (AI-assisted coding, an autonomous
-  coding agent, orch) and what the Tour will show (how orch delivers, what it enforces and has
-  already delivered, how it differs and where its guarantees end); no measured figure.
-- **`what-orch-is`**: one diagram with the control plane at the centre, a drawn boundary between
-  what is local and what is external (Anthropic, GitHub), labelled arrows with the feedback paths
-  for rework and for a person, then what orch decides against what agents decide.
-- **`already-operating`**: the five figures of the reference snapshot as compact tiles under the
-  author's first-person headline, one line defining "unattended", and one line dating the snapshot
-  ("Snapshot as of ..."). It shows no live figure of this installation.
-- **`how-it-works`**: the lifecycle of a full job as one diagram (the main path from ticket to
-  verified merge, orch's own verification run as its own box, four rework arrows, one dashed way
-  out to a person), a legend naming each kind of step, and one line on the fast and CI-authoritative
-  variants. What orch requires at each step is a table in [tour.md](tour.md).
-- **`more-than-a-prompt`**: agent judgment, orch enforcement and human authority side by side,
-  and three things an agent cannot do.
-- **`what-it-records`**: a table of eleven questions with what is recorded for each, and the four
-  classes of evidence (recorded, reconstructable, inferred, not captured; the last names the
-  model's private reasoning, superseded artifact text, and which model actually ran), then one
-  line that leads into the Landscape group. Each row ends with an
+- **`beyond-coding`**: three operating models side by side (AI-assisted coding, a task-to-PR
+  agent, orch), each with what you hand off and what you still do; no measured figure.
+- **`what-orch-is`**: one diagram of the local controller between tickets and policy and an
+  isolated worktree, calling Claude Code as the worker, with GitHub for PR, CI and merge, a dashed
+  way out to a human decision, and a drawn boundary between what is local and what is external;
+  then what orch decides against what agents decide.
+- **`using-orch`**: three steps (file the ticket, run `orch start`, inspect the result), where each
+  part of a delivered ticket is with a link to its page (Tickets, Jobs), the escalation brief with
+  a link to Home, and the diagram of what happens when something goes wrong. It links to no
+  installation's own items.
+- **`how-it-works`**: the lifecycle of a full job as one diagram in four sections (Specify, Build
+  and verify, Review, Deliver), three ways back (changes requested, a blocking review finding, CI
+  failed), one dashed way out to a person, a legend naming each kind of step, and one line on the
+  fast and CI-authoritative variants. What orch requires at each step is a table in
+  [tour.md](tour.md).
+- **`more-than-a-prompt`**: agents, orch and people side by side, and three rules orch enforces.
+- **`what-it-records`**: eleven questions about a merged change, each with where to look and an
   "example" link to one real change of the author's installation; the dashboard ones are shown
   only when `GET /api/jobs/job-16793858` answers, so another installation shows only the pull
-  request on GitHub.
-
-The Landscape group (`web/src/tour/landscape.tsx`) states only what
-[landscape.md](landscape.md) states, and ranks nothing:
-
-- **`landscape`**: nine operating models in one table, each with its example in landscape.md and
-  what stops an inadequately verified change from merging there, one line a row. The conclusion
-  (orch did not invent the parts, it integrates them) is the headline, said once.
-- **`alternatives`**: one panel per system other than orch, Beads and Gas Town first: at most two
-  sentences opening with its name, what it is strong at and how orch differs. Under them, the ten
-  systems of landscape.md's Matrix (Beads, Gas Town, AO, Gas City, Claude Code, OpenHands software
-  factory, Factory (Droid), Tessl Factory, Mastra Factory, orch) with its "What enforces delivery"
-  column.
-- **`assurance-alternatives`**: one paragraph on how Claude Code, GitHub Copilot coding agent,
-  Devin, and Cursor cloud agents merge, beside the nine-part combination and the others' real
-  advantages; the conclusion that a merge queue gives stronger pre-merge integration assurance
-  than orch; and the four merge assurances with who provides each.
-
-These two slides and `how-it-works` are cut to fit a 1280x720 window without scrolling; what they
-leave out is in [tour.md](tour.md), "Detail kept off the slides".
-
-On a narrow screen the two wide tables reflow: each row becomes a block of its cells, each under
-its column's name.
-
-The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries.tsx`), close it:
-
-- **`guarantees-end`**: what orch enforces, what depends on the environment, and what is not
-  guaranteed, side by side with their treatments, then one line of deliberate product boundaries.
-- **`using-orch`**: what a person does in six numbered steps, five panels for where to look in the
-  dashboard (Tickets and Jobs always linked; the example job's Verification and Findings tabs,
-  ticket 0355 and the job where a person decided only when `/api/jobs/job-16793858` answers), one
-  line on preventable stops, and one diagram of what happens when something goes wrong: each kind
-  of failure is either recovered within its budget or stops for a person, and a decision only a
-  person can make goes straight to the stop.
-- **`delivery-data`**: one region labelled **Reference installation** with the snapshot's date: a
-  bar chart of the reviewer objection rate of Sonnet against Haiku in four roles while both were
-  drawn (a group under 20 reviews draws no bar), one line on Sonnet's removal from those pools, a
-  bar chart of the builders' first-pass verification, Opus against Fable, and one line that
-  neither is ahead. Only the region's snapshot line gives a date. Then the limits in one line and
-  one line on trying a new model as an A/B test. Nothing on it is read from this installation.
-- **`what-changes`**: five implications for an engineering leader, where orch is today (the
-  delivered-ticket count labelled as the reference installation's, with its date), the closing
-  line, and links to Jobs, Runs, Agents, and the repository and its landscape analysis on GitHub,
-  those two in a new tab.
+  request on GitHub. One line says the record is unsigned and the model that ran is not
+  independently confirmed.
+- **`already-operating`**: "Not a demo": the author's own figures in plain words, with no tiles.
+- **`delivery-data`**: bar charts of the reviewer objection rate of Haiku against Sonnet in four
+  roles while both were drawn (a group under 20 reviews draws no bar) and of the builders'
+  first-pass verification, one line each on what was decided, every role's current model pool,
+  and the snapshot's date with a link to Agents.
+- **`guarantees-end`**: what orch checks before merge, after merge, and what you still own, each
+  a list in its own panel, then the current scope.
+- **`landscape`** and **`alternatives`** (`web/src/tour/landscape.tsx`) state only what
+  [landscape.md](landscape.md) states, and rank nothing: where each tool puts the delivery
+  decision, then one panel per orchestration system with a sparkline of the phases it handles
+  against orch's (qualitative, with one shared key), and a table of what each coordinates and how
+  delivery is governed. On a narrow screen the wide tables reflow: each row becomes a block of its
+  cells, each under its column's name.
+- **`what-changes`**: what changes when delivery is handed off, where orch is today, a question
+  for the team, and the repository on GitHub, in a new tab.
 
 `e2e/dashboard.spec.ts` fails if two labels of a drawing touch or one leaves it, on the diagrams of
-the second, fourth and eleventh slides and the chart of the twelfth, and if any slide is wider than
+the second, third and fourth slides and the charts of the eighth, and if any slide is wider than
 the page, at 1920x1080, 1440x900, 1280x720, 800 and 390 pixels wide. It also runs axe on every
 slide in both themes, with motion removed, expecting no WCAG A or AA violation, walks every slide
 for one `h2` and no skipped heading level, works Next, the navigator and presentation mode with Tab
 and Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
-the final review and the 15-minute walkthrough.
+the final review and the walkthrough.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in

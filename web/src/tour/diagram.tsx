@@ -16,7 +16,7 @@ import {
 import { type ReactNode, useId } from 'react';
 
 import type { StepId } from '../../../src/server/types.ts';
-import { readableScale, visuallyHidden } from '../theme.ts';
+import { measure, readableScale, visuallyHidden } from '../theme.ts';
 import { DrawnIcon, Icon, type IconName } from '../tourIcons.tsx';
 import { TREATMENTS, type TreatmentKind } from './semantics.tsx';
 
@@ -89,11 +89,17 @@ export function Diagram({
   name,
   desc,
   height,
+  capped = true,
   children,
 }: {
   name: string;
   desc: string;
   height: number;
+  /**
+   * Whether the window's height caps the drawing. A tall drawing opts out, so a short window
+   * never shrinks its labels below readable: the slide scrolls instead.
+   */
+  capped?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
@@ -119,7 +125,7 @@ export function Diagram({
         sx={{
           display: 'block',
           width: '100%',
-          maxHeight: '45vh',
+          maxHeight: capped ? '45vh' : 'none',
           my: 2,
           color: 'text.primary',
           fill: 'currentColor',
@@ -285,45 +291,6 @@ export function Label({
 export const said = (box: BoxSpec) =>
   [...(box.title === undefined ? [] : [box.title]), ...(box.lines ?? [])].join(' ');
 
-/** Boxes of one size in a row, `pitch` apart. */
-export const across = (
-  at: { x: number; y: number; w: number; h: number; pitch: number },
-  boxes: Omit<BoxSpec, 'x' | 'y' | 'w' | 'h'>[],
-): BoxSpec[] => boxes.map((b, i) => ({ ...b, x: at.x + i * at.pitch, y: at.y, w: at.w, h: at.h }));
-
-export function Cards({ boxes }: { boxes: BoxSpec[] }) {
-  return (
-    <>
-      {boxes.map((b) => (
-        <Card key={said(b)} {...b} />
-      ))}
-    </>
-  );
-}
-
-/** A row of boxes, each joined to the next by an arrow. */
-export function Chain({ boxes }: { boxes: BoxSpec[] }) {
-  return (
-    <>
-      {boxes.slice(1).map((b, i) => {
-        const from = boxes[i];
-        const y = b.y + b.h / 2;
-        // A dashed edge breaks under an arrow tip, so stop short of it.
-        const x = b.dashed ? b.x - 4 : b.x;
-        return (
-          from && (
-            <g key={said(b)}>
-              <Line from={[from.x + from.w, y]} to={[x, y]} />
-              <Arrow x={x} y={y} />
-            </g>
-          )
-        );
-      })}
-      <Cards boxes={boxes} />
-    </>
-  );
-}
-
 /** One icon per stage, the same wherever the stage is drawn. */
 export const STAGE_ICON: Record<Exclude<StepId, 'done'>, IconName> = {
   spec: 'doc',
@@ -334,11 +301,6 @@ export const STAGE_ICON: Record<Exclude<StepId, 'done'>, IconName> = {
   pr: 'pullRequest',
   ci: 'play',
 };
-/** Two rows of four, so a label keeps its size: the flow turns back under the first row. */
-export const STEP = { perRow: 4, pitch: 200, w: 176, h: 66, x: 12, y: 5, rowPitch: 80 };
-
-/** A box of a title and two lines, tall enough that no two of its rows touch. */
-export const TALL = 78;
 
 /** `dense`: the body size, for a list beside another or under a drawing. */
 export function Points({ children, dense = false }: { children: ReactNode; dense?: boolean }) {
@@ -370,9 +332,10 @@ export function Point({ icon, children }: { icon: IconName; children: ReactNode 
   );
 }
 
+/** The slide's lead sentence: one step above body text, never at a heading's size. */
 export function Lead({ children }: { children: ReactNode }) {
   return (
-    <Typography variant="h5" component="p" sx={{ mb: 2 }}>
+    <Typography variant="subtitle1" component="p" sx={{ my: 2, maxWidth: measure }}>
       {children}
     </Typography>
   );

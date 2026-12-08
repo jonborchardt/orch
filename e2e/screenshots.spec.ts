@@ -21,20 +21,19 @@ const state = (): E2eState => {
 test.skip(!dir, 'set ORCH_SCREENSHOT_DIR to capture screenshots');
 test.use({ baseURL: state().url });
 
-/** The Tour's slides in order: the six of ticket 0392, the three of ticket 0394, then ticket 0395's four. */
+/** The Tour's twelve slides in presentation order (`REGISTRY` of `web/src/tour/slides.ts`). */
 const TOUR_SLIDES = [
   'beyond-coding',
   'what-orch-is',
-  'already-operating',
+  'using-orch',
   'how-it-works',
   'more-than-a-prompt',
   'what-it-records',
+  'already-operating',
+  'delivery-data',
+  'guarantees-end',
   'landscape',
   'alternatives',
-  'assurance-alternatives',
-  'guarantees-end',
-  'using-orch',
-  'delivery-data',
   'what-changes',
 ];
 
@@ -105,7 +104,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const main = page.getByRole('main');
       for (const [i, id] of TOUR_SLIDES.entries()) {
         await page.goto(`/#/tour/${id}`);
-        await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+        await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
         await shot(`tour-${id}`);
       }
       // The navigator as the always-visible strip at the narrow width.
@@ -125,16 +124,16 @@ for (const scheme of ['light', 'dark'] as const) {
   }
 }
 
-// The Landscape group (ticket 0394): its three slides at 1440x900 and 1280x720 in the light
-// theme, the two comparison slides at 390px, and the matrix in the dark theme.
-test('screenshots: the Landscape group of the Tour', async ({ page }) => {
+// The Landscape slides (ticket 0394) at 1440x900 and 1280x720 in the light theme, both at 390px,
+// and the sparklines in the dark theme.
+test('screenshots: the Landscape slides of the Tour', async ({ page }) => {
   test.setTimeout(120_000);
   mkdirSync(dir, { recursive: true });
   const main = page.getByRole('main');
   const sizes: [scheme: 'light' | 'dark', width: number, height: number, ids: string[]][] = [
-    ['light', 1440, 900, ['landscape', 'alternatives', 'assurance-alternatives']],
-    ['light', 1280, 720, ['landscape', 'alternatives', 'assurance-alternatives']],
-    ['light', 390, 844, ['alternatives', 'assurance-alternatives']],
+    ['light', 1440, 900, ['landscape', 'alternatives']],
+    ['light', 1280, 720, ['landscape', 'alternatives']],
+    ['light', 390, 844, ['landscape', 'alternatives']],
     ['dark', 1440, 900, ['alternatives']],
   ];
   for (const [scheme, width, height, ids] of sizes) {
@@ -143,7 +142,7 @@ test('screenshots: the Landscape group of the Tour', async ({ page }) => {
     for (const id of ids) {
       await page.goto(`/#/tour/${id}`);
       await expect(main.getByRole('status').first()).toContainText(
-        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 12`,
       );
       await page.evaluate(UNFOCUS);
       await page.screenshot({
@@ -155,7 +154,7 @@ test('screenshots: the Landscape group of the Tour', async ({ page }) => {
   }
 });
 
-// Every slide as a projector shows it (ticket 0396): all thirteen at 1920x1080, then the five
+// Every slide as a projector shows it (ticket 0396): all twelve at 1920x1080, then the five
 // with the most on them at 1280x720, light theme. The loop above captures them at 1440x900.
 for (const [width, height, ids] of [
   [1920, 1080, TOUR_SLIDES],
@@ -174,7 +173,7 @@ for (const [width, height, ids] of [
     for (const id of ids) {
       await page.goto(`/#/tour/${id}`);
       await expect(main.getByRole('status').first()).toContainText(
-        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 12`,
       );
       await page.evaluate(UNFOCUS);
       await page.screenshot({
@@ -186,12 +185,10 @@ for (const [width, height, ids] of [
   });
 }
 
-// The three slides that must fit a screen without scrolling (ticket 0396): measured where the
-// captures are taken, because the fit depends on the machine's fonts. Beside the navigator the
-// slide ends inside the window; presenting, the whole page does. The numbers go to the output.
-test('screenshots: light, landscape, assurance-alternatives and how-it-works fit the screen', async ({
-  page,
-}) => {
+// The slides that must fit a screen without scrolling (ticket 0396): measured where the captures
+// are taken, because the fit depends on the machine's fonts. Beside the navigator the slide ends
+// inside the window; presenting, the whole page does. The numbers go to the output.
+test('screenshots: light, landscape and how-it-works fit the screen', async ({ page }) => {
   test.setTimeout(120_000);
   mkdirSync(dir, { recursive: true });
   await page.emulateMedia({ colorScheme: 'light' });
@@ -203,10 +200,10 @@ test('screenshots: light, landscape, assurance-alternatives and how-it-works fit
     [1920, 1080, true],
   ] as const) {
     await page.setViewportSize({ width, height });
-    for (const id of ['how-it-works', 'landscape', 'assurance-alternatives']) {
+    for (const id of ['how-it-works', 'landscape']) {
       await page.goto(`/#/tour/${id}`);
       await expect(main.getByRole('status').first()).toContainText(
-        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 12`,
       );
       if (presenting && (await page.getByRole('banner').count()) > 0) {
         await main.getByRole('button', { name: 'Present' }).click();

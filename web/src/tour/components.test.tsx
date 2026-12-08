@@ -7,9 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { theme } from '../theme.ts';
 import { Diagram, minDrawnWidth } from './diagram.tsx';
-import { MetricTile } from './MetricTile.tsx';
 import { RateChart, MIN_REVIEWS, rateText } from './RateChart.tsx';
-import { REFERENCE } from './reference.ts';
+import { MODELS } from './reference.ts';
 import { TREATMENTS, Treatment, type TreatmentKind } from './semantics.tsx';
 import { Slide } from './Slide.tsx';
 
@@ -66,29 +65,6 @@ describe('Slide (ticket 0390 AC9)', () => {
   });
 });
 
-describe('MetricTile (tickets 0390, 0392)', () => {
-  it('shows the figure first, then a short label and its period, with no heading or control', () => {
-    show(<MetricTile label="merged unattended" value={235} denominator={279} />);
-    const box = one('[data-metric="merged unattended"]');
-    expect(box).toHaveTextContent(/^235 of 279 \(84%\)merged unattended$/);
-    expect(within(box).queryByRole('heading')).toBeNull();
-    expect(within(box).queryByRole('button')).toBeNull();
-    cleanup();
-    show(<MetricTile label="tree matches" value={75} denominator={75} period="since X" />);
-    expect(one('[data-metric="tree matches"]')).toHaveTextContent(
-      /^75 of 75 \(100%\)tree matchessince X$/,
-    );
-    cleanup();
-    show(<MetricTile label="tickets" value={1234} />);
-    expect(one('[data-metric="tickets"]')).toHaveTextContent(/^1,234tickets$/);
-  });
-
-  it('rounds the share down, so one short of all never reads 100%', () => {
-    show(<MetricTile label="merges" value={298} denominator={299} />);
-    expect(one('[data-metric="merges"]')).toHaveTextContent('298 of 299 (99%)');
-  });
-});
-
 describe('semantic treatments (ticket 0390 AC10)', () => {
   it('renders all eight, each with its own text label, an icon, and a palette role', () => {
     const kinds = Object.keys(TREATMENTS) as TreatmentKind[];
@@ -142,16 +118,14 @@ describe('semantic treatments (ticket 0390 AC10)', () => {
   });
 });
 
-describe('reference snapshot (ticket 0390 AC12)', () => {
-  it('dates every figure once and gives each its population, window, definition, and command', () => {
-    expect(REFERENCE.takenAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
-    expect(REFERENCE.figures).toHaveLength(5);
-    for (const f of REFERENCE.figures) {
-      expect(Number.isInteger(f.value)).toBe(true);
-      for (const part of [f.label, f.short, f.population, f.window, f.definition, f.command]) {
-        expect(part.trim()).not.toBe('');
-      }
-      expect(f.command).toMatch(/^(?:orch metrics|gh pr list|orch job list) /);
+describe('model comparison snapshot', () => {
+  it('dates the model comparison once and names a pool for every role', () => {
+    expect(MODELS.takenAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
+    // One pool per role of `ROLES` in src/core/roles.ts.
+    expect(MODELS.pools).toHaveLength(12);
+    for (const [role, pool] of MODELS.pools) {
+      expect(role).toMatch(/^[a-z]+(?:-[a-z]+)*$/);
+      expect(pool.trim()).not.toBe('');
     }
   });
 });
