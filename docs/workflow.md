@@ -153,7 +153,7 @@ subagent hit it. The rule is all or nothing: when one affected role has no other
 pool, nothing is recorded and the controller waits as for any other limit, then relaunches the
 same job (decision 2026-11-26-controller-waits-for-limits); past that wait's bound the run ends
 with `usage-limit`. A limit
-whose text carried an epoch reset is honoured by every controller until then, for new jobs too;
+whose text carried a parsed reset (epoch or worded) is honoured by every controller until then, for new jobs too;
 one without is remembered only by the controller process that saw it. `models.drawn` is never
 rewritten: review rows, the Agents tab, and `orch job usage` credit the model the role had when
 the work was recorded and flag the job as fell back (decision

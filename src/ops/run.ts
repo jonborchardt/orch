@@ -1010,7 +1010,7 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
     // The earliest known reset of the limit and the hits; ISO times sort as text.
     const until = rate
       ? null
-      : ([limitUntil(limit?.resetsAt), ...hits.map((h) => h.until)]
+      : ([limitUntil(limit?.resetsAt, new Date()), ...hits.map((h) => h.until)]
           .filter((u): u is string => u !== null)
           .sort()[0] ?? null);
     const backoff = ws.backoffSeconds[Math.min(run.limit.waits, ws.backoffSeconds.length - 1)] ?? 0;

@@ -36,7 +36,7 @@ describe('controller: a run-ending result with two tickets in flight', () => {
         code: 1,
         signal: null,
         error: null,
-        stderrTail: '5-hour limit reached ∙ resets 3pm\n',
+        stderrTail: '5-hour limit reached ∙ resets Mon\n',
       }),
     }));
 
