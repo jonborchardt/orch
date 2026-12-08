@@ -1061,10 +1061,7 @@ export function adoptTicket(
   } catch (err) {
     throw stuck(
       `Could not commit on ${seedBranch}: ${(err as Error).message}. Nothing was pushed.`,
-      {
-        commit: false,
-        pushed: false,
-      },
+      { commit: false, pushed: false },
     );
   }
   const pushError = pushBranch(root, seedBranch);
