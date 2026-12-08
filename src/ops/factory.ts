@@ -32,6 +32,7 @@ import {
 } from '../core/roles.ts';
 import {
   type ActionSource,
+  blockingCount,
   completionOf,
   describeNext,
   challengeSlot,
@@ -715,6 +716,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
     return r ? [{ role: r.name, agent: r.agent, model: r.model, artifact }] : [];
   };
 
+  const consolidated = `round-${String(job.round)}/consolidated.md`;
   switch (job.stage) {
     case 'spec': {
       // Write, challenge, revise and challenge again up to the last slot; a CHANGES there goes to a human.
@@ -854,7 +856,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
           (r) =>
             `orch job review record ${id} --reviewer ${r.name} --verdict <pass|changes> --summary "<one line>"${tok}`,
         ),
-        add(`round-${String(job.round)}/consolidated.md`),
+        add(consolidated),
         complete,
       ];
       break;
@@ -866,8 +868,16 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
       const key = job.ticketId === null ? '' : ticketKey(job.ticketId);
       const carried =
         !!worktree.head && ciCarriesThroughIntegration(job, worktree.head, integrations);
+      // From the stored rows only: a round that asked for changes with nothing blocking.
+      const asked = current.filter((r) => r.verdict === 'changes').map((r) => r.reviewer);
+      const limitNote =
+        asked.length > 0 && blockingCount(detail.artifacts, job.round) === 0
+          ? ` Review round ${String(job.round)} counts no blocking finding in ${consolidated}, and ${asked.join(', ')} asked for changes: ` +
+            `decision.md lists each remaining finding from ${consolidated} under Outstanding findings.`
+          : '';
       plan.reason =
         'Independent final approval: spec, build.md, git diff, review artifacts, outstanding findings.' +
+        limitNote +
         // Under `ci` approval needs CI passing for HEAD, so base integration waits for the next pr pass.
         (ciFirst
           ? carried

@@ -457,7 +457,8 @@ describe('transition: illegal moves', () => {
 
 describe('transition: review loop', () => {
   const inReview = (round: number, maxRounds = 3) => job('review', 'running', { round, maxRounds });
-  const consolidated = (round: number) => art(`round-${String(round)}/consolidated.md`);
+  const consolidated = (round: number, blocking: string | null = null) =>
+    art(`round-${String(round)}/consolidated.md`, blocking);
 
   it('requires at least one reviewer and no pending verdicts', () => {
     expect(() =>
@@ -517,23 +518,56 @@ describe('transition: review loop', () => {
 
   it('escalates to needs-human when the maxRounds-th review rejects', () => {
     const r = run(inReview(3), 'complete', {
-      artifacts: [consolidated(1), consolidated(2), consolidated(3)],
+      artifacts: [consolidated(1), consolidated(2), consolidated(3, '1')],
       reviews: [...trio(1, 'security'), ...trio(2, 'correctness'), ...trio(3, 'code-quality')],
     });
     expect(r.patch).toEqual({ stage: 'needs-human', status: 'blocked', returnStage: 'build' });
     expect(r.events.map((e) => e.type)).toEqual(['stage.completed', 'job.blocked']);
+    expect(r.events[1]?.payload['reason']).toBe(MAX_ROUNDS_REASON);
+    expect(r.events[0]?.payload).not.toHaveProperty('proceededAtLimit');
     // A consolidation counting blocking findings is a rejection too, even when every verdict passed.
     const blocked = run(inReview(3), 'complete', {
-      artifacts: [art('round-1/consolidated.md', '2'), consolidated(2), consolidated(3)],
-      reviews: [...trio(1), ...trio(2, 'security'), ...trio(3, 'security')],
+      artifacts: [consolidated(1), consolidated(2), consolidated(3, '2')],
+      reviews: [...trio(1, 'security'), ...trio(2, 'security'), ...trio(3)],
     });
-    expect(blocked.patch.stage).toBe('needs-human');
+    expect(blocked.patch).toEqual({
+      stage: 'needs-human',
+      status: 'blocked',
+      returnStage: 'build',
+    });
+    expect(blocked.events.map((e) => e.type)).toEqual(['stage.completed', 'job.blocked']);
+    expect(blocked.events[1]?.payload['reason']).toBe(MAX_ROUNDS_REASON);
+  });
+
+  it('at the round limit a CHANGES round with no blocking finding proceeds to approve (ticket 0409)', () => {
+    const r = run(inReview(3), 'complete', {
+      artifacts: [consolidated(1), consolidated(2), consolidated(3, '0')],
+      reviews: [...trio(1, 'security'), ...trio(2, 'correctness'), ...trio(3, 'code-quality')],
+    });
+    expect(r.patch).toEqual({ stage: 'approve', status: 'pending' });
+    expect(r.events.map((e) => e.type)).toEqual(['stage.completed']);
+    expect(r.events[0]?.payload).toMatchObject({
+      changesRequestedBy: ['code-quality'],
+      blocking: 0,
+      proceededAtLimit: true,
+    });
+    // Below the limit the same round still goes back to build, without the limit fact.
+    const below = run(inReview(1), 'complete', {
+      artifacts: [consolidated(1, '0')],
+      reviews: trio(1, 'code-quality'),
+    });
+    expect(below.patch).toEqual({ stage: 'build', status: 'pending' });
+    expect(below.events[0]?.payload).toMatchObject({
+      changesRequestedBy: ['code-quality'],
+      blocking: 0,
+    });
+    expect(below.events[0]?.payload).not.toHaveProperty('proceededAtLimit');
   });
 
   it('a rejection escalates exactly when round >= maxRounds, whatever earlier rounds said', () => {
     const reject = (round: number, maxRounds: number) =>
       run(inReview(round, maxRounds), 'complete', {
-        artifacts: [consolidated(round)],
+        artifacts: [consolidated(round, '1')],
         reviews: trio(round, 'security'),
       });
     // A CI repair or base rework raised maxRounds to 4: round 3 still goes back to build.
@@ -560,7 +594,7 @@ describe('transition: review loop', () => {
 
   it('maxRounds 1 escalates on the first rejection', () => {
     const r = run(inReview(1, 1), 'complete', {
-      artifacts: [consolidated(1)],
+      artifacts: [consolidated(1, '1')],
       reviews: trio(1, 'security'),
     });
     expect(r.patch.stage).toBe('needs-human');

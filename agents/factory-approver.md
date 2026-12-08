@@ -86,6 +86,11 @@ for a person. Recommend filing remaining work the job depends on as `bug` or `ch
 filed on purpose (`--type question`) takes `--asks <what it asks>` and `--needs <what the person
 must decide>`, or `--waits-for <event> --recorded-by <who>`.
 
+When the plan says the last review round counts no blocking finding but reviewers asked for
+changes, that round went on to you at the round limit: list each remaining finding of its
+`round-N/consolidated.md` under `Outstanding findings`, and recommend a follow-up ticket for those
+worth one.
+
 Write `decision.md` with headings `Examined`, `Acceptance criteria`, `Outstanding findings`,
 `Scope changes`, `Ticket checklist`, `Rationale`, and exactly one final line `DECISION: APPROVE`,
 `DECISION: REWORK-BUILD`, `DECISION: REWORK-SPEC`, or `DECISION: ESCALATE`. The `Rationale`

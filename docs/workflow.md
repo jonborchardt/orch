@@ -45,8 +45,9 @@ How a ticket becomes merged software, in order. Each step links to its detailed 
     `.html`, `.htm`, and style-sheet files, and images under `public/`, `static/`, or `assets/`).
     Test files (paths `src/core/sensitive.ts` labels `tests` or `test-config`) never count. A
     consolidation records `BLOCKING: <n>` ([Review rounds](#workflow)).
-12. **Rework.** Blocking findings or a `CHANGES` verdict send the job back to build, until a
-    rejection in round `maxRounds` escalates. A scope gap at approval reworks once on its own.
+12. **Rework.** Blocking findings or a `CHANGES` verdict send the job back to build, until round
+    `maxRounds`: there a blocking finding escalates, and `CHANGES` with `BLOCKING: 0` goes on to
+    approval. A scope gap at approval reworks once on its own.
 13. **Approval.** `factory-approver` writes `decision.md`: `APPROVE`, `ESCALATE`, `REWORK-BUILD`,
     or `REWORK-SPEC`.
 14. **PR.** The coordinator integrates the base, pushes the approved commit, and creates or reuses
@@ -88,7 +89,8 @@ flowchart TD
     SI --> RV["review: security, correctness, code-quality; three UI reviewers when UI changed"]
     RV --> RB{"All PASS and BLOCKING: 0?"}
     RB -->|"No, rounds left"| B
-    RB -->|"No, round maxRounds"| H
+    RB -->|"No, round maxRounds, BLOCKING above 0"| H
+    RB -->|"No, round maxRounds, BLOCKING: 0"| AP
     RB -->|"Yes"| AP{"approve: decision.md"}
     AP -->|"REWORK-BUILD, first scope gap"| B
     AP -->|"REWORK-SPEC, first scope gap"| S
@@ -406,8 +408,14 @@ review without a rebuild. A commit of the job's own after `simplify.md`, or a me
 inside it, is new code and is refused (decision
 [2026-11-24-clean-base-merge-keeps-simplify-evidence](decisions/2026-11-24-clean-base-merge-keeps-simplify-evidence.md)). If every verdict is `pass` and `BLOCKING: 0`, the job moves to `approve`; otherwise the round is
 a rejection and the job returns to `build`, unless the round is the last allowed one (`round >=
-maxRounds`, from `--max-rounds`, default 3), in which case it escalates to `needs-human` with `max
-review rounds reached`. Rounds that are not review-driven raise `maxRounds` by one instead of
+maxRounds`, from `--max-rounds`, default 3). There only a blocking finding stops the job: with
+`BLOCKING` above zero it escalates to `needs-human` with `max review rounds reached`, and with
+`BLOCKING: 0` (a `changes` verdict only) it moves to `approve` with `proceededAtLimit` on the
+`stage.completed` event; the approve plan names `round-N/consolidated.md` and the reviewers that
+asked for changes, and the approver lists each remaining finding under `Outstanding findings`
+(decision
+[2026-12-07-round-limit-proceeds-without-blocking-findings](decisions/2026-12-07-round-limit-proceeds-without-blocking-findings.md)).
+Rounds that are not review-driven raise `maxRounds` by one instead of
 spending it, recorded as `maxRounds` on the event: a base-integration rework (`job.reworked` with
 `integration: true`, from `approve`, `pr`, or `ci`), a CI repair (`job.reworked` from `ci`; `maxCiRepairs` bounds those separately, and an
 exhausted repair escalates without raising), and a human resume from `needs-human` to `build`,

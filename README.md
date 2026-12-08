@@ -381,7 +381,8 @@ Optional email reports when a job needs a person or merged, and of each controll
   recomputed from HEAD, tree, and policy fingerprint at every gate.
 - Review rounds: security, correctness, and code-quality must all report, against the commit
   `build.md` describes; reviewers are read-only (fingerprint-checked); blocking findings or
-  `CHANGES` return the job to build, until a rejection in round `maxRounds` escalates.
+  `CHANGES` return the job to build, until round `maxRounds`: there a blocking finding
+  escalates, and `CHANGES` with no blocking finding goes on to approval.
   Base-integration rework, CI repairs, and a human's resume to build, simplify, or review raise
   `maxRounds` by one instead of using it up.
 - Delivery: only an approved commit (plus clean base merges) is pushed or counts as delivered; the
@@ -415,7 +416,7 @@ Optional email reports when a job needs a person or merged, and of each controll
   GitHub Actions itself (billing, runners, a workflow that never reports): `orch` escalates after
   two re-runs.
 - Accepting a verification policy a job proposed, or onboarding a repository that has none.
-- Deciding on an approver's `ESCALATE`, a review round that still requests changes at the limit, a
+- Deciding on an approver's `ESCALATE`, a review round at the limit that still counts a blocking finding, a
   spent CI repair budget, a second merge conflict, a PR closed or moved outside the job. The
   mail, the dashboard, `orch job show <job>`, and `orch status` give the same brief: what the
   ticket asked, each of its boxes with a status and evidence, why the job stopped, and the
