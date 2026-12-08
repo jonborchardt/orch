@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { apiUnreachable, claudeLimit, limitUntil } from '../src/core/claude-limit.ts';
+import { limitRecord } from '../src/ops/model-limit.ts';
 
 const error = (result: string) => ({ isError: true, result });
 
@@ -44,11 +45,89 @@ describe('claudeLimit', () => {
     });
   });
 
-  it('only an epoch reset is a known time', () => {
-    expect(limitUntil('1764000000')).toBe(new Date(1764000000 * 1000).toISOString());
-    for (const t of ['3pm', '3pm (Europe/Berlin)', '', null, undefined]) {
-      expect(limitUntil(t)).toBeNull();
+  it('an epoch reset is a known time (ticket 0039 AC4)', () => {
+    const now = new Date('2026-03-01T12:00:00Z');
+    expect(limitUntil('1764000000', now)).toBe(new Date(1764000000 * 1000).toISOString());
+  });
+
+  // Ticket 0039: worded resets, read against an explicit `now` (2026-03-01 12:00 UTC; Los
+  // Angeles is on PST, -8, until 2026-03-08 and on PDT, -7, after).
+  const NOW = new Date('2026-03-01T12:00:00Z');
+  it.each([
+    ['7pm', '2026-03-01T19:00:00.000Z'],
+    ['7:30pm', '2026-03-01T19:30:00.000Z'],
+    ['Nov 11, 7pm', '2026-11-11T19:00:00.000Z'],
+    ['nov 11 7PM', '2026-11-11T19:00:00.000Z'],
+    ['7pm (UTC)', '2026-03-01T19:00:00.000Z'],
+    ['7:30pm (UTC)', '2026-03-01T19:30:00.000Z'],
+    ['Nov 11, 7pm (UTC)', '2026-11-11T19:00:00.000Z'],
+    ['7pm (America/Los_Angeles)', '2026-03-02T03:00:00.000Z'],
+    ['7:30pm (America/Los_Angeles)', '2026-03-02T03:30:00.000Z'],
+    ['Nov 11, 7pm (America/Los_Angeles)', '2026-11-12T03:00:00.000Z'],
+    ['Mar 7, 7pm (America/Los_Angeles)', '2026-03-08T03:00:00.000Z'],
+    ['Mar 9, 7pm (America/Los_Angeles)', '2026-03-10T02:00:00.000Z'],
+    ['7pm (Not/AZone)', '2026-03-01T19:00:00.000Z'],
+  ])('reads %j as %s (AC1, AC3)', (text, iso) => {
+    expect(limitUntil(text, NOW)).toBe(iso);
+  });
+
+  it('12am is hour 0, 12pm hour 12; a time not after now is tomorrow (AC2)', () => {
+    const morning = new Date('2026-03-01T06:00:00Z');
+    expect(limitUntil('12pm', morning)).toBe('2026-03-01T12:00:00.000Z');
+    expect(limitUntil('12am', morning)).toBe('2026-03-02T00:00:00.000Z');
+    expect(limitUntil('12:15am', morning)).toBe('2026-03-02T00:15:00.000Z');
+    // Exactly now is not after now.
+    expect(limitUntil('12pm', NOW)).toBe('2026-03-02T12:00:00.000Z');
+    expect(limitUntil('11am', NOW)).toBe('2026-03-02T11:00:00.000Z');
+    // Today is the zone's date: 02:00 UTC on Mar 2 is still Mar 1, 18:00 in Los Angeles.
+    expect(limitUntil('7pm (America/Los_Angeles)', new Date('2026-03-02T02:00:00Z'))).toBe(
+      '2026-03-02T03:00:00.000Z',
+    );
+    // Across the year end.
+    expect(limitUntil('1am', new Date('2026-12-31T23:00:00Z'))).toBe('2027-01-01T01:00:00.000Z');
+  });
+
+  it('a month and day more than a day back is next year; within the last day, this year (AC2)', () => {
+    expect(limitUntil('Feb 27, 7pm', NOW)).toBe('2027-02-27T19:00:00.000Z');
+    expect(limitUntil('Feb 28, 7pm', NOW)).toBe('2026-02-28T19:00:00.000Z');
+    expect(limitUntil('Feb 29, 7pm', new Date('2027-12-01T00:00:00Z'))).toBe(
+      '2028-02-29T19:00:00.000Z',
+    );
+  });
+
+  it('anything it cannot read is no known time (AC3)', () => {
+    for (const t of [
+      '13pm',
+      '0pm',
+      '0am',
+      '7:60pm',
+      '7pm:30',
+      'Feb 30, 7pm',
+      'Apr 31, 7pm',
+      'Feb 29, 7pm', // 2026 is not a leap year
+      'Nov 0, 7pm',
+      'November 11, 7pm',
+      '19:00',
+      '7',
+      'Mon',
+      'soon',
+      '7pm tomorrow',
+      'in 3 hours',
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(limitUntil(t, NOW)).toBeNull();
     }
+  });
+
+  it('a models.limit record with a worded reset carries its time (AC6)', () => {
+    const r = limitRecord('fable', 'Fable limit reached ∙ resets 7pm (UTC)');
+    const until = Date.parse(r.until ?? '');
+    expect(until).toBeGreaterThan(Date.now());
+    expect(until - Date.now()).toBeLessThanOrEqual(24 * 3600 * 1000);
+    expect(new Date(until).getUTCHours()).toBe(19);
+    expect(limitRecord('fable', 'Fable limit reached ∙ resets Mon').until).toBeNull();
   });
 
   it('never reads a result that is not an error', () => {

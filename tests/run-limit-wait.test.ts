@@ -101,7 +101,7 @@ describe('a usage limit waits, then continues the same job', () => {
     async (_, repo) => {
       const first = ticket('No reset', { priority: 'P1' });
       const second = ticket('Not taken', { priority: 'P2' });
-      const l = failsThenDone(99, failing('5-hour limit reached ∙ resets 3pm'));
+      const l = failsThenDone(99, failing('5-hour limit reached ∙ resets Mon'));
       const { seen, sleep } = sleeper();
 
       const s = await startSession(
@@ -118,7 +118,7 @@ describe('a usage limit waits, then continues the same job', () => {
         { ticketId: first, outcome: 'blocked', code: 'usage-limit', next: 'orch resume' },
       ]);
       expect(s.reason).toBe(
-        'Claude usage limit reached (resets 3pm); orch resume continues the session',
+        'Claude usage limit reached (resets Mon); orch resume continues the session',
       );
       expect(summaryExitCode(s)).toBe(1);
       const jobId = jobsOf(first)[0]?.id ?? '';
@@ -261,7 +261,7 @@ describe('an unreachable API waits instead of passing tickets over (AC7)', () =>
 describe('a wait is on the session log (ticket 0368)', () => {
   it('one start and one end with the time it took, however many polls', async () => {
     const id = ticket('Waited out');
-    const l = failsThenDone(1, failing('5-hour limit reached ∙ resets 3pm'));
+    const l = failsThenDone(1, failing('5-hour limit reached ∙ resets Mon'));
 
     await startSession(
       store,
@@ -304,7 +304,7 @@ describe('a wait is on the session log (ticket 0368)', () => {
 });
 
 describe('a wait ends on a stop or a changed environment', () => {
-  const LIMIT = failing('5-hour limit reached ∙ resets 3pm');
+  const LIMIT = failing('5-hour limit reached ∙ resets Mon');
   const live = () => runnerSlots(store.paths).filter((x) => x.pid !== null);
 
   it.each(['now', 'next', 'signal'] as const)(
