@@ -21,6 +21,9 @@ export const textSize = { code: '12px', progress: '0.875rem', inlineCode: '0.92e
 /** The widest a line of prose runs: about 70 characters of its own type. */
 export const measure = '70ch';
 
+/** The most an acceptance item's evidence takes before it scrolls inside its card. */
+export const evidenceMaxHeight = '50vh';
+
 /** Visually hidden, still read by assistive technology (a `style` or an `sx` value). */
 export const visuallyHidden = {
   position: 'absolute',
