@@ -15,6 +15,8 @@ import { resumeSession, startSession } from '../src/ops/run.ts';
 import {
   done,
   eventsOf,
+  exiting,
+  idle,
   jobsOf,
   lastSession,
   launcher,
@@ -102,5 +104,30 @@ describe('a signed-out Claude ends the run resumably (ticket 0037)', () => {
     expect(eventsOf(jobId, 'runner.stopped').map((ev) => ev.payload['code'])).not.toContain(
       'no-progress',
     );
+  });
+
+  it('redacts a credential in the matched line before it is cut (ticket 0046)', async () => {
+    const token = `sk-ant-${'a'.repeat(40)}`;
+    const id = ticket('Signed out with a key in the line');
+    const l = exiting(launcher(idle), {
+      code: 1,
+      signal: null,
+      error: null,
+      stderrTail: `Invalid API key: ${token} · Please run /login\n`,
+    });
+
+    const s = await startSession(
+      store,
+      { mode: 'ticket', ticket: id },
+      { launch: l.launch, ...quick },
+    );
+
+    expect(s.tickets[0]).toMatchObject({ outcome: 'blocked', code: 'claude-signed-out' });
+    const reason = String(
+      eventsOf(s.tickets[0]?.jobId ?? '', 'runner.stopped').at(-1)?.payload['reason'],
+    );
+    expect(reason).toContain('Claude is signed out (Invalid API key: [REDACTED]');
+    expect(reason).not.toContain(token);
+    expect(s.reason).not.toContain(token);
   });
 });
