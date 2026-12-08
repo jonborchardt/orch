@@ -8,8 +8,10 @@ import { Link, Stack, TableCell, TableRow, Typography } from '@mui/material';
 
 import { STAGES } from '../format.ts';
 import { jobHref } from '../tabs.ts';
+import { measure } from '../theme.ts';
 import { EXAMPLE_JOB, useExampleJob } from '../tourReads.tsx';
 import {
+  Bridge,
   Card,
   Columns,
   Diagram,
@@ -47,8 +49,12 @@ const KINDS = {
   },
 } as const satisfies Record<string, { treatment: TreatmentKind; line: string; legend: string }>;
 
-/** Four boxes to a row; the path runs right, back left along the second row, then right again. */
-const GRID = { x: 12, pitch: 200, w: 176, h: 60, rows: [40, 146, 252] };
+/**
+ * Four boxes to a row; the path runs right, back left along the second row, then right again.
+ * The rows are packed: on a short window the drawing's height sets its scale, so a shorter
+ * drawing keeps its captions readable while presenting in a 1280 by 720 window.
+ */
+const GRID = { x: 12, pitch: 200, w: 176, h: 56, rows: [40, 138, 236] };
 const at = (col: number, row: number) => ({
   x: GRID.x + col * GRID.pitch,
   y: GRID.rows[row] ?? 0,
@@ -132,33 +138,33 @@ const REWORK: {
   {
     label: 'rework: blocking findings',
     points: [
-      [340, 146],
-      [340, 126],
-      [652, 126],
-      [652, 100],
+      [340, 138],
+      [340, 120],
+      [652, 120],
+      [652, 96],
     ],
-    at: [496, 114],
+    at: [496, 109],
   },
   {
     label: 'rework: scope gap',
     points: [
-      [100, 146],
-      [100, 126],
-      [260, 126],
-      [260, 100],
+      [100, 138],
+      [100, 120],
+      [260, 120],
+      [260, 96],
     ],
-    at: [180, 114],
+    at: [180, 109],
   },
   {
     label: 'rework: CI failed, one re-run, then repair',
     points: [
-      [300, 312],
-      [300, 328],
-      [796, 328],
-      [796, 70],
-      [788, 70],
+      [300, 292],
+      [300, 307],
+      [796, 307],
+      [796, 68],
+      [788, 68],
     ],
-    at: [548, 342],
+    at: [548, 321],
   },
 ];
 const EXIT = 'any stage: budget spent or a decision needed';
@@ -174,7 +180,7 @@ function Lifecycle() {
         '(rework: CI failed, one re-run, then repair). ' +
         `${said(PERSON)}: ${EXIT}.`
       }
-      height={356}
+      height={334}
     >
       {PATH.slice(1).map((b, i) => {
         const from = PATH[i];
@@ -188,13 +194,13 @@ function Lifecycle() {
       ))}
       <Flow
         points={[
-          [700, 206],
-          [700, 248],
+          [700, 194],
+          [700, 232],
         ]}
         dashed
         tone="warning"
       />
-      <Label x={692} y={228} lines={[EXIT]} anchor="end" />
+      <Label x={692} y={213} lines={[EXIT]} anchor="end" />
       {[...PATH, PERSON].map((b) => (
         <Card key={said(b)} {...b} small />
       ))}
@@ -212,76 +218,6 @@ function Legend() {
       <Treatment kind="blocking" label="Rework: sent back" />
       <Treatment kind="humanDecision" label="A person decides" />
     </Stack>
-  );
-}
-
-/** Per step: what is produced, by whom, and what orch requires before the work moves on. */
-const STEPS: [step: string, produces: string, by: string, requires: string][] = [
-  [
-    STAGES.spec,
-    'the specification and its challenge',
-    'spec writer, spec challenger',
-    "a passing challenge verdict bound to the spec's content hash",
-  ],
-  [
-    STAGES.build,
-    'commits and a build report',
-    'builder',
-    'a passing verification run orch executed itself, bound to the commit, its tree and the policy fingerprint',
-  ],
-  [
-    STAGES.simplify,
-    'a simplification review and what was done with it',
-    'simplifier, builder',
-    'both reports registered against a clean commit with a valid verification run',
-  ],
-  [
-    STAGES.review,
-    'one review per reviewer and the consolidated findings',
-    'security, correctness and code-quality reviewers',
-    'every required verdict bound to one commit, which only clean base merges may follow; no blocking finding',
-  ],
-  [
-    STAGES.approve,
-    'the decision, with its rationale and checklist',
-    'approver',
-    'an approval bound to that commit, which only clean base merges may follow; verification still valid',
-  ],
-  [
-    STAGES.pr,
-    'the pushed branch and a draft pull request',
-    'orch',
-    'only clean base merges since the approval; the verification policy unchanged',
-  ],
-  [
-    STAGES.ci,
-    "GitHub's verdict on the pull request's checks",
-    'GitHub',
-    'the checks passed for the delivered head',
-  ],
-  [
-    'Verified merge',
-    'the merge record and a receipt on the pull request',
-    'orch',
-    'the merged head is the verified commit; a second read confirms the merge',
-  ],
-];
-const STEP_COLUMNS = ['Step', 'Produces', 'By', 'orch requires before progress'];
-
-function Steps() {
-  return (
-    <Grid name="What each step produces and requires" columns={STEP_COLUMNS} whole="Step">
-      {STEPS.map(([name, ...cells]) => (
-        <TableRow key={name}>
-          <TableCell component="th" scope="row">
-            {name}
-          </TableCell>
-          {cells.map((cell) => (
-            <TableCell key={cell}>{cell}</TableCell>
-          ))}
-        </TableRow>
-      ))}
-    </Grid>
   );
 }
 
@@ -466,7 +402,7 @@ const CLASSES: { name: string; kind: TreatmentKind; holds: string }[] = [
     name: 'Not captured',
     kind: 'unavailable',
     holds:
-      "a model's reasoning, old versions of a rewritten specification, and which model actually ran",
+      "the model's private reasoning; superseded artifact text (old versions of a rewritten specification: only a fingerprint is kept); which model actually ran",
   },
 ];
 
@@ -510,6 +446,7 @@ function Records() {
         The record is traceable: it is local and readable in the dashboard, and it can be
         cross-checked against Git and GitHub. It is not signed or tamper-proof.
       </Lead>
+      <Bridge>Next: where this sits among the systems you already know.</Bridge>
     </>
   );
 }
@@ -523,13 +460,9 @@ export const HOW: TourSlide[] = [
       <>
         <Lifecycle />
         <Legend />
-        <Steps />
-        <Typography sx={{ my: 2 }} data-line="variants">
-          Not every ticket takes this path. Verification is local-authoritative, as drawn, or
-          CI-authoritative, which runs pr and ci before review and is what orch&apos;s own
-          repository uses. A fast job runs only build, pr and ci. UI reviewers join when a changed
-          file matches a pattern and are not required by the gate. A ticket can list acceptance
-          items: evidence a person accepts before the merge.
+        <Typography sx={{ my: 2, maxWidth: measure }} data-line="variants">
+          Not every ticket takes this path: a fast job runs only build, pr and ci, and
+          CI-authoritative verification runs pr and ci before review.
         </Typography>
       </>
     ),
@@ -540,7 +473,7 @@ export const HOW: TourSlide[] = [
     body: (
       <>
         <Authority />
-        <Typography sx={{ my: 2 }} data-line="installed">
+        <Typography sx={{ my: 2, maxWidth: measure }} data-line="installed">
           The gates are the installed orch, not the job&apos;s branch, so they are enforced even
           while orch builds a newer version of itself.
         </Typography>

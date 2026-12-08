@@ -18,6 +18,9 @@ export const weight = { regular: 400, semibold: 600, bold: 700 } as const;
 /** Sizes outside the typography variants: code blocks, the progress line, inline code. */
 export const textSize = { code: '12px', progress: '0.875rem', inlineCode: '0.92em' } as const;
 
+/** The widest a line of prose runs: about 70 characters of its own type. */
+export const measure = '70ch';
+
 /** The most an acceptance item's evidence takes before it scrolls inside its card. */
 export const evidenceMaxHeight = '50vh';
 

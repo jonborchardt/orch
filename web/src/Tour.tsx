@@ -60,7 +60,13 @@ function Navigator({ index, compact }: { index: number; compact: boolean }) {
       variant="determinate"
       value={((index + 1) / SLIDES.length) * 100}
       aria-label="Tour progress"
-      sx={{ mx: compact ? 0 : 2, my: 1 }}
+      sx={{
+        mx: compact ? 0 : 2,
+        my: 1,
+        '@media (prefers-reduced-motion: reduce)': {
+          '& .MuiLinearProgress-bar': { transition: 'none' },
+        },
+      }}
     />
   );
   if (compact)
@@ -162,21 +168,15 @@ export function TourPage({
     };
   }, [presenting, onPresent]);
 
-  // Focus stays on the control that was used; when there is none (an arrow key from the page, or a
-  // button that just became disabled), it goes to the slide's heading, never to the body. Only on
-  // a slide change: opening the page leaves focus where the browser put it.
+  // After every slide change the focus goes to the new slide's heading, however the change was
+  // made (Next, an arrow key, the navigator, Back), so the keyboard and a screen reader start at
+  // the top of the new slide. Only on a change: opening the page leaves focus where the browser
+  // put it.
   const focused = useRef(index);
   useEffect(() => {
     if (focused.current === index) return;
     focused.current = index;
-    const active = document.activeElement;
-    if (
-      active === null ||
-      active === document.body ||
-      (active instanceof HTMLButtonElement && active.disabled)
-    ) {
-      heading.current?.focus();
-    }
+    heading.current?.focus();
   }, [index]);
 
   if (slide === undefined) return null;
@@ -211,7 +211,12 @@ export function TourPage({
         >
           Next
         </Button>
-        <Typography role="status" color="text.secondary">
+        {/* Beside the buttons the title wraps inside its own space, so Present stays on the row. */}
+        <Typography
+          role="status"
+          color="text.secondary"
+          sx={{ flex: { md: 1 }, minWidth: { md: 0 } }}
+        >
           {String(index + 1)} of {String(SLIDES.length)}: {slide.title}
         </Typography>
         {/* One button for both, so the focus stays on it when the mode changes. */}

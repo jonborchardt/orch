@@ -582,8 +582,9 @@ afterwards.
 
 ### Operating-model cells, 2026-12-07
 
-The Tour's `landscape` slide compares operating models on eight dimensions, and the readings above
-state only some of them. This section covers the 19 cells the slide lacked, by model, each read on
+The Tour's `landscape` slide compared operating models on eight dimensions when this was read (it
+now shows one, and [tour.md](tour.md) keeps three more), and the readings above state only some of
+them. This section covers the 19 cells the slide lacked, by model, each read on
 2026-12-07 from a product this page already names; the Specification frameworks paragraph gives
 the four it cannot fill. Each entry carries one label and its sources; line numbers refer to the
 page or commit as read on 2026-12-07 ([Sources](#sources)). Nothing was installed or run. An entry
@@ -646,8 +647,8 @@ sessions with one worktree each, and not worktree GUIs in general.
 **Specification frameworks.** No statement, for all four cells. No specification framework is named
 in this comparison: the "By category" row is the 2026-11-24 study's summary of a typical one
 (claimed), and nothing here was read from a product. Naming and reading one is outside ticket 0401
-("tools not already compared" are out of scope), so the slide keeps "not covered" for these four
-cells until a later ticket names the products to read.
+("tools not already compared" are out of scope), so these four cells stay "not covered"
+until a later ticket names the products to read.
 
 **Review and attestation systems** (Claude Code Review and Claude Approvals, Cursor's PR Routing &
 Approval agent, Tessl Review, OpenHands' reviewer automation). The attestation projects could not

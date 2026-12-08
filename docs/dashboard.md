@@ -154,7 +154,7 @@ navigator ("Tour slides": the four groups Why, How, Landscape, Boundaries and us
 slide marked, a progress bar). On a wide screen it is the full list beside the slide; below the
 theme's `md` breakpoint and while presenting it is a compact strip in the page flow above the
 slide, each group's name then one numbered link per slide (named "<n>. <title>"), always visible,
-never over the slide. After a change made without a focused control, focus goes to the slide's
+never over the slide. After every slide change, however it was made, focus goes to the new slide's
 heading. **Present** hides the app bar and shows the navigator as the strip; **Exit presentation**
 (the same button) and Escape leave it, Escape closing Help first, and leaving the Tour ends it; it
 is not in the URL. Nothing in the Tour opens, expands, or hides content: no disclosure, accordion,
@@ -185,7 +185,8 @@ pull request and two links to the repository on GitHub.
 The first six slides are the opening of the story:
 
 - **`beyond-coding`**: three operating models side by side (AI-assisted coding, an autonomous
-  coding agent, orch) and what the Tour will show; no measured figure.
+  coding agent, orch) and what the Tour will show (how orch delivers, what it enforces and has
+  already delivered, how it differs and where its guarantees end); no measured figure.
 - **`what-orch-is`**: one diagram with the control plane at the centre, a drawn boundary between
   what is local and what is external (Anthropic, GitHub), labelled arrows with the feedback paths
   for rework and for a person, then what orch decides against what agents decide.
@@ -197,30 +198,39 @@ The first six slides are the opening of the story:
   yet", and a failed read is an alert inside that region.
 - **`how-it-works`**: the lifecycle of a full job as one diagram (the main path from ticket to
   verified merge, orch's own verification run as its own box, four rework arrows, one dashed way
-  out to a person), a legend naming each kind of step, a table of what each step produces, who
-  produces it, and what orch requires, and one line on the variants.
+  out to a person), a legend naming each kind of step, and one line on the fast and CI-authoritative
+  variants. What orch requires at each step is a table in [tour.md](tour.md).
 - **`more-than-a-prompt`**: agent judgment, orch enforcement and human authority side by side,
   and three things an agent cannot do.
 - **`what-it-records`**: a table of eleven questions with what is recorded for each, and the four
-  classes of evidence (recorded, reconstructable, inferred, not captured). Each row ends with an
+  classes of evidence (recorded, reconstructable, inferred, not captured; the last names the
+  model's private reasoning, superseded artifact text, and which model actually ran), then one
+  line that leads into the Landscape group. Each row ends with an
   "example" link to one real change of the author's installation; the dashboard ones are shown
   only when `GET /api/jobs/job-16793858` answers, so another installation shows only the pull
   request on GitHub.
 
 The Landscape group (`web/src/tour/landscape.tsx`) states only what
-[landscape.md](landscape.md) states, with its basis label and read date in each slide's source
-note, and ranks nothing:
+[landscape.md](landscape.md) states, with its basis label and read date on each slide (in a row,
+a Basis column, or the source note), and ranks nothing:
 
-- **`landscape`**: nine operating models against eight dimensions in one table, each model through
-  its example in landscape.md; a cell that page does not state reads "not covered by the
-  2026-12-07 reading". Then the conclusion: orch did not invent the parts, it integrates them.
-- **`alternatives`**: landscape.md's Matrix of ten systems (Beads, Gas Town, AO, Gas City, Claude
-  Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch), then one
-  paragraph per system other than orch, opening with its name.
-- **`assurance-alternatives`**: Claude Code, GitHub Copilot coding agent, Devin, and Cursor cloud
-  agents side by side, each with how its merge happens; that automatic merging is not orch's
-  differentiator; the four merge assurances with who provides each; that a merge queue gives
-  stronger pre-merge integration assurance than orch; and the nine-part combination.
+- **`landscape`**: nine operating models in one table, each with its example in landscape.md and
+  what stops an inadequately verified change from merging there, one line a row; the basis labels
+  and read dates are in the source note. The conclusion (orch did not invent the parts, it
+  integrates them) is the headline, said once.
+- **`alternatives`**: one panel per system other than orch, Beads and Gas Town first: at most two
+  sentences opening with its name, what it is strong at and how orch differs. Under them, the ten
+  systems of landscape.md's Matrix (Beads, Gas Town, AO, Gas City, Claude Code, OpenHands software
+  factory, Factory (Droid), Tessl Factory, Mastra Factory, orch) with its "What enforces delivery"
+  column and each tool's basis label.
+- **`assurance-alternatives`**: one paragraph on how Claude Code, GitHub Copilot coding agent,
+  Devin, and Cursor cloud agents merge, beside the nine-part combination and the others' real
+  advantages; the conclusion that a merge queue gives stronger pre-merge integration assurance
+  than orch; the four merge assurances with who provides each; and one line that leads into
+  Boundaries and use.
+
+These two slides and `how-it-works` are cut to fit a 1280x720 window without scrolling; what they
+leave out is in [tour.md](tour.md), "Detail kept off the slides".
 
 On a narrow screen the two wide tables reflow: each row becomes a block of its cells, each under
 its column's name.
@@ -239,7 +249,7 @@ The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries
   bar chart of the reviewer objection rate of Sonnet against Haiku in four roles over the window
   in which both were drawn (a group under 20 reviews draws no bar), the removal of Sonnet from
   those pools and Haiku's rate since, the builders' first-pass verification by model, and the
-  snapshot's commands. Then the limits in one line and a five-step A/B flow for trying a new model.
+  snapshot's commands. Then the limits in one line and one line on trying a new model as an A/B test.
   Nothing on it is read from this installation.
 - **`what-changes`**: five implications for an engineering leader, where orch is today (the
   delivered-ticket count labelled as the reference installation's, with its date), the closing
@@ -247,8 +257,12 @@ The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries
   those two in a new tab.
 
 `e2e/dashboard.spec.ts` fails if two labels of a drawing touch or one leaves it, on the diagrams of
-the second, fourth and eleventh slides and the chart of the twelfth, at 800 and 1440 pixels
-wide.
+the second, fourth and eleventh slides and the chart of the twelfth, and if any slide is wider than
+the page, at 1920x1080, 1440x900, 1280x720, 800 and 390 pixels wide. It also runs axe on every
+slide in both themes, with motion removed, expecting no WCAG A or AA violation, walks every slide
+for one `h2` and no skipped heading level, works Next, the navigator and presentation mode with Tab
+and Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
+the final review and the 15-minute walkthrough.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in
