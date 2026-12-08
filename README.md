@@ -416,7 +416,7 @@ Optional email reports when a job needs a person or merged, and of each controll
   GitHub Actions itself (billing, runners, a workflow that never reports): `orch` escalates after
   two re-runs.
 - Accepting a verification policy a job proposed, or onboarding a repository that has none.
-- Deciding on an approver's `ESCALATE`, a review round that still requests changes at the limit, a
+- Deciding on an approver's `ESCALATE`, a review round at the limit that still counts a blocking finding, a
   spent CI repair budget, a second merge conflict, a PR closed or moved outside the job. The
   mail, the dashboard, `orch job show <job>`, and `orch status` give the same brief: what the
   ticket asked, each of its boxes with a status and evidence, why the job stopped, and the

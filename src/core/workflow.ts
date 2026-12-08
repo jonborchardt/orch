@@ -1879,22 +1879,26 @@ function completeReview(
   const current = currentReviews(job, ctx.reviews);
   const changes = current.filter((r) => r.verdict === 'changes').map((r) => r.reviewer);
   const payload = { ...completed.payload, changesRequestedBy: changes, blocking };
+  const atLimit = job.round >= job.maxRounds;
   // Blocking findings in the consolidation send the job back even when every verdict passed.
-  if (changes.length === 0 && blocking === 0) {
-    return { patch: { stage: 'approve', status: 'pending' }, events: [{ ...completed, payload }] };
+  // At the last allowed round, a round that asked for changes with nothing blocking goes on too:
+  // the approver gets the remaining findings instead of a person (decision
+  // 2026-12-07-round-limit-proceeds-without-blocking-findings).
+  if (blocking === 0 && (changes.length === 0 || atLimit)) {
+    return {
+      patch: { stage: 'approve', status: 'pending' },
+      events: [
+        {
+          ...completed,
+          payload: changes.length > 0 ? { ...payload, proceededAtLimit: true } : payload,
+        },
+      ],
+    };
   }
   // The last allowed round rejected: escalate instead of building again. CI repairs, base
   // rework, and human resumes raised maxRounds for the rounds they opened, so this counts
   // review-driven rounds only.
-  if (job.round >= job.maxRounds) {
-    // Nothing blocking is left: the approver gets the remaining findings instead of a person
-    // (decision 2026-12-07-round-limit-proceeds-without-blocking-findings).
-    if (blocking === 0) {
-      return {
-        patch: { stage: 'approve', status: 'pending' },
-        events: [{ ...completed, payload: { ...payload, proceededAtLimit: true } }],
-      };
-    }
+  if (atLimit) {
     return {
       patch: { stage: 'needs-human', status: 'blocked', returnStage: 'build' },
       events: [
