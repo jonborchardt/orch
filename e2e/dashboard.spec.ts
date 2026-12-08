@@ -989,10 +989,11 @@ for (const [width, height] of [
       if ([2, 4, 11].includes(section)) {
         await checkLabels(main.getByRole('img'), 10);
       }
-      // The objection-rate chart of delivery-data: a name and a figure per bar.
+      // delivery-data's two charts (reviewer objections, builder first-pass): a name and a
+      // figure per bar.
       if (section === 12) {
-        await expect(main.getByRole('img')).toHaveCount(1);
-        await checkLabels(main.getByRole('img'), 4);
+        await expect(main.getByRole('img')).toHaveCount(2);
+        for (const chart of await main.getByRole('img').all()) await checkLabels(chart, 4);
       }
     }
   });
@@ -1070,7 +1071,7 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
     'what-orch-is': 1,
     'how-it-works': 1,
     'using-orch': 1,
-    'delivery-data': 1,
+    'delivery-data': 2,
   });
 });
 
@@ -1196,7 +1197,7 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
   // Stacked, the two wide tables keep their table, column-header, row and cell semantics.
   for (const [id, name, columns] of [
     ['landscape', 'Operating models compared', 3],
-    ['alternatives', 'Orchestration systems compared', 3],
+    ['alternatives', 'Orchestration systems compared', 2],
   ] as const) {
     await page.goto(`/#/tour/${id}`);
     const table = main.getByRole('table', { name });
