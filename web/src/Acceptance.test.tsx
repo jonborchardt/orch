@@ -313,7 +313,7 @@ describe('acceptance panel', () => {
     mount(view());
     for (const id of ['a1', 'a2', 'a3', 'a4', 'a6']) {
       for (const name of ['Accept', 'Reject']) {
-        const b = card(id).getByRole('button', { name });
+        const b = card(id).getByRole('button', { name: `${name} ${id}` });
         expect(b.tagName).toBe('BUTTON');
         expect(b).toBeEnabled();
         expect(b).not.toHaveAttribute('tabindex', '-1');
@@ -324,20 +324,20 @@ describe('acceptance panel', () => {
       }
     }
     // Accepted: only Reject is left. Missing: nothing to decide.
-    expect(card('a5').queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
-    expect(card('a5').getByRole('button', { name: 'Reject' })).toBeEnabled();
+    expect(card('a5').queryByRole('button', { name: /^Accept/ })).not.toBeInTheDocument();
+    expect(card('a5').getByRole('button', { name: 'Reject a5' })).toBeEnabled();
     expect(card('a7').queryByRole('button', { name: /Accept|Reject/ })).not.toBeInTheDocument();
     cleanup();
     // A finished job: nothing is decided any more.
     mount(view({ open: false }));
-    expect(screen.queryByRole('button', { name: /^(Accept|Reject)$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Accept|Reject)/ })).not.toBeInTheDocument();
     expect(screen.getByTestId('acceptance-summary')).toHaveTextContent('This job is finished');
   });
 
   it('Accept confirms in a dialog and posts the item with the digest on screen', async () => {
     const posts = mockFetch();
     const onDone = mount(view());
-    fireEvent.click(card('a1').getByRole('button', { name: 'Accept' }));
+    fireEvent.click(card('a1').getByRole('button', { name: 'Accept a1' }));
     const dialog = await screen.findByRole('dialog', { name: 'Accept a1?' });
     expect(within(dialog).getByTestId('acceptance-effect')).toHaveTextContent(
       'Records that you accept this evidence',
@@ -362,7 +362,7 @@ describe('acceptance panel', () => {
       </ThemeProvider>
     );
     const { rerender } = render(ui(view()));
-    const opener = card('a1').getByRole('button', { name: 'Accept' });
+    const opener = card('a1').getByRole('button', { name: 'Accept a1' });
     opener.focus();
     fireEvent.click(opener);
     const dialog = await screen.findByRole('dialog', { name: 'Accept a1?' });
@@ -376,7 +376,7 @@ describe('acceptance panel', () => {
     rerender(
       ui(view({ items: ITEMS.map((i) => (i.id === 'a1' ? { ...i, state: 'accepted' } : i)) })),
     );
-    expect(card('a1').queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(card('a1').queryByRole('button', { name: /^Accept/ })).not.toBeInTheDocument();
     expect(document.querySelector('[data-item="a1"]')).toContainElement(
       document.activeElement as HTMLElement,
     );
@@ -386,7 +386,7 @@ describe('acceptance panel', () => {
   it('Reject needs a note; a question may take your own answer instead', async () => {
     const posts = mockFetch();
     mount(view());
-    fireEvent.click(card('a1').getByRole('button', { name: 'Reject' }));
+    fireEvent.click(card('a1').getByRole('button', { name: 'Reject a1' }));
     let dialog = await screen.findByRole('dialog', { name: 'Reject a1?' });
     const confirm = within(dialog).getByRole('button', { name: 'Reject' });
     expect(confirm).toBeDisabled();
@@ -401,7 +401,7 @@ describe('acceptance panel', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    fireEvent.click(card('a4').getByRole('button', { name: 'Reject' }));
+    fireEvent.click(card('a4').getByRole('button', { name: 'Reject a4' }));
     dialog = await screen.findByRole('dialog', { name: 'Reject a4?' });
     expect(within(dialog).getByRole('button', { name: 'Reject' })).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText(/Your answer/), {
@@ -488,6 +488,15 @@ describe('acceptance panel', () => {
     });
     expect(card('a1').queryByRole('status')).not.toBeInTheDocument();
 
+    // A decision opened from a card drops the summary's last result: one result line at a time.
+    fireEvent.click(card('a2').getByRole('button', { name: 'Accept a2' }));
+    dialog = await screen.findByRole('dialog', { name: 'Accept a2?' });
+    expect(row('a1').queryByRole('status')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
     fireEvent.click(row('a4').getByRole('button', { name: 'Reject a4' }));
     dialog = await screen.findByRole('dialog', { name: 'Reject a4?' });
     const confirm = within(dialog).getByRole('button', { name: 'Reject' });
@@ -513,7 +522,7 @@ describe('acceptance panel', () => {
     const a3 = card('a3').getByRole('region', { name: /^Evidence for / });
     await within(a3).findByText('New wording.');
     expect(await within(a3).findByTestId('acceptance-diff')).toBeInTheDocument();
-    expect(within(a3).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(within(a3).queryByRole('button', { name: /Accept|Reject/ })).not.toBeInTheDocument();
     expect(
       within(card('a7').getByRole('region', { name: /^Evidence for / })).getByText(/Expected: /),
     ).toBeInTheDocument();

@@ -293,11 +293,14 @@ function Card({
   item,
   onDone,
   starters,
+  onStart,
 }: {
   view: AcceptanceView;
   item: AcceptanceItemView;
   onDone: () => void;
   starters: Starters;
+  /** A decision starts, from the card or the summary: the summary drops its last result. */
+  onStart: () => void;
 }) {
   const [open, setOpen] = useState<Decision | null>(null);
   const [note, setNote] = useState('');
@@ -319,6 +322,7 @@ function Card({
   const question = item.kind === 'question';
   const start: Start = (a, to) => {
     report.current = to;
+    onStart();
     setNote('');
     setAnswer('');
     setError(null);
@@ -414,6 +418,8 @@ function Card({
                 variant="contained"
                 color="success"
                 disabled={busy}
+                // Named with the item, as in the summary: a list of buttons reads "Accept a1".
+                aria-label={`Accept ${item.id}`}
                 aria-describedby={titleId}
                 onClick={() => {
                   start('accept-item');
@@ -427,6 +433,7 @@ function Card({
                 variant="outlined"
                 color="error"
                 disabled={busy}
+                aria-label={`Reject ${item.id}`}
                 aria-describedby={titleId}
                 onClick={() => {
                   start('reject-item');
@@ -601,7 +608,6 @@ export function AcceptancePanel({
                 aria-label={`${label} ${item.id}`}
                 aria-describedby={rowId}
                 onClick={() => {
-                  setQuickDone(null);
                   starters.get(item.id)?.(action, (message) => {
                     setQuickDone({ id: item.id, message });
                   });
@@ -651,7 +657,16 @@ export function AcceptancePanel({
       )}
       <Stack spacing={1.5} sx={{ mt: 1 }}>
         {view.items.map((item) => (
-          <Card key={item.id} view={view} item={item} onDone={onDone} starters={starters} />
+          <Card
+            key={item.id}
+            view={view}
+            item={item}
+            onDone={onDone}
+            starters={starters}
+            onStart={() => {
+              setQuickDone(null);
+            }}
+          />
         ))}
       </Stack>
     </Paper>
