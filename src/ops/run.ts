@@ -1004,7 +1004,9 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
   // A signed-out credential fails every launch until a person signs in: end the run resumably at
   // once, never waiting and never counting the exit as idle (decision
   // 2026-12-07-signed-out-claude-ends-the-run).
-  const signedOut = claudeSignedOut(exit.stderrTail, exit.result);
+  // Scrubbed before the slice below, so a cut never leaves a token too short to match.
+  const signedOutLine = claudeSignedOut(exit.stderrTail, exit.result);
+  const signedOut = signedOutLine === null ? null : scrub(signedOutLine);
   if (signedOut !== null) {
     endBlocked(
       run,
@@ -1030,7 +1032,8 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
     hits.push(own);
   }
   const limited = limit !== null || hits.length > 0;
-  const unreachable = limited ? null : apiUnreachable(exit.stderrTail, exit.result);
+  const unreachableLine = limited ? null : apiUnreachable(exit.stderrTail, exit.result);
+  const unreachable = unreachableLine === null ? null : scrub(unreachableLine);
   if (limited || unreachable !== null) {
     // Only a model with an allowance of its own falls back, and only when every affected role
     // has another model (decision 2026-11-26-per-model-limit-falls-back); else the run waits.

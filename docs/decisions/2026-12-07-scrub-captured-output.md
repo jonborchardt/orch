@@ -11,8 +11,9 @@ points and nowhere else:
   line included) before it is written. This covers `orch verify` check logs, regression logs, and
   `orch init --check --run` baseline logs. `parseTestSummary` reads the scrubbed stdout.
 - `collectDiagnostics` in `src/ops/github.ts`: a saved Actions job log, before the cap.
-- The `runner.session` event in `src/ops/run.ts`: `stderrTail` and `result.result`. The limit and
-  outage checks still read the raw exit.
+- The `runner.session` event in `src/ops/run.ts`: `stderrTail` and `result.result`, and the matched
+  line in the `claude-signed-out` and `api-unreachable` stop reasons (and the outage-wait log
+  line), scrubbed before it is cut. The signed-out, limit, and outage checks still read the raw exit.
 - `sendReport` in `src/integrations/mail.ts`: subject and body, so every mail (job status,
   session, `orch mail report`) is covered by one call.
 
