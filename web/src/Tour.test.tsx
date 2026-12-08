@@ -769,14 +769,15 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
       expect(note).toMatch(new RegExp(`${model}: [^.]*claimed, 2026-11-24`));
     }
     // The rows ticket 0401 read again name their products, label and date.
-    for (const [model, read] of [
+    const reread: [model: string, read: string][] = [
       ['Autonomous task-to-PR agents', 'Cursor cloud agents, documented, 2026-12-07'],
       ['Worktree and agent-session managers', 'AO only, demonstrated, 2026-12-07'],
       ['Dependency-aware work trackers', 'supervision demonstrated, 2026-12-07'],
       ['Review and attestation systems', 'reviewer automation, documented, 2026-12-07'],
       ['Merge and integration automation', 'Mergify, documented, 2026-12-07'],
-    ]) {
-      expect(note).toMatch(new RegExp(`${model}: [^.]*${escape(read ?? '-')}`));
+    ];
+    for (const [model, read] of reread) {
+      expect(note).toMatch(new RegExp(`${model}: [^.]*${escape(read)}`));
     }
     expect(note).not.toContain('not re-read');
     expect(note).toContain('could not be identified on 2026-12-07 and were not read');
