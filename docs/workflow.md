@@ -700,6 +700,15 @@ writes no `runner.stopped`, and neither does a cancelled job. Asking again when 
 since (the same code and reason are the job's last news) adds no second one. What each code
 means and how to act on it: [operations.md](operations.md#runner-events-on-the-job).
 
+A gate refusing a session's job command is written to the job too, by the session that was
+refused, under the lease it holds (decision
+[2026-12-08-gate-refusals-on-the-job](decisions/2026-12-08-gate-refusals-on-the-job.md)). It is
+evidence only, like `runner.session`: nothing decides from it.
+
+| Event          | Written                                                                                                       | Payload                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `gate.refused` | when `orch job artifact add`, `orch job review record`, or `orch job transition complete` is refused (exit 1) | `command` (`artifact add`, `review record`, `transition complete`), `stage`, `message` (the printed error, verbatim) |
+
 Whenever the controller leaves a job it releases it, a job waiting in `needs-human` included, even
 when the session that escalated exited without releasing. It records and releases only a job it
 holds or nobody holds: a job another session holds is left exactly as it is, with nothing written

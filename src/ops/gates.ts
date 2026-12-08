@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { acceptanceFile, isAcceptancePath } from '../core/acceptance.ts';
-import { NotFoundError, ValidationError } from '../core/errors.ts';
+import { NotFoundError, ValidationError, WorkflowError } from '../core/errors.ts';
 import {
   attributedFindings,
   checkAnswers,
@@ -49,10 +49,12 @@ import { findArtifact, listArtifacts, validateArtifact } from '../storage/artifa
 import type { Store } from '../storage/client.ts';
 import {
   acceptanceItems,
+  type Auth,
   authorize,
   checkResync,
   getJob,
   listReviews,
+  recordEvent,
   recordReview,
   type RegisterOptions,
   registerArtifact,
@@ -248,6 +250,38 @@ export function resyncArtifact(
   );
 }
 
+/**
+ * Authorize, then run a gated command; an exit-1 refusal (`ValidationError`, `WorkflowError`) is
+ * recorded as `gate.refused` under the caller's lease, in its own transaction since the refused one
+ * rolled back, and rethrown unchanged. Evidence only: nothing decides from it (decision
+ * 2026-12-08-gate-refusals-on-the-job). A failed event write never replaces the refusal.
+ */
+function recordingRefusal<T>(
+  store: Store,
+  id: string,
+  auth: Auth,
+  command: 'artifact add' | 'review record' | 'transition complete',
+  body: (job: Job) => T,
+): T {
+  const job = authorize(store, id, auth);
+  try {
+    return body(job);
+  } catch (err) {
+    if (err instanceof ValidationError || err instanceof WorkflowError) {
+      try {
+        recordEvent(store, id, auth, 'gate.refused', {
+          command,
+          stage: job.stage,
+          message: err.message,
+        });
+      } catch {
+        // The refusal is what the command reports, not the failed record of it.
+      }
+    }
+    throw err;
+  }
+}
+
 /** `orch job artifact add`: register with the worktree HEAD; code evidence needs a clean tree. */
 export function addArtifact(
   store: Store,
@@ -255,7 +289,13 @@ export function addArtifact(
   relPath: string,
   opts: RegisterOptions,
 ): Artifact {
-  const job = authorize(store, id, opts);
+  return recordingRefusal(store, id, opts, 'artifact add', (job) =>
+    register(store, job, relPath, opts),
+  );
+}
+
+function register(store: Store, job: Job, relPath: string, opts: RegisterOptions): Artifact {
+  const id = job.id;
   const rel = relPath.split('\\').join('/');
   let info: Tree | null;
   if (isAcceptancePath(rel)) {
@@ -350,10 +390,11 @@ function requireAttribution(store: Store, job: Job, rel: string): FindingAnswer[
 
 /** `orch job review record`: a verdict is recorded against a clean worktree's HEAD. */
 export function recordVerdict(store: Store, id: string, input: ReviewInput): Review {
-  const job = authorize(store, id, input);
-  const info = input.verdict ? worktreeOf(job) : null;
-  if (info) requireClean(info, 'a review verdict must describe a committed state.');
-  return recordReview(store, id, { ...input, head: info?.head ?? null });
+  return recordingRefusal(store, id, input, 'review record', (job) => {
+    const info = input.verdict ? worktreeOf(job) : null;
+    if (info) requireClean(info, 'a review verdict must describe a committed state.');
+    return recordReview(store, id, { ...input, head: info?.head ?? null });
+  });
 }
 
 /** HEAD the current stage's evidence was recorded against; undefined when the stage has none. */
@@ -676,85 +717,94 @@ export function transitionGuarded(
   opts: TransitionOptions,
 ): Job {
   if (action === 'complete') {
-    const job = authorize(store, id, opts);
-    if (job.stage === 'ci') {
+    return recordingRefusal(store, id, opts, 'transition complete', (job) =>
+      completeGuarded(store, job, opts),
+    );
+  }
+  return transitionJob(store, id, action, opts);
+}
+
+/** `transitionGuarded`'s `complete`, after `authorize`. */
+function completeGuarded(store: Store, job: Job, opts: TransitionOptions): Job {
+  const id = job.id;
+  const action: Action = 'complete';
+  if (job.stage === 'ci') {
+    throw new ValidationError(
+      `The ci stage is completed by orch gh ci ${id}, which re-reads GitHub for the PR head; ` +
+        'a stored verdict cannot complete it.',
+    );
+  }
+  const evidence = evidenceHead(job, listArtifacts(store.db, id), listReviews(store.db, id));
+  if (evidence) {
+    const info = requireWorktree(job, `completing ${job.stage}`);
+    requireClean(info, `completing ${job.stage} must describe a committed state.`);
+    if (!evidence.head) {
       throw new ValidationError(
-        `The ci stage is completed by orch gh ci ${id}, which re-reads GitHub for the PR head; ` +
-          'a stored verdict cannot complete it.',
+        `${evidence.what} were recorded without a worktree commit; record them again.`,
       );
     }
-    const evidence = evidenceHead(job, listArtifacts(store.db, id), listReviews(store.db, id));
-    if (evidence) {
-      const info = requireWorktree(job, `completing ${job.stage}`);
-      requireClean(info, `completing ${job.stage} must describe a committed state.`);
-      if (!evidence.head) {
-        throw new ValidationError(
-          `${evidence.what} were recorded without a worktree commit; record them again.`,
-        );
-      }
-      if (evidence.head !== info.head) {
-        throw new ValidationError(
-          `HEAD is ${info.head.slice(0, 7)} but ${evidence.what} describe ${evidence.head.slice(0, 7)}; ` +
-            'the implementation changed since that evidence was collected. Record it again.',
-        );
-      }
-      if (job.stage === 'review') {
-        // Reviewers judge the commit this round's simplify pass left (or, when the round skipped
-        // simplify, the one the builder built), plus clean base merges since; a later commit of
-        // the job's own was never built against the spec.
-        const source =
-          findArtifact(store.db, id, simplifyArtifact(job.round)) ??
-          findArtifact(store.db, id, 'build.md');
-        const built = source?.head ?? null;
-        const refusal = reviewedHeadRefusal(
-          job.round,
-          source?.path ?? 'build.md',
-          built,
-          evidence.head,
-          built && built !== evidence.head
-            ? followFacts(info.path, built, evidence.head, job.baseBranch)
-            : undefined,
-        );
-        if (refusal) throw new ValidationError(refusal);
-      }
-      if (job.stage === 'build' || job.stage === 'simplify' || job.stage === 'approve') {
-        requireVerified(store, job, info, `completing ${job.stage}`);
-      }
-      if (job.stage === 'build' && job.mode === 'fast') {
-        requireFastScope(job, info, 'completing build');
-      }
-      if (job.stage === 'approve') requireAuthorizedPolicy(job, info, 'completing approve');
-      if (job.stage === 'review' || job.stage === 'approve') {
-        requireCoverageAccounted(store, job, info);
-      }
+    if (evidence.head !== info.head) {
+      throw new ValidationError(
+        `HEAD is ${info.head.slice(0, 7)} but ${evidence.what} describe ${evidence.head.slice(0, 7)}; ` +
+          'the implementation changed since that evidence was collected. Record it again.',
+      );
     }
-    if (job.stage === 'approve') requireChecklistAccounted(store, job);
-    if (job.stage === 'pr') {
-      const tree = requireWorktree(job, 'completing pr');
-      const pass = deliveryGate(store, job, tree);
-      // The head the job's acceptance items must be produced for (`transition`'s pr rule).
-      return transitionJob(store, id, action, {
-        ...opts,
-        authority: pass.authority,
-        head: tree.head,
-      });
+    if (job.stage === 'review') {
+      // Reviewers judge the commit this round's simplify pass left (or, when the round skipped
+      // simplify, the one the builder built), plus clean base merges since; a later commit of
+      // the job's own was never built against the spec.
+      const source =
+        findArtifact(store.db, id, simplifyArtifact(job.round)) ??
+        findArtifact(store.db, id, 'build.md');
+      const built = source?.head ?? null;
+      const refusal = reviewedHeadRefusal(
+        job.round,
+        source?.path ?? 'build.md',
+        built,
+        evidence.head,
+        built && built !== evidence.head
+          ? followFacts(info.path, built, evidence.head, job.baseBranch)
+          : undefined,
+      );
+      if (refusal) throw new ValidationError(refusal);
     }
-    if (job.stage === 'simplify' || job.stage === 'review' || job.stage === 'approve') {
-      // The authority decides where simplify leads, and whether review and approve need CI first.
-      // Without a worktree or a base the stage's own evidence checks refuse; local is assumed.
-      let info: Tree | null = null;
-      let authority: Authority | undefined;
-      try {
-        info = worktreeOf(job);
-        authority = info ? authorityOf(effectivePolicy(job, info).policy) : undefined;
-      } catch (err) {
-        if (!(err instanceof ValidationError)) throw err;
-      }
-      if (info && authority === 'ci' && job.stage !== 'simplify') {
-        requireCiPassed(store, job, info, `completing ${job.stage}`);
-      }
-      return transitionJob(store, id, action, { ...opts, authority });
+    if (job.stage === 'build' || job.stage === 'simplify' || job.stage === 'approve') {
+      requireVerified(store, job, info, `completing ${job.stage}`);
     }
+    if (job.stage === 'build' && job.mode === 'fast') {
+      requireFastScope(job, info, 'completing build');
+    }
+    if (job.stage === 'approve') requireAuthorizedPolicy(job, info, 'completing approve');
+    if (job.stage === 'review' || job.stage === 'approve') {
+      requireCoverageAccounted(store, job, info);
+    }
+  }
+  if (job.stage === 'approve') requireChecklistAccounted(store, job);
+  if (job.stage === 'pr') {
+    const tree = requireWorktree(job, 'completing pr');
+    const pass = deliveryGate(store, job, tree);
+    // The head the job's acceptance items must be produced for (`transition`'s pr rule).
+    return transitionJob(store, id, action, {
+      ...opts,
+      authority: pass.authority,
+      head: tree.head,
+    });
+  }
+  if (job.stage === 'simplify' || job.stage === 'review' || job.stage === 'approve') {
+    // The authority decides where simplify leads, and whether review and approve need CI first.
+    // Without a worktree or a base the stage's own evidence checks refuse; local is assumed.
+    let info: Tree | null = null;
+    let authority: Authority | undefined;
+    try {
+      info = worktreeOf(job);
+      authority = info ? authorityOf(effectivePolicy(job, info).policy) : undefined;
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+    }
+    if (info && authority === 'ci' && job.stage !== 'simplify') {
+      requireCiPassed(store, job, info, `completing ${job.stage}`);
+    }
+    return transitionJob(store, id, action, { ...opts, authority });
   }
   return transitionJob(store, id, action, opts);
 }
