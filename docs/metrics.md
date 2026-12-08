@@ -274,7 +274,9 @@ Nothing earlier is back-filled or estimated: a value whose field was not recorde
 
 The session log also holds `wait`, `take`, and `admission` lines (decision
 [2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)).
-`orch metrics` does not read them yet; `readSessionEvidence` in `src/ops/runner-state.ts` does.
+`orch metrics` reads the `wait` and `take` lines for [Queue liveness](#queue-liveness) and
+[Recovery](#recovery), through `readSessionEvidence` in `src/ops/runner-state.ts`; it does not
+read the `admission` lines.
 
 ### Units
 
@@ -393,6 +395,130 @@ counts are divided on the server and are null when the denominator is 0.
 | Repeat build rate         | Build visits that are neither the first build of their job nor a delivery pass, out of all build visits.                                                                                      | `repeats / visits` of the `build` row of `stages` |
 | Verification wait         | Median and P90 of the time a verification run waited before it started, over the runs that recorded a wait.                                                                                   | `verificationWait`                                |
 | Verification failure rate | Verification runs that failed, out of all verification runs.                                                                                                                                  | `verification.failed / verification.runs`         |
+
+## Queue liveness
+
+`liveness` answers three questions about a queue that should never stop while work is eligible:
+how long a controller sat in an empty-queue wait while a ticket was eligible, which runs ended
+with one, and which tickets sat ready for more than 24 hours. The rules are pure, in
+`src/core/liveness.ts`; `metrics()` passes them the ticket events, the job rows, and each slot's
+session log. Nothing is estimated or back-filled: a value with no evidence is `null` in JSON and
+`unknown` in the text, never 0.
+
+It reads the same runs as [Controller sessions](#controller-sessions-delivered-tickets-and-costs),
+so `--since`/`--until`, `--repo`, `--build`, and `--max-in-flight` apply as they do there, `--type`
+and `--mode` do not (`liveness.filtersIgnored` and the text say so), and the block is `null` when
+`sessions.unresolved` names a repository. Under `--repo` only that repository's tickets are
+considered.
+
+### Definitions
+
+- **Ready at an instant** is replayed from recorded events: the ticket's status is `open`
+  (`ticket.created`, `ticket.started`, `ticket.completed`, `ticket.dropped`, `ticket.reopened`,
+  `ticket.duplicate-marked`), its type is not `question` (the `type` change on
+  `ticket.reclassified` and `ticket.reopened`, back from its type now), every dependency applied
+  at that instant (`dependsOn` of `ticket.created`, `ticket.dependency-added`,
+  `ticket.dependency-removed`) is `done` at that instant, and no job of the ticket is unfinished
+  (created at or before it and not yet at its finish time). Changes recorded at one instant are
+  applied together. A ticket with no `ticket.created` event (an imported one) is not covered; as
+  a dependency its status is replayed from `ticket.imported` and its later events.
+- **Eligible for a run at an instant:** ready at it, in the run's scope (the unscoped slot takes
+  every ticket; a repository slot takes the tickets whose repository `repoSlots` in
+  `src/ops/repo.ts` maps to it), and with no `take` line for it earlier in the same slot and
+  session: the session already tried it and passed it over.
+- **Covered run:** the slot has a `take` line, and the run's session did not end its first run in
+  the slot before the slot's first one. For any other run the exclusion above cannot be applied,
+  so the run counts in `of` and not in `n`. `liveness.coverageFrom` is the earliest first `take`
+  line of the slots in scope.
+- **Idle** is the span of a `queue` wait: its `start` line to its `end` line, else to the run's
+  `end`; an open wait of an open run is not measured. It is clipped to `[since, until)`. Limit,
+  rate, outage, and probe waits hold one ticket up and belong to [Recovery](#recovery), not here.
+  A checkout wait (the ticket's checkout did not answer Git at dispatch) is reported by neither
+  block: the queue is not empty, so it is not idle, and no job exists yet, so it interrupts no
+  work. Its line stays in the session log.
+- **Untaken span:** a maximal interval in which a ticket was ready, overlapping the window, longer
+  than `UNTAKEN_MS` (24 hours). A span still open is measured to `--until`, else to the time of
+  the read. `readyBecause` is the recorded change that made it ready (`created`,
+  `dependency-done`, `dependency-removed`, `reopened`, `reclassified`, `job-finished`) and
+  `endedBy` what ended it: `taken` (a job was created, or the ticket was started), `closed`
+  (done, dropped, or duplicate), `blocked:dependency`, `blocked:question`, or `null` while it is
+  still ready.
+
+### Values
+
+| metric                        | definition                                                                                                                                                                                              | source                               | denominator                                                        | kind                         | coverage starts              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------ | ---------------------------- | ---------------------------- |
+| Idle time                     | The sum of the queue waits' spans in the window (`liveness.idle.ms`); `null` with no wait                                                                                                               | `wait` lines                         | `idle.of`: queue waits in the window                               | derived from wall-clock gaps | the first `wait` line        |
+| Idle while eligible           | Over the covered waits, the time at least one ticket was eligible (`liveness.idle.eligibleMs`), two tickets at once counted once; per wait its slot, session, span, and eligible tickets (`idle.waits`) | `wait` and `take` lines, ready spans | `idle.n` of `idle.of`: waits of covered runs                       | derived from wall-clock gaps | the slot's first `take` line |
+| Runs ended with eligible work | Covered runs whose `end` is in the window and that had an eligible ticket at it (`liveness.ends.byCode`), one row each with slot, session, end time, code, reason, and tickets (`ends.rows`)            | session logs, ready spans            | `ends.n` of `ends.of`: run ends in the window, `n` of covered runs | exact                        | the slot's first `take` line |
+| Untaken spans                 | Ready spans over 24 hours: their count, median, and P90 (`liveness.untaken`), one row each with ticket, repository, from, to, ms, `readyBecause`, and `endedBy`; the text prints the ten longest        | ticket events, job rows              | none (a count); tickets with a `ticket.created` event              | derived from wall-clock gaps | the first `ticket.created`   |
+
+### Limits of the replay
+
+The replay is what the events say, not what the controller saw. It does not apply the retake
+rules (`core/retake.ts`), the rank order, a pending `orch stop next`, or a repository problem (the
+`repository` block reason is not recorded over time), so a ticket can read eligible that the
+controller rightly left. A ticket's repository is the one it has now. An end coded `finished`
+covers both an empty queue and `orch stop next`; the rows show the reason as recorded and no code
+classifies it. An `orch-rebuilt` end is listed too: whether it was continued is in the
+[Recovery](#recovery) row of the same instant. Untaken spans are reported whether or not a
+controller was running for the repository.
+
+## Recovery
+
+`recovery` lists every interruption of a controller run with what it cost: the jobs it affected,
+the stage time redone, the jobs that duplicated a cancelled one, and what continued the run after
+how many commands. The rules are pure, in `src/core/interruption.ts`. Filters, `filtersIgnored`,
+`coverageFrom`, and the `null` block are as for [Queue liveness](#queue-liveness). A value with
+no evidence is `null` (`unknown` in the text), never 0.
+
+### Definitions
+
+- **Interruption**, one row each, when its instant is in `[since, until)`:
+  - an `end` entry that closes a run and whose code is neither `finished` nor `discarded`. Its
+    kind comes from a closed table: `stopped` is `stop`, `interrupted` is `kill`, `orch-rebuilt`
+    is `rebuild`, `usage-limit` and `api-unreachable` are `limit`, any other code is `other`. A
+    machine that went down is recorded exactly as a killed controller, so `kill` includes it. The
+    instant is the entry's `at` (the last heartbeat for `interrupted`);
+  - a `wait` of kind `limit`, `rate`, `outage`, or `probe` whose `end` line says `elapsed`: kind
+    `limit-wait`, code the wait's kind, instant the wait's start. One that was stopped or left
+    open is the run's own `end` row.
+- **Affected jobs** (`jobs`): for a `limit-wait`, the line's `job` (none when it names none). For
+  an `end`, the jobs, unfinished at the instant, of the tickets with a `take` line in that run;
+  `null` when the run is not covered ([Queue liveness](#queue-liveness)).
+- **Lost work** (`lostMs`), per affected job: its stage visit open at the instant
+  ([Stage time per visit](#metrics)). No open visit, or one that closes with any event other than
+  `job.interrupted`: 0, the stage went on to a workflow outcome. Closed by `job.interrupted`: the
+  instant minus the visit's `stage.started`, the stage time redone. Still open at the read:
+  `null`. The row's value is the sum; `null` when any part or the affected set is unknown; 0 when
+  the set is known and empty.
+- **Duplicated work** (`duplicated`), per affected job: 0 when it has a verified merge or
+  finished without being cancelled; when it was cancelled, the number of jobs of the same ticket
+  created after the instant; `null` while it is unfinished. Summed like lost work.
+- **What continued it:** a `limit-wait` is `controller`, 0 commands, and `gapMs` is the wait. For
+  an `end`, `continuedBy` is the slot's next `start` or `resume` entry, `gapMs` the time to it,
+  and `commands` the number of session log entries after the interruption up to and including
+  that opening, not counting an `interrupted` end (so `orch stop` then `orch start` is 2). With no
+  later opening all three are `null`.
+
+### Values
+
+| metric               | definition                                                                                                                  | source                               | denominator                                       | kind                         | coverage starts                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------- | ---------------------------- | ----------------------------------------------------------- |
+| Interruptions        | Rows in the window, and per kind (`recovery.count`, `.byKind`, `.rows`)                                                     | session logs, `wait` lines           | none (a count)                                    | exact                        | the first log entry in scope; `wait` lines for `limit-wait` |
+| Lost work            | The sum of the known `lostMs` (`recovery.lost.ms`); `null` when none is known                                               | `take` lines, job rows, stage events | `lost.n` of `lost.of`: interruptions, `n` known   | derived from wall-clock gaps | the slot's first `take` line                                |
+| Duplicated jobs      | The sum of the known `duplicated` (`recovery.duplicated.jobs`); `null` when none is known                                   | `take` lines, job rows, `pr.merged`  | `duplicated.n` of `.of`: interruptions, `n` known | exact                        | the slot's first `take` line                                |
+| Commands to continue | The largest `commands` of the interruptions something continued (`recovery.maxCommands`); `null` when nothing continued any | session logs                         | none (a maximum)                                  | exact                        | the first log entry in scope                                |
+
+### Limits of the recovery reading
+
+Lost work is an upper bound: it is the stage's wall-clock time up to the interruption, and the
+commits and artifacts the stage had produced survive it. A rebuild's hand-off runs `orch resume`
+itself and the log does not tell it from a person's, so it counts 1 command: an upper bound too.
+Nothing recorded tells a machine interruption from a kill, so no `machine` kind exists. A job
+with no ticket is affected only through a `limit-wait` line that names it. A checkout wait is not
+an interruption (see [Queue liveness](#queue-liveness)): it holds up a ticket that has no job yet,
+so there is no stage time to redo, and the time it took is not counted here.
 
 ## Corrective tickets
 

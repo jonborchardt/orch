@@ -808,7 +808,9 @@ failures understandable:
 `orch metrics` (`--json`) reports the factory-level numbers computed from recorded events: the
 unattended completion rate and interventions by cause, time from creation to merge, time and
 repeat visits per stage, CI wait, base integrations, verification runs, dependency waits,
-unfinished jobs by stage, and corrective tickets per 100 merged jobs from recorded causes. Every definition, source, and denominator is in
+unfinished jobs by stage, queue liveness (idle time and run ends with an eligible ticket, ready
+spans nobody took), recovery cost (what each interruption lost, duplicated, and needed to
+continue), and corrective tickets per 100 merged jobs from recorded causes. Every definition, source, and denominator is in
 [metrics.md](metrics.md), with what is not recorded. `orch job usage <id>` reports one job; the
 dashboard has Runs, Agents, and Usage sections ([dashboard.md](dashboard.md)).
 
