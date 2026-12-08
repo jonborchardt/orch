@@ -74,8 +74,18 @@ import {
   ticketLifecycle,
   ticketsFiledBy,
 } from '../storage/tickets.ts';
-import { commonGitDirWithin } from '../git/repo.ts';
-import { tryGit } from '../git/run.ts';
+import { baseRef, commonGitDirWithin, refExists, remoteExists } from '../git/repo.ts';
+import { git, tryGit } from '../git/run.ts';
+import {
+  commitAll,
+  commitsAhead,
+  currentBranch,
+  operationInProgress,
+  pushBranch,
+  statusLines,
+  switchTo,
+  switchToNew,
+} from '../git/seed.ts';
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
 import { inRepositoryAt, jobRepository } from './repo.ts';
@@ -846,6 +856,16 @@ function applyFilingRule(
  * related); a person's is filed and the matches come back as `likelyDuplicates`.
  */
 export function addTicket(store: Store, raw: Raw, cwd?: string): AddedTicket {
+  return fileTicket(store, raw, cwd);
+}
+
+/** `addTicket`, and for `adoptTicket` alone the pushed `seed` the ticket records. */
+function fileTicket(
+  store: Store,
+  raw: Raw,
+  cwd?: string,
+  seed?: { branch: string; sha: string },
+): AddedTicket {
   const title = text(raw, 'title');
   if (!title?.trim()) throw new ValidationError('A ticket needs a title.');
   const path = text(raw, 'repo') ?? cwd;
@@ -903,8 +923,157 @@ export function addTicket(store: Store, raw: Raw, cwd?: string): AddedTicket {
     related: related.length > 0 ? related : undefined,
     actor: text(raw, 'actor'),
     origin,
+    seed,
   });
   return { ...viewOf(store, created.id), likelyDuplicates: likely, filing: rule?.reason ?? null };
+}
+
+/** What `orch ticket adopt` without `--yes` would do; nothing was changed. */
+export interface AdoptPreview {
+  dryRun: true;
+  /** The branch the checkout is on and returns to. */
+  branch: string;
+  seedBranch: string;
+  /** `git status --porcelain` lines the seed commit would hold (untracked included, ignored not). */
+  files: string[];
+  /** Commits already ahead of the base that the seed carries as they are. */
+  commitsAhead: number;
+  next: string;
+}
+
+/** `orch/seed/<YYYYMMDD-HHMMSS>-<slug>` (UTC), the slug from the title. */
+function seedBranchName(title: string, at: Date): string {
+  const stamp = at.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  return `orch/seed/${stamp}${slug ? `-${slug}` : ''}`;
+}
+
+/**
+ * `orch ticket adopt` (decision 2026-12-08-adopt-seeds-a-ticket): hand the changes in the checkout
+ * containing `cwd` to orch as a ticket that carries them. Without `raw.yes` it only reports what
+ * it would commit. With it: a new seed branch, one commit of everything not ignored (none when
+ * the tree is clean and only commits ahead of the base exist), a push to origin, the ticket, and
+ * only then the switch back. A refusal changes nothing; a failure after the branch exists leaves
+ * the person on it with their work and says how to undo, and files no ticket.
+ */
+export function adoptTicket(
+  store: Store,
+  raw: Raw,
+  cwd: string,
+  at = new Date(),
+): AdoptPreview | AddedTicket {
+  const title = text(raw, 'title');
+  if (!title?.trim()) throw new ValidationError('A ticket needs a title.');
+  // Everything `fileTicket` would refuse is refused here, before Git is touched.
+  ticketRepository(cwd);
+  validateFields(
+    fields(raw),
+    listAreas(store.db).map((a) => a.name),
+  );
+  for (const key of ['dependsOn', 'related'] as const) {
+    for (const id of idList(raw, key) ?? []) getTicket(store.db, id);
+  }
+  const root = findProjectRoot(cwd) ?? cwd;
+  if (!remoteExists(root)) {
+    throw new ValidationError(
+      `${root} has no origin remote: a seed branch is pushed there. Nothing was changed.`,
+    );
+  }
+  // A rebase detaches HEAD, so the operation is named first.
+  const busy = operationInProgress(root);
+  if (busy !== undefined) {
+    throw new ValidationError(
+      `A ${busy} is in progress in ${root}: finish or abort it first. Nothing was changed.`,
+    );
+  }
+  const branch = currentBranch(root);
+  if (branch === undefined) {
+    throw new ValidationError(
+      'HEAD is detached: switch to a branch first (git switch <branch>). Nothing was changed.',
+    );
+  }
+  const files = statusLines(root);
+  // The base a job for this repository gets (`jobRepository`): the primary checkout's branch.
+  const base = baseRef(root, jobRepository(root).base);
+  const ahead = base === undefined ? 0 : commitsAhead(root, base);
+  if (files.length === 0 && ahead === 0) {
+    throw new ValidationError(
+      `Nothing to seed: no uncommitted change and no commit ahead of ${base ?? 'the base branch'}. Nothing was changed.`,
+    );
+  }
+  const seedBranch = seedBranchName(title, at);
+  if (
+    refExists(root, `refs/heads/${seedBranch}`) ||
+    refExists(root, `refs/remotes/origin/${seedBranch}`)
+  ) {
+    throw new ValidationError(
+      `Branch ${seedBranch} already exists; run the command again. Nothing was changed.`,
+    );
+  }
+  if (!flag(raw, 'yes')) {
+    return {
+      dryRun: true,
+      branch,
+      seedBranch,
+      files,
+      commitsAhead: ahead,
+      next: 'Nothing was changed. Run the same command with --yes to commit these files to the seed branch, push it, and file the ticket.',
+    };
+  }
+
+  switchToNew(root, seedBranch);
+  const committed = files.length > 0;
+  // From here the person is on the seed branch; every failure says how to get back.
+  const stuck = (what: string): ValidationError =>
+    new ValidationError(
+      `${what} No ticket was filed. You are on ${seedBranch} with your changes` +
+        `${committed ? '' : ' (no commit was made)'}; nothing was lost. ` +
+        `Retry: undo as below, fix the cause (git push -u origin ${seedBranch} shows a push problem), ` +
+        'and run orch ticket adopt again. Undo: ' +
+        [
+          ...(committed ? ['git reset --soft HEAD~1'] : []),
+          `git switch ${branch}`,
+          `git branch -d ${seedBranch}`,
+        ].join(', then ') +
+        '.',
+    );
+  let sha: string;
+  try {
+    sha = committed ? commitAll(root, `Seed: ${title.trim()}`) : git(root, 'rev-parse', 'HEAD');
+  } catch (err) {
+    throw new ValidationError(
+      `Could not commit on ${seedBranch}: ${(err as Error).message}. No ticket was filed and nothing ` +
+        `was pushed. You are on ${seedBranch} with your changes; to go back: git switch ${branch}, ` +
+        `then git branch -d ${seedBranch}.`,
+    );
+  }
+  const pushError = pushBranch(root, seedBranch);
+  if (pushError !== null) throw stuck(`Could not push ${seedBranch} to origin: ${pushError}.`);
+  let filed: AddedTicket;
+  try {
+    filed = fileTicket(
+      store,
+      { ...raw, repo: undefined, fromJob: undefined, role: undefined },
+      cwd,
+      {
+        branch: seedBranch,
+        sha,
+      },
+    );
+  } catch (err) {
+    throw stuck(
+      `${seedBranch} was pushed, but the ticket could not be filed: ${(err as Error).message}. ` +
+        `(Undo also removes it from origin: git push origin --delete ${seedBranch}.)`,
+    );
+  }
+  // The push succeeded, so the changes are on origin: now it is safe to leave the seed branch.
+  switchTo(root, branch);
+  return filed;
 }
 
 /**

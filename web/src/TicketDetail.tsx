@@ -698,6 +698,13 @@ export function TicketDetail({
               )}
             </span>
           )}
+          {t.seedBranch !== null && (
+            <span data-testid="ticket-seed">
+              {' · seed '}
+              {t.seedBranch}
+              {t.seedSha !== null && ` at ${t.seedSha.slice(0, 7)}`}
+            </span>
+          )}
         </Typography>
       </Box>
 

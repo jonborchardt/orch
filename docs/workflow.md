@@ -477,7 +477,7 @@ dashboard links both directions.
 Every accepted change appends events (`job.created`, `job.claimed`, `job.released`,
 `stage.started`, `stage.completed`, `stage.failed`, `artifact.registered`, `artifact.replaced`, `artifact.resynced`,
 `review.recorded`, `job.blocked`, `job.resumed`, `job.interrupted`, `job.cancelled`,
-`job.completed`, `job.superseded`, `worktree.created`, `worktree.adopted`, `worktree.removed`, `worktree.kept`,
+`job.completed`, `job.superseded`, `worktree.created`, `worktree.adopted`, `worktree.removed`, `worktree.kept`, `seed.kept`,
 `receipt.failed`, `receipt.written`,
 `integration.started`, `integration.completed`, `verification.started`,
 `verification.completed`, `verification.flaky`, `verification.regression`, `policy.authorized`, `job.reworked`, `branch.pushed`, `pr.recorded`,
