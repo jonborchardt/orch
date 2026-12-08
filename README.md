@@ -90,7 +90,7 @@ ambiguous work (tickets must be small enough to specify).
 | Cloud, tracker, OSS agents | the agent               | the agent, then CI                      | branch rules: human review, or auto-merge on green | one task, to a PR or, with auto-merge, merged |
 | Claude Code, worktree GUIs | the person and agent    | the agent, or the person                | a person, or branch rules and a policy check       | sessions and cloud threads                    |
 | Spec frameworks            | a written procedure     | the agent                               | human review                                       | one feature's steps                           |
-| Review bots                | (comment only)          | an LLM reading the diff                 | a person acting on comments                        | a review per PR                               |
+| Review bots                | (review only)           | an LLM reading the diff                 | a person, or a required check if configured        | a review per PR                               |
 | Merge queues               | (merge only)            | CI, on the merged result                | the queue's test of the merged result              | merging approved PRs                          |
 | Gas Town                   | agents, from procedures | the merging agent                       | the merging agent's judgement                      | a daemon and supervising agents               |
 | AO                         | an orchestrating agent  | GitHub                                  | a person asks for each merge                       | many sessions, under a daemon                 |

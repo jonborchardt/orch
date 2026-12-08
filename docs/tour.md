@@ -425,25 +425,32 @@ and acceptance items wait for a person.
 `landscape` shows what stops an inadequately verified change from merging. The same nine models on
 three more dimensions, each through its example in [landscape.md](landscape.md); "not covered"
 means that page states nothing, which says nothing about the tools.
+The progression and delivery cells of four rows restate its "Operating-model cells, 2026-12-07"
+section: cloud agents from GitHub Copilot coding agent, Devin and Cursor cloud agents (documented,
+2026-12-07); worktree GUIs from Agent Orchestrator (AO), describing AO only (demonstrated,
+2026-12-07); review bots from Claude Code Review and Claude Approvals, Cursor's approval agent,
+Tessl Review and OpenHands' reviewer automation (documented, 2026-12-07); merge queues from GitHub
+Merge Queue and Mergify (documented, 2026-12-07). No specification framework is named in
+landscape.md, so none was read.
 
-| Operating model                         | Example (basis)                                     | Who coordinates                                           | What enforces progression                                          | What counts as delivery                      |
-| --------------------------------------- | --------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
-| Interactive coding assistants           | Claude Code's own features (documented, 2026-12-06) | the agent and the person in the session, or a lead agent  | the agent and the person; hooks can block a tool call              | usually a PR ready for review                |
-| Autonomous task-to-PR agents            | cloud agents (claimed, 2026-11-24)                  | the agent, from a task prompt                             | not covered                                                        | a PR; with auto-merge on, the merge          |
-| Worktree and agent-session managers     | worktree GUIs (claimed, 2026-11-24)                 | the person, choosing what each session does               | not covered                                                        | not covered                                  |
-| Dependency-aware work trackers          | Beads (demonstrated, 2026-12-06)                    | any number of agents claim ready work                     | the dependency graph decides readiness; the agent decides the rest | an issue closed, at the agent's call         |
-| Multi-agent factories and orchestrators | Gas Town (demonstrated, 2026-12-06)                 | agents, from written procedures                           | agents following procedures                                        | a merged branch proved by a post-merge check |
-| Specification frameworks                | spec frameworks (claimed, 2026-11-24)               | a written procedure the agent follows                     | not covered                                                        | not covered                                  |
-| Review and attestation systems          | review bots (claimed, 2026-11-24)                   | not applicable: they comment on PRs others open           | not covered                                                        | not covered                                  |
-| Merge and integration automation        | merge queues (documented, 2026-12-06)               | not applicable: they order merges, they do not write code | not covered                                                        | not covered                                  |
-| orch                                    | this repository (demonstrated)                      | code: the controller and TypeScript transitions           | TypeScript transitions and gates                                   | a verified merge that closes the ticket      |
+| Operating model                         | Example (basis)                                     | Who coordinates                                           | What enforces progression                                                                                 | What counts as delivery                                                            |
+| --------------------------------------- | --------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Interactive coding assistants           | Claude Code's own features (documented, 2026-12-06) | the agent and the person in the session, or a lead agent  | the agent and the person; hooks can block a tool call                                                     | usually a PR ready for review                                                      |
+| Autonomous task-to-PR agents            | cloud agents (claimed, 2026-11-24)                  | the agent, from a task prompt                             | the agent inside the task; around it, the host's rulesets and branch protections                          | a PR; with auto-merge on, the merge                                                |
+| Worktree and agent-session managers     | worktree GUIs (claimed, 2026-11-24)                 | the person, choosing what each session does               | AO: code routes CI and review feedback to sessions and checks the merge; a prompt steers the orchestrator | AO: a PR merged when asked, only at the exact head named; a ready PR only notifies |
+| Dependency-aware work trackers          | Beads (demonstrated, 2026-12-06)                    | any number of agents claim ready work                     | the dependency graph decides readiness; the agent decides the rest                                        | an issue closed, at the agent's call                                               |
+| Multi-agent factories and orchestrators | Gas Town (demonstrated, 2026-12-06)                 | agents, from written procedures                           | agents following procedures                                                                               | a merged branch proved by a post-merge check                                       |
+| Specification frameworks                | spec frameworks (claimed, 2026-11-24)               | a written procedure the agent follows                     | not covered                                                                                               | not covered                                                                        |
+| Review and attestation systems          | review bots (claimed, 2026-11-24)                   | not applicable: they comment on PRs others open           | nothing in the reviewer itself; the host, where its check is required                                     | a review on the PR (an approval where allowed), not a merge                        |
+| Merge and integration automation        | merge queues (documented, 2026-12-06)               | not applicable: they order merges, they do not write code | the queue's own rules: order, required checks on the combined changes, removal on failure                 | the PR merged into the base after checks passed on the combined changes            |
+| orch                                    | this repository (demonstrated)                      | code: the controller and TypeScript transitions           | TypeScript transitions and gates                                                                          | a verified merge that closes the ticket                                            |
 
 The slide's last column is shortened in four rows. In full: cloud agents, "the host's branch rules
 (required checks, reviews if configured); several merge on green through the host's auto-merge"
 (documented, 2026-12-06); Gas Town, "the merging agent's judgement; it may merge past a failure it
 judges pre-existing"; review bots, "nothing by themselves unless made a required check; some
-approve low-risk PRs by policy" (the approvals documented, 2026-12-06; attestation projects were
-not re-read on 2026-12-06); orch, "mergeDecision: exact-head merge, current base, verified
+approve low-risk PRs by policy" (the approvals documented, 2026-12-06; the attestation
+projects could not be identified on 2026-12-07 and were not read); orch, "mergeDecision: exact-head merge, current base, verified
 evidence; the merged tree compared after it".
 
 ### Coding agents and the four merge assurances
