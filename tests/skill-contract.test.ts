@@ -129,6 +129,7 @@ describe('agents', () => {
       'a clear regression',
       'high-risk user-visible failure',
       'orch ticket add --from-job',
+      'a vulnerability the diff introduces counts as a clear regression',
     ];
     for (const r of ROLES.filter((x) => x.kind === 'review')) {
       const text = norm(readFileSync(join(agentsDir, `${r.agent}.md`), 'utf8'));
