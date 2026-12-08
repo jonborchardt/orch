@@ -160,12 +160,8 @@ heading. **Present** hides the app bar and shows the navigator as the strip; **E
 is not in the URL. Nothing in the Tour opens, expands, or hides content: no disclosure, accordion,
 dialog, tooltip, or "show more"; a test walks every slide and fails on any such element. The slides live one module per group under `web/src/tour/` with the shared parts:
 the slide layout (`Slide.tsx`: headline, one-line takeaway, visual, optional detail), `MetricTile`
-(value, denominator, population, window, and a visible one-sentence "Definition:" line; below five
-samples or with a missing field it shows the unavailable treatment, never a figure; its compact
-form is the figure, a short label, and a period only where one is given),
-`EvidenceExcerpt` (a quoted Markdown excerpt shown on the slide, its source, and an optional "Open
-in dashboard" hash link, a job's through `jobHref`),
-`SourceNote`, and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
+(the figure with its denominator and share, a short label, and a period only where one is given),
+and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced
 gate, executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
 unavailable or incomplete evidence), each an icon, a label, and a palette role. It has thirteen
 slides: the six of the Why and How groups (ticket 0392), the three of the Landscape group (ticket
@@ -177,10 +173,10 @@ item and every box of a diagram carries a decorative icon from `web/src/tourIcon
 technology; no icon package). It is reached from the button on Home, not from a Sections tab. It
 is not about this installation's live state, so the Factory status box and the Installed build
 warning are not rendered on it and the runner poll rests. Help stays. The Tour reads
-`/api` only through `web/src/tourReads.tsx`, each read once, when a slide that needs it is first
-shown, with GET, never polled: `/api/metrics` for the third slide and `/api/jobs/job-16793858` for
-the sixth and the eleventh. A link out of a slide goes into the dashboard's own sections, but for one
-pull request and two links to the repository on GitHub.
+`/api` only through `web/src/tourReads.tsx`: one read, `/api/jobs/job-16793858`, once, when the
+sixth or the eleventh slide is first shown, with GET, never polled. A link out of a slide goes
+into the dashboard's own sections, but for one pull request and two links to the repository on
+GitHub.
 
 The first six slides are the opening of the story:
 
@@ -191,11 +187,8 @@ The first six slides are the opening of the story:
   what is local and what is external (Anthropic, GitHub), labelled arrows with the feedback paths
   for rework and for a person, then what orch decides against what agents decide.
 - **`already-operating`**: the five figures of the reference snapshot as compact tiles under the
-  author's first-person headline, one line defining "unattended", and one region labelled **This
-  installation** with three values from one `/api/metrics` read (`delivered.tickets`,
-  `unattended.n` of `unattended.of`, and `timeToMerge`'s median and P90, a job's creation to its
-  verified merge); a missing field reads "Not recorded", a sample under five "Not enough data
-  yet", and a failed read is an alert inside that region.
+  author's first-person headline, one line defining "unattended", and one line dating the snapshot
+  ("Snapshot as of ..."). It shows no live figure of this installation.
 - **`how-it-works`**: the lifecycle of a full job as one diagram (the main path from ticket to
   verified merge, orch's own verification run as its own box, four rework arrows, one dashed way
   out to a person), a legend naming each kind of step, and one line on the fast and CI-authoritative
@@ -211,23 +204,20 @@ The first six slides are the opening of the story:
   request on GitHub.
 
 The Landscape group (`web/src/tour/landscape.tsx`) states only what
-[landscape.md](landscape.md) states, with its basis label and read date on each slide (in a row,
-a Basis column, or the source note), and ranks nothing:
+[landscape.md](landscape.md) states, and ranks nothing:
 
 - **`landscape`**: nine operating models in one table, each with its example in landscape.md and
-  what stops an inadequately verified change from merging there, one line a row; the basis labels
-  and read dates are in the source note. The conclusion (orch did not invent the parts, it
-  integrates them) is the headline, said once.
+  what stops an inadequately verified change from merging there, one line a row. The conclusion
+  (orch did not invent the parts, it integrates them) is the headline, said once.
 - **`alternatives`**: one panel per system other than orch, Beads and Gas Town first: at most two
   sentences opening with its name, what it is strong at and how orch differs. Under them, the ten
   systems of landscape.md's Matrix (Beads, Gas Town, AO, Gas City, Claude Code, OpenHands software
   factory, Factory (Droid), Tessl Factory, Mastra Factory, orch) with its "What enforces delivery"
-  column and each tool's basis label.
+  column.
 - **`assurance-alternatives`**: one paragraph on how Claude Code, GitHub Copilot coding agent,
   Devin, and Cursor cloud agents merge, beside the nine-part combination and the others' real
   advantages; the conclusion that a merge queue gives stronger pre-merge integration assurance
-  than orch; the four merge assurances with who provides each; and one line that leads into
-  Boundaries and use.
+  than orch; and the four merge assurances with who provides each.
 
 These two slides and `how-it-works` are cut to fit a 1280x720 window without scrolling; what they
 leave out is in [tour.md](tour.md), "Detail kept off the slides".
@@ -246,11 +236,11 @@ The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries
   of failure is either recovered within its budget or stops for a person, and a decision only a
   person can make goes straight to the stop.
 - **`delivery-data`**: one region labelled **Reference installation** with the snapshot's date: a
-  bar chart of the reviewer objection rate of Sonnet against Haiku in four roles over the window
-  in which both were drawn (a group under 20 reviews draws no bar), the removal of Sonnet from
-  those pools and Haiku's rate since, the builders' first-pass verification by model, and the
-  snapshot's commands. Then the limits in one line and one line on trying a new model as an A/B test.
-  Nothing on it is read from this installation.
+  bar chart of the reviewer objection rate of Sonnet against Haiku in four roles while both were
+  drawn (a group under 20 reviews draws no bar), one line on Sonnet's removal from those pools, a
+  bar chart of the builders' first-pass verification, Opus against Fable, and one line that
+  neither is ahead. Only the region's snapshot line gives a date. Then the limits in one line and
+  one line on trying a new model as an A/B test. Nothing on it is read from this installation.
 - **`what-changes`**: five implications for an engineering leader, where orch is today (the
   delivered-ticket count labelled as the reference installation's, with its date), the closing
   line, and links to Jobs, Runs, Agents, and the repository and its landscape analysis on GitHub,

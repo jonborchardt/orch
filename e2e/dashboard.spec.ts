@@ -989,10 +989,11 @@ for (const [width, height] of [
       if ([2, 4, 11].includes(section)) {
         await checkLabels(main.getByRole('img'), 10);
       }
-      // The objection-rate chart of delivery-data: a name and a figure per bar.
+      // delivery-data's two charts (reviewer objections, builder first-pass): a name and a
+      // figure per bar.
       if (section === 12) {
-        await expect(main.getByRole('img')).toHaveCount(1);
-        await checkLabels(main.getByRole('img'), 4);
+        await expect(main.getByRole('img')).toHaveCount(2);
+        for (const chart of await main.getByRole('img').all()) await checkLabels(chart, 4);
       }
     }
   });
@@ -1070,7 +1071,7 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
     'what-orch-is': 1,
     'how-it-works': 1,
     'using-orch': 1,
-    'delivery-data': 1,
+    'delivery-data': 2,
   });
 });
 
@@ -1170,12 +1171,8 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
     "[...document.querySelectorAll('main table th, main table td')].map((c) => parseFloat(getComputedStyle(c).fontSize))",
   );
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(14);
-  // The source note does not run the width of the slide.
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  const section = must(await main.locator('section').boundingBox());
-  const note = main.getByText(/^Source: /);
-  await expect(note).not.toHaveCSS('max-width', 'none');
-  expect(must(await note.boundingBox()).width).toBeLessThan(section.width / 2);
+  // No source note on the Landscape slides.
+  await expect(main.getByText(/^Source: /)).toHaveCount(0);
   // At 390px the app bar's Sections row is wider than the page on every section, so the whole page
   // is checked in presentation mode, which hides the app bar, and the slide itself in both.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1200,7 +1197,7 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
   // Stacked, the two wide tables keep their table, column-header, row and cell semantics.
   for (const [id, name, columns] of [
     ['landscape', 'Operating models compared', 3],
-    ['alternatives', 'Orchestration systems compared', 3],
+    ['alternatives', 'Orchestration systems compared', 2],
   ] as const) {
     await page.goto(`/#/tour/${id}`);
     const table = main.getByRole('table', { name });
@@ -1247,16 +1244,12 @@ test('tour: what-it-records shows only the pull request link where the example j
   await expect(main.getByRole('alert')).toHaveCount(0);
 });
 
-// Already operating (ticket 0392): the five reference tiles, and the seeded store's own values in
-// the one region labelled as this installation.
-test('tour: already-operating shows five reference tiles and this installation apart', async ({
-  page,
-}) => {
+// Already operating (ticket 0392): the five reference tiles, and no live region.
+test('tour: already-operating shows five reference tiles', async ({ page }) => {
   await page.goto('/#/tour/already-operating');
   const main = page.getByRole('main');
-  const live = main.getByRole('region', { name: 'This installation' });
-  await expect(live.locator('[data-metric]')).toHaveCount(3);
-  await expect(main.locator('[data-metric]')).toHaveCount(8);
+  await expect(main.locator('[data-metric]')).toHaveCount(5);
+  await expect(main.getByRole('region', { name: 'This installation' })).toHaveCount(0);
   await expect(main.getByText('Reference installation')).toHaveCount(0);
 });
 

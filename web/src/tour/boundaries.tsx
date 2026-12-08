@@ -26,7 +26,6 @@ import {
   said,
   type BoxSpec,
 } from './diagram.tsx';
-import { EvidenceExcerpt } from './EvidenceExcerpt.tsx';
 import { EXAMPLE } from './how.tsx';
 import { RateChart } from './RateChart.tsx';
 import { MODELS, REFERENCE } from './reference.ts';
@@ -340,17 +339,8 @@ function Using() {
 
 const [SONNET, HAIKU] = MODELS.reviewers;
 const [OPUS, FABLE] = MODELS.builders;
-const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
-const ROLES = MODELS.roles.join(', ');
-const WINDOW = `${MODELS.window.from} to ${MODELS.window.to}`;
-
-const COMMANDS = [
-  `Taken ${MODELS.takenAt} with these read-only commands:`,
-  '',
-  '```',
-  ...MODELS.commands,
-  '```',
-].join('\n');
+/** `MODELS.roles` as the slide says them. */
+const ROLES = 'Code-quality, UI design, UX and accessibility';
 
 function DeliveryData() {
   const id = useId();
@@ -375,34 +365,32 @@ function DeliveryData() {
         </Typography>
         <Heading>Reviewer objection rate, both models in the pool</Heading>
         <Typography sx={{ maxWidth: measure }}>
-          Window: {WINDOW}, the span in which these roles&apos; reviews carry both models. Roles:{' '}
-          {ROLES}. Objections out of reviews.
+          {ROLES} reviews, while both models were in the pool. Objections out of reviews.
         </Typography>
         <RateChart
           name="Reviewer objection rate, both models in the pool"
-          context={`Window ${WINDOW}. Roles: ${ROLES}. Objections of reviews (percent)`}
+          context={`Roles: ${ROLES}. Objections of reviews (percent)`}
           noun="reviews"
           rows={MODELS.reviewers.map((r) => ({ label: r.model, n: r.objections, of: r.reviews }))}
         />
         <Typography sx={{ my: 1, maxWidth: measure }} data-line="removed">
-          A person removed {SONNET.model} from those four pools (between its last draw,{' '}
-          {MODELS.removed.lastDraw}, and the next draw, {MODELS.removed.nextDraw}). The draws show
-          the change; no ticket records it. Since then, {HAIKU.model} alone has objected in{' '}
-          {MODELS.haikuSince.objections} of {MODELS.haikuSince.reviews} reviews (
-          {percent(MODELS.haikuSince.objections / MODELS.haikuSince.reviews)}), from{' '}
-          {MODELS.removed.lastDraw} to {MODELS.takenAt}.
+          In these roles {SONNET.model} rarely objected and {HAIKU.model} far more often, so a
+          person took {SONNET.model} out of those pools.
         </Typography>
-        <Typography sx={{ my: 1, maxWidth: measure }} data-line="builders">
-          Builders, {OPUS.model} against {FABLE.model}: first-pass verification{' '}
-          {percent(OPUS.firstPass)} of {OPUS.model}&apos;s {OPUS.jobs} jobs against{' '}
-          {percent(FABLE.firstPass)} of {FABLE.model}&apos;s {FABLE.jobs}, counting the jobs with a
-          finished verification run, whole record to {MODELS.takenAt}.{' '}
-          <strong>No change made.</strong>
+        <Heading>Builder first-pass verification</Heading>
+        <Typography sx={{ maxWidth: measure }}>
+          Builder jobs whose first verification run passed, out of jobs with a finished run.
         </Typography>
-        <EvidenceExcerpt
-          excerpt={COMMANDS}
-          source="docs/tour.md, Model comparison; web/src/tour/reference.ts"
+        <RateChart
+          name="Builder first-pass verification"
+          context="Builder jobs with a finished verification run whose first run passed (percent)"
+          noun="jobs"
+          rows={MODELS.builders.map((b) => ({ label: b.model, n: b.passed, of: b.verified }))}
         />
+        <Typography sx={{ my: 1, maxWidth: measure }} data-line="builders">
+          As builders, {OPUS.model} and {FABLE.model} pass their first verification about equally
+          often. <strong>No clear winner yet, so both stay in the pool.</strong>
+        </Typography>
       </Box>
       <Typography sx={{ my: 2, maxWidth: measure }} data-line="limits">
         This is evidence, not proof. An objection rate doesn&apos;t show which reviewer is right,

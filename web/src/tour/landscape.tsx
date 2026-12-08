@@ -1,19 +1,15 @@
 /**
  * The Landscape group (ticket 0394): the operating models orch sits among, the orchestration
  * systems compared on 2026-12-06, and the coding agents and merge automation beside them. Every
- * statement about another tool restates `docs/landscape.md` with its basis label, named in each
- * slide. Each slide is cut to what fits a 1280x720 screen without scrolling (ticket 0396); what
- * was cut is in `docs/tour.md`, "Detail kept off the slides".
+ * statement about another tool restates `docs/landscape.md`. Each slide is cut to what fits a
+ * 1280x720 screen without scrolling (ticket 0396); what was cut is in `docs/tour.md`, "Detail kept
+ * off the slides".
  */
 import { Box, TableCell, TableRow, Typography } from '@mui/material';
 
 import { measure } from '../theme.ts';
-import { Bridge, Columns, Grid, Lead, Panel } from './diagram.tsx';
+import { Columns, Grid, Lead, Panel } from './diagram.tsx';
 import type { TourSlide } from './slides.ts';
-import { SourceNote } from './SourceNote.tsx';
-
-/** The study every competitor statement on these slides comes from. */
-const SOURCE = 'docs/landscape.md';
 
 // --- Landscape ---
 
@@ -22,8 +18,7 @@ const STOPS = 'What stops an inadequately verified change from merging';
 
 /**
  * One row per operating model: its example in `docs/landscape.md` (a "By category" row or a named
- * comparison) and what that page says stops a wrong merge there. The basis labels are in the
- * slide's source note.
+ * comparison) and what that page says stops a wrong merge there.
  */
 const MODELS: [model: string, example: string, stops: string][] = [
   [
@@ -73,52 +68,28 @@ function Models() {
 
 /**
  * `docs/landscape.md`'s Matrix, row for row, cut to the one column the items above do not say:
- * what enforces delivery. Each row ends with the basis label of that tool's entry, all read
- * 2026-12-06.
+ * what enforces delivery.
  */
-const MATRIX_COLUMNS = ['Tool', 'What enforces delivery', 'Basis'];
-const MATRIX: [tool: string, enforces: string, basis: string][] = [
-  [
-    'Beads',
-    'not applicable: it records work state; gates can wait on a PR or CI run',
-    'demonstrated',
-  ],
-  [
-    'Gas Town',
-    'agents following written procedures; Go transports and proves a few steps',
-    'demonstrated',
-  ],
-  [
-    'AO',
-    "the app's code for feedback routing and the merge check; the person for the decision",
-    'demonstrated and documented',
-  ],
-  [
-    'Gas City',
-    'the formula graph and step checks the Go dispatcher executes',
-    'demonstrated and documented',
-  ],
+const MATRIX_COLUMNS = ['Tool', 'What enforces delivery'];
+const MATRIX: [tool: string, enforces: string][] = [
+  ['Beads', 'not applicable: it records work state; gates can wait on a PR or CI run'],
+  ['Gas Town', 'agents following written procedures; Go transports and proves a few steps'],
+  ['AO', "the app's code for feedback routing and the merge check; the person for the decision"],
+  ['Gas City', 'the formula graph and step checks the Go dispatcher executes'],
   [
     'Claude Code',
     'the agent and the person; hooks block tool calls; GitHub rules plus a Claude Approvals policy check',
-    'documented',
   ],
-  [
-    'OpenHands software factory',
-    "GitHub statuses on the exact head plus the watchdog's code",
-    'demonstrated and documented',
-  ],
+  ['OpenHands software factory', "GitHub statuses on the exact head plus the watchdog's code"],
   [
     'Factory (Droid)',
     "the orchestrator agent, autonomy tiers on commands, the provider's branch rules",
-    'documented',
   ],
-  ['Tessl Factory', "declarative loops and the person's review", 'documented'],
-  ['Mastra Factory', 'board phases and rules, and the person', 'documented and demonstrated'],
+  ['Tessl Factory', "declarative loops and the person's review"],
+  ['Mastra Factory', 'board phases and rules, and the person'],
   [
     'orch',
     'TypeScript transitions and gates, verification orch runs, mergeDecision, the post-merge tree check',
-    'demonstrated, this repository',
   ],
 ];
 
@@ -190,19 +161,19 @@ function Matrix() {
 const ASSURANCES: [assurance: string, who: string][] = [
   [
     '1. Pinning a delivered head to successful verification',
-    'orch; AO and the OpenHands watchdog also pin the head (demonstrated)',
+    'orch; AO and the OpenHands watchdog also pin the head',
   ],
   [
     '2. Requiring an up-to-date branch',
-    "GitHub's up-to-date rule; then orch's receipt says prevented (documented)",
+    "GitHub's up-to-date rule; then orch's receipt says prevented",
   ],
   [
     '3. Verifying an integration candidate before merging',
-    'A merge queue: it tests the PR merged with the latest base (documented)',
+    'A merge queue: it tests the PR merged with the latest base',
   ],
   [
     '4. Comparing the resulting tree after merging',
-    "orch's detected: the merged tree compared with the verified tree (demonstrated)",
+    "orch's detected: the merged tree compared with the verified tree",
   ],
 ];
 
@@ -229,18 +200,13 @@ export const LANDSCAPE: TourSlide[] = [
     body: (
       <>
         <Models />
-        <SourceNote>
-          {SOURCE}. Documented, 2026-12-06: Claude Code, cloud agents, merge queues. Demonstrated:
-          Beads and Gas Town, 2026-12-06; orch, this repository. Claimed, 2026-11-24: the other
-          three.
-        </SourceNote>
       </>
     ),
   },
   {
     id: 'alternatives',
     title: 'Others favour breadth and concurrency. orch holds merge eligibility in code.',
-    takeaway: 'The orchestration systems compared on 2026-12-06:',
+    takeaway: 'The orchestration systems compared:',
     body: (
       <>
         <Columns count={3}>
@@ -253,9 +219,6 @@ export const LANDSCAPE: TourSlide[] = [
           ))}
         </Columns>
         <Matrix />
-        <SourceNote>
-          {SOURCE}, &quot;Named comparisons, 2026-12-06&quot;. Nothing was run.
-        </SourceNote>
       </>
     ),
   },
@@ -270,8 +233,8 @@ export const LANDSCAPE: TourSlide[] = [
           <Box>
             <Typography sx={{ mb: 2, maxWidth: measure }} data-line="agents">
               Claude Code, GitHub Copilot coding agent and Devin can each merge through GitHub
-              auto-merge with nobody acting (documented). For Cursor cloud agents that was not found
-              in the documentation read, which does not mean it cannot (unverified).
+              auto-merge with nobody acting. For Cursor cloud agents that was not found in the
+              documentation read, which does not mean it cannot.
             </Typography>
             <Typography sx={{ maxWidth: measure }} data-line="advantages">
               <strong>Their real advantages:</strong> concurrency · cloud execution · team use ·
@@ -280,8 +243,7 @@ export const LANDSCAPE: TourSlide[] = [
             </Typography>
           </Box>
           <Typography sx={{ maxWidth: measure }} data-line="combination">
-            <strong>What orch combines:</strong> {COMBINATION.join(' · ')}. Of the nine systems
-            compared on 2026-12-06, none read combines all nine.
+            <strong>What orch combines:</strong> {COMBINATION.join(' · ')}.
           </Typography>
         </Columns>
         <Lead>
@@ -297,11 +259,6 @@ export const LANDSCAPE: TourSlide[] = [
             </TableRow>
           ))}
         </Grid>
-        <Bridge>Next: exactly where orch&apos;s own guarantees end.</Bridge>
-        <SourceNote>
-          {SOURCE}, &quot;The finding&quot;, the two &quot;Adjacent&quot; sections and
-          &quot;Conclusion&quot;, read 2026-12-06.
-        </SourceNote>
       </>
     ),
   },

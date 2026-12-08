@@ -526,8 +526,8 @@ describe('Tour shell (tickets 0348, 0390)', () => {
 
 /** The slides with a diagram: the system, the lifecycle, and the failures of using-orch. */
 const DIAGRAMS = ['what-orch-is', 'how-it-works', 'using-orch'];
-/** Every slide with a named, described drawing: the diagrams, and the delivery-data chart. */
-const DRAWN = [...DIAGRAMS, 'delivery-data'];
+/** Every named, described drawing by slide: the diagrams, and delivery-data's two charts. */
+const DRAWN = [...DIAGRAMS, 'delivery-data', 'delivery-data'];
 
 describe('Tour: every slide (tickets 0348, 0390, 0395)', () => {
   it('has one named, described diagram on each slide that draws one (ticket 0360 AC3)', async () => {
@@ -536,7 +536,7 @@ describe('Tour: every slide (tickets 0348, 0390, 0395)', () => {
     for (const id of IDS) {
       await go(main, id);
       const diagrams = within(main).queryAllByRole('img');
-      expect(diagrams.length, id).toBe(DRAWN.includes(id) ? 1 : 0);
+      expect(diagrams.length, id).toBe(DRAWN.filter((d) => d === id).length);
       for (const d of diagrams) {
         expect(d.tagName.toLowerCase()).toBe('svg');
         expect(d.getAttribute('aria-labelledby')).toBeTruthy();
@@ -644,7 +644,7 @@ describe('Tour: every slide (tickets 0348, 0390, 0395)', () => {
     expect(fetched.mock.calls.length).toBeGreaterThan(0);
     for (const call of fetched.mock.calls) {
       const [input, init] = call as [unknown, RequestInit | undefined];
-      expect(String(input)).toMatch(/^\/api\/(metrics|jobs\/job-16793858)(\?|$)/);
+      expect(String(input)).toMatch(/^\/api\/jobs\/job-16793858(\?|$)/);
       expect(init?.method ?? 'GET').toBe('GET');
       expect(init?.body).toBeUndefined();
     }
@@ -667,7 +667,7 @@ describe('Tour: every slide (tickets 0348, 0390, 0395)', () => {
 });
 
 describe('Tour: the Landscape group (ticket 0394)', () => {
-  /** The slide's own text, its source note, and its text outside every table. */
+  /** The slide's own text, and its text outside every table; no source note. */
   async function open(id: string) {
     const main = await mount(`#/tour/${id}`);
     await showing(main, id);
@@ -675,8 +675,8 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     if (section === null) throw new Error('no slide');
     const paragraphs = [...section.querySelectorAll('p')].filter((p) => !p.closest('table'));
     const notes = paragraphs.filter((p) => p.textContent.startsWith('Source: '));
-    expect(notes, id).toHaveLength(1);
-    return { main, section, paragraphs, note: notes[0]?.textContent ?? '' };
+    expect(notes, id).toHaveLength(0);
+    return { main, section, paragraphs };
   }
   /** A table's header cells, and each body row's cells, by text. */
   function cells(table: HTMLElement) {
@@ -709,7 +709,7 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
   ];
 
   it('sets nine operating models against what stops a wrong merge, ends on the conclusion, and draws no picture (AC2, AC5)', async () => {
-    const { main, section, note } = await open('landscape');
+    const { main, section } = await open('landscape');
     expect(within(main).queryAllByRole('img')).toHaveLength(0);
     const { head, rows } = cells(
       within(section).getByRole('table', { name: 'Operating models compared' }),
@@ -770,23 +770,17 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     );
     expect(text.match(/invent/g)).toHaveLength(1);
     expect(text.match(/delivery lifecycle/g)).toHaveLength(1);
-    // Every example has its basis label and read date in the source note, in at most three lines.
-    expect(note).toContain('docs/landscape.md');
-    expect(note).toMatch(/Documented, 2026-12-06: Claude Code, cloud agents, merge queues\./);
-    expect(note).toMatch(/Demonstrated: Beads and Gas Town, 2026-12-06; orch, this repository\./);
-    expect(note).toMatch(/Claimed, 2026-11-24: the other three\./);
-    expect(note.length).toBeLessThanOrEqual(240);
   });
 
-  it('compares the orchestration systems in one matrix and one item per tool, each with its basis (AC3, AC5)', async () => {
-    const { section, paragraphs, note } = await open('alternatives');
+  it('compares the orchestration systems in one matrix and one item per tool (AC3, AC5)', async () => {
+    const { section, paragraphs } = await open('alternatives');
     // One table: getByRole fails on two.
     const { head, rows } = cells(within(section).getByRole('table'));
     // The matrix keeps the one column the items above it do not say (ticket 0396): what enforces
-    // delivery, and each tool's basis label in place of a sentence of the source note.
-    expect(head).toEqual(['Tool', 'What enforces delivery', 'Basis']);
+    // delivery; no Basis column.
+    expect(head).toEqual(['Tool', 'What enforces delivery']);
     expect(rows.map((r) => r[0])).toEqual(TOOLS);
-    for (const row of rows) expect(row).toHaveLength(3);
+    for (const row of rows) expect(row).toHaveLength(2);
     // Qualifiers of docs/landscape.md's Matrix survive the shortening.
     const row = (tool: string) => rows.find((r) => r[0] === tool)?.join(' | ') ?? '';
     expect(row('Gas Town')).toMatch(/agents following written procedures/);
@@ -828,37 +822,26 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     const ao = item('AO');
     expect(ao).toMatch(/exact-head merges a person asks for/);
     expect(ao).toMatch(/orch enforces a lifecycle/);
-    expect(note).toContain('docs/landscape.md');
-    expect(note).toContain('2026-12-06');
-    // One short line: the labels are in the matrix, one per tool.
-    expect(note.length).toBeLessThanOrEqual(100);
-    for (const r of rows) {
-      expect(r[2], r[0]).toMatch(
-        /^(?:demonstrated|documented)(?: and (?:demonstrated|documented))?/,
-      );
-    }
-    expect(row('orch')).toMatch(/demonstrated, this repository$/);
   });
 
   it('gives each coding agent its merge path, the four assurances with who provides them, and the merge queue its due (AC4, AC5)', async () => {
-    const { section, note } = await open('assurance-alternatives');
+    const { section } = await open('assurance-alternatives');
     // The coding agents in one sentence each way (ticket 0396): who can merge with nobody acting,
     // and the one for which that was not found, never stated as absent.
     const agents = section.querySelector('[data-line="agents"]')?.textContent ?? '';
     for (const name of AGENTS) expect(agents).toContain(name);
     expect(agents).toMatch(
-      /^Claude Code, GitHub Copilot coding agent and Devin can each merge through GitHub auto-merge with nobody acting \(documented\)\./,
+      /^Claude Code, GitHub Copilot coding agent and Devin can each merge through GitHub auto-merge with nobody acting\./,
     );
-    expect(agents).toMatch(/Cursor cloud agents that was not found.*\(unverified\)\.$/);
+    expect(agents).toMatch(/Cursor cloud agents that was not found.*does not mean it cannot\.$/);
+    // No basis tags left on the slide: their legend was removed with the source notes.
+    expect(section.textContent).not.toMatch(/\((?:documented|demonstrated|unverified|claimed)\)/);
     expect(agents).toMatch(/does not mean it cannot/);
     expect(agents).not.toMatch(/does not merge|cannot merge|never merges/);
     const text = section.textContent;
     // The headline says auto-merge is not the differentiator, once (ticket 0396 AC2).
     expect(text.match(/differentiator/g)).toHaveLength(1);
     expect(text).not.toContain('Automatic merging is not');
-    // One line leads into Boundaries and use, without restating that group's headline (AC4).
-    const bridges = [...section.querySelectorAll('[data-bridge]')].map((b) => b.textContent);
-    expect(bridges).toEqual(["Next: exactly where orch's own guarantees end."]);
     expect(text).toContain(
       'A merge queue gives stronger pre-merge integration assurance than orch',
     );
@@ -880,12 +863,8 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     expect(who[3]).toMatch(/^orch's detected: /);
     for (const cell of who) {
       expect(cell).not.toMatch(/\b(?:yes|not needed)\b/i);
-      // Each statement ends with its basis label; the read date is in the source note.
-      expect(cell).toMatch(/\((?:demonstrated|documented)\)$/);
+      expect(cell).not.toMatch(/\(demonstrated\)/);
     }
-    expect(note).toContain('docs/landscape.md');
-    expect(note).toContain('2026-12-06');
-    expect(note.length).toBeLessThanOrEqual(120);
   });
 
   it('shows the nine parts of the combination and the advantages of others, and makes none of the claims never made (AC6, AC7)', async () => {
@@ -917,7 +896,7 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     }
     for (const sentence of all.split(/(?<=[.:;])\s+/)) {
       if (/only tool/i.test(sentence)) {
-        expect(sentence).toMatch(/nine systems compared on 2026-12-06/);
+        expect(sentence).toMatch(/nine systems compared/);
       }
     }
     for (const never of [
@@ -938,7 +917,6 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
 });
 
 describe('Tour: the opening slides (ticket 0392)', () => {
-  const MINUTE = 60_000;
   /** Serves `routes` by path with 200; any other path is a 404, as for a job this store lacks. */
   function serve(routes: Record<string, unknown>, status = 200) {
     fetched = vi.fn((input: string) => {
@@ -974,10 +952,9 @@ describe('Tour: the opening slides (ticket 0392)', () => {
   }
   const labels = (diagram: HTMLElement) =>
     [...diagram.querySelectorAll('text')].map((t) => t.textContent.trim());
-  const live = () => screen.getByRole('region', { name: 'This installation' });
-  /** The reference tiles: every tile of the slide outside the live region. */
-  const referenceTiles = (main: HTMLElement) =>
-    [...main.querySelectorAll<HTMLElement>('[data-metric]')].filter((t) => !live().contains(t));
+  const referenceTiles = (main: HTMLElement) => [
+    ...main.querySelectorAll<HTMLElement>('[data-metric]'),
+  ];
 
   it('sets three operating models side by side and says what the Tour will show, with no figure (AC4)', async () => {
     const main = await mount('#/tour/beyond-coding');
@@ -1070,10 +1047,9 @@ describe('Tour: the opening slides (ticket 0392)', () => {
   });
 
   it('shows the five reference figures as compact tiles under a first-person headline (AC6)', async () => {
-    serve({ '/api/metrics': {} });
     const main = await mount('#/tour/already-operating');
     expect(shown(main).title).toMatch(/^I've been using it .*about a month.* build orch itself/);
-    await within(live()).findAllByText('Not recorded');
+    expect(screen.queryByRole('region', { name: 'This installation' })).toBeNull();
     const tiles = referenceTiles(main);
     expect(tiles).toHaveLength(5);
     REFERENCE.figures.forEach((f, i) => {
@@ -1107,15 +1083,13 @@ describe('Tour: the opening slides (ticket 0392)', () => {
     expect(prs.denominator).toBeGreaterThan(0);
     expect(prs.denominator).toBeGreaterThanOrEqual(prs.value);
     expect(prs.command).toContain("--jq 'length'");
-    // No snapshot caption, date, population, or definition line; one line defines "unattended".
+    // One "as of" line dates the snapshot; no caption, population, or definition line; one line
+    // defines "unattended".
     const text = section(main);
-    for (const absent of [
-      REFERENCE.takenAt,
-      'Reference installation',
-      'Population:',
-      'Window:',
-      'Definition:',
-    ]) {
+    expect(main.querySelector('[data-line="as-of"]')).toHaveTextContent(
+      `Snapshot as of ${REFERENCE.takenAt}.`,
+    );
+    for (const absent of ['Reference installation', 'Population:', 'Window:', 'Definition:']) {
       expect(text).not.toContain(absent);
     }
     expect(text).not.toMatch(/second project|generali[sz]/i);
@@ -1154,76 +1128,6 @@ describe('Tour: the opening slides (ticket 0392)', () => {
       `"merges":${String(exact.denominator)},"exactHead":${String(exact.value)},` +
         `"treeCompared":${String(trees.denominator)},"treeMatches":${String(trees.value)},`,
     );
-  });
-
-  it('shows three live values of this installation from one metrics read, never repeated (AC7, AC12)', async () => {
-    serve({
-      '/api/metrics': {
-        delivered: { tickets: 12 },
-        unattended: { n: 4, of: 9 },
-        timeToMerge: { medianMs: 90 * MINUTE, p90Ms: 1800 * MINUTE, n: 7, of: 9 },
-      },
-    });
-    const main = await mount();
-    expect(fetched).not.toHaveBeenCalled(); // nothing before the slide is shown
-    await go(main, 'already-operating');
-    await within(live()).findByText('12');
-    expect(within(live()).getByRole('heading', { level: 3 })).toHaveTextContent(
-      'This installation',
-    );
-    const tiles = [...live().querySelectorAll('[data-metric]')];
-    expect(tiles).toHaveLength(3);
-    expect(tiles[0]).toHaveTextContent(/^12Tickets delivered/);
-    expect(tiles[1]).toHaveTextContent('4 of 9 (44%)');
-    expect(tiles[1]).toHaveTextContent(/unattended/);
-    // Formatted as the dashboard formats durations; from the job's start, never the ticket's.
-    expect(tiles[2]).toHaveTextContent('Median 1h 30m, P90 30h 0m');
-    expect(tiles[2]).toHaveTextContent(/job start to merge/);
-    expect(live().textContent).not.toMatch(/ticket start/i);
-    expect(referenceTiles(main)).toHaveLength(5);
-    const reads = () => calls().map(([input, init]) => [String(input), init?.method]);
-    expect(reads()).toEqual([['/api/metrics', undefined]]);
-    fireEvent.click(next());
-    await showing(main, 'how-it-works');
-    fireEvent.click(previous());
-    await showing(main, 'already-operating');
-    expect(within(live()).getByText('12')).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 200));
-    expect(reads()).toHaveLength(1);
-  });
-
-  it.each([
-    ['a reply with no fields', {}, 'Not recorded'],
-    [
-      'an empty store',
-      {
-        delivered: { tickets: 0 },
-        unattended: { n: 0, of: 0 },
-        timeToMerge: { medianMs: null, p90Ms: null, n: 0, of: 0 },
-      },
-      'Not enough data yet (0 of 5 needed)',
-    ],
-  ])(
-    'shows the unavailable treatment for each live value on %s (AC7)',
-    async (_, metrics, text) => {
-      serve({ '/api/metrics': metrics });
-      const main = await mount('#/tour/already-operating');
-      expect(await within(live()).findAllByText(text)).toHaveLength(3);
-      expect(live().querySelectorAll('[data-treatment="unavailable"]')).toHaveLength(3);
-      // No figure: without the treatment's own text, the live region holds no digit.
-      expect(live().textContent.replaceAll(text, '')).not.toMatch(/\d|NaN|undefined|null/);
-      expect(screen.queryByRole('alert')).toBeNull();
-      expect(referenceTiles(main)).toHaveLength(5);
-    },
-  );
-
-  it('says so inside the live region when the metrics read fails, and still shows the five tiles (AC7)', async () => {
-    serve({ '/api/metrics': { error: { type: 'HttpError', message: 'no answer' } } }, 500);
-    const main = await mount('#/tour/already-operating');
-    expect(await screen.findByRole('alert')).toHaveTextContent('no answer');
-    expect(live()).toContainElement(screen.getByRole('alert'));
-    expect(live().querySelectorAll('[data-metric]')).toHaveLength(0);
-    expect(referenceTiles(main)).toHaveLength(5);
   });
 
   it('draws the lifecycle with its kinds of step, four rework arrows and one way out to a person (AC8)', async () => {
@@ -1469,9 +1373,6 @@ describe('Tour: the opening slides (ticket 0392)', () => {
     ]) {
       expect(held('Not captured')).toMatch(missing);
     }
-    // One line leads into the Landscape group, without restating its headline (AC4).
-    const bridges = [...main.querySelectorAll('[data-bridge]')].map((b) => b.textContent);
-    expect(bridges).toEqual(['Next: where this sits among the systems you already know.']);
     // No id is written on the slide: the real ones are only behind the links.
     expect(text).not.toMatch(/job-[0-9a-f]{8}|\b0?3(?:55|66)\b|#?281\b/);
     // One read, GET with no body, never repeated.
@@ -1533,10 +1434,9 @@ describe('Tour sources (AC10, AC11, AC14)', () => {
 
   it('reads no API outside tourReads.tsx, never polls, and sets no colour, size, weight, or pixel spacing of its own', () => {
     expect(Object.keys(tour).length).toBeGreaterThanOrEqual(11);
-    // The two readers: each names its GET helper, and nothing else in the Tour reads.
-    expect(readsSource).toMatch(/fetchMetrics\(\)/);
+    // The one reader names its GET helper, and nothing else in the Tour reads.
     expect(readsSource).toMatch(/fetchDetail\(EXAMPLE_JOB\)/);
-    expect(readsSource.match(/\bfetch\w*\(/g)).toHaveLength(2);
+    expect(readsSource.match(/\bfetch\w*\(/g)).toHaveLength(1);
     for (const [path, source] of [
       ['Tour.tsx', tourSource],
       ['tourIcons.tsx', iconsSource],
@@ -1617,14 +1517,6 @@ describe('Tour sources (AC10, AC11, AC14)', () => {
         expect(source.toLowerCase(), path).not.toContain(gone);
       }
     }
-  });
-
-  it('says the tagline on at most two slides (ticket 0396 AC2)', () => {
-    const slides = ['why', 'how', 'landscape', 'boundaries'].map((m) => tour[`./tour/${m}.tsx`]);
-    expect(slides.every((s) => s !== undefined)).toBe(true);
-    const said = slides.join('\n').match(/Unattended, not unchecked/g) ?? [];
-    expect(said.length).toBeGreaterThanOrEqual(1);
-    expect(said.length).toBeLessThanOrEqual(2);
   });
 
   it('keeps every figure of the reference installation in reference.ts, and no path of a machine (ticket 0396)', () => {
@@ -1842,12 +1734,21 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
   it('delivery-data draws the reference objection rates, the removal, the builders and the limits (AC4)', async () => {
     serve({});
     const main = await mount('#/tour/delivery-data');
-    const chart = within(main).getByRole('img');
+    const [chart, builderChart] = within(main).getAllByRole('img');
+    if (chart === undefined || builderChart === undefined) throw new Error('two charts');
     expect(chart).toHaveAccessibleName('Reviewer objection rate, both models in the pool');
-    const desc = chart.querySelector('desc')?.textContent ?? '';
-    for (const part of [MODELS.window.from, MODELS.window.to, ...MODELS.roles]) {
-      expect(desc).toContain(part);
+    expect(builderChart).toHaveAccessibleName('Builder first-pass verification');
+    for (const b of MODELS.builders) {
+      expect(b.passed / b.verified).toBe(b.firstPass);
+      expect(b.verified).toBeLessThanOrEqual(b.jobs);
+      expect(builderChart.querySelector('desc')).toHaveTextContent(
+        `${b.model}: ${String(b.passed)} of ${String(b.verified)} (${pct(b.passed, b.verified)})`,
+      );
     }
+    expect(builderChart.querySelectorAll('[data-bar]')).toHaveLength(2);
+    const desc = chart.querySelector('desc')?.textContent ?? '';
+    expect(desc).toContain('Code-quality, UI design, UX and accessibility');
+    expect(desc).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     for (const r of MODELS.reviewers) {
       expect(desc).toContain(
         `${r.model}: ${String(r.objections)} of ${String(r.reviews)} (${pct(r.objections, r.reviews)})`,
@@ -1859,20 +1760,15 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     expect(reference).toHaveTextContent(MODELS.takenAt);
     expect(within(main).queryByRole('region', { name: 'This installation' })).toBeNull();
     const removed = line(main, 'removed');
-    expect(removed).toMatch(/^A person removed Sonnet from those four pools \(/);
-    expect(removed).toContain('The draws show the change; no ticket records it.');
-    expect(removed).toContain(MODELS.removed.lastDraw);
-    const { objections, reviews } = MODELS.haikuSince;
-    expect(removed).toContain(
-      `Haiku alone has objected in ${String(objections)} of ${String(reviews)} reviews (${pct(objections, reviews)})`,
-    );
-    const builders = line(main, 'builders');
-    for (const b of MODELS.builders) {
-      expect(builders).toContain(`${pct(b.firstPass, 1)} of ${b.model}'s ${String(b.jobs)}`);
-    }
+    expect(removed).toMatch(/Sonnet rarely objected and Haiku far more often/);
+    expect(line(main, 'builders')).toMatch(/Opus and Fable pass their first verification/);
     expect(main.querySelector('[data-line="builders"] strong')).toHaveTextContent(
-      'No change made.',
+      'No clear winner yet, so both stay in the pool.',
     );
+    // No dates in the comparison's own text.
+    for (const name of ['removed', 'builders']) {
+      expect(line(main, name)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    }
     // The removal and the builders are reference figures too: inside the region.
     for (const name of ['removed', 'builders']) {
       expect(reference).toContainElement(main.querySelector<HTMLElement>(`[data-line="${name}"]`));
@@ -1883,9 +1779,7 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     );
     // The A/B steps are in docs/tour.md's Walkthrough, not on the slide: one line says the rule.
     expect(main.querySelector('ol')).toBeNull();
-    const excerpt = reference.querySelector('blockquote');
-    for (const command of MODELS.commands) expect(excerpt).toHaveTextContent(command);
-    expect(reference).toHaveTextContent('Source: docs/tour.md');
+    expect(reference.querySelector('blockquote')).toBeNull();
     // No table of model names.
     expect(within(main).queryByRole('table')).toBeNull();
   });
@@ -1940,7 +1834,7 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
   });
 
   it('shows no number in a region labelled This installation, and every reference figure with its date, on an empty installation (AC7)', async () => {
-    serve({ '/api/metrics': {}, '/api/agents': {} });
+    serve({});
     const main = await mount();
     for (const id of BOUNDARY_IDS) {
       await go(main, id);
@@ -1964,7 +1858,7 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     await go(main, 'delivery-data');
     const reference = within(main).getByRole('region', { name: 'Reference installation' });
     expect(reference).toHaveTextContent(`snapshot taken ${MODELS.takenAt}`);
-    expect(reference).toContainElement(within(main).getByRole('img'));
+    for (const img of within(main).getAllByRole('img')) expect(reference).toContainElement(img);
   });
 
   it('keeps the model block and docs/tour.md the same sitting (AC9)', () => {

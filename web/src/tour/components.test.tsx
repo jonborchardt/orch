@@ -7,13 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { theme } from '../theme.ts';
 import { Diagram, minDrawnWidth } from './diagram.tsx';
-import { EvidenceExcerpt } from './EvidenceExcerpt.tsx';
-import { MetricTile, MIN_SAMPLE } from './MetricTile.tsx';
+import { MetricTile } from './MetricTile.tsx';
 import { RateChart, MIN_REVIEWS, rateText } from './RateChart.tsx';
 import { REFERENCE } from './reference.ts';
 import { TREATMENTS, Treatment, type TreatmentKind } from './semantics.tsx';
 import { Slide } from './Slide.tsx';
-import { SourceNote } from './SourceNote.tsx';
 
 afterEach(() => {
   cleanup();
@@ -68,154 +66,26 @@ describe('Slide (ticket 0390 AC9)', () => {
   });
 });
 
-describe('MetricTile (ticket 0390 AC9, AC13)', () => {
-  const tile = (props: Partial<Parameters<typeof MetricTile>[0]> = {}) =>
-    show(
-      <MetricTile
-        label="Merged unattended"
-        value={235}
-        denominator={279}
-        population="Finished controller-run jobs"
-        period="Whole record"
-        definition="Jobs the controller merged with no person."
-        {...props}
-      />,
-    );
-
-  it('shows the value, denominator, population, period, and a visible definition line with no button', () => {
-    tile();
-    const box = one('[data-metric="Merged unattended"]');
-    expect(within(box).getByRole('heading', { level: 4 })).toHaveTextContent('Merged unattended');
-    expect(box).toHaveTextContent('235 of 279 (84%)');
-    expect(box).toHaveTextContent('Population: Finished controller-run jobs');
-    expect(box).toHaveTextContent('Window: Whole record');
-    expect(
-      screen.getByText('Definition: Jobs the controller merged with no person.'),
-    ).toBeVisible();
-    expect(within(box).queryByRole('button')).toBeNull();
-    expect(box.querySelector('[aria-expanded]')).toBeNull();
-  });
-
-  it.each([
-    [
-      'under the minimum sample',
-      { value: 3, denominator: 4 },
-      'Not enough data yet (4 of 5 needed)',
-    ],
-    [
-      'a count under the minimum',
-      { value: 4, denominator: undefined },
-      'Not enough data yet (4 of 5 needed)',
-    ],
-    ['a missing value', { value: undefined }, 'Not recorded'],
-    ['a null value', { value: null }, 'Not recorded'],
-    ['a missing denominator', { denominator: null }, 'Not recorded'],
-  ])('shows the unavailable treatment and no number for %s', (_, props, text) => {
-    tile(props);
-    const box = one('[data-metric="Merged unattended"]');
-    expect(box.querySelector('[data-treatment="unavailable"]')).toHaveTextContent(text);
-    // No figure: the only digits are the minimum and the sample it names.
-    const figure = box.textContent.replace(text, '');
-    expect(figure).not.toMatch(/\d/);
-  });
-
-  it('rounds the share down, so one short of all never reads 100%', () => {
-    tile({ value: 298, denominator: 299 });
-    expect(one('[data-metric="Merged unattended"]')).toHaveTextContent('298 of 299 (99%)');
-  });
-
-  it('shows a count with no denominator at the minimum', () => {
-    tile({ value: MIN_SAMPLE, denominator: undefined });
-    const box = one('[data-metric="Merged unattended"]');
-    expect(box.querySelector('[data-treatment]')).toBeNull();
-    expect(box).toHaveTextContent(/^Merged unattended5Population/);
-  });
-
-  it('compact: the figure first, then a short label and its period, with no heading or other line (ticket 0392)', () => {
-    show(<MetricTile compact label="merged unattended" value={235} denominator={279} />);
+describe('MetricTile (tickets 0390, 0392)', () => {
+  it('shows the figure first, then a short label and its period, with no heading or control', () => {
+    show(<MetricTile label="merged unattended" value={235} denominator={279} />);
     const box = one('[data-metric="merged unattended"]');
     expect(box).toHaveTextContent(/^235 of 279 \(84%\)merged unattended$/);
     expect(within(box).queryByRole('heading')).toBeNull();
+    expect(within(box).queryByRole('button')).toBeNull();
     cleanup();
-    show(<MetricTile compact label="tree matches" value={75} denominator={75} period="since X" />);
+    show(<MetricTile label="tree matches" value={75} denominator={75} period="since X" />);
     expect(one('[data-metric="tree matches"]')).toHaveTextContent(
       /^75 of 75 \(100%\)tree matchessince X$/,
     );
-  });
-
-  it.each([
-    ['a missing value', { value: undefined }, 'Not recorded'],
-    ['a missing denominator', { value: 3, denominator: null }, 'Not recorded'],
-    [
-      'under the minimum sample',
-      { value: 0, denominator: 0 },
-      'Not enough data yet (0 of 5 needed)',
-    ],
-  ])('compact: shows the unavailable treatment and no number for %s', (_, props, text) => {
-    show(<MetricTile compact label="live" {...props} />);
-    const box = one('[data-metric="live"]');
-    expect(box.querySelector('[data-treatment="unavailable"]')).toHaveTextContent(text);
-    expect(box.textContent.replace(text, '')).not.toMatch(/\d/);
-  });
-
-  it('shows a given figure in place of the count, which is then only its sample (ticket 0392)', () => {
-    show(<MetricTile compact label="time" value={7} figure="Median 1h 30m" />);
-    expect(one('[data-metric="time"]')).toHaveTextContent(/^Median 1h 30mtime$/);
     cleanup();
-    show(<MetricTile compact label="time" value={4} figure="Median 1h 30m" />);
-    expect(one('[data-metric="time"]')).toHaveTextContent(
-      /^Not enough data yet \(4 of 5 needed\)time$/,
-    );
-  });
-});
-
-describe('EvidenceExcerpt (ticket 0390 AC10)', () => {
-  it('shows its excerpt through Markdown on the slide, its source, and its dashboard link, with no button', () => {
-    show(
-      <EvidenceExcerpt
-        excerpt={'- one item\n\n```\na command\n```'}
-        source="docs/tour.md"
-        target="#/runs"
-      />,
-    );
-    // Markdown: a list item and a code block, never the raw syntax, visible without a control.
-    expect(screen.getByText('one item')).toBeVisible();
-    expect(one('pre')).toHaveTextContent('a command');
-    // A long command wraps rather than scrolling sideways.
-    expect(getComputedStyle(one('pre')).whiteSpace).toBe('pre-wrap');
-    expect(document.body).not.toHaveTextContent('```');
-    expect(screen.getByText('Source: docs/tour.md')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Open in dashboard' })).toHaveAttribute(
-      'href',
-      '#/runs',
-    );
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    show(<MetricTile label="tickets" value={1234} />);
+    expect(one('[data-metric="tickets"]')).toHaveTextContent(/^1,234tickets$/);
   });
 
-  it('links a job target through jobHref, and shows no link without a target', () => {
-    show(
-      <EvidenceExcerpt
-        excerpt="text"
-        source="s"
-        target={{ job: 'job-0000000a', tab: 'Reviews' }}
-      />,
-    );
-    expect(screen.getByRole('link', { name: 'Open in dashboard' })).toHaveAttribute(
-      'href',
-      '#/jobs/job-0000000a/reviews',
-    );
-    cleanup();
-    show(<EvidenceExcerpt excerpt="text" source="s" />);
-    expect(screen.getByText('text')).toBeVisible();
-    expect(screen.queryByRole('link')).toBeNull();
-  });
-});
-
-describe('SourceNote (ticket 0390 AC9)', () => {
-  it('renders its text as a source', () => {
-    show(<SourceNote>orch metrics --json</SourceNote>);
-    expect(screen.getByText('Source: orch metrics --json')).toBeInTheDocument();
+  it('rounds the share down, so one short of all never reads 100%', () => {
+    show(<MetricTile label="merges" value={298} denominator={299} />);
+    expect(one('[data-metric="merges"]')).toHaveTextContent('298 of 299 (99%)');
   });
 });
 

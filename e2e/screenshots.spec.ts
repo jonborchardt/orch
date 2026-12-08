@@ -121,34 +121,6 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('navigation', { name: 'Tour slides' })).toBeVisible();
       await shot('tour-presentation');
       await main.getByRole('button', { name: 'Exit presentation' }).click();
-      // delivery-data scrolled to the Reference installation's on-slide evidence excerpt.
-      await page.goto('/#/tour/delivery-data');
-      const excerpt = main.getByText('Source: docs/tour.md');
-      await excerpt.scrollIntoViewIfNeeded();
-      await expect(excerpt).toBeInViewport();
-      await page.screenshot({
-        path: join(dir, `tour-evidence-excerpt-${scheme}-${String(width)}.png`),
-        animations: 'disabled',
-      });
-    });
-
-    test(`screenshots: ${scheme} at ${String(width)}px, the Tour on an empty installation`, async ({
-      page,
-    }) => {
-      mkdirSync(dir, { recursive: true });
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.setViewportSize({ width, height: 900 });
-      // Every live read answers empty, as on a fresh installation.
-      await page.route('**/api/metrics**', (route) => route.fulfill({ json: {} }));
-      const live = page.getByRole('region', { name: 'This installation' });
-      // Already operating (ticket 0392): three unavailable values.
-      await page.goto('/#/tour/already-operating');
-      await expect(live.getByText('Not recorded')).toHaveCount(3);
-      await page.screenshot({
-        path: join(dir, `tour-already-operating-empty-${scheme}-${String(width)}.png`),
-        fullPage: true,
-        animations: 'disabled',
-      });
     });
   }
 }
@@ -205,11 +177,6 @@ for (const [width, height, ids] of [
         `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
       );
       await page.evaluate(UNFOCUS);
-      if (id === 'already-operating') {
-        await expect(
-          main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),
-        ).toHaveCount(3);
-      }
       await page.screenshot({
         path: join(dir, `tour-${id}-light-${String(width)}x${String(height)}.png`),
         fullPage: true,
