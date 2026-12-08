@@ -170,6 +170,21 @@ export function parseTestSummary(log: string): TestCounts | null {
 }
 
 /**
+ * How many lines of `log` match `pattern` (a policy's `successPattern` or `skipPattern`, already
+ * validated), after the same cleaning `parseTestSummary` does. Each line is matched on its own.
+ */
+// ponytail: Node's regex engine backtracks, so a catastrophic pattern can stall orch itself; the
+// ceiling is the pattern length cap, per-line matching, the output cap, and the trust already given
+// to the policy's commands. Use a linear engine if an untrusted policy ever reaches here.
+export function countMatchingLines(log: string, pattern: string): number {
+  const re = new RegExp(pattern, 'u');
+  return stripVTControlCharacters(log.replace(/\r\n/g, '\n'))
+    .replace(CONTROL, '')
+    .split('\n')
+    .filter((line) => re.test(line)).length;
+}
+
+/**
  * `file` under `cwd`, as a worktree-root-relative POSIX path; null when it is absolute or leaves
  * the worktree, which the caller must treat as "changed" (when unsure, no flag).
  */
