@@ -740,10 +740,16 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
       for (const cell of row) expect(cell.trim()).not.toBe('');
     });
     expect(rows.at(-1)?.[0]).toBe('orch');
-    // Where docs/landscape.md is silent, the cell says so.
-    expect(
-      rows.flat().filter((c) => c === 'not covered by the 2026-12-06 reading').length,
-    ).toBeGreaterThan(0);
+    // Where docs/landscape.md is silent, the cell says so: the four specification-framework
+    // cells, for which no product is named (ticket 0401 AC4, AC7).
+    const silent = (row: string[]) =>
+      row.filter((c) => c === 'not covered by the 2026-12-07 reading').length;
+    expect(rows.map(silent)).toEqual([0, 0, 0, 0, 0, 4, 0, 0, 0]);
+    expect(rows[5]?.slice(4, 8).map((c) => c.startsWith('not covered'))).toEqual(
+      Array(4).fill(true),
+    );
+    // The worktree row's new cells name the one product they were read from.
+    expect(rows[2]?.slice(5, 8).every((c) => c.startsWith('AO: '))).toBe(true);
     const text = section.textContent;
     expect(text).toContain(
       'did not invent ticket queues, autonomous agents, review, verification or auto-merge',
@@ -752,6 +758,7 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     // The source note names every model with its example, label and date.
     expect(note).toContain('docs/landscape.md');
     expect(note).toContain('2026-12-06');
+    expect(note).toContain('Operating-model cells, 2026-12-07');
     for (const model of models) expect(note).toMatch(labelled(model));
     for (const model of [
       'Autonomous task-to-PR agents',
@@ -761,7 +768,19 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     ]) {
       expect(note).toMatch(new RegExp(`${model}: [^.]*claimed, 2026-11-24`));
     }
-    expect(note).toMatch(/attestation projects were not re-read on 2026-12-06/);
+    // The rows ticket 0401 read again name their products, label and date.
+    for (const [model, read] of [
+      ['Autonomous task-to-PR agents', 'Cursor cloud agents, documented, 2026-12-07'],
+      ['Worktree and agent-session managers', 'AO only, demonstrated, 2026-12-07'],
+      ['Dependency-aware work trackers', 'supervision demonstrated, 2026-12-07'],
+      ['Review and attestation systems', 'reviewer automation, documented, 2026-12-07'],
+      ['Merge and integration automation', 'Mergify, documented, 2026-12-07'],
+    ]) {
+      expect(note).toMatch(new RegExp(`${model}: [^.]*${escape(read ?? '-')}`));
+    }
+    expect(note).not.toContain('not re-read');
+    expect(note).toContain('could not be identified on 2026-12-07 and were not read');
+    expect(note).toContain('"not covered by the 2026-12-07 reading" has no statement in');
   });
 
   it('compares the orchestration systems in one matrix and one item per tool, each in the source note (AC3, AC5)', async () => {
