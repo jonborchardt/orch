@@ -21,6 +21,7 @@ import {
   integrateFirstAdvice,
   normalisePath,
   parseFailures,
+  countMatchingLines,
   parseTestSummary,
   passedOnRerun,
   shareFlakes,
@@ -385,19 +386,28 @@ export function runCheck(
   // Scrubbed before the cap, so a truncation cannot split a secret (best effort, ticket 0038).
   const out = cap(scrub(r.stdout));
   const errOut = cap(scrub(r.stderr));
+  // Both streams as saved: many non-Vitest runners print their summary on stderr.
+  const both = `${out.text}\n${errOut.text}`;
+  const missing =
+    spec.successPattern !== undefined && countMatchingLines(both, spec.successPattern) === 0;
   const status: CheckResult['status'] = r.timedOut
     ? 'timed-out'
     : r.error !== undefined
       ? 'error'
-      : r.status === 0
-        ? 'passed'
-        : 'failed';
+      : r.status !== 0
+        ? 'failed'
+        : missing
+          ? 'pattern-missing'
+          : 'passed';
   const text = [
     `# orch verify: ${spec.id}`,
     `command: ${JSON.stringify([spec.command, ...spec.args])}`,
     `cwd: ${cwd ?? spec.cwd}`,
     `status: ${status}  exit: ${String(r.status)}  signal: ${String(r.signal ?? null)}  duration: ${String(durationMs)}ms`,
     r.error ? `error: ${r.error}` : '',
+    status === 'pattern-missing'
+      ? `pattern-missing: no output line matched successPattern ${JSON.stringify(spec.successPattern)}`
+      : '',
     r.cleanup ? `descendants: ${describeCleanup(r.cleanup)}` : '',
     '',
     '--- stdout ---',
@@ -410,10 +420,13 @@ export function runCheck(
   writeFileSync(logFile, scrub(text));
   // The log's stdout section as saved: the log itself always ends with the stderr section.
   const counts = parseTestSummary(out.text);
+  const skipped =
+    counts?.skipped ??
+    (spec.skipPattern === undefined ? null : countMatchingLines(both, spec.skipPattern));
   return {
     testsPassed: counts?.passed ?? null,
     testsFailed: counts?.failed ?? null,
-    testsSkipped: counts?.skipped ?? null,
+    testsSkipped: skipped,
     status,
     startedAt,
     completedAt: now(),

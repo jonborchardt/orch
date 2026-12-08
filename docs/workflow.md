@@ -1403,6 +1403,21 @@ array; `cwd` is relative to the worktree and must resolve inside it (links out a
 the first failed required one. Nothing from job titles, descriptions, issues, or the dashboard is
 ever executed.
 
+**Patterns.** For a runner whose summary orch does not read (anything but Vitest and Playwright), a
+check may also carry `successPattern` and `skipPattern`, each a JavaScript regular expression
+source of at most 200 characters on one line, compiled with the `u` flag only (case-sensitive, no
+other flags). Each is matched line by line against the check's stdout and stderr as saved
+(scrubbed, capped, CRLF normalised, escape and control sequences removed). A check that exits 0
+with no line matching `successPattern` records `pattern-missing` and counts as failed; a non-zero
+exit, a timeout, or a spawn error keeps its own status. When no Vitest or Playwright summary was
+parsed, the number of lines matching `skipPattern` becomes the check's skipped count, so a rise
+against the base run is listed like any other (passed and failed stay unknown); a parsed summary
+always wins. Both keys are part of the policy and its fingerprint, and a malformed pattern makes
+the policy invalid. A success line lost to output truncation fails closed, and a pattern aimed at
+secret-looking text never matches its redaction. Example:
+`{ "id": "test", "command": "pytest", "successPattern": "^=+ .*passed", "skipPattern": "SKIPPED" }`.
+Decision [2026-12-07-check-success-and-skip-patterns](decisions/2026-12-07-check-success-and-skip-patterns.md).
+
 **Trusted baseline.** The effective policy is the `factory.json` at the merge base of the job
 branch and its base branch: code the job did not write. A job editing its own `factory.json`
 changes nothing by itself; `orch verify` keeps running the baseline, the plan reports

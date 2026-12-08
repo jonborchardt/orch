@@ -27,7 +27,14 @@ export interface VerificationCheckSpec {
   cwd: string;
   required: boolean;
   timeoutMs: number;
+  /** Regex source (`u` flag): an exit 0 without a matching output line is `pattern-missing`. */
+  successPattern?: string | undefined;
+  /** Regex source (`u` flag): matching output lines are the skipped count when no summary parsed. */
+  skipPattern?: string | undefined;
 }
+
+/** Longest `successPattern` or `skipPattern` source accepted (a ReDoS ceiling, with per-line matching). */
+const MAX_PATTERN_LENGTH = 200;
 
 /**
  * Which run is the authoritative test gate: `local` (the default) runs the full policy locally
@@ -58,7 +65,8 @@ export function authorityOf(policy: VerificationPolicy): Authority {
 
 export type PolicySource = 'baseline' | 'authorized';
 export type RunStatus = 'running' | 'passed' | 'failed' | 'interrupted';
-export type CheckStatus = 'pending' | 'passed' | 'failed' | 'timed-out' | 'error';
+export type CheckStatus =
+  'pending' | 'passed' | 'failed' | 'timed-out' | 'error' | 'pattern-missing';
 export type IntegrationStatus = 'started' | 'up-to-date' | 'merged' | 'conflict' | 'interrupted';
 
 function fail(msg: string): never {
@@ -136,6 +144,7 @@ export function formatPolicy(policy: VerificationPolicy): string {
     ...(c.cwd === '.' ? {} : { cwd: c.cwd }),
     ...(c.required ? {} : { required: false }),
     ...(c.timeoutMs === DEFAULT_TIMEOUT_MS ? {} : { timeoutMs: c.timeoutMs }),
+    ...patterns(c),
   }));
   const ci = authorityOf(policy) === 'ci' ? { authority: 'ci' } : {};
   const r = policy.regression;
@@ -169,7 +178,16 @@ function parseCheck(item: unknown, where: string): VerificationCheckSpec {
     fail(`${where} must be an object`);
   }
   const o = item as Record<string, unknown>;
-  const allowed = new Set(['id', 'command', 'args', 'cwd', 'required', 'timeoutMs']);
+  const allowed = new Set([
+    'id',
+    'command',
+    'args',
+    'cwd',
+    'required',
+    'timeoutMs',
+    'successPattern',
+    'skipPattern',
+  ]);
   for (const key of Object.keys(o)) if (!allowed.has(key)) fail(`${where}: unknown key "${key}"`);
   const id = o['id'];
   if (typeof id !== 'string' || !CHECK_ID.test(id)) {
@@ -199,6 +217,8 @@ function parseCheck(item: unknown, where: string): VerificationCheckSpec {
   ) {
     fail(`${where}.timeoutMs must be an integer between 1000 and ${String(MAX_TIMEOUT_MS)}`);
   }
+  const successPattern = parsePattern(o['successPattern'], `${where}.successPattern`);
+  const skipPattern = parsePattern(o['skipPattern'], `${where}.skipPattern`);
   return {
     id,
     command,
@@ -210,6 +230,32 @@ function parseCheck(item: unknown, where: string): VerificationCheckSpec {
         .replace(/^\.\/+/, '') || '.',
     required,
     timeoutMs,
+    ...patterns({ successPattern, skipPattern }),
+  };
+}
+
+function parsePattern(p: unknown, where: string): string | undefined {
+  if (p === undefined) return undefined;
+  if (typeof p !== 'string' || p === '' || /[\r\n\0]/.test(p) || p.length > MAX_PATTERN_LENGTH) {
+    fail(
+      `${where} must be a non-empty single-line string of at most ${String(MAX_PATTERN_LENGTH)} characters`,
+    );
+  }
+  try {
+    new RegExp(p, 'u');
+  } catch (err) {
+    fail(`${where} is not a valid regular expression: ${(err as Error).message}`);
+  }
+  return p;
+}
+
+/** A check's patterns, each only when set, so a policy without them keeps its exact shape. */
+function patterns(
+  c: Pick<VerificationCheckSpec, 'successPattern' | 'skipPattern'>,
+): Pick<VerificationCheckSpec, 'successPattern' | 'skipPattern'> {
+  return {
+    ...(c.skipPattern === undefined ? {} : { skipPattern: c.skipPattern }),
+    ...(c.successPattern === undefined ? {} : { successPattern: c.successPattern }),
   };
 }
 
@@ -225,6 +271,7 @@ export function canonicalPolicy(policy: VerificationPolicy): string {
     cwd: c.cwd,
     id: c.id,
     required: c.required,
+    ...patterns(c),
     timeoutMs: c.timeoutMs,
   }));
   const ci = authorityOf(policy) === 'ci';
