@@ -11,6 +11,11 @@ export function git(cwd: string, ...args: string[]): string {
   return r.stdout.trim();
 }
 
+/** An error's text on one line without a final period, so a caller can put it inside a sentence. */
+export function sentencePart(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').replace(/\.$/, '');
+}
+
 export function tryGit(cwd: string, ...args: string[]): string | undefined {
   try {
     return git(cwd, ...args);

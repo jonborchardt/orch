@@ -348,6 +348,8 @@ export interface CreateTicketInput extends TicketFields {
   run?: number | undefined;
   /** A question's brief, written with the ticket; refused for any other type. */
   brief?: BriefInput | undefined;
+  /** The pushed seed branch and commit (`adoptTicket` in ops/tickets.ts, its only writer). */
+  seed?: { branch: string; sha: string } | undefined;
 }
 
 export function createTicket(store: Store, input: CreateTicketInput): LinkedTicket {
@@ -378,6 +380,8 @@ function insertTicket(tx: Db, input: CreateTicketInput, ts: string): LinkedTicke
       classified: (input.classified ?? 'auto') as Classified,
       body: input.body ?? '',
       ...input.origin,
+      seedBranch: input.seed?.branch ?? null,
+      seedSha: input.seed?.sha ?? null,
       createdAt: ts,
       updatedAt: ts,
     })
@@ -404,6 +408,7 @@ function insertTicket(tx: Db, input: CreateTicketInput, ts: string): LinkedTicke
         ...input.origin,
         ...(input.filing ? { filing: input.filing } : {}),
         ...(input.run !== undefined ? { run: input.run } : {}),
+        ...(input.seed ? { seed: input.seed } : {}),
       },
     },
     input.actor ?? null,

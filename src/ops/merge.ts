@@ -64,7 +64,8 @@ import {
   verifiedMergeCommits,
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
-import type { MergeSource, TicketMergeOutcome } from '../storage/tickets.ts';
+import { deleteRemoteBranch } from '../git/seed.ts';
+import { getTicket, type MergeSource, type TicketMergeOutcome } from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { inferCauses } from './causes.ts';
@@ -494,8 +495,30 @@ function cleanUp(store: Store, job: Job, token: string): string {
 }
 
 /**
+ * When this merge completed a seeded ticket (`orch ticket adopt`), delete its seed branch on
+ * origin, once and best effort: a failure is recorded as `seed.kept` and never fails the merge.
+ * One sentence (with a leading space); empty when the ticket has no seed or was not closed now,
+ * so a dropped, duplicate, or still open ticket keeps its branch.
+ */
+function dropSeed(
+  store: Store,
+  job: Job,
+  token: string,
+  ticket: TicketMergeOutcome | null,
+): string {
+  if (!ticket?.completed || !ticket.changed) return '';
+  const branch = getTicket(store.db, ticket.id).seedBranch;
+  if (!branch) return '';
+  const why = deleteRemoteBranch(ghCwd(job), branch);
+  if (why === null) return ` Deleted the seed branch ${branch}.`;
+  recordEvent(store, job.id, { token }, 'seed.kept', { branch, reason: why });
+  return ` Kept the seed branch ${branch}: ${why.replace(/\.$/, '')}.`;
+}
+
+/**
  * Record a merge GitHub confirmed (`recordMerge`) and do what follows a first record: the receipt,
- * and for a verified merge the inferred causes and the worktree's removal.
+ * the seed branch's removal when it completed a seeded ticket, and for a verified merge the
+ * inferred causes and the worktree's removal.
  */
 function recordConfirmed(
   store: Store,
@@ -516,8 +539,9 @@ function recordConfirmed(
   );
   if (recorded) tryReceipt(store, job, auth.token, source ?? 'merge');
   if (recorded && merge.verified) inferCauses(store, job, merge, auth.token); // best effort
+  const seed = dropSeed(store, job, auth.token, ticket);
   const after = merge.verified ? cleanUp(store, job, auth.token) : '';
-  return merged(job, pr, merge, outcome, ticket, receiptNote(store, job.id) + after);
+  return merged(job, pr, merge, outcome, ticket, receiptNote(store, job.id) + seed + after);
 }
 
 /**

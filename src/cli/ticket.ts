@@ -17,6 +17,7 @@ import {
   addTicket,
   addTicketArea,
   addTicketAsset,
+  adoptTicket,
   causeList,
   eventLine,
   jobsOfTicket,
@@ -75,6 +76,7 @@ export interface TicketOptions {
   'from-job'?: string;
   role?: string;
   origin?: string;
+  yes?: boolean;
 }
 
 export const TICKET_HELP = `Usage: orch ticket <command> [options]
@@ -98,6 +100,19 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               and P2 (filing says why). A question takes its brief with it:
                               --asks <t> and the other flags of brief below (but --type and --of,
                               which here are the ticket's); they are refused for another type
+  adopt <title> [--type <t>] [--area <a>] [--priority <p>] [--effort <d>] [--classified auto|user]
+      [--depends-on <ids>] [--related <ids>] --body-file <file|-> [--yes]
+                              Hand the changes in the cwd's checkout to orch as a ticket that
+                              carries them. Without --yes it prints the files it would commit
+                              and the seed branch name, and changes nothing. With --yes it
+                              commits everything not ignored (tracked and untracked) onto a new
+                              branch orch/seed/<YYYYMMDD-HHMMSS>-<slug>, pushes it to origin,
+                              files the ticket with that seed, and switches back; a job for
+                              the ticket starts its branch at the seed. Refused (exit 1,
+                              nothing changed) outside a checkout with an origin, on a detached
+                              HEAD, during a merge, rebase, or cherry-pick, or with nothing to
+                              seed. If the push fails it stays on the seed branch, files no
+                              ticket, and says how to undo. Never forces; --body works too
   list [filters]              Every ticket, by id
   order [filters]             Proposed order of the open tickets: dependencies first, then
                               ranked tickets by rank (a dependency takes its dependents' rank),
@@ -243,6 +258,29 @@ export function runTicket(
         },
         process.cwd(),
       );
+    case 'adopt': {
+      const title = need(rest.join(' ') || o.title, '<title>', TICKET_HELP);
+      if (fieldFlags.body === undefined) {
+        throw new UsageError('orch ticket adopt needs the ticket body: --body-file <file|->');
+      }
+      if (o.repo !== undefined) {
+        throw new UsageError(
+          'orch ticket adopt works on the checkout containing the cwd: no --repo.',
+        );
+      }
+      return adoptTicket(
+        store,
+        {
+          ...fieldFlags,
+          title,
+          dependsOn: o['depends-on'],
+          related: o.related,
+          actor,
+          yes: o.yes,
+        },
+        process.cwd(),
+      );
+    }
     case 'list':
     case 'order':
     case 'ready':

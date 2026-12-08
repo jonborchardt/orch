@@ -7,11 +7,13 @@ import { resolve, sep } from 'node:path';
 
 import { MergeConflictError, ValidationError } from '../core/errors.ts';
 import { canonicalPath, jobWorktreeDir } from '../core/paths.ts';
+import { ticketKey } from '../core/tickets.ts';
 import { approvalEvidence, TERMINAL_STATUSES } from '../core/workflow.ts';
-import { baseRef, refExists, remoteExists } from '../git/repo.ts';
+import { baseRef, fetchBase, refExists, remoteExists } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
 import {
   addWorktree,
+  containsRef,
   inspectWorktree,
   mergeConflicts,
   mergeEdits,
@@ -35,6 +37,7 @@ import {
   transitionJob,
 } from '../storage/jobs.ts';
 import type { Integration, Job } from '../storage/schema.ts';
+import { getTicket } from '../storage/tickets.ts';
 import { finishIntegration, listIntegrations, startIntegration } from '../storage/verification.ts';
 import { jobCheckout } from './repo.ts';
 import { requireClean, worktreeOf } from './tree.ts';
@@ -115,7 +118,9 @@ export function createWorktree(
     }
     return { job, worktree: existing, created: false };
   }
-  const from = addWorktree(root, path, branch, job.baseBranch, relandStart(store, job, root));
+  // A branch kept from an earlier attempt is checked out as it is; a new one needs its start.
+  const start = refExists(root, `refs/heads/${branch}`) ? undefined : startPoint(store, job, root);
+  const from = { ...addWorktree(root, path, branch, job.baseBranch, start?.at), ...start?.named };
   try {
     job = setWorktree(store, id, {
       ...auth,
@@ -138,17 +143,43 @@ export function createWorktree(
 }
 
 /**
- * A re-land job's new branch starts at its single predecessor's branch head (local, else origin),
- * so the reviewed commits are its ancestors and merging the base meets the real conflict.
- * Undefined (start from the base) for any other job or when that branch is not found.
+ * Where a job's new branch starts when not at the base; one rule for both cases.
+ * A re-land job starts at its single predecessor's branch head (local, else origin), so the
+ * reviewed commits are its ancestors and merging the base meets the real conflict. Otherwise a
+ * job on a seeded ticket (`orch ticket adopt`) starts at the recorded seed commit, fetched from
+ * origin: a seed that cannot be found is a ValidationError, never a start from the base
+ * (decision 2026-12-08-adopt-seeds-a-ticket). Undefined (the base) for any other job.
  */
-function relandStart(store: Store, job: Job, root: string): string | undefined {
+function startPoint(
+  store: Store,
+  job: Job,
+  root: string,
+): { at: string; named?: { ref: string } } | undefined {
   const preds = predecessorsOf(store.db, job.id);
   const branch = preds.length === 1 ? preds[0]?.branch : null;
-  if (!branch) return undefined;
-  if (refExists(root, `refs/heads/${branch}`)) return branch;
-  if (refExists(root, `refs/remotes/origin/${branch}`)) return `origin/${branch}`;
-  return undefined;
+  if (branch) {
+    if (refExists(root, `refs/heads/${branch}`)) return { at: branch };
+    if (refExists(root, `refs/remotes/origin/${branch}`)) return { at: `origin/${branch}` };
+  }
+  const ticket = job.ticketId === null ? null : getTicket(store.db, job.ticketId);
+  if (!ticket?.seedBranch || !ticket.seedSha) return undefined;
+  const seed = ticket.seedBranch;
+  const ref = `origin/${seed}`;
+  const fetchError = fetchBase(root, seed);
+  if (fetchError !== null || !refExists(root, `refs/remotes/${ref}`)) {
+    throw new ValidationError(
+      `Ticket ${ticketKey(ticket.id)} starts from the seed branch ${seed}, which was not found on ` +
+        `origin${fetchError === null ? '' : ` (${fetchError})`}. The job never starts from ` +
+        `${job.baseBranch} instead; restore the branch (git push origin <commit>:refs/heads/${seed}).`,
+    );
+  }
+  if (!containsRef(root, ticket.seedSha, ref)) {
+    throw new ValidationError(
+      `Ticket ${ticketKey(ticket.id)} starts from commit ${ticket.seedSha} of the seed branch ${seed}, ` +
+        `but ${ref} does not contain that commit. The job never starts from ${job.baseBranch} instead.`,
+    );
+  }
+  return { at: ticket.seedSha, named: { ref } };
 }
 
 /** Record an existing worktree directory (same repository, on a branch) as the job's. */

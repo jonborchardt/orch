@@ -243,6 +243,7 @@ export async function main(argv: string[]): Promise<number> {
         'from-job': str,
         role: str,
         origin: str,
+        yes: bool,
         // metrics
         since: str,
         until: str,
