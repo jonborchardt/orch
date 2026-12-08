@@ -213,7 +213,7 @@ note, and ranks nothing:
 
 - **`landscape`**: nine operating models against eight dimensions in one table, each model through
   its example in landscape.md; a cell that page does not state reads "not covered by the
-  2026-12-07 reading" (the four specification-framework cells, no such product being named). Then the conclusion: orch did not invent the parts, it integrates them.
+  2026-12-07 reading". Then the conclusion: orch did not invent the parts, it integrates them.
 - **`alternatives`**: landscape.md's Matrix of ten systems (Beads, Gas Town, AO, Gas City, Claude
   Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch), then one
   paragraph per system other than orch, opening with its name.

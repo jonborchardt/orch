@@ -582,10 +582,9 @@ afterwards.
 ### Operating-model cells, 2026-12-07
 
 The Tour's `landscape` slide compares operating models on eight dimensions, and the readings above
-state only some of them. This section states the 19 cells that were missing, each read on
-2026-12-07 from a product this page already names: four dimensions (expected supervision, what
-enforces progression, what counts as delivery, what evidence is kept) for five operating models,
-less the two cells the slide already had, plus supervision for Beads. Each entry carries one label
+state only some of them. This section covers the 19 cells the slide lacked, by model, each read on
+2026-12-07 from a product this page already names; the Specification frameworks paragraph gives
+the four it cannot fill. Each entry carries one label
 and its sources; line numbers refer to the page or commit as read on 2026-12-07
 ([Sources](#sources)). Nothing was installed or run. An entry describes the products named in it,
 not every tool of its kind.

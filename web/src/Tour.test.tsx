@@ -745,9 +745,7 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     const silent = (row: string[]) =>
       row.filter((c) => c === 'not covered by the 2026-12-07 reading').length;
     expect(rows.map(silent)).toEqual([0, 0, 0, 0, 0, 4, 0, 0, 0]);
-    expect(rows[5]?.slice(4, 8).map((c) => c.startsWith('not covered'))).toEqual(
-      Array(4).fill(true),
-    );
+    expect(rows[5]?.slice(4, 8).every((c) => c.startsWith('not covered'))).toBe(true);
     // The worktree row's new cells name the one product they were read from.
     expect(rows[2]?.slice(5, 8).every((c) => c.startsWith('AO: '))).toBe(true);
     const text = section.textContent;
