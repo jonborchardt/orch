@@ -894,25 +894,22 @@ test('a ?choose= link opens that choice to confirm and performs nothing until Co
   expect(await stage()).toBe('approve');
 });
 
-/**
- * The Tour's slides in order: the six of ticket 0392, the three of ticket 0394, then the four of
- * Boundaries and use (ticket 0395).
- */
+/** The Tour's twelve slides in presentation order (`REGISTRY` of `web/src/tour/slides.ts`). */
 const TOUR_SLIDES = [
   'beyond-coding',
   'what-orch-is',
-  'already-operating',
+  'using-orch',
   'how-it-works',
   'more-than-a-prompt',
   'what-it-records',
+  'already-operating',
+  'delivery-data',
+  'guarantees-end',
   'landscape',
   'alternatives',
-  'assurance-alternatives',
-  'guarantees-end',
-  'using-orch',
-  'delivery-data',
   'what-changes',
 ];
+const TOUR_GROUPS = ['Why', 'How', 'In practice', 'Where it fits', 'Wrap-up'];
 
 /** Every element of the slide ends inside the page. A drawing wider than the page scrolls inside
  * its frame (ticket 0403), so only what a frame holds is exempt: the frame itself must fit. */
@@ -973,7 +970,7 @@ for (const [width, height] of [
     for (const [i, id] of TOUR_SLIDES.entries()) {
       const section = i + 1;
       await page.goto(`/#/tour/${id}`);
-      await expect(status).toContainText(`${String(section)} of 13`);
+      await expect(status).toContainText(`${String(section)} of 12`);
       expect(
         await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
         `section ${String(section)} fits the width`,
@@ -984,15 +981,14 @@ for (const [width, height] of [
       ).toBe(true);
       // No drawing is cut off on a wide window, so none says it scrolls (ticket 0403).
       if (width >= 1280) await expect(main.locator('[data-scroll-cue]:visible')).toHaveCount(0);
-      // The system and the lifecycle (ticket 0392) and the failures of using-orch (ticket 0395):
-      // their diagrams' labels.
-      if ([2, 4, 11].includes(section)) {
+      // The system, the failures of using-orch, and the lifecycle: their diagrams' labels.
+      if ([2, 3, 4].includes(section)) {
         await checkLabels(main.getByRole('img'), 10);
       }
-      // The objection-rate chart of delivery-data: a name and a figure per bar.
-      if (section === 12) {
-        await expect(main.getByRole('img')).toHaveCount(1);
-        await checkLabels(main.getByRole('img'), 4);
+      // The two charts of delivery-data: a name and a figure per bar.
+      if (section === 8) {
+        await expect(main.getByRole('img')).toHaveCount(2);
+        for (const chart of await main.getByRole('img').all()) await checkLabels(chart, 4);
       }
     }
   });
@@ -1004,22 +1000,22 @@ test('tour: Next, Next, then Back, Forward and a reload keep the slide (AC3)', a
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 2 });
   const status = main.getByRole('status').first();
-  await expect(status).toContainText('1 of 13');
+  await expect(status).toContainText('1 of 12');
   await main.getByRole('button', { name: 'Next' }).click();
   await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
-  await expect(heading).toHaveText(/^orch is a local software factory/);
+  await expect(heading).toHaveText(/^orch is a local control plane/);
   await main.getByRole('button', { name: 'Next' }).click();
-  await expect(page).toHaveURL(/#\/tour\/already-operating$/);
-  await expect(heading).toHaveText(/^I've been using it/);
+  await expect(page).toHaveURL(/#\/tour\/using-orch$/);
+  await expect(heading).toHaveText(/^What I do to get a ticket delivered/);
   await page.goBack();
   await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
-  await expect(heading).toHaveText(/^orch is a local software factory/);
+  await expect(heading).toHaveText(/^orch is a local control plane/);
   await page.goForward();
-  await expect(page).toHaveURL(/#\/tour\/already-operating$/);
-  await expect(heading).toHaveText(/^I've been using it/);
+  await expect(page).toHaveURL(/#\/tour\/using-orch$/);
+  await expect(heading).toHaveText(/^What I do to get a ticket delivered/);
   await page.reload();
-  await expect(heading).toHaveText(/^I've been using it/);
-  await expect(status).toContainText('3 of 13');
+  await expect(heading).toHaveText(/^What I do to get a ticket delivered/);
+  await expect(status).toContainText('3 of 12');
 });
 
 /** The smallest rendered size, in pixels, of the text in the `n`th drawing of the slide. */
@@ -1038,7 +1034,7 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
   const drawn: Record<string, number> = {};
   for (const [i, id] of TOUR_SLIDES.entries()) {
     await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
     const drawings = await main.locator('svg[role="img"]:has(> title)').all();
     drawn[id] = drawings.length;
     for (const [n, drawing] of drawings.entries()) {
@@ -1070,7 +1066,7 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
     'what-orch-is': 1,
     'how-it-works': 1,
     'using-orch': 1,
-    'delivery-data': 1,
+    'delivery-data': 2,
   });
 });
 
@@ -1095,26 +1091,26 @@ test('tour at 390px: the navigator is a numbered strip above the slide that jump
   await page.goto('/#/tour/how-it-works');
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 2 });
-  await expect(main.getByRole('status').first()).toContainText('4 of 13');
+  await expect(main.getByRole('status').first()).toContainText('4 of 12');
   await expect(main.getByRole('button', { name: 'Slides' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'Previous' })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Next' })).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Tour slides' });
   await expect(nav).toBeVisible();
-  for (const group of ['Why', 'How', 'Landscape', 'Boundaries and use']) {
+  for (const group of TOUR_GROUPS) {
     await expect(nav.getByText(group, { exact: true })).toBeVisible();
   }
-  await expect(nav.getByRole('link')).toHaveCount(13);
+  await expect(nav.getByRole('link')).toHaveCount(12);
   const current = nav.locator('[aria-current="step"]');
   await expect(current).toHaveText('4');
-  await expect(current).toHaveAccessibleName(/^4\. Every step produces evidence/);
+  await expect(current).toHaveAccessibleName(/^4\. A full job moves forward/);
   // The strip sits clear of the slide's heading.
   expect(overlaps(must(await nav.boundingBox()), must(await heading.boundingBox()))).toBe(false);
   // The slide fits the width (the app bar's Sections row is wider than 390px on every section).
   expect(await page.evaluate(MAIN_FITS)).toBe(true);
   // Tab to a later slide's link, then Enter follows it.
-  const target = nav.getByRole('link', { name: /^7\. orch didn't invent queues/ });
-  await expect(target).toHaveText('7');
+  const target = nav.getByRole('link', { name: /^10\. Where different tools/ });
+  await expect(target).toHaveText('10');
   const focusedHref = () => page.evaluate("document.activeElement?.getAttribute('href') ?? null");
   await main.getByRole('button', { name: 'Previous' }).focus();
   for (let i = 0; i < 20 && (await focusedHref()) !== '#/tour/landscape'; i++) {
@@ -1123,9 +1119,9 @@ test('tour at 390px: the navigator is a numbered strip above the slide that jump
   await expect(target).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/tour\/landscape$/);
-  await expect(heading).toHaveText(/^orch didn't invent queues/);
+  await expect(heading).toHaveText(/^Where different tools/);
   await expect(nav).toBeVisible();
-  await expect(current).toHaveText('7');
+  await expect(current).toHaveText('10');
 });
 
 // The Landscape group (ticket 0394): its tables fit the slide on a projector, and reflow at 390px.
@@ -1136,19 +1132,23 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
   const fits = () => page.evaluate('document.documentElement.scrollWidth <= window.innerWidth');
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/#/tour/alternatives');
-  const matrix = main.getByRole('table', { name: 'Orchestration systems compared' });
+  const matrix = main.getByRole('table', {
+    name: 'How other tools coordinate agents and govern delivery',
+  });
   await expect(matrix).toBeVisible();
   const slide = must(await main.locator('section').boundingBox());
   const box = must(await matrix.boundingBox());
   expect(box.x + box.width).toBeLessThanOrEqual(slide.x + slide.width + 0.5);
   expect(await fits()).toBe(true);
-  // The operating models' table breaks no word across two lines: each word of each of its cells,
+  // The delivery-decision table breaks no word across two lines: each word of each of its cells,
   // in every column, is drawn in one piece (a hyphen is a place to break).
   await page.goto('/#/tour/landscape');
-  await expect(main.getByRole('table', { name: 'Operating models compared' })).toBeVisible();
+  await expect(
+    main.getByRole('table', { name: 'Where different tools put the delivery decision' }),
+  ).toBeVisible();
   const words = await page.evaluate<{ seen: number; broken: string[] }>(`(() => {
     const out = { seen: 0, broken: [] };
-    const table = document.querySelector('main table[aria-label="Operating models compared"]');
+    const table = document.querySelector('main table[aria-label="Where different tools put the delivery decision"]');
     const texts = document.createTreeWalker(table.tBodies[0], NodeFilter.SHOW_TEXT);
     for (let text = texts.nextNode(); text; text = texts.nextNode()) {
       for (const m of text.data.matchAll(/[^\\s-]+/g)) {
@@ -1161,8 +1161,8 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
     }
     return out;
   })()`);
-  // Nine rows of three cells: none passes for want of text.
-  expect(words.seen).toBeGreaterThan(80);
+  // Six rows of three cells: none passes for want of text.
+  expect(words.seen).toBeGreaterThan(50);
   expect(words.broken).toEqual([]);
   expect(await fits()).toBe(true);
   // Table text is the slides' reading size, never the dashboard's smaller table size.
@@ -1178,7 +1178,7 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
   await page.goto('/#/tour/landscape');
   await main.getByRole('button', { name: 'Present' }).click();
   await expect(page.getByRole('banner')).toHaveCount(0);
-  for (const id of ['landscape', 'alternatives', 'assurance-alternatives']) {
+  for (const id of ['landscape', 'alternatives']) {
     await page.goto(`/#/tour/${id}`);
     await expect(main.getByRole('table').first()).toBeVisible();
     await expect(page.getByRole('banner')).toHaveCount(0);
@@ -1195,8 +1195,8 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
   }
   // Stacked, the two wide tables keep their table, column-header, row and cell semantics.
   for (const [id, name, columns] of [
-    ['landscape', 'Operating models compared', 3],
-    ['alternatives', 'Orchestration systems compared', 3],
+    ['landscape', 'Where different tools put the delivery decision', 3],
+    ['alternatives', 'How other tools coordinate agents and govern delivery', 3],
   ] as const) {
     await page.goto(`/#/tour/${id}`);
     const table = main.getByRole('table', { name });
@@ -1219,10 +1219,10 @@ test('tour at 1440px: the navigator stays beside the slide', async ({ page }) =>
   const heading = page.getByRole('main').getByRole('heading', { level: 2 });
   const list = must(await nav.boundingBox());
   expect(list.x + list.width).toBeLessThanOrEqual(must(await heading.boundingBox()).x);
-  await nav.getByRole('link', { name: /^2\. orch is a local software factory/ }).click();
+  await nav.getByRole('link', { name: /^2\. orch is a local control plane/ }).click();
   await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
   await expect(nav.locator('[aria-current="step"]')).toHaveText(
-    /^2\. orch is a local software factory/,
+    /^2\. orch is a local control plane/,
   );
 });
 
@@ -1243,11 +1243,12 @@ test('tour: what-it-records shows only the pull request link where the example j
   await expect(main.getByRole('alert')).toHaveCount(0);
 });
 
-// Already operating (ticket 0392): the five reference tiles, and no live region.
-test('tour: already-operating shows five reference tiles', async ({ page }) => {
+// Already operating (ticket 0392): plain words, no tiles, and no live region.
+test('tour: already-operating says it is not a demo, with no tiles', async ({ page }) => {
   await page.goto('/#/tour/already-operating');
   const main = page.getByRole('main');
-  await expect(main.locator('[data-metric]')).toHaveCount(5);
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText('Not a demo');
+  await expect(main.locator('[data-metric]')).toHaveCount(0);
   await expect(main.getByRole('region', { name: 'This installation' })).toHaveCount(0);
   await expect(main.getByText('Reference installation')).toHaveCount(0);
 });
@@ -1268,17 +1269,17 @@ test('tour: presentation mode hides the app bar and shows the strip; Exit and Es
   await main.getByRole('button', { name: 'Next' }).click();
   await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
   await page.keyboard.press('ArrowRight');
-  await expect(page).toHaveURL(/#\/tour\/already-operating$/);
+  await expect(page).toHaveURL(/#\/tour\/using-orch$/);
   // The strip, with nothing to open, even on a wide screen.
   const nav = page.getByRole('navigation', { name: 'Tour slides' });
   await expect(nav).toBeVisible();
   await expect(main.getByRole('button', { name: 'Slides' })).toHaveCount(0);
-  await nav.getByRole('link', { name: /^11\. You write tickets and handle exceptions/ }).click();
-  await expect(heading).toHaveText(/^You write tickets and handle exceptions/);
+  await nav.getByRole('link', { name: /^9\. orch enforces the delivery process/ }).click();
+  await expect(heading).toHaveText(/^orch enforces the delivery process/);
   await expect(page.getByRole('banner')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('banner')).toBeVisible();
-  await expect(page).toHaveURL(/#\/tour\/using-orch$/);
+  await expect(page).toHaveURL(/#\/tour\/guarantees-end$/);
   await main.getByRole('button', { name: 'Present' }).click();
   await expect(page.getByRole('banner')).toHaveCount(0);
   await main.getByRole('button', { name: 'Exit presentation' }).click();
@@ -1321,7 +1322,7 @@ for (const [mode, width] of [
     }
     for (const [i, id] of TOUR_SLIDES.entries()) {
       await page.goto(`/#/tour/${id}`);
-      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
       if (mode === 'presenting') await expect(page.getByRole('banner')).toHaveCount(0);
       expect(await main.locator(EXPANDABLE).count(), id).toBe(0);
     }
@@ -1331,54 +1332,50 @@ for (const [mode, width] of [
 test('tour: Back from a link into the dashboard returns to the same slide (AC7)', async ({
   page,
 }) => {
-  await page.goto('/#/tour/what-changes');
+  await page.goto('/#/tour/using-orch');
   const main = page.getByRole('main');
-  await main.getByRole('link', { name: 'Runs', exact: true }).click();
-  await expect(page).toHaveURL(/#\/runs$/);
+  await main.getByRole('link', { name: 'Jobs', exact: true }).click();
+  await expect(page).toHaveURL(/#\/jobs$/);
   await expect(
-    page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Runs' }),
+    page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Jobs' }),
   ).toHaveAttribute('aria-current', 'page');
   await page.goBack();
-  await expect(page).toHaveURL(/#\/tour\/what-changes$/);
+  await expect(page).toHaveURL(/#\/tour\/using-orch$/);
   await expect(main.getByRole('heading', { level: 2 })).toHaveText(
-    /^As implementation gets cheaper/,
+    /^What I do to get a ticket delivered/,
   );
 });
 
-// Boundaries and use (ticket 0395): the four slides through the navigator, in order, each with
-// what it is for; the example links of using-orch are absent here (the example job is a 404).
-test('tour: the Boundaries and use slides open from the navigator', async ({ page }) => {
+// The later slides through the navigator, in order, each with what it is for; using-orch links
+// only to pages, and what-changes only to the repository.
+test('tour: the later slides open from the navigator', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/#/tour/assurance-alternatives');
+  await page.goto('/#/tour/what-it-records');
   const main = page.getByRole('main');
   const nav = page.getByRole('navigation', { name: 'Tour slides' });
   const heading = main.getByRole('heading', { level: 2 });
-  const read = page.waitForResponse((r) => r.url().endsWith('/api/jobs/job-16793858'));
   const slides: [n: number, id: string, headline: RegExp][] = [
-    [10, 'guarantees-end', /^orch enforces the process/],
-    [11, 'using-orch', /^You write tickets and handle exceptions/],
-    [12, 'delivery-data', /^Recording who did what/],
-    [13, 'what-changes', /^As implementation gets cheaper/],
+    [7, 'already-operating', /^Not a demo$/],
+    [8, 'delivery-data', /^The delivery record changed which models/],
+    [9, 'guarantees-end', /^orch enforces the delivery process/],
+    [12, 'what-changes', /^What changes when you can hand off delivery/],
   ];
   for (const [n, id, headline] of slides) {
     await nav.getByRole('link', { name: new RegExp(`^${String(n)}\\. `) }).click();
     await expect(page).toHaveURL(new RegExp(`#/tour/${id}$`));
     await expect(heading).toHaveText(headline);
-    await expect(main.getByRole('status').first()).toContainText(`${String(n)} of 13`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(n)} of 12`);
   }
   await expect(main.getByRole('region', { name: 'This installation' })).toHaveCount(0);
   await page.goto('/#/tour/delivery-data');
-  await expect(main.getByRole('region', { name: 'Reference installation' })).toBeVisible();
   await expect(main.getByRole('img', { name: /^Reviewer objection rate/ })).toBeVisible();
-  // using-orch read the example job once, when the navigator first opened it.
-  expect((await read).status()).toBe(404);
   await page.goto('/#/tour/using-orch');
-  await expect(main.locator('section a')).toHaveCount(2);
+  await expect(main.locator('section a')).toHaveCount(4);
   await page.goto('/#/tour/what-changes');
   for (const a of await main.locator('section a[target="_blank"]').all()) {
     await expect(a).toHaveAttribute('rel', 'noopener');
   }
-  await expect(main.locator('section a[target="_blank"]')).toHaveCount(2);
+  await expect(main.locator('section a[target="_blank"]')).toHaveCount(1);
 });
 
 // Ticket 0396: the Tour's heading outline. One h2 per slide, the headline, and no level skipped
@@ -1389,7 +1386,7 @@ test('tour: every slide has one h2 and skips no heading level', async ({ page })
   const main = page.getByRole('main');
   for (const [i, id] of TOUR_SLIDES.entries()) {
     await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
     const levels = await page.evaluate<number[]>(
       "[...document.querySelectorAll('main :is(h1, h2, h3, h4, h5, h6)')].map((h) => Number(h.tagName.slice(1)))",
     );
@@ -1441,7 +1438,7 @@ for (const scheme of ['light', 'dark'] as const) {
     };
     for (const [i, id] of TOUR_SLIDES.entries()) {
       await page.goto(`/#/tour/${id}`);
-      await expect(status).toContainText(`${String(i + 1)} of 13`);
+      await expect(status).toContainText(`${String(i + 1)} of 12`);
       await scan(id);
     }
     // The two other layouts, each drawn from its own markup: presenting, with the navigator as a
@@ -1451,7 +1448,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await scan('presenting');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#/tour/landscape');
-    await expect(status).toContainText('7 of 13');
+    await expect(status).toContainText('10 of 12');
     await scan('landscape at 390px');
     expect(found).toEqual([]);
   });
@@ -1496,13 +1493,13 @@ test('tour: Tab and Enter work Next, the navigator and presentation mode, and fo
   };
   await tabTo(main.getByRole('button', { name: 'Next' }));
   await page.keyboard.press('Enter');
-  await landed('what-orch-is', /^orch is a local software factory/);
+  await landed('what-orch-is', /^orch is a local control plane/);
   // The navigator beside the slide: its links are before the heading in the Tab order.
   await tabTo(nav.getByRole('link', { name: /^5\. Agents make judgments/ }), 'Shift+Tab');
   await page.keyboard.press('Enter');
   await landed('more-than-a-prompt', /^Agents make judgments/);
   await page.keyboard.press('ArrowRight');
-  await landed('what-it-records', /^Every change leaves a record/);
+  await landed('what-it-records', /^You can trace a merged change/);
   // Presenting: the same three ways, with the navigator as the strip above the slide.
   await tabTo(main.getByRole('button', { name: 'Present' }), 'Shift+Tab');
   await page.keyboard.press('Enter');
@@ -1510,12 +1507,15 @@ test('tour: Tab and Enter work Next, the navigator and presentation mode, and fo
   await expect(main.getByRole('button', { name: 'Exit presentation' })).toBeFocused();
   await tabTo(main.getByRole('button', { name: 'Next' }), 'Shift+Tab');
   await page.keyboard.press('Enter');
-  await landed('landscape', /^orch didn't invent queues/);
-  await tabTo(nav.getByRole('link', { name: /^10\. orch enforces the process/ }), 'Shift+Tab');
+  await landed('already-operating', /^Not a demo$/);
+  await tabTo(
+    nav.getByRole('link', { name: /^9\. orch enforces the delivery process/ }),
+    'Shift+Tab',
+  );
   await page.keyboard.press('Enter');
-  await landed('guarantees-end', /^orch enforces the process/);
+  await landed('guarantees-end', /^orch enforces the delivery process/);
   await page.keyboard.press('ArrowLeft');
-  await landed('assurance-alternatives', /^Auto-merge isn't the differentiator/);
+  await landed('delivery-data', /^The delivery record changed which models/);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('banner')).toBeVisible();
 });
@@ -1543,11 +1543,11 @@ test('tour: walking every slide and following every link issues only GET request
   let external = 0;
   for (const [i, id] of TOUR_SLIDES.entries()) {
     await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
     // The slide's links once the read of the example job has answered: ten example links and the pull request's.
     if (id === 'what-it-records') await expect(main.locator('section a')).toHaveCount(11);
-    // Six links into the dashboard's sections.
-    if (id === 'using-orch') await expect(main.locator('section a')).toHaveCount(6);
+    // Four links to pages of the dashboard: Tickets, Jobs, Tickets, Home.
+    if (id === 'using-orch') await expect(main.locator('section a')).toHaveCount(4);
     const hrefs = await page.evaluate<string[]>(
       "[...new Set([...document.querySelectorAll('main section a')].map((a) => a.getAttribute('href') ?? ''))]",
     );
@@ -1568,14 +1568,15 @@ test('tour: walking every slide and following every link issues only GET request
       followed.push(href);
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`#/tour/${id}$`));
-      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
+      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
     }
   }
   // The walk left the Tour and came back: the links were followed, not only counted.
-  // At least 15 distinct same-origin links across the 13 slides.
-  expect(followed.length).toBeGreaterThanOrEqual(15);
-  // The three links out: the pull request, the repository and docs/landscape.md.
-  expect(external).toBe(3);
+  // At least 14 distinct same-origin links across the 12 slides.
+  expect(followed.length).toBeGreaterThanOrEqual(14);
+  // The links out: the pull request, docs/landscape.md under both Landscape slides, and the
+  // repository.
+  expect(external).toBe(4);
   expect(requests).toContain('GET /api/jobs/job-16793858');
   expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
 });

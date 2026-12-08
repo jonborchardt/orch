@@ -1,7 +1,7 @@
 /**
- * The Why group (ticket 0392): what changes when delivery is delegated, what orch is, and what it
- * has already delivered. `already-operating` shows the reference snapshot's figures under the
- * author's first-person headline.
+ * The slides of this module (ticket 0392): what changes when delivery is handed off, what orch is,
+ * and what it has already delivered; `REGISTRY` in `slides.ts` places and groups them.
+ * `already-operating` states the author's own figures in plain words.
  */
 import { Box, Typography } from '@mui/material';
 
@@ -20,59 +20,43 @@ import {
   said,
   type BoxSpec,
 } from './diagram.tsx';
-import { MetricTile } from './MetricTile.tsx';
-import { REFERENCE } from './reference.ts';
 import { Treatment, type TreatmentKind } from './semantics.tsx';
 import type { TourSlide } from './slides.ts';
 
 // --- Beyond coding ---
 
-/** Three operating models: the steps in order, the last one in bold, and where attention goes. */
-const MODELS: { name: string; steps: string[]; attention: string }[] = [
+/** Three operating models: what you hand off, and what you still do. */
+const HANDOFFS: { name: string; handOff: string; still: string }[] = [
   {
     name: 'AI-assisted coding',
-    steps: [
-      'A person directs',
-      'the agent writes',
-      'the person checks and iterates',
-      'the person delivers',
-    ],
-    attention: 'all of it',
+    handOff: 'Parts of implementation',
+    still: 'Guide the session, check the changes, and deliver them',
   },
   {
-    name: 'Autonomous coding agent',
-    steps: [
-      'A person assigns a task',
-      'the agent implements',
-      'a PR or automated delivery follows',
-      'assurance depends on the surrounding process',
-    ],
-    attention: 'every PR, to read it or to trust it',
+    name: 'Task-to-PR agent',
+    handOff: 'Implementation and PR creation',
+    still: 'Set the rules for review, verification, and merge',
   },
   {
     name: 'orch',
-    steps: [
-      'A person provides a backlog',
-      'the factory specifies, builds, challenges, verifies, reviews and integrates',
-      'the person handles exceptions',
-    ],
-    attention: 'exceptions only',
+    handOff: 'Running the delivery workflow from backlog through verified merge',
+    still: 'Define the work, set repository policy, and handle decisions that need you',
   },
 ];
 
-function Models() {
+function Handoffs() {
   return (
-    <Columns count={MODELS.length}>
-      {MODELS.map((m) => (
+    <Columns count={HANDOFFS.length}>
+      {HANDOFFS.map((m) => (
         <Panel key={m.name}>
-          <Typography variant="h5" component="h3" gutterBottom>
+          <Typography variant="h6" component="h3" gutterBottom>
             {m.name}
           </Typography>
-          <Typography variant="h6" component="p" data-model={m.name}>
-            {m.steps.slice(0, -1).join(', then ')}, then <strong>{m.steps.at(-1)}</strong>.
+          <Typography data-model={m.name}>
+            You hand off: <strong>{m.handOff}</strong>.
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 1 }}>
-            Human attention: {m.attention}.
+            You still: {m.still}.
           </Typography>
         </Panel>
       ))}
@@ -82,185 +66,142 @@ function Models() {
 
 // --- What orch is ---
 
-/** A box of the system drawing, by name. Local boxes sit inside the boundary. */
+const LOCAL = 'Local: your machine';
+const EXTERNAL = 'Outside your machine: Anthropic and GitHub';
+
+/** A box of the system drawing, by name: local boxes above the boundary, external below. */
 const SYSTEM = {
-  exceptions: {
-    x: 8,
-    y: 30,
+  tickets: {
+    x: 15,
+    y: 40,
     w: 230,
-    h: 56,
+    h: 60,
+    icon: 'inbox',
+    title: 'Tickets and policy',
+    lines: ['written by a person'],
+  },
+  control: {
+    x: 285,
+    y: 40,
+    w: 250,
+    h: 60,
+    icon: 'lock',
+    title: 'Local orch controller',
+    lines: ['gates, verification, record'],
+    treatment: 'codeGate',
+  },
+  worktree: { x: 575, y: 40, w: 210, h: 60, icon: 'branch', title: 'Isolated Git worktree' },
+  person: {
+    x: 15,
+    y: 135,
+    w: 150,
+    h: 50,
     icon: 'person',
-    title: 'Exception handling',
-    lines: ['a person decides'],
+    title: 'Human decision',
     dashed: true,
     treatment: 'humanDecision',
   },
-  intent: {
-    x: 270,
-    y: 30,
-    w: 260,
-    h: 56,
-    icon: 'inbox',
-    title: 'Intent and backlog',
-    lines: ['a person: tickets and policy'],
-  },
-  worktrees: {
-    x: 545,
-    y: 30,
-    w: 250,
-    h: 56,
-    icon: 'branch',
-    title: 'Git worktrees',
-    lines: ['one isolated branch per job'],
-  },
-  control: {
-    x: 270,
-    y: 135,
-    w: 260,
-    h: 80,
-    icon: 'lock',
-    title: 'orch control plane',
-    lines: ['queue, gates, verification,', 'merge rule, record, dashboard'],
-    treatment: 'codeGate',
-  },
-  checks: {
-    x: 545,
-    y: 255,
-    w: 250,
-    h: 70,
-    icon: 'check',
-    title: 'Verification and GitHub CI',
-    lines: ["orch's run is local; CI is external"],
+  github: {
+    x: 40,
+    y: 250,
+    w: 340,
+    h: 60,
+    icon: 'merge',
+    title: 'GitHub PR, CI, and merge',
+    lines: ['External: GitHub'],
   },
   claude: {
-    x: 8,
-    y: 340,
-    w: 230,
-    h: 56,
+    x: 400,
+    y: 250,
+    w: 340,
+    h: 60,
     icon: 'sparkle',
-    title: 'Claude Code execution',
+    title: 'Claude Code',
     lines: ['External: Anthropic'],
     treatment: 'agentJudgment',
   },
-  merge: {
-    x: 300,
-    y: 340,
-    w: 260,
-    h: 56,
-    icon: 'merge',
-    title: 'Verified merge and evidence',
-    lines: ['External: GitHub'],
-  },
 } satisfies Record<string, BoxSpec>;
 
-/** The y of the boundary: local above it, external below; the checks box sits across it. */
-const EDGE = 290;
-const LOCAL = 'Local: your machine';
-const EXTERNAL = ['Outside your machine:', 'Anthropic and GitHub'];
-
 type Part = keyof typeof SYSTEM;
-/** The labelled arrows: who acts on what, the label as drawn, and where it is drawn. */
+/** The arrows: who acts on what, the label as drawn, and where it is drawn. */
 const ARROWS: {
   from: Part;
   to: Part;
   label: string[];
   points: [number, number][];
-  at: [number, number];
+  /** Where the label is drawn; none for an arrow too short to carry one. */
+  at?: [number, number];
   anchor?: 'middle' | 'end';
-  feedback?: 'rework' | 'person';
+  /** The way out to a person: dashed. */
+  person?: boolean;
 }[] = [
   {
-    from: 'intent',
+    from: 'tickets',
     to: 'control',
-    label: ['tickets and decisions'],
+    label: [],
     points: [
-      [400, 86],
-      [400, 135],
+      [245, 70],
+      [285, 70],
     ],
-    at: [408, 110],
+  },
+  {
+    from: 'control',
+    to: 'worktree',
+    label: ['one per job'],
+    points: [
+      [535, 70],
+      [575, 70],
+    ],
+    at: [555, 28],
+    anchor: 'middle',
+  },
+  {
+    from: 'control',
+    to: 'person',
+    label: ['budget spent or', 'a decision needed'],
+    points: [
+      [285, 92],
+      [265, 92],
+      [265, 160],
+      [165, 160],
+    ],
+    at: [90, 108],
+    anchor: 'middle',
+    person: true,
+  },
+  {
+    from: 'control',
+    to: 'github',
+    label: ['opens the PR,', 'reads CI,', 'merges'],
+    points: [
+      [300, 100],
+      [300, 250],
+    ],
+    at: [308, 125],
   },
   {
     from: 'control',
     to: 'claude',
-    label: ['launches one session per job'],
-    points: [
-      [270, 165],
-      [60, 165],
-      [60, 340],
+    label: [
+      'launches a session per job',
+      'and per rework; state changes',
+      'only through orch commands',
     ],
-    at: [165, 153],
-    anchor: 'middle',
+    points: [
+      [460, 100],
+      [460, 250],
+    ],
+    at: [468, 125],
   },
   {
     from: 'claude',
-    to: 'control',
-    label: ['every state', 'change is an', 'orch command'],
+    to: 'worktree',
+    label: ['works in it'],
     points: [
-      [180, 340],
-      [180, 195],
-      [270, 195],
+      [700, 250],
+      [700, 100],
     ],
-    at: [120, 228],
-    anchor: 'middle',
-  },
-  {
-    from: 'control',
-    to: 'worktrees',
-    label: ['creates one', 'per job'],
-    points: [
-      [530, 160],
-      [670, 160],
-      [670, 86],
-    ],
-    at: [678, 115],
-  },
-  {
-    from: 'control',
-    to: 'checks',
-    label: ['runs the checks,', 'reads CI'],
-    points: [
-      [530, 195],
-      [670, 195],
-      [670, 255],
-    ],
-    at: [678, 217],
-  },
-  {
-    from: 'control',
-    to: 'merge',
-    label: ['read verdict for the exact head;', 'merge that head'],
-    points: [
-      [400, 215],
-      [400, 340],
-    ],
-    at: [408, 234],
-  },
-  {
-    from: 'control',
-    to: 'claude',
-    label: ['rework'],
-    points: [
-      [285, 215],
-      [285, 368],
-      [238, 368],
-    ],
-    at: [277, 268],
-    anchor: 'end',
-    feedback: 'rework',
-  },
-  {
-    from: 'control',
-    to: 'exceptions',
-    label: ['budget spent or a decision needed'],
-    points: [
-      [285, 135],
-      [285, 106],
-      [123, 106],
-      [123, 90],
-    ],
-    at: [277, 120],
-    anchor: 'end',
-    feedback: 'person',
+    at: [708, 140],
   },
 ];
 
@@ -268,34 +209,26 @@ function System() {
   const boxes = Object.values(SYSTEM);
   return (
     <Diagram
-      name="orch's control plane, what it coordinates, and what leaves the machine"
+      name="The local orch controller, the worker it calls, and what leaves the machine"
       desc={
-        `${boxes.map((b) => `${b.title} (${b.lines.join(' ')})`).join('; ')}. ` +
-        `${ARROWS.map((a) => `${SYSTEM[a.from].title} to ${SYSTEM[a.to].title}: ${a.label.join(' ')}`).join('; ')}. ` +
-        `A boundary separates the two sides. ${LOCAL}: ` +
-        'exception handling, intent and backlog, Git worktrees, the control plane, and the ' +
-        `verification run. ${EXTERNAL.join(' ')}: Claude Code execution, GitHub CI, and the ` +
-        'verified merge.'
+        `${boxes.map(said).join('; ')}. ` +
+        `${ARROWS.map((a) => `${SYSTEM[a.from].title} to ${SYSTEM[a.to].title}${a.label.length > 0 ? `: ${a.label.join(' ')}` : ''}`).join('; ')}. ` +
+        `A boundary separates the two sides. ${LOCAL}: tickets and policy, the controller, the ` +
+        `worktrees, and the human decision. ${EXTERNAL}: Claude Code and GitHub.`
       }
-      height={400}
+      height={350}
     >
-      {/* The boundary: dotted, open where the checks box sits across it. */}
-      <path
-        d={`M ${String(SYSTEM.checks.x)} ${String(EDGE)} H 2 V 2 H 798 V ${String(EDGE)} H ${String(SYSTEM.checks.x + SYSTEM.checks.w)}`}
-        fill="none"
-        stroke="currentColor"
-        strokeDasharray="2 4"
-      />
+      <path d="M 2 2 H 798 V 205 H 2 Z" fill="none" stroke="currentColor" strokeDasharray="2 4" />
       <Label x={10} y={15} lines={[LOCAL]} />
-      <Label x={580} y={360} lines={EXTERNAL} />
+      <Label x={10} y={335} lines={[EXTERNAL]} />
       {ARROWS.map((a) => (
-        <g key={a.label.join(' ')}>
+        <g key={`${a.from}-${a.to}`}>
           <Flow
             points={a.points}
-            dashed={a.feedback === 'person'}
-            tone={a.feedback && (a.feedback === 'rework' ? 'error' : 'warning')}
+            dashed={a.person === true}
+            tone={a.person === true ? 'warning' : undefined}
           />
-          <Label x={a.at[0]} y={a.at[1]} lines={a.label} anchor={a.anchor ?? 'start'} />
+          {a.at && <Label x={a.at[0]} y={a.at[1]} lines={a.label} anchor={a.anchor ?? 'start'} />}
         </g>
       ))}
       {boxes.map((b) => (
@@ -358,34 +291,20 @@ function Decides() {
 
 // --- Already operating ---
 
+/** The record said plainly. The figures are the author's, typed here, not read from a snapshot. */
 function Operating() {
   return (
     <>
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(5, 1fr)' },
-          gap: 2,
-          my: 2,
-        }}
-      >
-        {REFERENCE.figures.map((f) => (
-          <MetricTile
-            key={f.label}
-            label={f.short}
-            value={f.value}
-            denominator={'denominator' in f ? f.denominator : undefined}
-            period={'since' in f ? `since ${f.since}` : undefined}
-          />
-        ))}
-      </Box>
       <Lead>
-        Unattended means merged at the verified commit with no escalation, no stop and no action by
-        anyone. Writing the tickets is not counted.
+        Real work on my own repositories, start to finish. Most tickets went from ticket to merge
+        without me touching them: merged at the verified commit, with no escalation, no stop and no
+        action by anyone.
       </Lead>
-      <Typography color="text.secondary" data-line="as-of">
-        Snapshot as of {REFERENCE.takenAt}.
-      </Typography>
+      <Panel>
+        <Typography variant="h5" component="p">
+          340 real tickets across 5 repositories in the last month, 85% unattended.
+        </Typography>
+      </Panel>
     </>
   );
 }
@@ -393,50 +312,42 @@ function Operating() {
 export const WHY: TourSlide[] = [
   {
     id: 'beyond-coding',
-    title: 'Writing code is no longer the bottleneck. Getting it delivered safely is.',
+    title: 'Writing code got faster. Getting it safely merged still takes work.',
     takeaway:
-      'The goal is more delivery capacity without a matching rise in the human effort to ' +
-      'supervise, inspect and coordinate.',
+      'The goal is to deliver more changes without spending proportionally more time ' +
+      'supervising, inspecting, and coordinating the work.',
     body: (
       <>
-        <Models />
-        <Typography variant="h5" component="h3" sx={{ mt: 3, mb: 1 }}>
-          What this Tour will show
+        <Handoffs />
+        <Typography sx={{ my: 2, maxWidth: measure }}>
+          This tour follows a change through orch, shows the evidence it leaves behind, and explains
+          what its checks can guarantee.
         </Typography>
-        <Points>
-          <Point icon="arrow">How orch delivers a change.</Point>
-          <Point icon="lock">What it enforces, and what it has already delivered.</Point>
-          <Point icon="scale">
-            How it differs from systems you already know, and where its guarantees end.
-          </Point>
-        </Points>
       </>
     ),
   },
   {
     id: 'what-orch-is',
-    title:
-      'orch is a local software factory: a control plane that turns a ticket backlog into ' +
-      'verified, merged changes.',
+    title: 'orch is a local control plane for software delivery',
     takeaway:
-      'It works through tickets, coordinates Claude Code agents, enforces a delivery workflow, ' +
-      'and delivers through GitHub, including the merge and closing the ticket where merging is ' +
-      'enabled for the repository.',
+      'You give orch a backlog of tickets and a repository policy. It picks eligible work, ' +
+      'coordinates Claude Code in an isolated Git worktree, and checks the evidence required to ' +
+      'advance. Where automatic merging is enabled, orch can merge the verified change through ' +
+      'GitHub and close the ticket.',
     body: (
       <>
         <System />
         <Decides />
         <Typography sx={{ my: 2, maxWidth: measure }} data-line="boundary">
-          The orchestration and the record stay on your machine. The code goes to Anthropic through
-          Claude Code, and the PR to GitHub. orch has no hosted service and no telemetry.
+          The controller and its records stay on your machine. Claude Code sends code to Anthropic,
+          and GitHub handles PRs and CI. orch has no hosted service or telemetry.
         </Typography>
       </>
     ),
   },
   {
     id: 'already-operating',
-    title:
-      "I've been using it on my own projects for about a month, including to build orch itself.",
+    title: 'Not a demo',
     body: <Operating />,
   },
 ];

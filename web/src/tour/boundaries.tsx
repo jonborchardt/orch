@@ -1,17 +1,14 @@
 /**
- * The Boundaries and use group (ticket 0395): where orch's guarantees end, what a person does day
- * to day, what the recorded draws let you learn about models, and what changes for an engineering
- * leader. Every figure is the reference installation's, from `MODELS` and `REFERENCE`, labelled
- * with its date; nothing here reads this installation but `useExampleJob`, which decides whether
- * the "example" links into the author's own jobs are shown.
+ * The slides of this module (ticket 0395): where orch's guarantees end, what a person does to get
+ * a ticket delivered, how the recorded draws changed the model pools, and what changes when
+ * delivery is handed off; `REGISTRY` in `slides.ts` places and groups them. The model figures are the reference installation's, from `MODELS`,
+ * labelled with their date; the dashboard links point at pages, never at one installation's items.
  */
-import { Box, Link, Stack, Typography } from '@mui/material';
-import { type ReactNode, useId } from 'react';
+import { Box, Link, Typography } from '@mui/material';
+import type { ReactNode } from 'react';
 
-import { jobHref } from '../tabs.ts';
 import { measure } from '../theme.ts';
 import type { IconName } from '../tourIcons.tsx';
-import { EXAMPLE_JOB, useExampleJob } from '../tourReads.tsx';
 import {
   Card,
   Columns,
@@ -26,124 +23,74 @@ import {
   said,
   type BoxSpec,
 } from './diagram.tsx';
-import { EXAMPLE } from './how.tsx';
 import { RateChart } from './RateChart.tsx';
-import { MODELS, REFERENCE } from './reference.ts';
-import { Treatment, type TreatmentKind } from './semantics.tsx';
+import { MODELS } from './reference.ts';
+import { Treatment } from './semantics.tsx';
 import type { TourSlide } from './slides.ts';
 
-/** A numbered flow of steps; a person's decision is drawn with the `humanDecision` treatment. */
-function Steps({ name, steps }: { name: string; steps: (ReactNode | { decision: string })[] }) {
-  return (
-    <Box
-      component="ol"
-      aria-label={name}
-      sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, listStyle: 'none', p: 0, my: 2 }}
-    >
-      {steps.map((step, i) => {
-        const n = String(i + 1);
-        return (
-          <Box component="li" key={n} data-step={n} sx={{ display: 'flex', alignItems: 'center' }}>
-            {step !== null && typeof step === 'object' && 'decision' in step ? (
-              <Treatment kind="humanDecision" label={`${n}. ${step.decision}`} />
-            ) : (
-              <Typography
-                component="span"
-                sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: 1.5, py: 0.5 }}
-              >
-                {n}. {step}
-              </Typography>
-            )}
-          </Box>
-        );
-      })}
-    </Box>
-  );
-}
-
 /** A heading of the slide's prose, under the headline. */
-function Heading({ id, children }: { id?: string; children: ReactNode }) {
+function Heading({ children }: { children: ReactNode }) {
   return (
-    <Typography id={id} variant="h5" component="h3" sx={{ mt: 3, mb: 1 }}>
+    <Typography variant="h5" component="h3" sx={{ mt: 3, mb: 1 }}>
       {children}
     </Typography>
   );
 }
 
-// --- Where guarantees end ---
-
-const GUARANTEES: {
-  who: string;
-  kind: TreatmentKind;
-  items: [text: ReactNode, icon: IconName][];
-}[] = [
-  {
-    who: 'Enforced by orch',
-    kind: 'codeGate',
-    items: [
-      ['legal progression', 'arrow'],
-      ['required registered evidence', 'receipt'],
-      ['verification validity', 'check'],
-      ['recorded review and approval conditions', 'magnifier'],
-      ['delivery eligibility', 'pullRequest'],
-      ["exact-head merges on orch's merge path", 'merge'],
-      ['a recorded merge confirmation and tree comparison', 'commit'],
-    ],
-  },
-  {
-    who: 'Depends on the environment',
-    kind: 'inferred',
-    items: [
-      ['test-suite quality and coverage', 'terminal'],
-      ['GitHub configuration and required checks', 'sliders'],
-      ['branch protection', 'shield'],
-      ['external service availability', 'cloud'],
-      ["the local machine's integrity", 'laptop'],
-      ["the repository's verification policy", 'doc'],
-    ],
-  },
-  {
-    who: 'Not guaranteed',
-    kind: 'blocking',
-    items: [
-      ['absence of defects', 'target'],
-      ['every agent judgment or review being right', 'sparkle'],
-      ['full filesystem confinement', 'layers'],
-      ['cryptographic audit integrity', 'lock'],
-      ['hidden model reasoning', 'question'],
-      ['full preservation of superseded artifacts', 'database'],
-      ['preventing actions outside orch, such as a person merging directly on GitHub', 'person'],
-      [
-        <>
-          preventing every merge race without GitHub&apos;s up-to-date rule (<code>detected</code>{' '}
-          against <code>prevented</code>)
-        </>,
-        'parallel',
-      ],
-    ],
-  },
-];
-
-function Guarantees() {
+/** Panels side by side, each a heading and its content. */
+function Sections({ sections }: { sections: [heading: string, content: ReactNode][] }) {
   return (
-    <Columns count={GUARANTEES.length}>
-      {GUARANTEES.map((g) => (
-        <Box key={g.who} component="section" aria-label={g.who}>
-          <Box sx={{ mb: 1 }}>
-            <Treatment kind={g.kind} label={g.who} />
-          </Box>
-          <Points dense>
-            {g.items.map(([text, icon]) => (
-              <Point key={icon} icon={icon}>
-                {text}
-              </Point>
-            ))}
-          </Points>
-        </Box>
+    <Columns count={sections.length}>
+      {sections.map(([heading, content]) => (
+        <Panel key={heading}>
+          <Typography variant="h6" component="h3" gutterBottom>
+            {heading}
+          </Typography>
+          {content}
+        </Panel>
       ))}
     </Columns>
   );
 }
+
+// --- Where guarantees end ---
+
+const GUARANTEES: { who: string; items: [text: string, icon: IconName][] }[] = [
+  {
+    who: 'Before merge',
+    items: [
+      [
+        'orch checks that the required verification, review and approval evidence applies to the PR commit it is about to merge',
+        'receipt',
+      ],
+      ['GitHub branch protection can require an up-to-date branch and additional checks', 'shield'],
+    ],
+  },
+  {
+    who: 'After merge',
+    items: [
+      ['orch records the merge outcome', 'merge'],
+      [
+        'it compares the merged tree with the verified tree, and detects a mismatch after merge',
+        'commit',
+      ],
+      [
+        'a merge queue checks integration earlier: it tests the change with the latest base before the merge lands',
+        'parallel',
+      ],
+    ],
+  },
+  {
+    who: 'What you still own',
+    items: [
+      ['test coverage', 'terminal'],
+      ['repository policy', 'doc'],
+      ['GitHub configuration', 'sliders'],
+      ['a deleted test: a full job flags it for reviewers and can still proceed', 'target'],
+      ["a direct merge on GitHub, which follows GitHub's configured rules", 'person'],
+    ],
+  },
+];
 
 // --- Using orch ---
 
@@ -258,78 +205,82 @@ function Failures() {
   );
 }
 
-const PANELS: {
-  name: string;
-  where: string;
-  links: [text: string, href: string, example: boolean][];
-}[] = [
+/** Where each part of a delivered ticket is, with a link to the page that lists it. */
+const WALK: { name: string; text: string; links: [text: string, href: string][] }[] = [
   {
-    name: 'Ready backlog',
-    where: 'Tickets page: ordered by dependencies, rank and priority',
-    links: [['Tickets', '#/tickets', false]],
+    name: 'Ticket and acceptance criteria',
+    text: 'Tickets page: the ticket as written, its acceptance criteria, and the job that delivered it.',
+    links: [['Tickets', '#/tickets']],
   },
   {
-    name: 'Current job progress',
-    where: 'Jobs page: stage timeline, live session',
-    links: [['Jobs', '#/jobs', false]],
-  },
-  {
-    name: 'Review / verification artifact',
-    where: 'Reviews and Verification tabs on a job',
-    links: [
-      ['example: verification', jobHref(EXAMPLE_JOB, 'Verification'), true],
-      ['example: findings', jobHref(EXAMPLE_JOB, 'Findings'), true],
-    ],
+    name: 'Job verification and review',
+    text: "A job's Verification and Findings tabs: each check orch ran at which commit, and every reviewer's findings by round.",
+    links: [['Jobs', '#/jobs']],
   },
   {
     name: 'Merge receipt',
-    where: 'The ticket page and the PR body',
-    links: [['example: a merged ticket', EXAMPLE.ticket, true]],
-  },
-  {
-    name: 'Escalation brief',
-    where: 'The reason, plus one-click answers that are existing operations',
-    links: [['example: a decision', jobHref(EXAMPLE.decided, 'Events'), true]],
+    text: 'The ticket page and the PR body: the verified commit, the merge commit, and whether the merged tree matched.',
+    links: [['Tickets', '#/tickets']],
   },
 ];
 
 function Using() {
-  // The example links point at the author's own jobs: shown only where this installation has them.
-  const here = useExampleJob();
   return (
     <>
-      <Steps
-        name="What a person does"
-        steps={[
-          'Define intended work',
-          'File tickets with acceptance criteria',
-          <code key="start">orch start</code>,
-          'Watch if you like',
-          { decision: 'Resolve exceptions' },
-          'Inspect delivered changes and their evidence',
+      <Sections
+        sections={[
+          [
+            '1. File the ticket.',
+            <Typography key="file">
+              Write the intended change and how I&apos;ll know it&apos;s done.
+            </Typography>,
+          ],
+          [
+            '2. Run orch start.',
+            <Typography key="start">
+              <code>orch start</code> picks eligible work and runs the configured workflow.
+            </Typography>,
+          ],
+          [
+            '3. Inspect the result.',
+            <Typography key="inspect">
+              Open the merged PR and see which commit was checked, what ran, and how the merge
+              turned out.
+            </Typography>,
+          ],
         ]}
       />
-      <Columns count={PANELS.length}>
-        {PANELS.map((p) => (
+      <Columns count={WALK.length}>
+        {WALK.map((p) => (
           <Panel key={p.name}>
             <Typography variant="h6" component="h3">
               {p.name}
             </Typography>
-            <Typography>{p.where}</Typography>
-            {p.links
-              .filter(([, , example]) => here || !example)
-              .map(([text, href]) => (
-                <Link key={href} href={href} sx={{ display: 'block', mt: 1 }}>
-                  {text}
-                </Link>
-              ))}
+            <Typography>{p.text}</Typography>
+            {p.links.map(([text, href]) => (
+              <Link key={href} href={href} sx={{ display: 'block', mt: 1 }}>
+                {text}
+              </Link>
+            ))}
           </Panel>
         ))}
       </Columns>
-      <Typography sx={{ my: 2, maxWidth: measure }} data-line="stops">
-        Not every stop is a real decision. orch still hits preventable operational stops, and most
-        past stops haven&apos;t been attributed to a cause yet.
+      <Heading>When a job stops</Heading>
+      <Typography sx={{ maxWidth: measure }} data-line="stops">
+        orch shows why it stopped and which actions are available. Some stops require a judgment.
+        Others are operational interruptions that still need work to make them recoverable.
       </Typography>
+      <Box sx={{ border: 1, borderColor: 'warning.main', borderRadius: 1, p: 2, my: 2 }}>
+        <Treatment kind="humanDecision" label="Escalation brief" />
+        <Typography sx={{ mt: 1, maxWidth: measure }}>
+          The reason the job stopped, plus one-click answers that are existing operations: retry the
+          stage, resume at another, or close or split the ticket. Waiting stops are listed on the
+          Home page.
+        </Typography>
+        <Link href="#/" sx={{ display: 'block', mt: 1 }}>
+          Home page
+        </Link>
+      </Box>
       <Failures />
     </>
   );
@@ -338,69 +289,54 @@ function Using() {
 // --- Delivery data ---
 
 const [SONNET, HAIKU] = MODELS.reviewers;
-const [OPUS, FABLE] = MODELS.builders;
 /** `MODELS.roles` as the slide says them. */
 const ROLES = 'Code-quality, UI design, UX and accessibility';
+/** Reviewers in the order the slide compares them: the higher objection rate first. */
+const REVIEWERS = [HAIKU, SONNET];
 
 function DeliveryData() {
-  const id = useId();
   return (
     <>
-      <Typography sx={{ my: 2, maxWidth: measure }} data-line="compared">
-        What can be compared, per role and model: objection rates, blocking findings, revisions,
-        finding dispositions, review duration, delivery time, rework, corrective tickets and
-        interventions.
+      <Heading>Reviewer objection rate</Heading>
+      <Typography sx={{ maxWidth: measure }}>
+        {ROLES} review, while both models were in the pool. Objections out of reviews.
       </Typography>
-      <Box
-        component="section"
-        aria-labelledby={id}
-        data-reference
-        sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2, my: 2 }}
-      >
-        <Typography id={id} variant="h6" component="h3">
-          Reference installation
-        </Typography>
-        <Typography color="text.secondary">
-          Not this installation: the author&apos;s own, in a snapshot taken {MODELS.takenAt}.
-        </Typography>
-        <Heading>Reviewer objection rate, both models in the pool</Heading>
-        <Typography sx={{ maxWidth: measure }}>
-          {ROLES} reviews, while both models were in the pool. Objections out of reviews.
-        </Typography>
-        <RateChart
-          name="Reviewer objection rate, both models in the pool"
-          context={`Roles: ${ROLES}. Objections of reviews (percent)`}
-          noun="reviews"
-          rows={MODELS.reviewers.map((r) => ({ label: r.model, n: r.objections, of: r.reviews }))}
-        />
-        <Typography sx={{ my: 1, maxWidth: measure }} data-line="removed">
-          In these roles {SONNET.model} rarely objected and {HAIKU.model} far more often, so a
-          person took {SONNET.model} out of those pools.
-        </Typography>
-        <Heading>Builder first-pass verification</Heading>
-        <Typography sx={{ maxWidth: measure }}>
-          Builder jobs whose first verification run passed, out of jobs with a finished run.
-        </Typography>
-        <RateChart
-          name="Builder first-pass verification"
-          context="Builder jobs with a finished verification run whose first run passed (percent)"
-          noun="jobs"
-          rows={MODELS.builders.map((b) => ({ label: b.model, n: b.passed, of: b.verified }))}
-        />
-        <Typography sx={{ my: 1, maxWidth: measure }} data-line="builders">
-          As builders, {OPUS.model} and {FABLE.model} pass their first verification about equally
-          often. <strong>No clear winner yet, so both stay in the pool.</strong>
-        </Typography>
-      </Box>
-      <Typography sx={{ my: 2, maxWidth: measure }} data-line="limits">
-        This is evidence, not proof. An objection rate doesn&apos;t show which reviewer is right,
-        only that Sonnet passed nearly everything. orch never changes its own models: it draws and
-        records, and a person decides.
+      <RateChart
+        name="Reviewer objection rate"
+        context={`Roles: ${ROLES}. Objections of reviews (percent)`}
+        noun="reviews"
+        rows={REVIEWERS.map((r) => ({ label: r.model, n: r.objections, of: r.reviews }))}
+      />
+      <Typography sx={{ my: 1, maxWidth: measure }} data-line="removed">
+        The gap led me to remove {SONNET.model} from these reviewer pools. Objection rate measures
+        how often reviewers raised issues. To judge review quality, I&apos;d look at which findings
+        held up.
       </Typography>
-      <Typography sx={{ maxWidth: measure }} data-line="ab">
-        Trying a new model is an A/B test on real work: add it to a role&apos;s pool, and the Agents
-        page flags a difference only in reviewer objection rates (at least 20 reviews each, |z| ≥
-        1.96); builder outcomes are shown side by side.
+      <Heading>Builder first-pass verification</Heading>
+      <RateChart
+        name="Builder first-pass verification"
+        context="Builder jobs with a finished verification run whose first run passed (percent)"
+        noun="jobs"
+        rows={MODELS.builders.map((b) => ({ label: b.model, n: b.passed, of: b.verified }))}
+      />
+      <Typography sx={{ my: 1, maxWidth: measure }} data-line="builders">
+        Both passed first verification at about the same rate, so I kept both in the pool.
+      </Typography>
+      <Heading>The pools I use now, and keep iterating</Heading>
+      <Typography sx={{ maxWidth: measure }}>
+        Each role draws from its pool. Adding a model to a pool is an experiment on real work; I
+        take it out again when the record shows it doesn&apos;t help.
+      </Typography>
+      <Columns count={4}>
+        {MODELS.pools.map(([role, pool]) => (
+          <Typography key={role}>
+            <strong>{role}</strong>: {pool}
+          </Typography>
+        ))}
+      </Columns>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }} data-line="source">
+        Source: my orch installation, snapshot {MODELS.takenAt}. Model pool changes are made by a
+        person. <Link href="#/agents">Agents page</Link>
       </Typography>
     </>
   );
@@ -408,73 +344,38 @@ function DeliveryData() {
 
 // --- What changes ---
 
-const IMPLICATIONS: [text: string, icon: IconName][] = [
-  ['Coding capacity and delivery capacity are different things.', 'scale'],
-  ['Work done without continuous supervision needs explicit mechanisms for confidence.', 'lock'],
-  ['Agent judgment is useful without being the sole authority.', 'sparkle'],
-  ['Traceability lets you learn which models, workflows and assurance mechanisms help.', 'receipt'],
-  [
-    'Human attention can go to intent, architecture, exceptions and ambiguous trade-offs.',
-    'person',
-  ],
-];
-
-/** Verified tickets delivered: the first reference figure. */
-const DELIVERED = REFERENCE.figures[0]?.value ?? 0;
-
-const EXPLORE: [text: string, href: string][] = [
-  ['Jobs', '#/jobs'],
-  ['Runs', '#/runs'],
-  ['Agents', '#/agents'],
-  ['Repository and docs on GitHub', 'https://github.com/jonborchardt/orch'],
-  ['Landscape analysis', 'https://github.com/jonborchardt/orch/blob/main/docs/landscape.md'],
-];
+const REPO_URL = 'https://github.com/jonborchardt/orch';
 
 function WhatChanges() {
   return (
     <>
-      <Points>
-        {IMPLICATIONS.map(([text, icon]) => (
-          <Point key={icon} icon={icon}>
-            {text}
-          </Point>
-        ))}
-      </Points>
-      <Heading>Where orch is today</Heading>
-      <Points dense>
-        <Point icon="bars">
-          Substantial real delivery history: {DELIVERED.toLocaleString()} tickets delivered by a
-          verified merge over its whole record (reference installation, snapshot {REFERENCE.takenAt}
-          ).
-        </Point>
-        <Point icon="layers">An implemented control plane.</Point>
-        <Point icon="shield">Explicit assurance mechanisms.</Point>
-        <Point icon="bell">Ongoing work to reduce unnecessary interruptions.</Point>
-        <Point icon="people">Broader repository and developer adoption still to be shown.</Point>
-      </Points>
       <Lead>
-        <strong>Autonomous delivery does not have to mean unaccountable delivery.</strong>
+        As implementation gets cheaper, verification, coordination, and integration take up more of
+        the work. orch gives those steps explicit rules and leaves a record of what happened.
       </Lead>
-      <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-        <Typography component="span">Explore:</Typography>
-        {EXPLORE.map(([text, href]) =>
-          href.startsWith('#') ? (
-            <Link key={href} href={href}>
-              {text}
-            </Link>
-          ) : (
-            <Link
-              key={href}
-              href={href}
-              target="_blank"
-              rel="noopener"
-              aria-label={`${text} (opens in a new tab)`}
-            >
-              {text}
-            </Link>
-          ),
-        )}
-      </Stack>
+      <Typography sx={{ maxWidth: measure }}>
+        Human attention can go to intent, architecture, exceptions, and ambiguous trade-offs.
+      </Typography>
+      <Heading>Where orch is today</Heading>
+      <Typography sx={{ maxWidth: measure }}>
+        I use orch on my own projects, including to build orch itself. I&apos;m still working to
+        reduce unnecessary interruptions. Broader use across repositories and developers is still to
+        be shown.
+      </Typography>
+      <Box sx={{ border: 1, borderColor: 'primary.main', borderRadius: 1, p: 2, my: 3 }}>
+        <Typography variant="subtitle1" component="p">
+          <strong>For our team:</strong> Which parts of our delivery workflow would we be
+          comfortable handing off, and what evidence would we need?
+        </Typography>
+      </Box>
+      <Link
+        href={REPO_URL}
+        target="_blank"
+        rel="noopener"
+        aria-label="Repository and docs on GitHub (opens in a new tab)"
+      >
+        Repository and docs on GitHub
+      </Link>
     </>
   );
 }
@@ -482,38 +383,45 @@ function WhatChanges() {
 export const BOUNDARIES: TourSlide[] = [
   {
     id: 'guarantees-end',
-    title: 'orch enforces the process. Correctness still rests on your tests and your environment.',
+    title: 'orch enforces the delivery process. Correctness still depends on your checks.',
     body: (
       <>
-        <Guarantees />
-        <Heading>Deliberate product boundaries</Heading>
+        <Sections
+          sections={GUARANTEES.map((g) => [
+            g.who,
+            <Points key={g.who} dense>
+              {g.items.map(([text, icon]) => (
+                <Point key={icon} icon={icon}>
+                  {text}
+                </Point>
+              ))}
+            </Points>,
+          ])}
+        />
+        <Heading>Current scope</Heading>
         <Typography sx={{ maxWidth: measure }} data-line="boundaries">
-          Local and single-user · Claude Code and GitHub · foreground orchestration · limited
-          concurrency (one ticket, optionally two during CI) · no general agent hosting · no shared
-          team tracker.
+          Local, single-user orchestration for Claude Code and GitHub. orch runs in the foreground
+          and handles one ticket at a time, with an option for a second during CI.
         </Typography>
       </>
     ),
   },
   {
     id: 'using-orch',
-    title: "You write tickets and handle exceptions. You don't have to follow every job.",
+    title: 'What I do to get a ticket delivered',
     body: <Using />,
   },
   {
     id: 'delivery-data',
-    title:
-      'Recording who did what lets you judge models and process on observed delivery, not ' +
-      'reputation.',
+    title: 'The delivery record changed which models I use for review',
     takeaway:
-      'orch draws a model per role per job (randomised by code, fixed and recorded) and records ' +
-      'findings, rework, verification and outcomes.',
+      'orch randomly assigns a model from the configured pool for each role, keeps that ' +
+      'assignment fixed for the job, and records the findings, rework, verification, and outcome.',
     body: <DeliveryData />,
   },
   {
     id: 'what-changes',
-    title:
-      'As implementation gets cheaper, verification, coordination and integration become the work.',
+    title: 'What changes when you can hand off delivery?',
     body: <WhatChanges />,
   },
 ];

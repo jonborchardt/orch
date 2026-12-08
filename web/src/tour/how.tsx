@@ -1,10 +1,10 @@
 /**
- * The How group (ticket 0392): the lifecycle of a full job with what orch requires at each step,
- * what agents judge against what code enforces, and what the record holds for every change.
+ * The slides of this module (ticket 0392), placed and grouped by `REGISTRY` in `slides.ts`: the lifecycle of a full job in four sections, what agents judge
+ * against the rules orch enforces, and the questions the record answers for every change.
  * `what-it-records` links each row to one real change of the author's installation, shown only
- * where that job exists (`useExampleJob`); the pull request link is the Tour's one link out.
+ * where that job exists (`useExampleJob`); the pull request link is shown everywhere.
  */
-import { Link, Stack, TableCell, TableRow, Typography } from '@mui/material';
+import { Box, Link, Stack, TableCell, TableRow, Typography } from '@mui/material';
 
 import { STAGES } from '../format.ts';
 import { jobHref } from '../tabs.ts';
@@ -17,7 +17,6 @@ import {
   Flow,
   Grid,
   Label,
-  Lead,
   Panel,
   said,
   STAGE_ICON,
@@ -28,38 +27,16 @@ import type { TourSlide } from './slides.ts';
 
 // --- How it works ---
 
-/** The three kinds of step, each with its treatment and the words every box of it carries. */
+/** The kinds of step, each with its treatment and the words every box of it carries. */
 const KINDS = {
-  agent: { treatment: 'agentJudgment', line: 'agent work', legend: 'Implementation: agent work' },
-  orchRun: {
-    treatment: 'executedEvidence',
-    line: 'executed by orch',
-    legend: 'Verification: executed, not claimed',
-  },
-  ciRun: {
-    treatment: 'executedEvidence',
-    line: 'executed on GitHub',
-    legend: 'Verification: executed, not claimed',
-  },
-  gate: {
-    treatment: 'codeGate',
-    line: 'integration gate',
-    legend: 'Integration: code-enforced gate',
-  },
-} as const satisfies Record<string, { treatment: TreatmentKind; line: string; legend: string }>;
+  agent: { treatment: 'agentJudgment', line: 'agent work' },
+  orchRun: { treatment: 'executedEvidence', line: 'executed by orch' },
+  ciRun: { treatment: 'executedEvidence', line: 'executed on GitHub' },
+  gate: { treatment: 'codeGate', line: 'integration gate' },
+} as const satisfies Record<string, { treatment: TreatmentKind; line: string }>;
 
-/**
- * Four boxes to a row; the path runs right, back left along the second row, then right again.
- * The rows are packed: on a short window the drawing's height sets its scale, so a shorter
- * drawing keeps its captions readable while presenting in a 1280 by 720 window.
- */
-const GRID = { x: 12, pitch: 200, w: 176, h: 56, rows: [40, 138, 236] };
-const at = (col: number, row: number) => ({
-  x: GRID.x + col * GRID.pitch,
-  y: GRID.rows[row] ?? 0,
-  w: GRID.w,
-  h: GRID.h,
-});
+/** Four columns and four rows, one row per section; the path steps down between sections. */
+const at = (col: number, row: number) => ({ x: 12 + col * 200, y: 40 + row * 100, w: 176, h: 56 });
 const step = (
   col: number,
   row: number,
@@ -74,28 +51,41 @@ const step = (
   treatment: KINDS[kind].treatment,
 });
 
-/** The main path of a full job, in order. Verify is orch's own run, not a stage. */
+/** The main path of a full job, in order: across, down, back, down, across. */
 const PATH: BoxSpec[] = [
   { ...at(0, 0), icon: 'inbox', title: 'Ticket', lines: ['from the backlog'] },
   step(1, 0, STAGES.spec, STAGE_ICON.spec, 'agent'),
   step(2, 0, 'Spec challenge', 'question', 'agent'),
-  step(3, 0, STAGES.build, STAGE_ICON.build, 'agent'),
+  step(2, 1, STAGES.build, STAGE_ICON.build, 'agent'),
   step(3, 1, 'Verify', 'terminal', 'orchRun'),
-  step(2, 1, STAGES.simplify, STAGE_ICON.simplify, 'agent'),
-  step(1, 1, STAGES.review, STAGE_ICON.review, 'agent'),
-  step(0, 1, STAGES.approve, STAGE_ICON.approve, 'agent'),
-  step(0, 2, STAGES.pr, STAGE_ICON.pr, 'gate'),
-  step(1, 2, STAGES.ci, STAGE_ICON.ci, 'ciRun'),
-  step(2, 2, 'Verified merge', 'merge', 'gate'),
+  step(3, 2, STAGES.simplify, STAGE_ICON.simplify, 'agent'),
+  step(2, 2, STAGES.review, STAGE_ICON.review, 'agent'),
+  step(1, 2, STAGES.approve, STAGE_ICON.approve, 'agent'),
+  step(1, 3, STAGES.pr, STAGE_ICON.pr, 'gate'),
+  step(2, 3, STAGES.ci, STAGE_ICON.ci, 'ciRun'),
+  step(3, 3, 'Verified merge', 'merge', 'gate'),
 ];
 const PERSON: BoxSpec = {
-  ...at(3, 2),
+  ...at(0, 1),
   icon: 'person',
-  title: 'A person decides',
-  lines: ['human decision'],
+  title: 'Human decision',
+  lines: ['a person decides'],
   dashed: true,
   treatment: 'humanDecision',
 };
+
+/** The four sections: a frame around each row's boxes and its name above it. */
+const SECTIONS: {
+  name: string;
+  frame: [x: number, y: number, w: number];
+  at: [number, number];
+  anchor: 'start' | 'end';
+}[] = [
+  { name: 'Specify', frame: [8, 36, 584], at: [12, 22], anchor: 'start' },
+  { name: 'Build and verify', frame: [408, 136, 384], at: [788, 124], anchor: 'end' },
+  { name: 'Review', frame: [208, 236, 584], at: [788, 224], anchor: 'end' },
+  { name: 'Deliver', frame: [208, 336, 584], at: [788, 324], anchor: 'end' },
+];
 
 /** From the middle of one box's edge to the next box's facing edge. */
 function leg(from: BoxSpec, to: BoxSpec): [number, number][] {
@@ -118,88 +108,96 @@ function leg(from: BoxSpec, to: BoxSpec): [number, number][] {
       ];
 }
 
-/** The rework arrows, each said in words, and the one way out to a person. */
-const REWORK: {
-  label: string;
-  points: [number, number][];
-  at: [number, number];
-}[] = [
+/** The one rework drawn inside the sections: review back to build. */
+const REVIEW_REWORK = ['Blocking review finding →', 'builder responds → review again'];
+/** The other ways back, drawn around the four sections: over the top and under the bottom. */
+const OTHER_REWORK: { label: string; points: [number, number][]; at: [number, number] }[] = [
   {
     label: 'rework: changes requested',
     points: [
       [500, 40],
-      [500, 24],
-      [300, 24],
+      [500, 28],
+      [300, 28],
       [300, 40],
     ],
-    at: [400, 12],
-  },
-  {
-    label: 'rework: blocking findings',
-    points: [
-      [340, 138],
-      [340, 120],
-      [652, 120],
-      [652, 96],
-    ],
-    at: [496, 109],
-  },
-  {
-    label: 'rework: scope gap',
-    points: [
-      [100, 138],
-      [100, 120],
-      [260, 120],
-      [260, 96],
-    ],
-    at: [180, 109],
+    at: [400, 16],
   },
   {
     label: 'rework: CI failed, one re-run, then repair',
     points: [
-      [300, 292],
-      [300, 307],
-      [796, 307],
-      [796, 68],
-      [788, 68],
+      [520, 396],
+      [520, 406],
+      [797, 406],
+      [797, 108],
+      [560, 108],
+      [560, 140],
     ],
-    at: [548, 321],
+    at: [640, 420],
   },
 ];
-const EXIT = 'any stage: budget spent or a decision needed';
+const EXIT = ['any stage: retry budget spent', 'or a decision is needed'];
 
 function Lifecycle() {
   return (
     <Diagram
-      name="The lifecycle of a full job, from ticket to verified merge"
+      name="The lifecycle of a full job in four sections, from ticket to verified merge"
       desc={
+        `${SECTIONS.map((s) => s.name).join(', then ')}. ` +
         `${PATH.map((b) => `${b.title ?? ''} (${(b.lines ?? []).join(' ')})`).join(', then ')}. ` +
-        'Sent back: Spec challenge to Spec (rework: changes requested); Review to Build ' +
-        '(rework: blocking findings); Approve to Spec (rework: scope gap); CI to Build ' +
-        '(rework: CI failed, one re-run, then repair). ' +
-        `${said(PERSON)}: ${EXIT}.`
+        `Sent back: Review to Build (${REVIEW_REWORK.join(' ')}); Spec challenge to Spec ` +
+        `(${OTHER_REWORK[0]?.label ?? ''}); CI to Build (${OTHER_REWORK[1]?.label ?? ''}). ` +
+        `${said(PERSON)}: ${EXIT.join(' ')}.`
       }
-      height={334}
+      height={430}
     >
-      {PATH.slice(1).map((b, i) => {
-        const from = PATH[i];
-        return from && <Flow key={said(b)} points={leg(from, b)} />;
-      })}
-      {REWORK.map((r) => (
+      {OTHER_REWORK.map((r) => (
         <g key={r.label}>
           <Flow points={r.points} tone="error" />
           <Label x={r.at[0]} y={r.at[1]} lines={[r.label]} anchor="middle" />
         </g>
       ))}
+      {SECTIONS.map((s) => (
+        <g key={s.name}>
+          {/* A path, not a rect: a rect in a diagram is a box with an icon. */}
+          <path
+            d={`M ${String(s.frame[0])} ${String(s.frame[1])} h ${String(s.frame[2])} v 64 h ${String(-s.frame[2])} Z`}
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity={0.3}
+          />
+          <Box
+            component="text"
+            x={s.at[0]}
+            y={s.at[1]}
+            textAnchor={s.anchor}
+            dominantBaseline="central"
+            sx={{ typography: 'subtitle1' }}
+          >
+            {s.name}
+          </Box>
+        </g>
+      ))}
+      {PATH.slice(1).map((b, i) => {
+        const from = PATH[i];
+        return from && <Flow key={said(b)} points={leg(from, b)} />;
+      })}
       <Flow
         points={[
-          [700, 194],
-          [700, 232],
+          [500, 240],
+          [500, 196],
+        ]}
+        tone="error"
+      />
+      <Label x={490} y={210} lines={REVIEW_REWORK} anchor="end" />
+      <Flow
+        points={[
+          [396, 152],
+          [192, 152],
         ]}
         dashed
         tone="warning"
       />
-      <Label x={692} y={213} lines={[EXIT]} anchor="end" />
+      <Label x={296} y={168} lines={EXIT} anchor="middle" />
       {[...PATH, PERSON].map((b) => (
         <Card key={said(b)} {...b} small />
       ))}
@@ -208,72 +206,49 @@ function Lifecycle() {
 }
 
 function Legend() {
-  const kinds = [...new Map(Object.values(KINDS).map((k) => [k.treatment, k.legend]))];
   return (
     <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
-      {kinds.map(([treatment, legend]) => (
-        <Treatment key={treatment} kind={treatment} label={legend} />
-      ))}
+      <Treatment kind="agentJudgment" label="Agent work" />
+      <Treatment kind="executedEvidence" label="Executed check" />
+      <Treatment kind="codeGate" label="Code-enforced gate" />
       <Treatment kind="blocking" label="Rework: sent back" />
-      <Treatment kind="humanDecision" label="A person decides" />
+      <Treatment kind="humanDecision" label="Human decision" />
     </Stack>
   );
 }
 
 // --- More than a prompt ---
 
-const AUTHORITY: { who: string; kind: TreatmentKind; does: string[] }[] = [
+const AUTHORITY: { who: string; kind: TreatmentKind; does: string }[] = [
   {
-    who: 'Agent judgment',
+    who: 'Agents',
     kind: 'agentJudgment',
-    does: [
-      'proposes a specification',
-      'writes code',
-      'reviews',
-      'raises findings',
-      'explains decisions',
-      'recommends approval',
-    ],
+    does: 'Propose the spec, write code, raise findings, and recommend approval.',
   },
   {
-    who: 'orch enforcement',
+    who: 'orch',
     kind: 'codeGate',
-    does: [
-      'checks legal transitions',
-      'requires registered artifacts',
-      'validates evidence identity and validity',
-      'requires recorded verdicts and finding answers',
-      'executes repository verification',
-      'refuses disallowed delivery',
-      'confirms the merge outcome',
-    ],
+    does: 'Checks that the required evidence exists, applies to the right commit, and permits the next step.',
   },
   {
-    who: 'Human authority',
+    who: 'People',
     kind: 'humanDecision',
-    does: [
-      'defines intent',
-      'authorizes policy changes',
-      'accepts requested evidence',
-      'resolves exceptions',
-      'sets the assurance policy',
-    ],
+    does: 'Set intent and policy, accept policy changes, and resolve exceptions.',
   },
 ];
 
-/** Three things an agent cannot do: what it would try, and the one sentence of why not. */
-const CANNOT: [attempt: string, why: string][] = [
+const RULES: [rule: string, how: string][] = [
   [
-    'Say the tests passed',
-    'completing a build requires a passing verification run that orch executed itself at that exact commit',
+    'Verification must run.',
+    'In a full job with local verification, orch requires a passing check it executed at the exact commit being verified.',
   ],
   [
-    'Change code after review or approval',
-    'reviews and approval are tied to the commit they examined, and any new commit other than a clean merge of the base invalidates them, so the work has to be reviewed and approved again',
+    'Review applies to a commit.',
+    'A new code commit invalidates review and approval, so the change goes back through both. A clean merge of the base is an exception.',
   ],
   [
-    'Loosen its own checks',
-    'the policy is read from the merge base, so editing factory.json on the branch changes nothing that runs, and approval is refused until a person accepts the change',
+    'Policy changes require human acceptance.',
+    "orch reads policy from the merge base. Editing factory.json on the job branch leaves that job's checks in place and prevents approval until a person accepts the policy change.",
   ],
 ];
 
@@ -286,21 +261,21 @@ function Authority() {
             <Typography component="h3" sx={{ mb: 1 }}>
               <Treatment kind={a.kind} label={a.who} />
             </Typography>
-            <Typography data-authority={a.who}>{a.does.join(' · ')}</Typography>
+            <Typography data-authority={a.who}>{a.does}</Typography>
           </Panel>
         ))}
       </Columns>
-      <Typography variant="h5" component="h3" sx={{ mt: 3 }}>
-        Three things an agent cannot do
+      <Typography variant="h5" component="h3" sx={{ mt: 3, mb: 1 }}>
+        Three rules orch enforces
       </Typography>
-      <Columns count={CANNOT.length}>
-        {CANNOT.map(([attempt, why], i) => (
-          <Panel key={attempt}>
-            <Typography data-cannot={String(i + 1)}>
+      <Columns count={RULES.length}>
+        {RULES.map(([rule, how], i) => (
+          <Panel key={rule}>
+            <Typography data-rule={String(i + 1)}>
               <strong>
-                {String(i + 1)}. {attempt}:
+                {String(i + 1)}. {rule}
               </strong>{' '}
-              {why}.
+              {how}
             </Typography>
           </Panel>
         ))}
@@ -312,97 +287,70 @@ function Authority() {
 // --- What it records ---
 
 /** The one real change behind the "example" links, on the author's installation. */
-export const EXAMPLE = {
+const EXAMPLE = {
   ticket: '#/tickets/355',
   decided: 'job-7dbd59f9',
   pr: 'https://github.com/jonborchardt/orch/pull/281',
   later: '#/tickets/366',
 } as const;
 
-/** The questions an executive asks, what is recorded for each, and where the example is. */
-const RECORD: [question: string, recorded: string, example: string][] = [
+/** The questions the record answers, where to look for each, and where the example is. */
+const RECORD: [question: string, where: string, example: string][] = [
   [
     'What was asked for?',
-    'the ticket as it stood when the work started, its acceptance criteria, and whether a person or an agent filed it',
+    'The ticket as it stood when the work started, its acceptance criteria, and whether a person or an agent filed it',
     EXAMPLE.ticket,
   ],
   [
     'Why this work, now?',
-    'dependencies, rank and priority, and the queue rule that picked it',
+    'Dependencies, rank and priority, and the queue rule that picked it',
     '#/tickets',
   ],
   [
     'Who worked on it?',
-    'each role and the model drawn for it, fixed for the job',
+    'Each role and the model drawn for it, fixed for the job',
     jobHref(EXAMPLE_JOB, 'Events'),
   ],
   [
     'What was planned, and who challenged it?',
-    "the specification, the challenger's verdict and objections, and how each was answered",
+    "The specification, the challenger's verdict and objections, and how each was answered",
     jobHref(EXAMPLE_JOB, 'Spec'),
   ],
   [
     'What changed?',
-    'every commit, with every artifact, review and check tied to the commit it describes',
+    'Every commit, with every artifact, review and check tied to the commit it describes',
     jobHref(EXAMPLE_JOB, 'Git'),
   ],
   [
     'What was actually run?',
-    'each check orch executed, with its command, exit code, duration, log, commit and policy; CI results for each commit',
+    'Each check orch executed, with its command, exit code, duration, log, commit and policy; CI results for each commit',
     jobHref(EXAMPLE_JOB, 'Verification'),
   ],
   [
     'What did reviewers object to?',
-    "each reviewer's findings and verdict in every round, and the builder's answer to every blocking finding",
+    "Each reviewer's findings and verdict in every round, and the builder's answer to every blocking finding",
     jobHref(EXAMPLE_JOB, 'Findings'),
   ],
   [
     'Why was it approved?',
-    "the approver's rationale and a checklist of the ticket's acceptance criteria",
+    "The approver's rationale and a checklist of the ticket's acceptance criteria",
     jobHref(EXAMPLE_JOB, 'Decision'),
   ],
   [
     'What did a person decide?',
-    'every stop with its reason, the choices offered and the one taken, and policy changes a person accepted',
+    'Every stop with its reason, the choices offered and the one taken, and policy changes a person accepted',
     jobHref(EXAMPLE.decided, 'Events'),
   ],
   [
     'Was the merged code the checked code?',
-    'the verified commit, the merge commit, both trees and whether they match, and a receipt on the pull request',
+    'The verified commit, the merge commit, both trees and whether they match, and a receipt on the pull request',
     EXAMPLE.pr,
   ],
   [
     'What happened afterwards?',
-    'later fixes linked back to the change they correct, and follow-up work linked to the job that filed it',
+    'Later fixes linked back to the change they correct, and follow-up work linked to the job that filed it',
     EXAMPLE.later,
   ],
-];
-const RECORD_COLUMNS = ['Question', 'What is recorded', 'Example'];
-
-/** How far each part of the record can be trusted: four classes, each said in words. */
-const CLASSES: { name: string; kind: TreatmentKind; holds: string }[] = [
-  {
-    name: 'Recorded',
-    kind: 'executedEvidence',
-    holds: 'written when it happened: verdicts, checks, decisions, the merge',
-  },
-  {
-    name: 'Reconstructable',
-    kind: 'codeGate',
-    holds:
-      'derived from the record and Git: what changed between review rounds, whether a check still holds',
-  },
-  {
-    name: 'Inferred',
-    kind: 'inferred',
-    holds: 'which earlier change caused a later defect, from git blame; not confirmed',
-  },
-  {
-    name: 'Not captured',
-    kind: 'unavailable',
-    holds:
-      "the model's private reasoning; superseded artifact text (old versions of a rewritten specification: only a fingerprint is kept); which model actually ran",
-  },
 ];
 
 function Records() {
@@ -410,13 +358,17 @@ function Records() {
   const here = useExampleJob();
   return (
     <>
-      <Grid name="What orch records for every change" columns={RECORD_COLUMNS} whole="Example">
-        {RECORD.map(([question, recorded, example]) => (
+      <Grid
+        name="Tracing a merged change back to the ticket"
+        columns={['Question', 'Where to look', 'Example']}
+        whole="Example"
+      >
+        {RECORD.map(([question, where, example]) => (
           <TableRow key={question}>
             <TableCell component="th" scope="row">
               {question}
             </TableCell>
-            <TableCell>{recorded}</TableCell>
+            <TableCell>{where}</TableCell>
             <TableCell sx={{ whiteSpace: 'nowrap' }}>
               {(here || example === EXAMPLE.pr) && (
                 <Link
@@ -431,20 +383,11 @@ function Records() {
           </TableRow>
         ))}
       </Grid>
-      <Columns count={CLASSES.length}>
-        {CLASSES.map((c) => (
-          <Panel key={c.name}>
-            <Typography component="h3" sx={{ mb: 1 }}>
-              <Treatment kind={c.kind} label={c.name} />
-            </Typography>
-            <Typography data-class={c.name}>{c.holds}</Typography>
-          </Panel>
-        ))}
-      </Columns>
-      <Lead>
-        The record is traceable: it is local and readable in the dashboard, and it can be
-        cross-checked against Git and GitHub. It is not signed or tamper-proof.
-      </Lead>
+      <Typography sx={{ my: 2, maxWidth: measure }} data-line="record">
+        The dashboard records the model assigned to each role. It has no independent confirmation of
+        the model that ran. You can cross-check the local record against Git and GitHub. The record
+        is unsigned.
+      </Typography>
     </>
   );
 }
@@ -452,41 +395,34 @@ function Records() {
 export const HOW: TourSlide[] = [
   {
     id: 'how-it-works',
-    title: 'Every step produces evidence, and orch checks that evidence before the work moves on.',
-    takeaway: 'A normal full job:',
+    title: 'A full job moves forward when each stage meets its requirements',
     body: (
       <>
         <Lifecycle />
         <Legend />
         <Typography sx={{ my: 2, maxWidth: measure }} data-line="variants">
-          Not every ticket takes this path: a fast job runs only build, pr and ci, and
-          CI-authoritative verification runs pr and ci before review.
+          A fast job uses Build, PR, and CI. With CI-authoritative verification, the PR and CI run
+          before review.
         </Typography>
       </>
     ),
   },
   {
     id: 'more-than-a-prompt',
-    title: 'Agents make judgments. Code enforces the required evidence and progression rules.',
+    title: 'Agents make judgments. orch enforces the rules for moving forward.',
     body: (
       <>
         <Authority />
         <Typography sx={{ my: 2, maxWidth: measure }} data-line="installed">
-          The gates are the installed orch, not the job&apos;s branch, so they are enforced even
-          while orch builds a newer version of itself.
+          The installed version of orch enforces these rules, including when orch is building a
+          newer version of itself.
         </Typography>
-        <Lead>
-          Code doesn&apos;t decide whether the software is correct. It decides whether the required
-          judgments and checks exist, are bound to the right commit, and weren&apos;t skipped. In a
-          full job, a deleted test is flagged for the reviewers, not refused.
-        </Lead>
       </>
     ),
   },
   {
     id: 'what-it-records',
-    title: 'Every change leaves a record you can follow from the request to the merged code.',
-    takeaway: 'For each change, orch keeps:',
+    title: 'You can trace a merged change back to the ticket',
     body: <Records />,
   },
 ];
