@@ -274,8 +274,12 @@ function stateLine(item: AcceptanceItemView): string {
 }
 
 type Decision = 'accept-item' | 'reject-item';
-/** Each card's "open my confirm dialog", by item id, so the summary's buttons reuse it. */
-type Starters = Map<string, (a: Decision) => void>;
+/**
+ * Each card's "open my confirm dialog", by item id, so the summary's buttons reuse it. With
+ * `report`, the result goes to the summary row that asked instead of the card.
+ */
+type Start = (a: Decision, report?: (message: string) => void) => void;
+type Starters = Map<string, Start>;
 
 /** Whether a person can decide the item now; the one rule for the card and the summary. */
 const decidable = (view: AcceptanceView, item: AcceptanceItemView): boolean =>
@@ -302,6 +306,7 @@ function Card({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement | null>(null);
+  const report = useRef<((message: string) => void) | undefined>(undefined);
   // After a decision the button that opened the dialog goes away with the item's old state, so
   // focus moves to the card's title instead of falling to the page. Runs after the dialog's own
   // focus restore (a child's effect).
@@ -312,13 +317,15 @@ function Card({
   const titleId = titleIdOf(view, item);
   const rejecting = open === 'reject-item';
   const question = item.kind === 'question';
-  const start = (a: Decision) => {
+  const start: Start = (a, to) => {
+    report.current = to;
     setNote('');
     setAnswer('');
     setError(null);
     setDone(null);
     setOpen(a);
   };
+  // No dependency list: `start` is a new closure each render, so the map always holds the latest.
   useEffect(() => {
     starters.set(item.id, start);
     return () => {
@@ -337,7 +344,8 @@ function Card({
         ...(note.trim() ? { reason: note.trim() } : {}),
         ...(rejecting && answer.trim() ? { answer: answer.trim() } : {}),
       });
-      setDone(r.message);
+      if (report.current) report.current(r.message);
+      else setDone(r.message);
       setOpen(null);
       onDone();
     } catch (err) {
@@ -532,6 +540,14 @@ export function AcceptancePanel({
 }) {
   const ref = useRef<HTMLElement | null>(null);
   const [starters] = useState<Starters>(() => new Map());
+  // The result of a decision made from a summary row, shown and focused in that row: the card
+  // may be far down the page.
+  const [quickDone, setQuickDone] = useState<{ id: string; message: string } | null>(null);
+  const quickStatus = useRef<HTMLDivElement | null>(null);
+  // Runs after the dialog's own focus restore (a descendant's effect).
+  useEffect(() => {
+    if (quickDone !== null) quickStatus.current?.focus();
+  }, [quickDone]);
   const shown = view !== null && view.items.length > 0;
   useEffect(() => {
     if (!focus || !shown) return;
@@ -581,9 +597,14 @@ export function AcceptancePanel({
                 size="small"
                 variant={action === 'accept-item' ? 'contained' : 'outlined'}
                 color={action === 'accept-item' ? 'success' : 'error'}
+                // Named with the item: a list of buttons would otherwise read "Accept, Accept".
+                aria-label={`${label} ${item.id}`}
                 aria-describedby={rowId}
                 onClick={() => {
-                  starters.get(item.id)?.(action);
+                  setQuickDone(null);
+                  starters.get(item.id)?.(action, (message) => {
+                    setQuickDone({ id: item.id, message });
+                  });
                 }}
               >
                 {label}
@@ -604,11 +625,25 @@ export function AcceptancePanel({
                   label={STATE_TEXT[item.state].label}
                   color={STATE_TEXT[item.state].color}
                 />
-                <Typography id={rowId} variant="body2" sx={{ flex: '1 1 0', minWidth: 0 }}>
+                <Typography id={rowId} variant="body2" sx={{ flex: '1 1 12rem', minWidth: 0 }}>
                   {item.id}: {item.instruction}
                 </Typography>
                 {item.state !== 'accepted' && button('accept-item', 'Accept')}
                 {item.state !== 'rejected' && button('reject-item', 'Reject')}
+                {quickDone?.id === item.id && (
+                  <Alert
+                    severity="success"
+                    role="status"
+                    ref={quickStatus}
+                    tabIndex={-1}
+                    sx={{ flexBasis: '100%' }}
+                    onClose={() => {
+                      setQuickDone(null);
+                    }}
+                  >
+                    {quickDone.message}
+                  </Alert>
+                )}
               </Stack>
             );
           })}

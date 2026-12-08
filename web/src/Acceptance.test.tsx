@@ -440,10 +440,11 @@ describe('acceptance panel', () => {
       const names = within(row)
         .getAllByRole('button')
         .map((b) => b.textContent);
+      const id = row.getAttribute('data-quick') ?? '';
       // Accepted: only Reject is left, as on the card.
-      expect(names).toEqual(
-        row.getAttribute('data-quick') === 'a5' ? ['Reject'] : ['Accept', 'Reject'],
-      );
+      expect(names).toEqual(id === 'a5' ? ['Reject'] : ['Accept', 'Reject']);
+      // The accessible name starts with the visible label and names the item.
+      expect(within(row).getByRole('button', { name: `Reject ${id}` })).toBeInTheDocument();
       for (const b of within(row).getAllByRole('button')) {
         expect(b.tagName).toBe('BUTTON');
         expect(b).not.toHaveAttribute('tabindex', '-1');
@@ -469,7 +470,7 @@ describe('acceptance panel', () => {
       if (el === null) throw new Error(`no summary row ${id}`);
       return within(el);
     };
-    fireEvent.click(row('a1').getByRole('button', { name: 'Accept' }));
+    fireEvent.click(row('a1').getByRole('button', { name: 'Accept a1' }));
     let dialog = await screen.findByRole('dialog', { name: 'Accept a1?' });
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'both fine' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Accept' }));
@@ -479,13 +480,15 @@ describe('acceptance panel', () => {
     expect(posts).toEqual([
       { action: 'accept-item', item: 'a1', digest: ITEMS[0]?.digest, reason: 'both fine' },
     ]);
-    // The result and the focus land in the card, as for the card's own buttons.
-    expect(await card('a1').findByRole('status')).toHaveTextContent('Recorded.');
+    // The result and the focus land in the row that was used, not in the card further down.
+    const status = await row('a1').findByRole('status');
+    expect(status).toHaveTextContent('Recorded.');
     await waitFor(() => {
-      expect(card('a1').getByRole('heading', { name: 'a1: Accept the empty state' })).toHaveFocus();
+      expect(status).toHaveFocus();
     });
+    expect(card('a1').queryByRole('status')).not.toBeInTheDocument();
 
-    fireEvent.click(row('a4').getByRole('button', { name: 'Reject' }));
+    fireEvent.click(row('a4').getByRole('button', { name: 'Reject a4' }));
     dialog = await screen.findByRole('dialog', { name: 'Reject a4?' });
     const confirm = within(dialog).getByRole('button', { name: 'Reject' });
     expect(confirm).toBeDisabled();

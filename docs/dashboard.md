@@ -123,7 +123,7 @@ a download link. **Accept** and **Reject** each open a confirm and post `accept-
 takes your own answer), through `dashboardAction` like every action. Above the cards, a summary
 lists each item that can be decided now with the same two buttons (they open that card's confirm),
 and each card's evidence scrolls inside a capped height, so the buttons stay near the top of the
-page and near their item. While any item is not
+page and near their item; a summary decision shows its result in that row. While any item is not
 accepted, Merge is disabled and says "N items await acceptance". The Tickets queue shows such a
 ticket as `awaiting acceptance` (`BoardRow.awaitingAcceptance`), and the status mail links to
 `#/jobs/<id>?panel=acceptance`, which opens the job page scrolled to the panel, and lists each
