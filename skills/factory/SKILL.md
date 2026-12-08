@@ -300,6 +300,7 @@ and the cause is then `unknown`. A guess is worse than `unknown`. When an agent 
 - `github`: GitHub could not be read or refused an operation.
 - `ci-provider`: the CI service is down or never finishes.
 - `claude-service`: a Claude usage limit or an unreachable Claude API.
+- `claude-login`: Claude is signed out, or its credential was revoked or expired.
 - `environment`: the machine, the checkout, a tool, or the configuration is broken.
 - `outside-change`: someone changed the branch or the PR outside the job.
 - `unknown`: none of these; the same as leaving `--cause` out.

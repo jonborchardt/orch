@@ -68,6 +68,8 @@ const jobIds = (store: Store) => listJobs(store.db).map((j) => j.id);
 export const LIMIT_STDERR = {
   limited: '5-hour limit reached \u2219 resets Mon\n',
   unreachable: 'API Error: 529 overloaded\n',
+  signedOut:
+    'Failed to authenticate. API Error: 401 authentication_error \u00b7 Please run /login\n',
 };
 type LimitKind = keyof typeof LIMIT_STDERR;
 type ChildKind = 'idle' | 'failed' | 'stopped' | LimitKind;
@@ -393,6 +395,7 @@ export const COVERAGE = {
     'api-unreachable': { ops: ['limitPass'] },
     'orch-rebuilt': { ops: ['rebuiltPass'] },
     'bad-config': { ops: ['badConfigPass'] },
+    'claude-signed-out': { ops: ['limitPass'] },
   },
   /** `REPO_ENDING_CODES` in core/workflow.ts. */
   repoEndingCodes: {
