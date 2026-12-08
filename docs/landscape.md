@@ -5,9 +5,11 @@ tools on 2026-11-24, corrected where a later reading contradicts it. The second 
 [named comparisons](#named-comparisons) of 2026-12-06: Beads, Gas Town, and seven other
 orchestration or autonomous-delivery systems, each read from current primary sources (cloned
 repositories pinned to a commit, official documentation with read dates), plus shorter adjacent
-comparisons with task-to-PR agents and merge queues. The deeper, older readings of Beads, AO, and
-Gas Town stay in [overview.md](overview.md); where the 2026-12-06 reading contradicts them,
-overview.md was corrected. The README has the short version of the category table.
+comparisons with task-to-PR agents and merge queues. A reading on 2026-12-07 added the
+[operating-model cells](#operating-model-cells) the Tour's landscape slide lacked. The deeper,
+older readings of Beads, AO, and Gas Town stay in [overview.md](overview.md); where the
+2026-12-06 reading contradicts them, overview.md was corrected. The README has the short version
+of the category table.
 
 ## How to read the claims
 
@@ -517,8 +519,14 @@ with coding agents" that turns issues into plans, implementations, and reviewed 
   `mitaku/andon`, `cbeeswax/software-factory`, `kaithoughtarchitect/toppingout`,
   `openfabriq/openfabriq`, `volekerb/hivemill`, and `ai-sdlc-factory/ai-sdlc-factory`. Not read: too
   young and too small to be credible alternatives yet; listed so a later refresh can check them.
-- **Attestation projects** (AgentMarshal, attest) named in the 2026-11-24 study: not re-read this
-  round; nothing about them here is current.
+- **Attestation projects** (AgentMarshal, attest) named in the 2026-11-24 study: looked for on
+  2026-12-07 and not read, because neither could be tied to the study's project. This repository
+  records no URL for either. A GitHub repository search for "AgentMarshal" returned five
+  repositories under four owners, none with a description and none above two stars; a search for
+  "attest" with "agent" returned 306 repositories, several of them unrelated projects with that
+  exact name. Reading one would be a guess, so nothing about them here is current, and the
+  [operating-model cells](#operating-model-cells) for review and attestation systems rest on the
+  review products only.
 
 ### Adjacent: task-to-PR coding agents
 
@@ -570,10 +578,130 @@ A merge queue gives stronger pre-merge integration assurance than `orch`: it tes
 before it lands, where `orch` either relies on GitHub's up-to-date rule or detects a difference
 afterwards.
 
+<a id="operating-model-cells"></a>
+
+### Operating-model cells, 2026-12-07
+
+The Tour's `landscape` slide compared operating models on eight dimensions when this was read (it
+now shows one, and [tour.md](tour.md) keeps three more), and the readings above state only some of
+them. This section covers the 19 cells the slide lacked, by model, each read on
+2026-12-07 from a product this page already names; the Specification frameworks paragraph gives
+the four it cannot fill. Each entry carries one label and its sources; line numbers refer to the
+page or commit as read on 2026-12-07 ([Sources](#sources)). Nothing was installed or run. An entry
+describes the products named in it, not every tool of its kind.
+
+**Autonomous task-to-PR agents** (GitHub Copilot coding agent, Devin, Cursor cloud agents).
+
+- **Expected supervision** (documented): none while the task runs, then a person's review of the
+  PR. Copilot implements changes "in the background", and its page says to "review and test the
+  output before using it in production"; Agent Merge "does not remove the need for human review"
+  ([GH1] `:105,169`, [GH2] `:36`). Devin handles tasks "asynchronously", and "human engineers
+  review PRs created by Devin before choosing whether to merge"; on a stack it asks only when a
+  conflict "reflects a substantive decision" ([DV3] `:25,51`, [DV2] `:43`). Cursor's cloud agents
+  do not need the person's machine, teammates can steer a running agent, and a subscription lets an
+  agent wait for CI or review comments and keep working "without you re-prompting it" ([CU1]
+  `:13`, [CU2] `:128`).
+- **What enforces progression** (documented): inside the task, the agent, which researches, plans,
+  and implements ([GH1] `:105`). Around it, the host's rules: a ruleset or branch protection rule
+  "can prevent Copilot from creating or updating pull requests", and a Copilot session on GitHub
+  Actions stops at 59 minutes ([GH1] `:178,184`); Devin "is subject to the exact same branch
+  protections and SDLC policies as any human engineer" ([DV3] `:25`). Hooks can run commands
+  during the agent's work, for validation or policy checks ([GH1] `:149`, [CU1] `:83-85`).
+- **What evidence is kept** (documented): Copilot's session logs "show the work and tools used",
+  and "logs do not replace your own review and testing"; chat data is retained 28 days for a
+  session on GitHub Actions and for the life of the account in a cloud sandbox ([GH1] `:67,129`). Cursor's agents attach
+  screenshots, videos, and log references to the PR, and a run's transcript, events, and setup
+  logs can be fetched ([CU2] `:17,64,84-89`). Devin leaves the PR, and for a session started from a
+  PR comment a reply on the PR that links the session ([DV1] `:81`).
+
+**Worktree and agent-session managers** (AO only, re-read at a newer commit, [AO2]). No worktree
+GUI is named on this page, so these three cells describe AO, a desktop app supervising agent
+sessions with one worktree each, and not worktree GUIs in general.
+
+- **What enforces progression** (demonstrated): AO's code observes each PR and sends failed checks,
+  unresolved review comments, and merge conflicts to the session that owns the branch ([AO2]
+  `backend/internal/lifecycle/reactions.go:237,256,326,343`). The orchestrating agent is steered by
+  its prompt, for example "Do not merge unless explicitly asked"
+  (`backend/internal/session_manager/prompt.go:400`); the merge check itself is code
+  (`backend/internal/service/pr/action_service.go:211-271`).
+- **What counts as delivery** (demonstrated): a merged PR, merged when asked. A PR that becomes
+  ready raises a ready-to-merge notification, not a merge ([AO2]
+  `backend/internal/lifecycle/reactions.go:588-597,664`); the merge runs on a request to the app
+  or `ao pr merge`, only for the exact head the caller names
+  (`backend/internal/httpd/controllers/prs.go:27,185`, `backend/internal/cli/pr.go:52-60`,
+  `backend/internal/service/pr/action_service.go:211-271`).
+- **What evidence is kept** (demonstrated): a local SQLite store of projects, sessions, PRs, their
+  checks and comments, reviews and review runs, and a change log written by database triggers
+  ([AO2] `backend/internal/storage/sqlite/migrations/0001_init.sql:8-105`,
+  `0012_add_review_tables.sql:8,23`, `0021_pr_reviews.sql:4`).
+
+**Dependency-aware work trackers** (Beads, [B], cloned again on 2026-12-07 at the same commit).
+
+- **Expected supervision** (demonstrated): none to choose the next work: "the graph — not a human
+  dispatcher — decides what is workable next" ([B] `docs/core-concepts/index.md:22-24`). A person
+  is needed only where a formula puts a `human` gate, which parks a step until someone runs
+  `bd gate resolve` ([B] `internal/formula/types.go:305-310`,
+  `docs/core-concepts/dependencies.md:229,286-292`). Beads runs no agents, so who watches them is
+  the business of whatever runs them.
+
+**Specification frameworks.** No statement, for all four cells. No specification framework is named
+in this comparison: the "By category" row is the 2026-11-24 study's summary of a typical one
+(claimed), and nothing here was read from a product. Naming and reading one is outside ticket 0401
+("tools not already compared" are out of scope), so these four cells stay "not covered"
+until a later ticket names the products to read.
+
+**Review and attestation systems** (Claude Code Review and Claude Approvals, Cursor's PR Routing &
+Approval agent, Tessl Review, OpenHands' reviewer automation). The attestation projects could not
+be read; see [Examined and not compared](#examined-and-not-compared).
+
+- **Expected supervision** (documented): a person still reviews, unless a policy says otherwise.
+  Cursor's agent "does not replace a full code review" ([CU3] `:13`), and Tessl's guide says to
+  "review the change yourself" beside its reviewer's findings ([T1] `:124-126`). Where the
+  policy allows it, nobody acts: Claude Approvals can post an approving review and "a pull request
+  can merge without human review when your policy or your GitHub rules allow it" ([CC9]
+  `:29,86`), Cursor's agent "can approve low-risk PRs when your criteria are met" ([CU3] `:11`),
+  and the statuses OpenHands' reviewer records are what its watchdog merges on ([OHD1] `:81,87`).
+- **What enforces progression** (documented): nothing in the reviewer itself; the host does, where
+  the review is made a requirement. The Claude Approvals check "blocks a merge only where you make
+  it a required check in GitHub" ([CC7] `:45`, [CC10] `:9`), and its conditions cannot read CI
+  results ([CC9] `:67`). Cursor's "Fail Check When Not Approved is off by default, so a finished
+  run reports a successful status check" ([CU3] `:139`). OpenHands' watchdog "merges only a current
+  branch with passing independent acceptance statuses" ([OHD1] `:87`).
+- **What counts as delivery** (documented): a review on the PR, not a merge. Code Review posts
+  inline comments ranked by severity, and "your settings and GitHub branch rules determine what
+  merges" ([CC7] `:15,35`); Claude Approvals adds a check, a comment, and where allowed an
+  approving review ([CC9] `:27-29`); Cursor's agent requests reviewers or approves ([CU3] `:11`);
+  Tessl's reviewer leaves findings on the PR ([T1] `:126`); OpenHands' reviewer posts a native
+  review and exact-head review and test statuses ([OHD1] `:81`).
+- **What evidence is kept** (documented): what the review leaves on the PR. Claude Approvals' check
+  title says what is still needed and its comment gives the reasons ([CC9] `:27-29`); Code Review's
+  findings are inline comments ([CC7] `:35`); Cursor's agent reports a status check ([CU3]
+  `:139`); OpenHands' reviewer "records exact-head review and test statuses" ([OHD1] `:81`).
+
+**Merge and integration automation** (GitHub Merge Queue, Mergify).
+
+- **Expected supervision** (documented): someone or something queues the PR, then nobody acts.
+  On GitHub "a user with write access to the repository can add the pull request to the queue",
+  and GitHub merges once the required checks pass ([GH4] `:13,82`). Mergify queues a PR by a
+  person's command or checkbox, through the API, or automatically from `auto_merge_conditions`
+  ([MG2] `:13-24`).
+- **What enforces progression** (documented): the queue's own rules, run by the service. GitHub
+  merges in first-in-first-out order "where the required checks are always satisfied" and removes a
+  PR whose merge group fails a required check, conflicts, or times out ([GH4] `:80,98,110-115`).
+  Mergify admits a PR on `queue_conditions` and merges it only when `merge_conditions` hold after
+  it was temporarily merged with the base branch and CI ran again ([MG2] `:26-28,106-118`).
+- **What counts as delivery** (documented): the PR merged into the base branch after the checks
+  passed on the combined changes ([GH4] `:82,94`; [MG2] `:115-116`; [MG1] `:3`).
+- **What evidence is kept** (documented): the queue's own reports on the PR. On GitHub "the pull
+  request timeline will display the reason why the pull request was removed from the queue"
+  ([GH4] `:98`). Mergify's check run and status comment say what a held PR waits on, and a
+  dequeue carries a reason such as `checks-timeout` with the checks still running ([MG2]
+  `:153-156,284-287`).
+
 ### Sources
 
-All read on 2026-12-06. Repositories were cloned with `git clone --depth 1` and read at the commit
-shown; nothing in them was executed.
+Read on 2026-12-06, except the entries marked 2026-12-07 at the end of this list. Repositories were
+cloned with `git clone --depth 1` and read at the commit shown; nothing in them was executed.
 
 - **Beads** [B]: <https://github.com/gastownhall/beads> at
   `c9d5848a9f844883f269ec59442bb95a0fdc5311`; <https://github.com/steveyegge/beads> answered `301`
@@ -634,6 +762,20 @@ shown; nothing in them was executed.
 - **Mergify**: [MG1] <https://docs.mergify.com/merge-queue.md>.
 - **Search**: <https://api.github.com/search/repositories> with queries for coding-agent
   orchestration and software-factory repositories created after 2026-10-15.
+
+Read on 2026-12-07, for the [operating-model cells](#operating-model-cells):
+
+- **Documentation read again** at the URLs above: [GH1], [GH2], [GH4], [DV1], [DV2], [DV3], [CU1],
+  [CU2], [CU3], [CC7], [CC9], [CC10], [T1], [OHD1], [MG1]. Each answered `200`; line numbers in that
+  section refer to the bodies served on 2026-12-07, which may differ from the 2026-12-06 ones.
+- **Mergify**: [MG2] <https://docs.mergify.com/merge-queue/lifecycle.md>.
+- **AO** [AO2]: <https://github.com/OrchestratorInc/agent-orchestrator> at
+  `117d16aa1735d9e3a14277b0a74602579182b91d`, the default branch on 2026-12-07 (it had moved since
+  [AO]).
+- **Beads** [B]: cloned again; the default branch was still at
+  `c9d5848a9f844883f269ec59442bb95a0fdc5311`.
+- **Search**: <https://api.github.com/search/repositories> with `q=AgentMarshal` and with
+  `q=attest+agent+in:name,description`, for the attestation projects.
 
 Line numbers for documentation pages refer to the Markdown served at those URLs on the read date.
 
