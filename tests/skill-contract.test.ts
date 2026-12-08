@@ -383,6 +383,7 @@ describe('orch install with the real skill and agents', () => {
         'skill:factory',
         'skill:log-todo',
         'skill:adopt',
+        'skill:review-local',
         ...ROLES.map((r) => `agent:${r.agent}`),
       ].sort(),
     );
@@ -397,12 +398,60 @@ describe('orch install with the real skill and agents', () => {
     expect(readFileSync(join(claude, 'skills', 'log-todo', 'SKILL.md'), 'utf8')).toContain(
       'name: log-todo',
     );
+    expect(readFileSync(join(claude, 'skills', 'review-local', 'SKILL.md'), 'utf8')).toContain(
+      'name: review-local',
+    );
     expect(frontmatter(join(claude, 'agents', 'factory-builder.md'))['name']).toBe(
       'factory-builder',
     );
     // Repeating is a no-op and the links still resolve to this repository.
     const again = runInstall({ source: root, 'claude-dir': claude });
     expect(again.entries.map((e) => e.state)).toEqual(real.entries.map(() => 'linked'));
+  });
+});
+
+describe('review-local runs the simplifier and reviewers without orch (ticket 0411)', () => {
+  const file = join(root, 'skills', 'review-local', 'SKILL.md');
+  const body = () => readFileSync(file, 'utf8');
+  const agents = ROLES.filter((r) => r.kind === 'simplify' || r.kind === 'review');
+
+  it('has frontmatter and names the simplifier and every reviewer with its short name', () => {
+    const fm = frontmatter(file);
+    expect(fm['name']).toBe('review-local');
+    expect(fm['description']).toContain('/review-local');
+    expect(agents.map((r) => r.agent)).toContain('factory-simplifier');
+    for (const r of agents) {
+      expect(body(), r.agent).toContain(`\`${r.agent}\``);
+      expect(body(), r.name).toContain(`\`${r.name}\``);
+    }
+  });
+
+  it('reads the diff and untracked files, commits nothing, and files no tickets', () => {
+    const flat = body().replace(/\s+/g, ' ');
+    for (const part of [
+      'git diff HEAD',
+      '--exclude-standard',
+      '--once',
+      'no rendered UI change',
+      'Nothing is committed, staged for commit, pushed, or stashed.',
+      'never filed as tickets',
+    ]) {
+      expect(flat, part).toContain(part);
+    }
+  });
+
+  it('runs no orch command and names no path that exists only in the orch repository', () => {
+    expect(body()).not.toMatch(/orch (job|ticket|factory|verify|gh|do|start|resume)\b/);
+    expect(body()).not.toMatch(/docs\/|src\/|todo\//);
+  });
+
+  it('every agent it runs says how to work with no job', () => {
+    const paragraph =
+      'With no job (the prompt says "no job", from `/review-local`), the diff and the stated intent stand in for `spec.md` and `build.md`, the review is written to the path in the prompt, and follow-ups are listed in the review instead of `orch ticket add`.';
+    for (const r of agents) {
+      const text = readFileSync(join(agentsDir, `${r.agent}.md`), 'utf8');
+      expect(text.replace(/\s+/g, ' '), r.agent).toContain(paragraph);
+    }
   });
 });
 

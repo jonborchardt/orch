@@ -110,8 +110,10 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   [2026-12-01-controller-waits-for-self-clearing-work](docs/decisions/2026-12-01-controller-waits-for-self-clearing-work.md)),
   all inside its foreground command.
 - `skills/factory/` and `agents/` are prose for Claude, linked into `~/.claude` by `orch install`.
-  They must only call `orch` commands; any rule that matters is enforced in TypeScript first and
-  described in prose second. `tests/skill-contract.test.ts` keeps roles, agent frontmatter, and the
+  They must only call `orch` commands, except `skills/review-local/`, which calls no `orch`
+  command: it reads `git diff` and edits the working tree (decision
+  [2026-12-08-review-local-runs-agents-without-orch](docs/decisions/2026-12-08-review-local-runs-agents-without-orch.md)).
+  Any rule that matters is enforced in TypeScript first and described in prose second. `tests/skill-contract.test.ts` keeps roles, agent frontmatter, and the
   reference templates consistent with the code.
 - Workflow state transitions are enforced in TypeScript, never only in skill prose. A stage is
   complete only when its required artifact has been validated (location, type, structure, marker)

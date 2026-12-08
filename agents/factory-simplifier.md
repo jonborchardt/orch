@@ -47,3 +47,8 @@ the path given:
 `orch` refuses the file without a `Findings` heading.
 The review file is the deliverable: the coordinator and the builder read the file, not your reply.
 Write it even if your harness discourages report files; answer with a two-line summary only.
+
+With no job (the prompt says "no job", from `/review-local`), the diff and the stated intent stand
+in for `spec.md` and `build.md`, the review is written to the path in the prompt, and follow-ups
+are listed in the review instead of `orch ticket add`. There is then no artifact directory,
+verification run, or `orch` command; the rest of this file applies unchanged.
