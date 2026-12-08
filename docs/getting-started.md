@@ -259,7 +259,7 @@ to a ready PR with CI passing and leave the merge to you (Merge on the dashboard
 ## 6. When a job needs you
 
 A job goes to `needs-human` when it reaches a decision the code will not make for you: the
-approver escalated, reviewers still reject at the round limit, CI fails for a reason that is not
+approver escalated, the last allowed review round still counts a blocking finding, CI fails for a reason that is not
 the code. The job waits; nothing is lost. You will see it in three places:
 
 - `orch status` lists each waiting job first, with what is needed and one link per choice;

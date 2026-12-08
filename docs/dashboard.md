@@ -647,7 +647,9 @@ time, zone included, in the tooltip (the `When` component; its `<time datetime>`
 value). The timeline is built by `timelineOf` in `src/server/status.ts` from every event of the
 types in `TIMELINE_TYPES`, uncapped: `stage.started`, `stage.completed` (with the review round
 and whether it requested changes), `stage.failed`, `job.blocked`, `job.resumed`, `job.reworked`, `job.interrupted`, `job.cancelled`,
-and `job.completed`, oldest first, each with its time and a plain label. Going back (changes
+and `job.completed`, oldest first, each with its time and a plain label. A last allowed review
+round that asked for changes with `BLOCKING: 0` reads `no blocking findings at the round limit,
+on to Approve`. Going back (changes
 requested, rework from PR or CI, resume to an earlier stage) is a new entry, never an edit to an
 earlier one. An entry whose step has a tab (`STEP_TAB` in `web/src/tabs.ts`: Spec; Build and
 Simplify to Build; Review to Reviews; Approve to Decision; PR, CI, and Done to PR) is a link-styled
@@ -836,8 +838,8 @@ fixing anything, Request rework and Request review round name the next review ro
 of `maxRounds + 1`: a human resume grants that round by raising `maxRounds`), and Cancel says the job ends for good with its worktree and branch kept. `Resume at <stage>` (the `approve` action, labelled by the stage
 it sends the job to) is the primary control only when the approver escalated (`decision.md` says
 ESCALATE); for any other blocker it is demoted behind a warning, because resuming moves the job
-without fixing anything. Request rework is primary only when reviewers
-still requested changes at the last allowed round, which is where the workflow itself would go
+without fixing anything. Request rework is primary only when the last allowed
+review round still counted a blocking finding, which is where the workflow itself would go
 back to `build`; for interruptions, verification failures, and unclassified escalations every
 control stays neutral, since the right transition is a human call.
 

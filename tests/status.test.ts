@@ -154,6 +154,25 @@ describe('progressOf and timelineOf', () => {
     );
   });
 
+  it('a last round with no blocking findings reads as going on to Approve, not back to Build', () => {
+    const t = timelineOf([
+      ev('stage.completed', { stage: 'review', round: 1, changesRequestedBy: ['ux'], blocking: 0 }),
+      ev('stage.completed', {
+        stage: 'review',
+        round: 3,
+        changesRequestedBy: ['security'],
+        blocking: 0,
+        proceededAtLimit: true,
+      }),
+      ev('stage.started', { stage: 'approve' }),
+    ]);
+    expect(t.entries.map((x) => `${x.kind}:${x.label}`)).toEqual([
+      'back:Review round 1: changes requested, back to Build',
+      'completed:Review round 3: no blocking findings at the round limit, on to Approve',
+      'started:Approve started',
+    ]);
+  });
+
   it('(i) an escalation with no recorded stage marks no step and says "Needs human"', () => {
     const p = progressOf(row('needs-human', 'blocked', null), new Map(), []);
     expect(p.position).toBe(-1);

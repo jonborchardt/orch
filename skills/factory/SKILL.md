@@ -286,7 +286,8 @@ and the cause is then `unknown`. A guess is worse than `unknown`. When an agent 
 - `outward-action`: a person must act outside the repository (publish, send, change an account).
 - `manual-exercise`: a ticket box needs a person to run, install, or try something by hand.
 - `merge-authorization`: only a person may merge.
-- `review-budget`: review rounds keep finding blocking issues (orch names it at `maxRounds`).
+- `review-budget`: review rounds keep finding blocking issues (orch names it at `maxRounds`, when
+  the last allowed round still counts one).
 - `ci-repair-budget`: CI still fails after the allowed repairs.
 - `scope-gap`: the approver keeps finding requested work missing.
 - `recovery-budget`: the recovery worker's retries are spent.
@@ -405,6 +406,9 @@ Follow `plan.commands`; the coordinator adds:
   and must address every blocking finding without expanding scope, answering each id `N.k` (the
   k-th `[BLOCKING]` line) once in build.md's `Findings addressed` as `- N.k: fixed` or
   `- N.k: declined — <reason>`; orch refuses build.md while an id is unanswered or unknown.
+- At the last allowed round (`round >= maxRounds`) orch stops the job at `needs-human` only when
+  `BLOCKING` is above zero. With `BLOCKING: 0` a `CHANGES` verdict goes on to approve, and
+  `plan.reason` tells the approver to list the remaining findings under `Outstanding findings`.
 
 ### Approval and delivery
 
