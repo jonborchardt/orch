@@ -286,8 +286,12 @@ describe('orch CLI: jobs across repositories', () => {
       'models.drawn',
       'job.claimed',
       'stage.started',
+      // Each refused complete is on the record (decision 2026-12-08-gate-refusals-on-the-job).
+      'gate.refused',
       'artifact.registered',
+      'gate.refused',
       'artifact.registered',
+      'gate.refused',
       'job.blocked',
       // The two refused resumes claimed (renewed) but changed nothing else.
       'job.claimed',
