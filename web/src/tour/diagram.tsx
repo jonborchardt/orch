@@ -89,11 +89,17 @@ export function Diagram({
   name,
   desc,
   height,
+  capped = true,
   children,
 }: {
   name: string;
   desc: string;
   height: number;
+  /**
+   * Whether the window's height caps the drawing. A tall drawing opts out, so a short window
+   * never shrinks its labels below readable: the slide scrolls instead.
+   */
+  capped?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
@@ -119,7 +125,7 @@ export function Diagram({
         sx={{
           display: 'block',
           width: '100%',
-          maxHeight: '45vh',
+          maxHeight: capped ? '45vh' : 'none',
           my: 2,
           color: 'text.primary',
           fill: 'currentColor',

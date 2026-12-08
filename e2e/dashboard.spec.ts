@@ -1071,8 +1071,9 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
   });
 });
 
-// Ticket 0396: presenting at 1280x720 the height cap, not the width, sets the lifecycle drawing's
-// scale, so its smallest caption is checked there too.
+// Ticket 0396: presenting at 1280x720 is the shortest window a room uses. The lifecycle drawing is
+// taller than the window's height cap allows, so it opts out of the cap; its smallest caption is
+// checked there.
 test('tour presenting at 1280x720: every how-it-works diagram label renders at 12px or more (ticket 0396)', async ({
   page,
 }) => {

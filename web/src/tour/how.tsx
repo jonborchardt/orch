@@ -149,6 +149,7 @@ function Lifecycle() {
         `${said(PERSON)}: ${EXIT.join(' ')}.`
       }
       height={430}
+      capped={false}
     >
       {OTHER_REWORK.map((r) => (
         <g key={r.label}>
