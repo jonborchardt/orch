@@ -360,6 +360,9 @@ controller run, is in [docs/operations.md](docs/operations.md). A job that stops
 itself (`runner.stopped`, next to a `runner.session` event per Claude session); decide a job that
 needs a person on the dashboard, then `orch do <ticket>` continues the same job.
 
+For work built by hand, `/review-local` runs the simplifier and every reviewer over the checkout's
+uncommitted changes, applies their findings, and reviews once more, with no job or ticket.
+
 For a small, low-risk ticket you choose (nothing classifies tickets for you),
 `orch do <ticket> --fast` creates a fast job: one agent builds, verifies, and writes `build.md`,
 then PR, CI, and merge as usual, with no spec, simplify, review, or approval. The gates still hold,
