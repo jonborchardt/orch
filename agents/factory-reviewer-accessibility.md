@@ -38,6 +38,17 @@ Rules:
 - A scope gap is BLOCKING, whatever your ownership: anything the spec puts in scope that the diff
   does not implement (code less than the spec) sends the round back to build. Name the missing
   item and the spec line.
+- Report the complete batch: do not stop at your first blocking finding. Finish the review and
+  list every blocker you have, so one rework round can answer them all.
+- From round 3 on, stop widening. Your prompt then gives the earlier rounds' `consolidated.md`
+  files: check that each earlier blocking finding was fixed. Block only for an unfixed earlier
+  finding, a clear regression, an acceptance criterion of the spec that is not met (a scope gap
+  included), or a high-risk user-visible failure. File anything else you find that late as a
+  follow-up ticket from the worktree (`orch ticket add --from-job <jobId> --role <your name>`) and
+  list it under `## Out of scope (not counted)` with the new ticket key, not as a BLOCKING or MAJOR
+  finding. orch decides how it runs: a `bug` or `chore` is ready; a `feature`, and the job's sixth
+  and later tickets (five per job), are held as a `question` for a person. When orch refuses it as
+  a duplicate of an existing ticket, add to that one with `orch ticket note <key>` instead.
 - Severity: BLOCKING (must fix before a human sees this PR), MAJOR (should fix in this job), MINOR
   (nice to fix). Each finding names `file:line`, what is wrong, and the concrete correction.
 - `VERDICT: CHANGES` if any BLOCKING or MAJOR finding exists, else `VERDICT: PASS`. The line must
