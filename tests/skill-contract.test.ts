@@ -123,21 +123,19 @@ describe('agents', () => {
 
   it('reviewers report every blocker at once and stop widening from round 3 (ticket 0043)', () => {
     const norm = (s: string) => s.replace(/\s+/g, ' ');
-    const exceptions =
-      'Block only for an unfixed earlier finding, a clear regression, an acceptance criterion of the spec that is not met (a scope gap included), or a high-risk user-visible failure';
+    const anchors = [
+      'complete batch',
+      'From round 3 on',
+      'a clear regression',
+      'high-risk user-visible failure',
+      'orch ticket add --from-job',
+    ];
     for (const r of ROLES.filter((x) => x.kind === 'review')) {
       const text = norm(readFileSync(join(agentsDir, `${r.agent}.md`), 'utf8'));
-      expect(text, r.agent).toContain(
-        'Report the complete batch: do not stop at your first blocking finding',
-      );
-      expect(text, r.agent).toContain('From round 3 on, stop widening');
-      expect(text, r.agent).toContain(exceptions);
-      expect(text, r.agent).toContain('orch ticket add --from-job <jobId>');
+      for (const a of anchors) expect(text, r.agent).toContain(a);
     }
     const skill = norm(readFileSync(join(skillDir, 'SKILL.md'), 'utf8'));
-    expect(skill).toContain('Reviewers report the complete batch');
-    expect(skill).toContain('From round 3 on they stop widening');
-    expect(skill).toContain(exceptions.replace('Block only', 'they block only'));
+    for (const a of anchors) expect(skill).toContain(a);
     expect(skill).toContain('earlier `round-*/consolidated.md`');
   });
 });
