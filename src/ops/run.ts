@@ -135,6 +135,7 @@ import {
 } from './tickets.ts';
 import { jobSeconds, jobTokens, recordSession } from './token-usage.ts';
 import { sleep } from './verify-lock.ts';
+import { showWorktree } from './worktree.ts';
 
 /** The controller's owner identity on every job it runs; its Claude child claims under it too. */
 export const RUNNER_SESSION = 'orch-runner';
@@ -905,6 +906,22 @@ async function launchJob(run: Run, e: Entry, job: Job, at: number): Promise<void
   }
 }
 
+/**
+ * Evidence for a `no-progress` reason (ticket 0042): the job branch's commits ahead of its base,
+ * so a person can tell unsubmitted work (resume) from none (restart). Never throws.
+ */
+function aheadPhrase(store: Store, jobId: string, base: string): string {
+  try {
+    const { worktree: w } = showWorktree(store, jobId);
+    if (w.ahead !== null && w.baseRef !== null) {
+      return `${String(w.ahead)} commit${w.ahead === 1 ? '' : 's'} ahead of ${w.baseRef}`;
+    }
+    return `commits ahead of ${w.baseRef ?? base} could not be read${w.problem ? ` (${w.problem})` : ''}`;
+  } catch (err) {
+    return `commits ahead of ${base} could not be read (${(err as Error).message})`;
+  }
+}
+
 /** `at`: when the loop gave the entry the slot (`runLoop`), for `childWaitMs`. */
 async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<void> {
   const { store } = run;
@@ -921,7 +938,7 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
       jobId,
       'no-progress',
       `the Claude session ended ${String(e.idle)} times without moving the job ` +
-        `(still ${job.stage}/${job.status})`,
+        `(still ${job.stage}/${job.status}); ${aheadPhrase(store, jobId, job.baseBranch)}`,
     );
     return;
   }
