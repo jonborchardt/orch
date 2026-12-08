@@ -330,7 +330,7 @@ describe('acceptance panel', () => {
     cleanup();
     // A finished job: nothing is decided any more.
     mount(view({ open: false }));
-    expect(screen.queryByRole('button', { name: /^(Accept|Reject)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Accept|Reject)/ })).not.toBeInTheDocument();
     expect(screen.getByTestId('acceptance-summary')).toHaveTextContent('This job is finished');
   });
 
