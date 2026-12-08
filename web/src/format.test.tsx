@@ -97,6 +97,16 @@ const NAMED: [string, Record<string, unknown>, string][] = [
     { outcome: 'stopped', code: 'needs-human', reason: 'waiting for a decision' },
     'runner.stopped: stopped, needs-human, waiting for a decision',
   ],
+  [
+    'gate.refused',
+    {
+      command: 'artifact add',
+      stage: 'build',
+      message:
+        'Worktree has uncommitted changes (src/a.ts); build.md must describe a committed state.',
+    },
+    'gate.refused: artifact add, build, Worktree has uncommitted changes (src/a.ts); build.md must describe a committed state.',
+  ],
 ];
 
 describe('eventSummary (ticket 0018)', () => {

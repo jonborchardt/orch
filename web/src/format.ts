@@ -319,6 +319,9 @@ export function eventDetail(e: JobDetailView['events'][number]): string {
     case 'runner.stopped':
       parts = [str('outcome'), str('code'), labelled('exit', 'exitCode'), str('reason')];
       break;
+    case 'gate.refused':
+      parts = [str('command'), str('stage'), str('message')];
+      break;
     default:
       parts = Object.entries(p).map(([k, v]) =>
         typeof v === 'boolean' || typeof v === 'number' || (typeof v === 'string' && v.length <= 60)
