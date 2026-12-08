@@ -24,7 +24,7 @@ import type {
 } from '../../src/server/types.ts';
 import { AcceptancePanel } from './Acceptance.tsx';
 import { HomePage } from './Home.tsx';
-import { theme } from './theme.ts';
+import { evidenceMaxHeight, theme } from './theme.ts';
 import { ticketState } from './ticketState.ts';
 
 configure({ asyncUtilTimeout: 10_000 });
@@ -415,6 +415,105 @@ describe('acceptance panel', () => {
       { action: 'reject-item', item: 'a1', digest: ITEMS[0]?.digest, reason: 'too dark' },
       { action: 'reject-item', item: 'a4', digest: ITEMS[3]?.digest, answer: 'No: opt-out' },
     ]);
+  });
+
+  it('repeats the buttons of each decidable item in plain rows above the cards', () => {
+    mockFetch();
+    // Mounted as the job page and the ticket page both do: `view` and `onDone`.
+    mount(view());
+    const quick = screen.getByTestId('acceptance-quick');
+    const first = screen.getByRole('article', { name: 'a1: Accept the empty state' });
+    expect(quick.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const rows = [...quick.querySelectorAll<HTMLElement>('[data-quick]')];
+    // a7 is missing: nothing to decide.
+    expect(rows.map((r) => r.getAttribute('data-quick'))).toEqual([
+      'a1',
+      'a2',
+      'a3',
+      'a4',
+      'a5',
+      'a6',
+    ]);
+    expect(within(quick).queryByRole('article')).not.toBeInTheDocument();
+    expect(within(quick).queryByRole('heading')).not.toBeInTheDocument();
+    for (const row of rows) {
+      const names = within(row)
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+      // Accepted: only Reject is left, as on the card.
+      expect(names).toEqual(
+        row.getAttribute('data-quick') === 'a5' ? ['Reject'] : ['Accept', 'Reject'],
+      );
+      for (const b of within(row).getAllByRole('button')) {
+        expect(b.tagName).toBe('BUTTON');
+        expect(b).not.toHaveAttribute('tabindex', '-1');
+        expect(b).toHaveAccessibleDescription(/^a\d: /);
+      }
+    }
+    expect(within(quick).getAllByText('pending')).toHaveLength(4);
+    expect(within(quick).getByText('stale')).toBeInTheDocument();
+    cleanup();
+    // A finished job, or nothing decidable: no summary.
+    mount(view({ open: false }));
+    expect(screen.queryByTestId('acceptance-quick')).not.toBeInTheDocument();
+    cleanup();
+    mount(view({ items: ITEMS.filter((i) => i.id === 'a7') }));
+    expect(screen.queryByTestId('acceptance-quick')).not.toBeInTheDocument();
+  });
+
+  it('a summary button opens the dialog of its card and posts the same decision', async () => {
+    const posts = mockFetch();
+    const onDone = mount(view());
+    const row = (id: string) => {
+      const el = document.querySelector<HTMLElement>(`[data-quick="${id}"]`);
+      if (el === null) throw new Error(`no summary row ${id}`);
+      return within(el);
+    };
+    fireEvent.click(row('a1').getByRole('button', { name: 'Accept' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Accept a1?' });
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'both fine' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Accept' }));
+    await waitFor(() => {
+      expect(onDone).toHaveBeenCalled();
+    });
+    expect(posts).toEqual([
+      { action: 'accept-item', item: 'a1', digest: ITEMS[0]?.digest, reason: 'both fine' },
+    ]);
+    // The result and the focus land in the card, as for the card's own buttons.
+    expect(await card('a1').findByRole('status')).toHaveTextContent('Recorded.');
+    await waitFor(() => {
+      expect(card('a1').getByRole('heading', { name: 'a1: Accept the empty state' })).toHaveFocus();
+    });
+
+    fireEvent.click(row('a4').getByRole('button', { name: 'Reject' }));
+    dialog = await screen.findByRole('dialog', { name: 'Reject a4?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Reject' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Note/), { target: { value: 'not so' } });
+    expect(confirm).toBeEnabled();
+  });
+
+  it('caps the evidence of each card in a named, focusable region that scrolls', async () => {
+    mockFetch();
+    mount(view());
+    for (const id of ['a1', 'a3', 'a7']) {
+      const region = card(id).getByRole('region', { name: /^Evidence for / });
+      expect(region).toHaveAccessibleName(new RegExp(`^Evidence for ${id}: `));
+      expect(region).toHaveAttribute('tabindex', '0');
+      const style = getComputedStyle(region);
+      expect(style.overflowY).toBe('auto');
+      // jsdom resolves the theme's viewport height to a length.
+      expect(evidenceMaxHeight).toMatch(/vh$/);
+      expect(style.maxHeight).toMatch(/^\d/);
+    }
+    // The document's text and its diff are both inside; the buttons are not.
+    const a3 = card('a3').getByRole('region', { name: /^Evidence for / });
+    await within(a3).findByText('New wording.');
+    expect(await within(a3).findByTestId('acceptance-diff')).toBeInTheDocument();
+    expect(within(a3).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(
+      within(card('a7').getByRole('region', { name: /^Evidence for / })).getByText(/Expected: /),
+    ).toBeInTheDocument();
   });
 
   it('says so when every item is accepted', () => {

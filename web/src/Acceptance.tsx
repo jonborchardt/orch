@@ -2,7 +2,9 @@
  * The acceptance panel (ticket 0376): one card per acceptance item of a job, with its evidence
  * rendered in place and the person's Accept and Reject. Everything shown is the server's
  * `AcceptanceView`; the buttons post `accept-item` and `reject-item` with the digest on screen,
- * so the server refuses a decision on evidence that changed since. Presentation only.
+ * so the server refuses a decision on evidence that changed since. A summary above the cards
+ * repeats each decidable item's buttons (ticket 0397); they open the card's own dialog.
+ * Presentation only.
  */
 import {
   Alert,
@@ -30,7 +32,7 @@ import type {
 import { Markdown } from './Markdown.tsx';
 import { failureText, fetchAcceptanceDiff, fetchText, postAction } from './api.ts';
 import { ago, type ChipColor } from './format.ts';
-import { fonts, textSize, weight } from './theme.ts';
+import { evidenceMaxHeight, fonts, textSize, weight } from './theme.ts';
 
 type State = AcceptanceItemView['state'];
 
@@ -271,16 +273,29 @@ function stateLine(item: AcceptanceItemView): string {
   return `${base} Last decision: ${who.toLowerCase()}${note}.`;
 }
 
+type Decision = 'accept-item' | 'reject-item';
+/** Each card's "open my confirm dialog", by item id, so the summary's buttons reuse it. */
+type Starters = Map<string, (a: Decision) => void>;
+
+/** Whether a person can decide the item now; the one rule for the card and the summary. */
+const decidable = (view: AcceptanceView, item: AcceptanceItemView): boolean =>
+  view.open && item.state !== 'missing' && item.digest !== null;
+
+const titleIdOf = (view: AcceptanceView, item: AcceptanceItemView): string =>
+  `acceptance-${view.jobId}-${item.id}`;
+
 function Card({
   view,
   item,
   onDone,
+  starters,
 }: {
   view: AcceptanceView;
   item: AcceptanceItemView;
   onDone: () => void;
+  starters: Starters;
 }) {
-  const [open, setOpen] = useState<'accept-item' | 'reject-item' | null>(null);
+  const [open, setOpen] = useState<Decision | null>(null);
   const [note, setNote] = useState('');
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
@@ -294,17 +309,22 @@ function Card({
     if (done !== null && open === null) title.current?.focus();
   }, [done, open]);
   const state = STATE_TEXT[item.state];
-  const titleId = `acceptance-${view.jobId}-${item.id}`;
-  const decidable = view.open && item.state !== 'missing' && item.digest !== null;
+  const titleId = titleIdOf(view, item);
   const rejecting = open === 'reject-item';
   const question = item.kind === 'question';
-  const start = (a: 'accept-item' | 'reject-item') => {
+  const start = (a: Decision) => {
     setNote('');
     setAnswer('');
     setError(null);
     setDone(null);
     setOpen(a);
   };
+  useEffect(() => {
+    starters.set(item.id, start);
+    return () => {
+      starters.delete(item.id);
+    };
+  });
   const submit = async () => {
     if (open === null || item.digest === null) return;
     setBusy(true);
@@ -362,15 +382,24 @@ function Card({
         <Typography variant="body2" data-testid="acceptance-state" title={item.decision?.at}>
           {stateLine(item)}
         </Typography>
-        {item.files.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            Expected: {item.expected.join('; ')}
-          </Typography>
-        ) : (
-          <Evidence item={item} />
-        )}
-        {item.diff && <DocumentDiff jobId={view.jobId} item={item} />}
-        {decidable && (
+        {/* Capped, with its own scroll bar, so long evidence does not push the buttons away. */}
+        <Stack
+          spacing={1}
+          tabIndex={0}
+          role="region"
+          aria-label={`Evidence for ${item.id}: ${item.instruction}`}
+          sx={{ maxHeight: evidenceMaxHeight, overflowY: 'auto' }}
+        >
+          {item.files.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              Expected: {item.expected.join('; ')}
+            </Typography>
+          ) : (
+            <Evidence item={item} />
+          )}
+          {item.diff && <DocumentDiff jobId={view.jobId} item={item} />}
+        </Stack>
+        {decidable(view, item) && (
           <Stack direction="row" spacing={1}>
             {item.state !== 'accepted' && (
               <Button
@@ -502,6 +531,7 @@ export function AcceptancePanel({
   focus?: boolean;
 }) {
   const ref = useRef<HTMLElement | null>(null);
+  const [starters] = useState<Starters>(() => new Map());
   const shown = view !== null && view.items.length > 0;
   useEffect(() => {
     if (!focus || !shown) return;
@@ -511,6 +541,7 @@ export function AcceptancePanel({
     el?.focus?.();
   }, [focus, shown]);
   if (!shown) return null;
+  const quick = view.items.filter((item) => decidable(view, item));
   return (
     <Paper
       variant="outlined"
@@ -534,9 +565,58 @@ export function AcceptancePanel({
         {view.head === null ? '' : `, evidence for ${view.head.slice(0, 7)}`}.
         {view.open ? '' : ' This job is finished; nothing more is decided here.'}
       </Typography>
+      {quick.length > 0 && (
+        // The same Accept and Reject as each card below, so they are near the top of the page.
+        <Stack
+          component="ul"
+          spacing={0.5}
+          aria-label="Decide here"
+          data-testid="acceptance-quick"
+          sx={{ mt: 1, mb: 0, p: 0, listStyle: 'none' }}
+        >
+          {quick.map((item) => {
+            const rowId = `${titleIdOf(view, item)}-quick`;
+            const button = (action: Decision, label: string) => (
+              <Button
+                size="small"
+                variant={action === 'accept-item' ? 'contained' : 'outlined'}
+                color={action === 'accept-item' ? 'success' : 'error'}
+                aria-describedby={rowId}
+                onClick={() => {
+                  starters.get(item.id)?.(action);
+                }}
+              >
+                {label}
+              </Button>
+            );
+            return (
+              <Stack
+                key={item.id}
+                component="li"
+                direction="row"
+                spacing={1}
+                useFlexGap
+                data-quick={item.id}
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
+                <Chip
+                  size="small"
+                  label={STATE_TEXT[item.state].label}
+                  color={STATE_TEXT[item.state].color}
+                />
+                <Typography id={rowId} variant="body2" sx={{ flex: '1 1 0', minWidth: 0 }}>
+                  {item.id}: {item.instruction}
+                </Typography>
+                {item.state !== 'accepted' && button('accept-item', 'Accept')}
+                {item.state !== 'rejected' && button('reject-item', 'Reject')}
+              </Stack>
+            );
+          })}
+        </Stack>
+      )}
       <Stack spacing={1.5} sx={{ mt: 1 }}>
         {view.items.map((item) => (
-          <Card key={item.id} view={view} item={item} onDone={onDone} />
+          <Card key={item.id} view={view} item={item} onDone={onDone} starters={starters} />
         ))}
       </Stack>
     </Paper>
