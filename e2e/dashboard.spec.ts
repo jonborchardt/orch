@@ -1145,8 +1145,8 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
     }
     return out;
   })()`);
-  // Nine rows of five cells: none passes for want of text.
-  expect(words.seen).toBeGreaterThan(150);
+  // Nine rows of three cells: none passes for want of text.
+  expect(words.seen).toBeGreaterThan(80);
   expect(words.broken).toEqual([]);
   expect(await fits()).toBe(true);
   // Table text is the slides' reading size, never the dashboard's smaller table size.
@@ -1154,13 +1154,12 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
     "[...document.querySelectorAll('main table th, main table td')].map((c) => parseFloat(getComputedStyle(c).fontSize))",
   );
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(14);
-  // No line of the source note or the legend runs the width of the slide.
+  // The source note does not run the width of the slide.
   await page.setViewportSize({ width: 1920, height: 1080 });
   const section = must(await main.locator('section').boundingBox());
-  for (const line of [main.getByText(/^Source: /), main.locator('[data-line="legend"]')]) {
-    await expect(line).not.toHaveCSS('max-width', 'none');
-    expect(must(await line.boundingBox()).width).toBeLessThan(section.width / 2);
-  }
+  const note = main.getByText(/^Source: /);
+  await expect(note).not.toHaveCSS('max-width', 'none');
+  expect(must(await note.boundingBox()).width).toBeLessThan(section.width / 2);
   // At 390px the app bar's Sections row is wider than the page on every section, so the whole page
   // is checked in presentation mode, which hides the app bar, and the slide itself in both.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1184,7 +1183,7 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
   }
   // Stacked, the two wide tables keep their table, column-header, row and cell semantics.
   for (const [id, name, columns] of [
-    ['landscape', 'Operating models compared', 5],
+    ['landscape', 'Operating models compared', 3],
     ['alternatives', 'Orchestration systems compared', 3],
   ] as const) {
     await page.goto(`/#/tour/${id}`);

@@ -217,43 +217,6 @@ function Legend() {
   );
 }
 
-/** Per step: what orch requires before the work moves on. The diagram says who produces what. */
-const STEPS: [step: string, requires: string][] = [
-  [STAGES.spec, "a passing challenge verdict bound to the spec's content hash"],
-  [
-    STAGES.build,
-    'a passing verification run orch executed itself, bound to the commit, its tree and the policy fingerprint',
-  ],
-  [STAGES.simplify, 'both reports registered against a clean commit with a valid verification run'],
-  [
-    STAGES.review,
-    'every required verdict bound to one commit, which only clean base merges may follow; no blocking finding',
-  ],
-  [
-    STAGES.approve,
-    'an approval bound to that commit, which only clean base merges may follow; verification still valid',
-  ],
-  [STAGES.pr, 'only clean base merges since the approval; the verification policy unchanged'],
-  [STAGES.ci, 'the checks passed for the delivered head'],
-  ['Verified merge', 'the merged head is the verified commit; a second read confirms the merge'],
-];
-const STEP_COLUMNS = ['Step', 'orch requires before progress'];
-
-function Steps() {
-  return (
-    <Grid name="What orch requires at each step" columns={STEP_COLUMNS} whole="Step">
-      {STEPS.map(([name, requires]) => (
-        <TableRow key={name}>
-          <TableCell component="th" scope="row">
-            {name}
-          </TableCell>
-          <TableCell>{requires}</TableCell>
-        </TableRow>
-      ))}
-    </Grid>
-  );
-}
-
 // --- More than a prompt ---
 
 const AUTHORITY: { who: string; kind: TreatmentKind; does: string[] }[] = [
@@ -493,11 +456,9 @@ export const HOW: TourSlide[] = [
       <>
         <Lifecycle />
         <Legend />
-        <Steps />
         <Typography sx={{ my: 2, maxWidth: measure }} data-line="variants">
-          Not every ticket takes this path: CI-authoritative verification (orch&apos;s own
-          repository) runs pr and ci before review, a fast job runs only build, pr and ci, UI
-          reviewers join by file pattern, and acceptance items wait for a person.
+          Not every ticket takes this path: a fast job runs only build, pr and ci, and
+          CI-authoritative verification runs pr and ci before review.
         </Typography>
       </>
     ),

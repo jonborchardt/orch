@@ -218,3 +218,48 @@ for (const [width, height, ids] of [
     }
   });
 }
+
+// The three slides that must fit a screen without scrolling (ticket 0396): measured where the
+// captures are taken, because the fit depends on the machine's fonts. Beside the navigator the
+// slide ends inside the window; presenting, the whole page does. The numbers go to the output.
+test('screenshots: light, landscape, assurance-alternatives and how-it-works fit the screen', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  mkdirSync(dir, { recursive: true });
+  await page.emulateMedia({ colorScheme: 'light' });
+  const main = page.getByRole('main');
+  for (const [width, height, presenting] of [
+    [1280, 720, false],
+    [1280, 720, true],
+    [1440, 900, true],
+    [1920, 1080, true],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const id of ['how-it-works', 'landscape', 'assurance-alternatives']) {
+      await page.goto(`/#/tour/${id}`);
+      await expect(main.getByRole('status').first()).toContainText(
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
+      );
+      if (presenting && (await page.getByRole('banner').count()) > 0) {
+        await main.getByRole('button', { name: 'Present' }).click();
+      }
+      await expect(page.getByRole('banner')).toHaveCount(presenting ? 0 : 1);
+      await page.evaluate(UNFOCUS);
+      const m = await page.evaluate<{ page: number; slide: number; lastRow: number | null }>(`({
+        page: document.scrollingElement.scrollHeight,
+        slide: Math.ceil(document.querySelector('main section').getBoundingClientRect().bottom),
+        lastRow: [...document.querySelectorAll('main section tbody tr')]
+          .map((r) => Math.ceil(r.getBoundingClientRect().bottom)).at(-1) ?? null,
+      })`);
+      const name = `${id}${presenting ? '-presentation' : ''}-light-${String(width)}x${String(height)}`;
+      console.log(`fit ${name}: ${JSON.stringify(m)}`);
+      expect(m.slide, name).toBeLessThanOrEqual(height);
+      expect(m.lastRow ?? 0, name).toBeLessThanOrEqual(height);
+      if (presenting) {
+        expect(m.page, name).toBeLessThanOrEqual(height);
+        await page.screenshot({ path: join(dir, `tour-${name}.png`), animations: 'disabled' });
+      }
+    }
+  }
+});

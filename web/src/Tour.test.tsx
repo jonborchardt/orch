@@ -687,10 +687,6 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
       ),
     };
   }
-  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  /** `name` in the source note, followed in its own sentence by a basis label. */
-  const labelled = (name: string) =>
-    new RegExp(`${escape(name)}: [^.]*?\\b(?:demonstrated|documented|claimed|unverified)\\b`);
   /** The ten rows of docs/landscape.md's Matrix, in its order. */
   const TOOLS = [
     'Beads',
@@ -705,54 +701,49 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     'orch',
   ];
   const AGENTS = ['Claude Code', 'GitHub Copilot coding agent', 'Devin', 'Cursor cloud agents'];
+  /** The dimensions of the operating-models table that are in docs/tour.md, not on the slide. */
+  const DIMENSIONS_CUT = [
+    'Who coordinates',
+    'What enforces progression',
+    'What counts as delivery',
+  ];
 
-  it('sets nine operating models against four dimensions, ends on the conclusion, and draws no picture (AC2, AC5)', async () => {
+  it('sets nine operating models against what stops a wrong merge, ends on the conclusion, and draws no picture (AC2, AC5)', async () => {
     const { main, section, note } = await open('landscape');
     expect(within(main).queryAllByRole('img')).toHaveLength(0);
     const { head, rows } = cells(
       within(section).getByRole('table', { name: 'Operating models compared' }),
     );
-    // Four of the eight dimensions of ticket 0394: the ones that say who holds a change to
-    // delivery, at a size a room can read (ticket 0396).
+    // One of the eight dimensions of ticket 0394, the one that carries the headline, and each
+    // model's example: nine rows a 1280x720 screen shows without scrolling (ticket 0396). The
+    // other dimensions are in docs/tour.md.
     expect(head).toEqual([
       'Operating model',
-      'Who coordinates',
-      'What enforces progression',
-      'What counts as delivery',
+      'Example',
       'What stops an inadequately verified change from merging',
     ]);
     const models = [
-      'Interactive coding assistants',
-      'Autonomous task-to-PR agents',
-      'Worktree and agent-session managers',
-      'Dependency-aware work trackers',
-      'Multi-agent factories and orchestrators',
-      'Specification frameworks',
-      'Review and attestation systems',
-      'Merge and integration automation',
-      'orch',
+      ['Interactive coding assistants', 'Claude Code'],
+      ['Autonomous task-to-PR agents', 'cloud agents'],
+      ['Worktree and agent-session managers', 'worktree GUIs'],
+      ['Dependency-aware work trackers', 'Beads'],
+      ['Multi-agent factories and orchestrators', 'Gas Town'],
+      ['Specification frameworks', 'spec frameworks'],
+      ['Review and attestation systems', 'review bots'],
+      ['Merge and integration automation', 'merge queues'],
+      ['orch', 'this repository'],
     ];
-    expect(rows).toHaveLength(9);
-    rows.forEach((row, i) => {
-      expect(row).toHaveLength(5);
-      expect(row[0]?.startsWith(models[i] ?? '-'), row[0]).toBe(true);
-      for (const cell of row) expect(cell.trim()).not.toBe('');
-    });
-    expect(rows.at(-1)?.[0]).toBe('orch');
-    // Where docs/landscape.md is silent, the cell says so: a dash to the eye, "not covered" to a
-    // screen reader, and one line under the table says what the dash means.
-    const silent = [...section.querySelectorAll('tbody td')].filter((c) =>
-      c.textContent.endsWith('not covered'),
-    );
-    expect(silent).toHaveLength(9);
-    for (const cell of silent) {
-      expect(cell.querySelector('[aria-hidden="true"]')).toHaveTextContent('—');
-      expect(cell.textContent).toBe('—not covered');
+    expect(rows.map((r) => r.slice(0, 2))).toEqual(models);
+    for (const row of rows) {
+      expect(row).toHaveLength(3);
+      expect(row[2]?.trim()).not.toBe('');
+      // One line on the slide: no cell is a paragraph.
+      expect(row[2]?.length, row[0]).toBeLessThanOrEqual(80);
     }
-    expect(section.textContent.match(/not covered/g)).toHaveLength(10);
-    expect(section.querySelector('[data-line="legend"]')).toHaveTextContent(
-      '— not covered: docs/landscape.md states nothing here, which says nothing about the tools.',
-    );
+    expect(rows.at(-1)?.[2]).toMatch(/^mergeDecision: exact-head merge/);
+    // No cell guesses: the one column kept is stated for every model, so nothing is a dash.
+    expect(section.textContent).not.toMatch(/—|not covered/);
+    for (const cut of DIMENSIONS_CUT) expect(tourDoc).toContain(cut);
     // The conclusion is the headline, said once: no paragraph under the table restates it
     // (ticket 0396 AC2).
     const text = section.textContent;
@@ -761,27 +752,12 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     );
     expect(text.match(/invent/g)).toHaveLength(1);
     expect(text.match(/delivery lifecycle/g)).toHaveLength(1);
-    // Every model's row names its example with its label and date; orch's is in the source note.
+    // Every example has its basis label and read date in the source note, in at most three lines.
     expect(note).toContain('docs/landscape.md');
-    expect(note).toContain('2026-12-06');
-    const basis = (model: string) => rows.find((r) => r[0]?.startsWith(model))?.[0] ?? '';
-    for (const model of models.slice(0, -1)) {
-      expect(basis(model), model).toMatch(
-        /example: .+ \((?:demonstrated|documented|claimed|unverified), 2026-\d\d-\d\d\)$/,
-      );
-    }
-    expect(note).toMatch(labelled('orch'));
-    for (const model of [
-      'Autonomous task-to-PR agents',
-      'Worktree and agent-session managers',
-      'Specification frameworks',
-      'Review and attestation systems',
-    ]) {
-      expect(basis(model), model).toMatch(/\(claimed, 2026-11-24\)$/);
-    }
-    // The two statements read later than their row's example say so.
-    expect(note).toMatch(/cloud agents and review bots' approvals: documented, 2026-12-06/);
-    expect(note).toMatch(/attestation projects were not re-read on 2026-12-06/);
+    expect(note).toMatch(/Documented, 2026-12-06: Claude Code, cloud agents, merge queues\./);
+    expect(note).toMatch(/Demonstrated: Beads and Gas Town, 2026-12-06; orch, this repository\./);
+    expect(note).toMatch(/Claimed, 2026-11-24: the other three\./);
+    expect(note.length).toBeLessThanOrEqual(240);
   });
 
   it('compares the orchestration systems in one matrix and one item per tool, each with its basis (AC3, AC5)', async () => {
@@ -848,21 +824,16 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
 
   it('gives each coding agent its merge path, the four assurances with who provides them, and the merge queue its due (AC4, AC5)', async () => {
     const { section, note } = await open('assurance-alternatives');
-    const merge = (name: string) =>
-      section.querySelector(`[data-merge="${name}"]`)?.textContent ?? '';
-    for (const name of AGENTS) {
-      expect(within(section).getByRole('heading', { level: 3, name })).toBeInTheDocument();
-    }
-    expect(merge('GitHub Copilot coding agent')).toMatch(
-      /Agent Merge .*combined with GitHub auto-merge.*\(documented, \[GH2\]\)/,
+    // The coding agents in one sentence each way (ticket 0396): who can merge with nobody acting,
+    // and the one for which that was not found, never stated as absent.
+    const agents = section.querySelector('[data-line="agents"]')?.textContent ?? '';
+    for (const name of AGENTS) expect(agents).toContain(name);
+    expect(agents).toMatch(
+      /^Claude Code, GitHub Copilot coding agent and Devin can each merge through GitHub auto-merge with nobody acting \(documented\)\./,
     );
-    expect(merge('Claude Code')).toMatch(
-      /the host merges\. With GitHub auto-merge and a Claude Approvals policy that does not ask for a person, a change can merge without anyone acting \(documented, \[CC6\] \[CC10\]\)/,
-    );
-    expect(merge('Devin')).toMatch(/a stack merge or GitHub auto-merge.*\(documented, \[DV2\]\)/);
-    expect(merge('Cursor cloud agents')).toMatch(/was not found.*\(unverified/);
-    // Not found is never stated as absent.
-    expect(merge('Cursor cloud agents')).not.toMatch(/does not merge|cannot merge|never merges/);
+    expect(agents).toMatch(/Cursor cloud agents that was not found.*\(unverified\)\.$/);
+    expect(agents).toMatch(/does not mean it cannot/);
+    expect(agents).not.toMatch(/does not merge|cannot merge|never merges/);
     const text = section.textContent;
     // The headline says auto-merge is not the differentiator, once (ticket 0396 AC2).
     expect(text.match(/differentiator/g)).toHaveLength(1);
@@ -885,24 +856,18 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
       '4. Comparing the resulting tree after merging',
     ]);
     const who = rows.map((r) => r[1] ?? '');
-    expect(who[0]).toMatch(/^orch: .*AO and the OpenHands watchdog also pin the head/);
+    expect(who[0]).toMatch(/^orch; AO and the OpenHands watchdog also pin the head/);
     expect(who[1]).toMatch(/^GitHub's up-to-date rule.*orch's receipt says prevented/);
     expect(who[2]).toMatch(/^A merge queue: /);
     expect(who[3]).toMatch(/^orch's detected: /);
-    for (const cell of who) expect(cell).not.toMatch(/\b(?:yes|not needed)\b/i);
+    for (const cell of who) {
+      expect(cell).not.toMatch(/\b(?:yes|not needed)\b/i);
+      // Each statement ends with its basis label; the read date is in the source note.
+      expect(cell).toMatch(/\((?:demonstrated|documented)\)$/);
+    }
     expect(note).toContain('docs/landscape.md');
     expect(note).toContain('2026-12-06');
-    for (const name of [
-      ...AGENTS,
-      "GitHub's up-to-date rule",
-      'Merge queue',
-      'AO',
-      'OpenHands watchdog',
-      'Gas City',
-      'orch',
-    ]) {
-      expect(note).toMatch(labelled(name));
-    }
+    expect(note.length).toBeLessThanOrEqual(120);
   });
 
   it('shows the nine parts of the combination and the advantages of others, and makes none of the claims never made (AC6, AC7)', async () => {
@@ -1309,16 +1274,12 @@ describe('Tour: the opening slides (ticket 0392)', () => {
       ['humanDecision', expect.stringMatching(/person/)],
     ]);
 
-    // Per step: what orch requires, with what each is bound to; the diagram says who produces what.
-    const table = within(main).getByRole('table');
-    expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((h) => h.textContent),
-    ).toEqual(['Step', expect.stringMatching(/requires/)]);
-    const rows = within(table).getAllByRole('row').slice(1);
-    const steps = rows.map((r) => r.querySelector('th')?.textContent);
-    expect(steps).toEqual([
+    // The diagram and its legend are the slide (ticket 0396): what orch requires at each step is
+    // a table in docs/tour.md, so the slide fits a 1280x720 screen without scrolling.
+    expect(within(main).queryByRole('table')).toBeNull();
+    const requires = (stage: string) =>
+      tourDoc.split('\n').find((l) => l.startsWith(`| ${stage} `)) ?? '';
+    for (const stage of [
       STAGES.spec,
       STAGES.build,
       STAGES.simplify,
@@ -1327,37 +1288,27 @@ describe('Tour: the opening slides (ticket 0392)', () => {
       STAGES.pr,
       STAGES.ci,
       'Verified merge',
-    ]);
-    const requires = (stage: string) =>
-      rows.find((r) => r.querySelector('th')?.textContent === stage)?.lastElementChild
-        ?.textContent ?? '';
+    ]) {
+      expect(requires(stage), stage).not.toBe('');
+    }
     expect(requires(STAGES.spec)).toMatch(/spec's content hash/);
     expect(requires(STAGES.build)).toMatch(/orch executed itself/);
     expect(requires(STAGES.build)).toMatch(/commit, its tree and the policy fingerprint/);
     expect(requires(STAGES.review)).toMatch(/commit.*only clean base merges/);
     expect(requires(STAGES.approve)).toMatch(/commit.*only clean base merges/);
     expect(requires(STAGES.ci)).toMatch(/delivered head/);
-    for (const r of rows) expect(r.querySelectorAll('td')).toHaveLength(1);
-    // The Step column is kept whole (ticket 0404): its names break between words only, never
-    // mid-word as the other cells may on a narrow screen.
-    expect(within(table).getByRole('columnheader', { name: 'Step' })).toHaveStyle({
-      whiteSpace: 'nowrap',
-    });
-    for (const r of rows) {
-      expect(r.querySelector('th')).toHaveStyle({ overflowWrap: 'break-word' });
-      expect(r.querySelector('td')).toHaveStyle({ overflowWrap: 'anywhere' });
-    }
 
     const variants = main.querySelector('[data-line="variants"]')?.textContent ?? '';
     for (const stated of [
       /^Not every ticket takes this path/,
-      /CI-authoritative verification \(orch's own repository\) runs pr and ci before review/,
       /fast job runs only build, pr and ci/,
-      /UI reviewers join by file pattern/,
-      /acceptance items wait for a person/,
+      /CI-authoritative verification runs pr and ci before review/,
     ]) {
       expect(variants).toMatch(stated);
     }
+    // UI reviewers and acceptance items are said in the Walkthrough, not on the slide.
+    expect(tourDoc).toMatch(/UI reviewers join by file pattern/);
+    expect(tourDoc).toMatch(/acceptance items wait for a person/);
     // A completed job is not a merge, and a ticket is not "Merged"; no roles drawing either.
     expect(labels(diagram)).not.toContain('Merged');
     expect(section(main)).not.toMatch(/\bMerged\b|\bDone\b|roles and their models/);
@@ -1436,6 +1387,15 @@ describe('Tour: the opening slides (ticket 0392)', () => {
     const table = within(main).getByRole('table');
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(11);
+    // The Example column is kept whole (ticket 0404): its header never breaks and its cells break
+    // between words only, never mid-word as the other cells may on a narrow screen.
+    expect(within(table).getByRole('columnheader', { name: 'Example' })).toHaveStyle({
+      whiteSpace: 'nowrap',
+    });
+    for (const r of rows) {
+      expect(r.querySelector('td:last-child')).toHaveStyle({ overflowWrap: 'break-word' });
+      expect(r.querySelector('td')).toHaveStyle({ overflowWrap: 'anywhere' });
+    }
     for (const [i, about] of [
       /asked for/,
       /Why this work/,

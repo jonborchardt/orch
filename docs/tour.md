@@ -320,25 +320,38 @@ ring is the browser's own, for the keyboard only, in the theme's primary colour.
 
 **Density.** Five slides lost text that said something twice or that a room cannot read.
 
-- `landscape` keeps four of ticket 0394's eight dimensions, the ones that say who holds a change
-  to delivery: who coordinates, what enforces progression, what counts as delivery, and what stops
-  an inadequately verified change from merging. What is delegated, the unit of work, the expected
-  supervision and the evidence kept are no longer on the slide; the statements behind them are
-  still in [landscape.md](landscape.md). A cell that page does not state is a dash, explained
-  once under the table, and each row names its example with its basis label and read date, so the
-  source note is three sentences.
+- `landscape` keeps one of ticket 0394's eight dimensions, the one its headline is about: what
+  stops an inadequately verified change from merging, for nine operating models, each with its
+  example. Every row is one line. The basis labels and read dates are in the source note. Who
+  coordinates, what enforces progression and what counts as delivery are in "Detail kept off the
+  slides" below; the other four dimensions were cut earlier and their statements are in
+  [landscape.md](landscape.md).
 - The `alternatives` matrix keeps one column of landscape.md's Matrix, "What enforces delivery",
   and each tool's basis label; the panels above it say the rest. Its source note is one line.
-- `assurance-alternatives` sets the four merge assurances beside its conclusion. What orch
-  combines and the others' real advantages are one short paragraph each; orch's trade is not
-  repeated there, because the next slide's product boundaries say it.
-- The `how-it-works` table keeps each step with what orch requires before progress; what a step
-  produces and who produces it are in the diagram.
+- `assurance-alternatives` says the coding agents' merge paths in one paragraph, with what orch
+  combines and the others' real advantages beside it, then the conclusion and the four merge
+  assurances, one line each with its basis label. What each agent does, the longer statements and
+  the source tags are in "Detail kept off the slides" below; orch's trade is not repeated there,
+  because the next slide's product boundaries say it.
+- `how-it-works` is the lifecycle diagram, its legend and one line on the fast and
+  CI-authoritative variants. The table of what orch requires at each step is in "Detail kept off
+  the slides" below.
 - `delivery-data` keeps the chart and the reference box and says the A/B rule in one line; the
   steps are in the Walkthrough below.
 
 Every table is set in the slides' reading size, and a body paragraph or source note is at most
 about 70 characters wide.
+
+**Fit.** `how-it-works`, `landscape` and `assurance-alternatives` fit a 1280x720 window without
+scrolling, beside the navigator and while presenting, and a 1440x900 and a 1920x1080 window while
+presenting. Content was cut to get there; nothing is hidden or collapsed, and no type is smaller.
+The opt-in `e2e/screenshots.spec.ts` measures it where the captures are taken, because the fit
+depends on the machine's fonts: the slide ends inside the window, and while presenting the page is
+no taller than the window. Beside the navigator at 1280x720 the page itself still scrolls, because
+the navigator's thirteen titles are taller than the window. Five other slides still scroll at
+1280x720 while presenting (`what-orch-is`, `what-it-records`, `alternatives`, `using-orch`,
+`delivery-data`), and beside the navigator three more do (`beyond-coding`, `already-operating`,
+`more-than-a-prompt`).
 
 **Registry.** Unchanged: thirteen slides, the same ids and order. The owner's preview already has
 this order, and no slide failed the review badly enough to merge or cut it.
@@ -347,20 +360,20 @@ this order, and no slide failed the review badly enough to merge or cut it.
 each. "Refused" means the phrase is in the list a test of `web/src/Tour.test.tsx` refuses anywhere
 under `web/src`.
 
-| Audit claim                                         | In the Tour                                                                                                                                                                       |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every ticket follows the same seven stages          | Qualified on `how-it-works`: "Not every ticket takes this path", with the CI-authoritative and fast variants. Refused                                                             |
-| Nothing is sent anywhere                            | Qualified on `what-orch-is`: the code goes to Anthropic through Claude Code and the PR to GitHub; the diagram draws the boundary. Refused                                         |
-| Every proof is pinned to the same commit            | Qualified on `how-it-works`: each step names what its evidence is bound to (the spec's content hash, a commit and tree, a commit that only clean base merges may follow). Refused |
-| Every state change or refusal is recorded           | Qualified on `what-it-records` (four classes, one of them "Not captured") and `guarantees-end` (actions outside orch are not prevented). Refused                                  |
-| Code decides whether work is correct                | Denied on `more-than-a-prompt`: "Code doesn't decide whether the software is correct". Refused                                                                                    |
-| Reviewers are guaranteed to run independently       | Absent. `guarantees-end` lists "every agent judgment or review being right" as not guaranteed; `what-it-records` says which model actually ran is not captured. Refused           |
-| Branch protection requires approval                 | Absent. `guarantees-end` puts branch protection under "Depends on the environment". Refused                                                                                       |
-| Others cannot auto-merge                            | Denied on `assurance-alternatives`: the headline, and each coding agent's own merge path. Refused                                                                                 |
-| The record is immutable or tamper-proof             | Denied on `what-it-records` ("not signed or tamper-proof") and `guarantees-end` ("cryptographic audit integrity" is not guaranteed). Refused                                      |
-| orch guarantees correctness                         | Denied on `guarantees-end`: its headline, and "absence of defects" under "Not guaranteed". Refused                                                                                |
-| Parallelism caused a quality decline                | Absent: no slide relates concurrency to quality. Refused                                                                                                                          |
-| Every intervention is an intentional human decision | Denied on `using-orch`: "Not every stop is a real decision", with preventable operational stops and stops not yet attributed. Refused                                             |
+| Audit claim                                         | In the Tour                                                                                                                                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Every ticket follows the same seven stages          | Qualified on `how-it-works`: "Not every ticket takes this path", with the CI-authoritative and fast variants. Refused                                                                                              |
+| Nothing is sent anywhere                            | Qualified on `what-orch-is`: the code goes to Anthropic through Claude Code and the PR to GitHub; the diagram draws the boundary. Refused                                                                          |
+| Every proof is pinned to the same commit            | Absent from the slides. "What orch requires at each step" below names what each step's evidence is bound to (the spec's content hash, a commit and tree, a commit that only clean base merges may follow). Refused |
+| Every state change or refusal is recorded           | Qualified on `what-it-records` (four classes, one of them "Not captured") and `guarantees-end` (actions outside orch are not prevented). Refused                                                                   |
+| Code decides whether work is correct                | Denied on `more-than-a-prompt`: "Code doesn't decide whether the software is correct". Refused                                                                                                                     |
+| Reviewers are guaranteed to run independently       | Absent. `guarantees-end` lists "every agent judgment or review being right" as not guaranteed; `what-it-records` says which model actually ran is not captured. Refused                                            |
+| Branch protection requires approval                 | Absent. `guarantees-end` puts branch protection under "Depends on the environment". Refused                                                                                                                        |
+| Others cannot auto-merge                            | Denied on `assurance-alternatives`: the headline, and the sentence naming three coding agents that merge through GitHub auto-merge with nobody acting. Refused                                                     |
+| The record is immutable or tamper-proof             | Denied on `what-it-records` ("not signed or tamper-proof") and `guarantees-end` ("cryptographic audit integrity" is not guaranteed). Refused                                                                       |
+| orch guarantees correctness                         | Denied on `guarantees-end`: its headline, and "absence of defects" under "Not guaranteed". Refused                                                                                                                 |
+| Parallelism caused a quality decline                | Absent: no slide relates concurrency to quality. Refused                                                                                                                                                           |
+| Every intervention is an intentional human decision | Denied on `using-orch`: "Not every stop is a real decision", with preventable operational stops and stops not yet attributed. Refused                                                                              |
 
 **Accessibility.** `e2e/dashboard.spec.ts` runs axe (`@axe-core/playwright`, the WCAG 2.0, 2.1 and
 2.2 A and AA rules) on every slide in the light and the dark theme, scoped to `main`, and expects
@@ -368,17 +381,106 @@ no violation. It also scans the presentation layout and the `landscape` slide at
 
 Axe reported one violation while this test was written, once, and not again: `color-contrast` on
 `what-orch-is`. The run did not keep the element. A probe reproduced the rule on that slide: with
-transitions slowed, axe reads the Previous button at 2.0:1 while it leaves its disabled grey, on
-the way to its settled 4.6:1 (the second slide is the first on which Previous is enabled). At normal
-speed the probe did not reproduce it, so a scan taken during that transition is the most likely
-cause, not a proven one; the settled colours pass, and no colour was changed. The
-scan now runs with motion removed (the page asks for reduced motion, every transition and
-animation is switched off for the scan, and it still waits for any animation left), and the test
-prints each violation's element and axe's reason. Before that change the test passed 39 times of
-39 with only the wait; after it, 20 times of 20.
+transitions slowed, axe read the Previous button at 2.03:1 and then 4.4:1 while it left its
+disabled grey. The test reaches `what-orch-is` the same way, by a change of address from the first
+slide, which is the one step on which Previous becomes enabled. At normal speed the probe did not
+reproduce it, so a scan taken during that transition is the most likely cause, not a proven one;
+the settled colours pass, and no colour was changed. The scan now runs with motion removed (the
+page asks for reduced motion, every transition and animation is switched off for the scan, and it
+still waits for any animation left), and the test prints each violation's element and axe's
+reason. Before that change, 39 of 40 repeated runs passed with only the wait; the other errored on
+a Playwright trace file before its scan finished, which is not an axe result. After it, 20 of 20
+passed.
 
-Headings, the keyboard path, visible focus, the progress bar under reduced motion, named diagrams
-and "never colour alone" have their own tests.
+Headings, the keyboard path (focus moves to the new heading, which matches `:focus-visible`; no
+test measures the ring's colour), the progress bar under reduced motion, named diagrams and "never
+colour alone" have their own tests.
+
+## Detail kept off the slides
+
+Three slides were cut so that each fits a 1280x720 window without scrolling (ticket 0396). What
+they no longer show is here, for the presenter and for a reader who wants it.
+
+### What orch requires at each step
+
+`how-it-works` draws the steps. Before the work moves on from each, orch requires:
+
+| Step           | orch requires before progress                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| Spec           | a passing challenge verdict bound to the spec's content hash                                              |
+| Build          | a passing verification run orch executed itself, bound to the commit, its tree and the policy fingerprint |
+| Simplify       | both reports registered against a clean commit with a valid verification run                              |
+| Review         | every required verdict bound to one commit, which only clean base merges may follow; no blocking finding  |
+| Approve        | an approval bound to that commit, which only clean base merges may follow; verification still valid       |
+| PR             | only clean base merges since the approval; the verification policy unchanged                              |
+| CI             | the checks passed for the delivered head                                                                  |
+| Verified merge | the merged head is the verified commit; a second read confirms the merge                                  |
+
+Not every ticket takes this path: CI-authoritative verification (orch's own repository) runs pr
+and ci before review, a fast job runs only build, pr and ci, UI reviewers join by file pattern,
+and acceptance items wait for a person.
+
+### Operating models: three more dimensions
+
+`landscape` shows what stops an inadequately verified change from merging. The same nine models on
+three more dimensions, each through its example in [landscape.md](landscape.md); "not covered"
+means that page states nothing, which says nothing about the tools.
+
+| Operating model                         | Example (basis)                                     | Who coordinates                                           | What enforces progression                                          | What counts as delivery                      |
+| --------------------------------------- | --------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
+| Interactive coding assistants           | Claude Code's own features (documented, 2026-12-06) | the agent and the person in the session, or a lead agent  | the agent and the person; hooks can block a tool call              | usually a PR ready for review                |
+| Autonomous task-to-PR agents            | cloud agents (claimed, 2026-11-24)                  | the agent, from a task prompt                             | not covered                                                        | a PR; with auto-merge on, the merge          |
+| Worktree and agent-session managers     | worktree GUIs (claimed, 2026-11-24)                 | the person, choosing what each session does               | not covered                                                        | not covered                                  |
+| Dependency-aware work trackers          | Beads (demonstrated, 2026-12-06)                    | any number of agents claim ready work                     | the dependency graph decides readiness; the agent decides the rest | an issue closed, at the agent's call         |
+| Multi-agent factories and orchestrators | Gas Town (demonstrated, 2026-12-06)                 | agents, from written procedures                           | agents following procedures                                        | a merged branch proved by a post-merge check |
+| Specification frameworks                | spec frameworks (claimed, 2026-11-24)               | a written procedure the agent follows                     | not covered                                                        | not covered                                  |
+| Review and attestation systems          | review bots (claimed, 2026-11-24)                   | not applicable: they comment on PRs others open           | not covered                                                        | not covered                                  |
+| Merge and integration automation        | merge queues (documented, 2026-12-06)               | not applicable: they order merges, they do not write code | not covered                                                        | not covered                                  |
+| orch                                    | this repository (demonstrated)                      | code: the controller and TypeScript transitions           | TypeScript transitions and gates                                   | a verified merge that closes the ticket      |
+
+The slide's last column is shortened in four rows. In full: cloud agents, "the host's branch rules
+(required checks, reviews if configured); several merge on green through the host's auto-merge"
+(documented, 2026-12-06); Gas Town, "the merging agent's judgement; it may merge past a failure it
+judges pre-existing"; review bots, "nothing by themselves unless made a required check; some
+approve low-risk PRs by policy" (the approvals documented, 2026-12-06; attestation projects were
+not re-read on 2026-12-06); orch, "mergeDecision: exact-head merge, current base, verified
+evidence; the merged tree compared after it".
+
+### Coding agents and the four merge assurances
+
+`assurance-alternatives` says the agents' merge paths in one paragraph and each assurance in one
+line. In full, from [landscape.md](landscape.md), read 2026-12-06:
+
+- **Claude Code**: cloud threads open PRs; auto-fix and PR Steward push fixes for failing checks
+  and review comments. Zero setup, first party, parallel cloud execution. It does not merge
+  itself; the host merges. With GitHub auto-merge and a Claude Approvals policy that does not ask
+  for a person, a change can merge without anyone acting (documented, [CC6] [CC10]).
+- **GitHub Copilot coding agent**: works in a session on GitHub Actions or a cloud sandbox and
+  opens a PR. Native to GitHub, with team scale and governance. Agent Merge fixes failed workflows
+  and conflicts; combined with GitHub auto-merge, GitHub merges the PR as soon as all requirements
+  are met (documented, [GH2]).
+- **Devin**: works in its own VM, runs tests and opens PRs, under the repository's branch rules
+  like any engineer. Stacked PRs land bottom-up through a stack merge or GitHub auto-merge, with
+  Devin watching CI on every layer (documented, [DV2]).
+- **Cursor cloud agents**: run in VMs in parallel, produce merge-ready PRs and fix CI failures on
+  the PRs they create; an approval agent can approve low-risk PRs within a risk threshold
+  (documented, [CU1] [CU2] [CU3]). Automatic merging by the agent itself was not found in the
+  documentation read (unverified); not found does not mean it cannot.
+
+1. **Pinning a delivered head to successful verification.** orch merges only the commit its
+   verification and GitHub's checks passed on (demonstrated). AO and the OpenHands watchdog also
+   pin the head (demonstrated).
+2. **Requiring an up-to-date branch.** GitHub's up-to-date rule, strict required checks
+   (documented, [GH3]). On such a repository orch's receipt says prevented.
+3. **Verifying an integration candidate before merging.** A merge queue (GitHub Merge Queue,
+   Mergify) builds the PR merged with the latest base and the PRs ahead of it, and runs the checks
+   on that candidate before landing (documented, [GH4]).
+4. **Comparing the resulting tree after merging.** orch's detected: without the up-to-date rule,
+   orch compares the merged tree with the verified tree and records a mismatch as an unverified
+   merge (demonstrated).
+
+Among the nine systems compared on 2026-12-06, the closest to orch's combination on parts are
+OpenHands software factory, Gas City and AO (each demonstrated); none read combines all nine.
 
 ## Walkthrough
 
@@ -414,8 +516,11 @@ them.
    - Follow-up, "What if review keeps failing?": each rework loop has a budget; when it is spent
      the ticket stops for a person (the dashed arrow).
    - Follow-up, "Does every change go through all of this?": no. A fast job runs build, pr and ci,
-     and a CI-authoritative repository runs pr and ci before review. The line under the table
-     says so.
+     and a CI-authoritative repository runs pr and ci before review. The line under the diagram
+     says so. Also, UI reviewers join by file pattern, and acceptance items wait for a person.
+   - Follow-up, "What exactly does orch check at a step?": the table "What orch requires at each
+     step" above, for example a passing verification run orch executed itself, bound to the
+     commit, its tree and the policy fingerprint, before Build counts.
    - Live evidence: any job's page under Jobs (`#/jobs`): its stage timeline and tabs.
 5. **`more-than-a-prompt`** (1.5 min). Say: "The skill prose tells the agent what to do. The
    TypeScript decides whether it counts. A skipped step is a non-zero exit code."
@@ -437,8 +542,9 @@ them.
      and the pull request link on every installation.
 7. **`landscape`** (1 min). Say: "Every piece of orch exists somewhere else. What's unusual is
    that one program runs the whole lifecycle and the agent can't skip any of it."
-   - Follow-up, "Why are some cells a dash?": landscape.md states nothing for them, and the slide
-     does not guess. A dash says nothing about the tool.
+   - Follow-up, "Who coordinates in each, and what counts as delivered?": the table "Operating
+     models: three more dimensions" above. Where landscape.md states nothing it says "not
+     covered" and does not guess.
    - Live evidence: `docs/landscape.md`, linked from the last slide.
 8. **`alternatives`** (1.5 min). Say: "If you know Gas Town, it runs far more agents than orch.
    orch makes a different bet: fewer at once, and merge eligibility held in code. And orch's
@@ -452,6 +558,8 @@ them.
 9. **`assurance-alternatives`** (1 min). Say: "Plenty of tools auto-merge, so that's not the
    point. And if you run a merge queue, it tests the integration result better than orch does.
    orch's difference is everything before the merge."
+   - Follow-up, "How exactly does each agent merge?": the list under "Coding agents and the four
+     merge assurances" above, with each statement's source tag.
    - Follow-up, "Why no merge queue support?": a decision; without GitHub's up-to-date rule orch
      compares the merged tree afterwards and records a mismatch (`detected`), and with it the
      receipt says `prevented`.
@@ -471,10 +579,13 @@ them.
     - Follow-up, "Are those all real decisions?": no. Some are preventable operational stops, and
       most past stops have not been attributed to a cause yet. The slide says so.
     - Live evidence: Tickets (`#/tickets`) and Jobs (`#/jobs`), linked from the slide.
-12. **`delivery-data`** (1 min). Say: "The cheap model objected nine times as often. Because the
+12. **`delivery-data`** (1 min). Say: "Haiku, the smaller model, objected nine times as often. Because the
     draw is random and recorded, I could see that and act on it."
     - Follow-up, "Does that prove Haiku is the better reviewer?": no. An objection rate does not
       show which reviewer is right, only that Sonnet passed nearly everything. A person decided.
+    - Follow-up, "Why did a person remove Sonnet?": no ticket records the reason; the draws show
+      the change, and the slide says so. The builders' first-pass verification by model is on the
+      slide too.
     - Follow-up, "Does orch change its own models?": never. It draws and records; a person edits
       the pool.
     - Follow-up, "How would I try a new model?": as an A/B test on real work. Add it to a role's
@@ -487,6 +598,7 @@ them.
     the process, preserve the evidence, inspect the outcome."
     - Follow-up, "Who else uses it?": one person, on his own repositories. Broader adoption is
       still to be shown, and the slide says so.
-    - Live evidence: the Explore links: Jobs, Runs, Agents, and the repository on GitHub.
+    - Live evidence: the Explore links: Jobs, Runs, Agents, and on GitHub the repository and its
+      landscape analysis.
 
 Total: 15 minutes.

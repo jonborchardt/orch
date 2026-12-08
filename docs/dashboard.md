@@ -195,8 +195,8 @@ The first six slides are the opening of the story:
   yet", and a failed read is an alert inside that region.
 - **`how-it-works`**: the lifecycle of a full job as one diagram (the main path from ticket to
   verified merge, orch's own verification run as its own box, four rework arrows, one dashed way
-  out to a person), a legend naming each kind of step, a table of what orch requires at each step before
-  the work moves on, and one line on the variants.
+  out to a person), a legend naming each kind of step, and one line on the fast and CI-authoritative
+  variants. What orch requires at each step is a table in [tour.md](tour.md).
 - **`more-than-a-prompt`**: agent judgment, orch enforcement and human authority side by side,
   and three things an agent cannot do.
 - **`what-it-records`**: a table of eleven questions with what is recorded for each, and the four
@@ -211,22 +211,23 @@ The Landscape group (`web/src/tour/landscape.tsx`) states only what
 [landscape.md](landscape.md) states, with its basis label and read date on each slide (in a row,
 a Basis column, or the source note), and ranks nothing:
 
-- **`landscape`**: nine operating models against four dimensions in one table (who coordinates,
-  what enforces progression, what counts as delivery, what stops an inadequately verified change
-  from merging), each model through its example in landscape.md with that example's basis label
-  and date; a cell that page does not state is a dash that a screen reader hears as "not covered",
-  explained in one line under the table. The conclusion (orch did not invent the parts, it
+- **`landscape`**: nine operating models in one table, each with its example in landscape.md and
+  what stops an inadequately verified change from merging there, one line a row; the basis labels
+  and read dates are in the source note. The conclusion (orch did not invent the parts, it
   integrates them) is the headline, said once.
 - **`alternatives`**: one panel per system other than orch, Beads and Gas Town first: at most two
   sentences opening with its name, what it is strong at and how orch differs. Under them, the ten
   systems of landscape.md's Matrix (Beads, Gas Town, AO, Gas City, Claude Code, OpenHands software
   factory, Factory (Droid), Tessl Factory, Mastra Factory, orch) with its "What enforces delivery"
   column and each tool's basis label.
-- **`assurance-alternatives`**: Claude Code, GitHub Copilot coding agent, Devin, and Cursor cloud
-  agents side by side, each with how its merge happens; the four merge assurances with who
-  provides each, beside the conclusion that a merge queue gives stronger pre-merge integration
-  assurance than orch, the nine-part combination and the others' real advantages; and one line
-  that leads into Boundaries and use.
+- **`assurance-alternatives`**: one paragraph on how Claude Code, GitHub Copilot coding agent,
+  Devin, and Cursor cloud agents merge, beside the nine-part combination and the others' real
+  advantages; the conclusion that a merge queue gives stronger pre-merge integration assurance
+  than orch; the four merge assurances with who provides each; and one line that leads into
+  Boundaries and use.
+
+These two slides and `how-it-works` are cut to fit a 1280x720 window without scrolling; what they
+leave out is in [tour.md](tour.md), "Detail kept off the slides".
 
 On a narrow screen the two wide tables reflow: each row becomes a block of its cells, each under
 its column's name.
