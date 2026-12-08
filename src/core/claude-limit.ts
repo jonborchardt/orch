@@ -108,7 +108,8 @@ const DAY = 86_400_000;
 function zoneOf(name: string | undefined): string {
   if (name === undefined) return 'UTC';
   try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: name.trim() }).resolvedOptions().timeZone;
+    new Intl.DateTimeFormat('en-US', { timeZone: name.trim() });
+    return name.trim();
   } catch {
     return 'UTC';
   }
