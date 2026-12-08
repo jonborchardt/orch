@@ -6,7 +6,6 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { ToolError } from '../core/errors.ts';
 import { spawnTool } from '../core/exec.ts';
 import { git, tryGit } from './run.ts';
 
@@ -27,14 +26,6 @@ export function operationInProgress(cwd: string): string | undefined {
   return OPERATIONS.find(([file]) =>
     existsSync(resolve(cwd, git(cwd, 'rev-parse', '--git-path', file))),
   )?.[1];
-}
-
-/** `git status --porcelain` lines, untracked files listed one by one, ignored ones left out. */
-export function statusLines(cwd: string): string[] {
-  // Raw stdout, not `git()`: trimming would eat the leading space of " M path".
-  const r = spawnTool('git', ['status', '--porcelain', '--untracked-files=all'], { cwd });
-  if (r.status !== 0) throw new ToolError(`git status failed in ${cwd}: ${r.stderr.trim()}`);
-  return r.stdout.split(/\r?\n/).filter((l) => l.length > 3);
 }
 
 /** How many commits HEAD has that `base` does not. */

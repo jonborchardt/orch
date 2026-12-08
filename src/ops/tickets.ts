@@ -74,7 +74,7 @@ import {
   ticketLifecycle,
   ticketsFiledBy,
 } from '../storage/tickets.ts';
-import { baseRef, commonGitDirWithin, refExists, remoteExists } from '../git/repo.ts';
+import { baseRef, commonGitDirWithin, refExists, remoteExists, statusLines } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
 import {
   commitAll,
@@ -82,7 +82,6 @@ import {
   currentBranch,
   operationInProgress,
   pushBranch,
-  statusLines,
   switchTo,
   switchToNew,
 } from '../git/seed.ts';
