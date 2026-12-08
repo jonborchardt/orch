@@ -1,7 +1,7 @@
 /**
  * The Tour's slide layout (ticket 0390): the headline, a one-line takeaway, the primary visual,
  * and an optional detail region. The headline is the slide's one `h2`; the shell focuses it after
- * a slide change made without a focused control.
+ * every slide change.
  */
 import { Box, Typography } from '@mui/material';
 import type { ReactNode, Ref } from 'react';
@@ -28,8 +28,9 @@ export function Slide({
         variant="h4"
         component="h2"
         gutterBottom
-        // As wide as its text, so the focus ring it takes after a slide change hugs the title.
-        sx={{ width: 'fit-content' }}
+        // As wide as its text, so the focus ring it takes after a slide change hugs the title; the
+        // ring is the browser's own, shown for the keyboard only, in the theme's colour.
+        sx={{ width: 'fit-content', '&:focus-visible': { outlineColor: 'primary.main' } }}
       >
         {headline}
       </Typography>

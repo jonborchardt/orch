@@ -38,6 +38,12 @@ const TOUR_SLIDES = [
   'what-changes',
 ];
 
+/**
+ * A slide change by address moves the focus to the new heading, which then shows the keyboard's
+ * focus ring. A capture shows the slide as a room sees it, so the focus is dropped first.
+ */
+const UNFOCUS = 'document.activeElement?.blur()';
+
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [800, 1440]) {
     test(`screenshots: ${scheme} at ${String(width)}px`, async ({ page }) => {
@@ -46,6 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 900 });
       const shot = async (name: string): Promise<void> => {
+        await page.evaluate(UNFOCUS);
         await page.screenshot({
           path: join(dir, `${name}-${scheme}-${String(width)}.png`),
           fullPage: true,
@@ -166,6 +173,7 @@ test('screenshots: the Landscape group of the Tour', async ({ page }) => {
       await expect(main.getByRole('status').first()).toContainText(
         `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
       );
+      await page.evaluate(UNFOCUS);
       await page.screenshot({
         path: join(dir, `tour-${id}-${scheme}-${String(width)}x${String(height)}.png`),
         fullPage: true,
@@ -175,25 +183,80 @@ test('screenshots: the Landscape group of the Tour', async ({ page }) => {
   }
 });
 
-// The six opening slides (ticket 0392) as a projector shows them: 1920x1080, light theme. The
-// loop above captures the same slides at 1440x900.
-test('screenshots: light at 1920x1080, the opening slides of the Tour', async ({ page }) => {
+// Every slide as a projector shows it (ticket 0396): all thirteen at 1920x1080, then the five
+// with the most on them at 1280x720, light theme. The loop above captures them at 1440x900.
+for (const [width, height, ids] of [
+  [1920, 1080, TOUR_SLIDES],
+  [
+    1280,
+    720,
+    ['already-operating', 'how-it-works', 'what-it-records', 'guarantees-end', 'delivery-data'],
+  ],
+] as const) {
+  test(`screenshots: light at ${String(width)}x${String(height)}, the Tour`, async ({ page }) => {
+    test.setTimeout(120_000);
+    mkdirSync(dir, { recursive: true });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width, height });
+    const main = page.getByRole('main');
+    for (const id of ids) {
+      await page.goto(`/#/tour/${id}`);
+      await expect(main.getByRole('status').first()).toContainText(
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
+      );
+      await page.evaluate(UNFOCUS);
+      if (id === 'already-operating') {
+        await expect(
+          main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),
+        ).toHaveCount(3);
+      }
+      await page.screenshot({
+        path: join(dir, `tour-${id}-light-${String(width)}x${String(height)}.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  });
+}
+
+// The three slides that must fit a screen without scrolling (ticket 0396): measured where the
+// captures are taken, because the fit depends on the machine's fonts. Beside the navigator the
+// slide ends inside the window; presenting, the whole page does. The numbers go to the output.
+test('screenshots: light, landscape, assurance-alternatives and how-it-works fit the screen', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
   mkdirSync(dir, { recursive: true });
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.setViewportSize({ width: 1920, height: 1080 });
   const main = page.getByRole('main');
-  for (const [i, id] of TOUR_SLIDES.slice(0, 6).entries()) {
-    await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
-    if (id === 'already-operating') {
-      await expect(
-        main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),
-      ).toHaveCount(3);
+  for (const [width, height, presenting] of [
+    [1280, 720, false],
+    [1280, 720, true],
+    [1440, 900, true],
+    [1920, 1080, true],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const id of ['how-it-works', 'landscape', 'assurance-alternatives']) {
+      await page.goto(`/#/tour/${id}`);
+      await expect(main.getByRole('status').first()).toContainText(
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
+      );
+      if (presenting && (await page.getByRole('banner').count()) > 0) {
+        await main.getByRole('button', { name: 'Present' }).click();
+      }
+      await expect(page.getByRole('banner')).toHaveCount(presenting ? 0 : 1);
+      await page.evaluate(UNFOCUS);
+      const m = await page.evaluate<{ page: number; slide: number }>(`({
+        page: document.scrollingElement.scrollHeight,
+        slide: Math.ceil(document.querySelector('main section').getBoundingClientRect().bottom),
+      })`);
+      const name = `${id}${presenting ? '-presentation' : ''}-light-${String(width)}x${String(height)}`;
+      console.log(`fit ${name}: ${JSON.stringify(m)}`);
+      expect(m.slide, name).toBeLessThanOrEqual(height);
+      if (presenting) {
+        expect(m.page, name).toBeLessThanOrEqual(height);
+        await page.screenshot({ path: join(dir, `tour-${name}.png`), animations: 'disabled' });
+      }
     }
-    await page.screenshot({
-      path: join(dir, `tour-${id}-light-1920.png`),
-      fullPage: true,
-      animations: 'disabled',
-    });
   }
 });
