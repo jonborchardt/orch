@@ -12,7 +12,10 @@ import { SourceNote } from './SourceNote.tsx';
 
 /** The study every competitor statement on these slides comes from. */
 const SOURCE = 'docs/landscape.md';
-/** A cell `docs/landscape.md` gives no statement for; 2026-12-07 is the latest reading that looked. */
+/**
+ * A cell `docs/landscape.md` gives no statement for; 2026-12-07 is the latest reading that
+ * looked.
+ */
 const NOT_COVERED = 'not covered by the 2026-12-07 reading';
 
 // --- Landscape ---
@@ -31,8 +34,8 @@ const DIMENSIONS = [
 
 /**
  * One row per operating model: its example in `docs/landscape.md` (a "By category" row or a named
- * comparison), then one cell per dimension. The cells ticket 0401 filled restate that page's
- * "Operating-model cells, 2026-12-07" and name the products they were read from.
+ * comparison), then one cell per dimension. A cell that page states under
+ * "Operating-model cells, 2026-12-07" is a short restatement of its entry; the detail stays there.
  */
 const MODELS: {
   model: string;
@@ -60,10 +63,10 @@ const MODELS: {
       'one task, up to a PR, and with auto-merge on, up to the merge',
       'the agent, from a task prompt',
       'one task',
-      'none while the task runs, then a person reviews the PR; Devin asks only on a substantive decision, and teammates can steer a running Cursor agent',
-      "the agent inside the task; around it the host's rulesets and branch protections, and hooks that run commands during the agent's work (Copilot, Cursor)",
+      'none while the task runs, then a person reviews the PR; on a stack, Devin asks only on a substantive conflict',
+      "the agent inside the task; around it, the host's rulesets and branch protections",
       'a PR; with auto-merge on, the merge',
-      "Copilot's session logs, which do not replace review and testing; screenshots, videos, logs and a run transcript from Cursor's agents; Devin's PR, and a link to the session when a PR comment started it",
+      "Copilot's session logs, which do not replace review; Cursor's screenshots, videos and logs on the PR",
       "the host's branch rules (required checks, reviews if configured); several merge on green through the host's auto-merge",
     ],
   },
@@ -75,9 +78,9 @@ const MODELS: {
       'the person, choosing what each session does',
       'a session',
       'each session watched by the person',
-      'AO: code sends failed checks, review comments and merge conflicts to the owning session; the orchestrating agent is steered by its prompt, and the merge check is code',
-      'AO: a merged PR, merged when asked and only at the exact head named; a ready PR raises a notification, not a merge',
-      'AO: a local SQLite store of sessions, PRs, checks, comments, reviews and a change log',
+      'AO: code routes CI and review feedback to sessions and checks the merge; a prompt steers the orchestrator',
+      'AO: a PR merged when asked, at the exact head named; a ready PR only notifies',
+      'AO: a local SQLite store of sessions, PRs, checks, reviews and a change log',
       'human review',
     ],
   },
@@ -88,7 +91,7 @@ const MODELS: {
       'not applicable: it runs no agents; it records work state',
       'any number of agents claim ready work',
       'an issue in a persistent dependency graph',
-      'none to choose the next work: the graph decides; a person only where a human gate parks a step',
+      'none to choose the next work: the graph decides; a person only at a human gate',
       'the dependency graph decides readiness; the agent decides the rest',
       "an issue closed, at the agent's call",
       'an events history of every change, version-controlled',
@@ -130,10 +133,10 @@ const MODELS: {
       'a review of every PR',
       'not applicable: they comment on PRs others open',
       'a PR someone else opened',
-      'a person still reviews, unless a policy lets the reviewer approve low-risk PRs or a watchdog merges on its statuses',
-      'nothing in the reviewer itself; the host, where its check is made required',
-      'a review on the PR (comments, a check, an approving review where allowed), not a merge',
-      'what the review leaves on the PR: comments with reasons, a check, exact-head statuses',
+      'a person still reviews, unless a policy allows an approval or a merge without one',
+      'nothing in the reviewer itself; the host, where its check is required',
+      'a review on the PR, not a merge',
+      'what the review leaves on the PR: comments, a check, exact-head statuses',
       'nothing by themselves unless made a required check; some approve low-risk PRs by policy',
     ],
   },
@@ -145,9 +148,9 @@ const MODELS: {
       'not applicable: they order merges, they do not write code',
       'a PR, tested with the latest base and the PRs ahead of it',
       'someone or something queues the PR, then nobody acts',
-      "the queue's own rules: order, required checks on the combined changes, removal on failure",
-      'the PR merged into the base branch after the checks passed on the combined changes',
-      "the queue's reports on the PR: why it was removed, what a held PR waits on",
+      "the queue's own rules: order, required checks, removal on failure",
+      'the PR merged into the base after checks passed on the combined changes',
+      "the queue's reports on the PR: why it was removed, what it waits on",
       'the queue tests the integration candidate before landing',
     ],
   },
@@ -442,18 +445,19 @@ export const LANDSCAPE: TourSlide[] = [
           cloud agents, claimed, 2026-11-24; merge column documented, 2026-12-06; supervision,
           progression and evidence from GitHub Copilot coding agent, Devin and Cursor cloud agents,
           documented, 2026-12-07. Worktree and agent-session managers: worktree GUIs, claimed,
-          2026-11-24; progression, delivery and evidence describe AO only, demonstrated, 2026-12-07.
-          Dependency-aware work trackers: Beads, demonstrated, 2026-12-06; supervision demonstrated,
-          2026-12-07. Multi-agent factories and orchestrators: Gas Town, demonstrated, 2026-12-06.
-          Specification frameworks: spec frameworks, claimed, 2026-11-24; no specification framework
-          is named in {SOURCE}, so none was read on 2026-12-07. Review and attestation systems:
-          review bots, claimed, 2026-11-24; approvals documented, 2026-12-06; supervision,
-          progression, delivery and evidence from Claude Code Review and Claude Approvals,
-          Cursor&apos;s approval agent, Tessl Review and OpenHands&apos; reviewer automation,
-          documented, 2026-12-07; the attestation projects could not be identified on 2026-12-07 and
-          were not read. Merge and integration automation: merge queues, documented, 2026-12-06;
-          supervision, progression, delivery and evidence from GitHub Merge Queue and Mergify,
-          documented, 2026-12-07. orch: demonstrated, this repository. A cell reading &quot;
+          2026-11-24; progression, delivery and evidence are read from Agent Orchestrator (AO) and
+          describe AO only, demonstrated, 2026-12-07. Dependency-aware work trackers: Beads,
+          demonstrated, 2026-12-06; supervision demonstrated, 2026-12-07. Multi-agent factories and
+          orchestrators: Gas Town, demonstrated, 2026-12-06. Specification frameworks: spec
+          frameworks, claimed, 2026-11-24; no specification framework is named in {SOURCE}, so none
+          was read on 2026-12-07. Review and attestation systems: review bots, claimed, 2026-11-24;
+          approvals documented, 2026-12-06; supervision, progression, delivery and evidence from
+          Claude Code Review and Claude Approvals, Cursor&apos;s approval agent, Tessl Review and
+          OpenHands&apos; reviewer automation, documented, 2026-12-07; the attestation projects
+          could not be identified on 2026-12-07 and were not read. Merge and integration automation:
+          merge queues, documented, 2026-12-06; supervision, progression, delivery and evidence from
+          GitHub Merge Queue and Mergify, documented, 2026-12-07. orch: demonstrated, this
+          repository. A cell reading &quot;
           {NOT_COVERED}&quot; has no statement in {SOURCE}.
         </SourceNote>
       </>

@@ -6,9 +6,10 @@ tools on 2026-11-24, corrected where a later reading contradicts it. The second 
 orchestration or autonomous-delivery systems, each read from current primary sources (cloned
 repositories pinned to a commit, official documentation with read dates), plus shorter adjacent
 comparisons with task-to-PR agents and merge queues. A reading on 2026-12-07 added the
-[operating-model cells](#operating-model-cells) the Tour's landscape slide lacked. The deeper, older readings of Beads, AO, and
-Gas Town stay in [overview.md](overview.md); where the 2026-12-06 reading contradicts them,
-overview.md was corrected. The README has the short version of the category table.
+[operating-model cells](#operating-model-cells) the Tour's landscape slide lacked. The deeper,
+older readings of Beads, AO, and Gas Town stay in [overview.md](overview.md); where the
+2026-12-06 reading contradicts them, overview.md was corrected. The README has the short version
+of the category table.
 
 ## How to read the claims
 
@@ -584,10 +585,9 @@ afterwards.
 The Tour's `landscape` slide compares operating models on eight dimensions, and the readings above
 state only some of them. This section covers the 19 cells the slide lacked, by model, each read on
 2026-12-07 from a product this page already names; the Specification frameworks paragraph gives
-the four it cannot fill. Each entry carries one label
-and its sources; line numbers refer to the page or commit as read on 2026-12-07
-([Sources](#sources)). Nothing was installed or run. An entry describes the products named in it,
-not every tool of its kind.
+the four it cannot fill. Each entry carries one label and its sources; line numbers refer to the
+page or commit as read on 2026-12-07 ([Sources](#sources)). Nothing was installed or run. An entry
+describes the products named in it, not every tool of its kind.
 
 **Autonomous task-to-PR agents** (GitHub Copilot coding agent, Devin, Cursor cloud agents).
 
