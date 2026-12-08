@@ -206,10 +206,10 @@ VERDICT: PASS
 `VERDICT: CHANGES` when any BLOCKING or MAJOR finding exists. Only findings inside this
 reviewer's ownership and inside the spec's scope; unrelated improvements go under an optional
 `## Out of scope (not counted)` heading.
-A review lists every blocker the reviewer has, never only the first. From round 3 on, a finding
-that is not an unfixed earlier finding, a clear regression, an unmet acceptance criterion, or a
-high-risk user-visible failure is filed as a follow-up ticket and listed under that heading with
-its ticket key.
+A review lists every blocker the reviewer has, never only the first. From round 3 on, a finding that
+is not an unfixed earlier finding, a clear regression, an unmet acceptance criterion, or a high-risk
+user-visible failure (a vulnerability the diff introduces counts as a clear regression) is filed as
+a follow-up ticket and listed under that heading with its ticket key.
 
 ## round-N/consolidated.md
 

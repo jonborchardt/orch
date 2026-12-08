@@ -394,12 +394,12 @@ Follow `plan.commands`; the coordinator adds:
   otherwise sequentially. Every round runs every reviewer in `plan.agents`.
 - If `orch factory check-readonly` exits 1, the round failed: `orch job transition <id> fail`.
 - For rounds > 1, give every reviewer the paths to every earlier `round-*/consolidated.md`.
-  Reviewers report the complete batch: every blocker in one round, never only the first. From
-  round 3 on they stop widening: they block only for an unfixed earlier finding, a clear
-  regression, an acceptance criterion of the spec that is not met (a scope gap included), or a
-  high-risk user-visible failure, and file anything else as a follow-up ticket
-  (`orch ticket add --from-job`). The consolidation never promotes a finding a reviewer filed as a
-  follow-up to `[BLOCKING]`.
+  Reviewers report the complete batch: every blocker in one round, never only the first. From round
+  3 on they stop widening: they block only for an unfixed earlier finding, a clear regression, an
+  acceptance criterion of the spec that is not met (a scope gap included), or a high-risk
+  user-visible failure (a vulnerability the diff introduces counts as a clear regression), and file
+  anything else as a follow-up ticket (`orch ticket add --from-job`). The consolidation never
+  promotes a finding a reviewer filed as a follow-up to `[BLOCKING]`.
 - Record each verdict from the reviewer's `VERDICT:` line.
 - Write `round-N/consolidated.md` (template in reference.md): deduplicate actionable findings
   across reviewers, drop anything out of scope for the spec, and count `BLOCKING: <n>` honestly.
