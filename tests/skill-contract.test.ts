@@ -120,6 +120,24 @@ describe('agents', () => {
     expect(skill).toContain('orch job transition <id> rework');
     expect(skill).toContain('REWORK-SPEC');
   });
+
+  it('reviewers report every blocker at once and stop widening from round 3 (ticket 0043)', () => {
+    const norm = (s: string) => s.replace(/\s+/g, ' ');
+    const anchors = [
+      'complete batch',
+      'From round 3 on',
+      'a clear regression',
+      'high-risk user-visible failure',
+      'orch ticket add --from-job',
+    ];
+    for (const r of ROLES.filter((x) => x.kind === 'review')) {
+      const text = norm(readFileSync(join(agentsDir, `${r.agent}.md`), 'utf8'));
+      for (const a of anchors) expect(text, r.agent).toContain(a);
+    }
+    const skill = norm(readFileSync(join(skillDir, 'SKILL.md'), 'utf8'));
+    for (const a of anchors) expect(skill).toContain(a);
+    expect(skill).toContain('earlier `round-*/consolidated.md`');
+  });
 });
 
 describe('skill', () => {
