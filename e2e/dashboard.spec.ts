@@ -985,7 +985,8 @@ for (const [width, height] of [
       if ([2, 3, 4].includes(section)) {
         await checkLabels(main.getByRole('img'), 10);
       }
-      // The two charts of delivery-data: a name and a figure per bar.
+      // delivery-data's two charts (reviewer objections, builder first-pass): a name and a
+      // figure per bar.
       if (section === 8) {
         await expect(main.getByRole('img')).toHaveCount(2);
         for (const chart of await main.getByRole('img').all()) await checkLabels(chart, 4);
