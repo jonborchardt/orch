@@ -22,7 +22,7 @@ import { type Auth, authorize, getJob, recordEvent } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { loadConfig } from './factory.ts';
 
-/** A `models.limit` payload: `until` is an ISO time only when the text carried an epoch. */
+/** A `models.limit` payload: `until` is an ISO time only when the text carried a reset `limitUntil` reads. */
 export interface LimitRecord {
   model: Model;
   text: string;
@@ -34,7 +34,7 @@ const MAX_TEXT = 500;
 /** The record for a limit message: its reset time is read from the text, never guessed. */
 export function limitRecord(model: Model, text: string): LimitRecord {
   const t = stripControl(text).trim().slice(0, MAX_TEXT);
-  return { model, text: t, until: limitUntil(claudeLimit(t, null)?.resetsAt) };
+  return { model, text: t, until: limitUntil(claudeLimit(t, null)?.resetsAt, new Date()) };
 }
 
 /**

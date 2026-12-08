@@ -66,7 +66,7 @@ const jobIds = (store: Store) => listJobs(store.db).map((j) => j.id);
  * usage limit or an unreachable API, as tests/run-limit-wait.test.ts scripts them.
  */
 export const LIMIT_STDERR = {
-  limited: '5-hour limit reached \u2219 resets 3pm\n',
+  limited: '5-hour limit reached \u2219 resets Mon\n',
   unreachable: 'API Error: 529 overloaded\n',
 };
 type LimitKind = keyof typeof LIMIT_STDERR;
