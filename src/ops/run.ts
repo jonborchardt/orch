@@ -30,7 +30,7 @@ import {
 } from '../core/admission.ts';
 import { unaccepted } from '../core/acceptance.ts';
 import { nextChild, type SlotEntry } from '../core/child-slot.ts';
-import { apiUnreachable, claudeLimit, limitUntil } from '../core/claude-limit.ts';
+import { apiUnreachable, claudeLimit, claudeSignedOut, limitUntil } from '../core/claude-limit.ts';
 import { runForeground } from '../core/exec.ts';
 import { installRoot, jobArtifactDir } from '../core/paths.ts';
 import { leaseExpired } from '../core/ownership.ts';
@@ -196,17 +196,21 @@ const BEAT_MS = 30_000;
 const USAGE_LIMIT = 'usage-limit';
 /** The stop code of a child that could not reach the Claude API past the wait's bound. */
 const API_UNREACHABLE = 'api-unreachable';
+/** The stop code of a child whose Claude credential is signed out, revoked, or expired. */
+const CLAUDE_SIGNED_OUT = 'claude-signed-out';
 /** The stop code of a ticket whose checkout did not answer Git past the checkout wait's bound. */
 const CHECKOUT_TIMEOUT = 'checkout-timeout';
 export const REBUILT_REASON = 'orch was rebuilt since this controller started; run orch resume';
 /**
  * Run-wide stops that leave the session unfinished with its ticket in flight, for `orch resume`
  * (decisions 2026-11-24-usage-limit-ends-run-resumably, 2026-11-25-environment-stops-are-resumable,
- * 2026-11-26-controller-waits-for-limits, 2026-11-27-controller-waits-for-slow-git).
+ * 2026-11-26-controller-waits-for-limits, 2026-11-27-controller-waits-for-slow-git,
+ * 2026-12-07-signed-out-claude-ends-the-run).
  */
 const RESUMABLE_CODES: readonly string[] = [
   USAGE_LIMIT,
   API_UNREACHABLE,
+  CLAUDE_SIGNED_OUT,
   CHECKOUT_TIMEOUT,
   'orch-rebuilt',
   'bad-config',
@@ -980,6 +984,20 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
     return;
   }
   if (moved) reset();
+  // A signed-out credential fails every launch until a person signs in: end the run resumably at
+  // once, never waiting and never counting the exit as idle (decision
+  // 2026-12-07-signed-out-claude-ends-the-run).
+  const signedOut = claudeSignedOut(exit.stderrTail, exit.result);
+  if (signedOut !== null) {
+    endBlocked(
+      run,
+      e,
+      jobId,
+      CLAUDE_SIGNED_OUT,
+      `Claude is signed out (${signedOut.slice(0, 200)}); sign in with claude /login, then orch resume continues the session`,
+    );
+    return;
+  }
   // A spent account or an unreachable API would fail every ticket the same way: wait it out
   // here and relaunch the same job, never counting the exit as idle; past the bound, end the run
   // resumably (decision 2026-11-26-controller-waits-for-limits).

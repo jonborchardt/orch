@@ -75,7 +75,7 @@ describe('corrective tickets rule', () => {
         related: null,
       });
     }
-    for (const cause of ['github', 'claude-service', 'outside-change'] as const) {
+    for (const cause of ['github', 'claude-service', 'claude-login', 'outside-change'] as const) {
       expect(correctiveDecision(facts({ cause, jobs: 99 }))).toEqual({
         kind: 'none',
         reason: 'not-routable',

@@ -1446,6 +1446,7 @@ describe('endsRun: only run-wide outcomes end the queue', () => {
       'api-unreachable',
       'orch-rebuilt',
       'bad-config',
+      'claude-signed-out',
     ]);
     expect(REPO_ENDING_CODES).toEqual(['github-unreadable', 'checkout-timeout']);
     expect(TICKET_ENDING_CODES).toEqual(['github-refused', 'merge-no-answer', 'claude-failed']);
@@ -1457,6 +1458,8 @@ describe('endsRun: only run-wide outcomes end the queue', () => {
     ['api-unreachable', {}, [true, true]],
     ['orch-rebuilt', {}, [true, true]],
     ['bad-config', {}, [true, true]],
+    ['claude-signed-out', {}, [true, true]],
+    ['claude-signed-out', { transient: true, afterClaudeFailure: true }, [true, true]],
     ['merge-no-answer', {}, [false, false]],
     ['merge-no-answer', { transient: true, afterClaudeFailure: true }, [false, false]],
     ['github-refused', {}, [false, false]],

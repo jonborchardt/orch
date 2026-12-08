@@ -43,6 +43,7 @@ describe('run-ending conditions: sequences', () => {
   it.each([
     ['usage-limit', LIMIT_STDERR.limited],
     ['api-unreachable', LIMIT_STDERR.unreachable],
+    ['claude-signed-out', LIMIT_STDERR.signedOut],
   ])('a child that reports it ends a pass with no wait %s', async (code, stderrTail) => {
     const s = here();
     s.addTicket('Runs out');
