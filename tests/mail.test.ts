@@ -77,6 +77,16 @@ describe('sendReport', () => {
     );
   });
 
+  it('scrubs secrets from the subject and body before sending (ticket 0038)', async () => {
+    const secret = 'ghp_' + 'Fake0'.repeat(8);
+    const evidence = `excerpt:\n  {"api_key": "${'Fake0'.repeat(3)}"}\n  token ${secret}\n`;
+    await sendReport(smtp.config(), { subject: `Leak ${secret}`, text: evidence });
+    const m = smtp.messages.at(-1);
+    expect(m?.headers['subject']).toBe('[orch] Leak [REDACTED]');
+    expect(m?.body).toBe('excerpt:\r\n  {"api_key": "[REDACTED]"}\r\n  token [REDACTED]\r\n');
+    expect(m?.body).not.toContain(secret);
+  });
+
   it('falls back to AUTH LOGIN when that is all the server offers', async () => {
     const login = await fakeSmtp({ loginOnly: true });
     try {
