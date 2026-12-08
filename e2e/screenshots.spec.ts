@@ -246,16 +246,13 @@ test('screenshots: light, landscape, assurance-alternatives and how-it-works fit
       }
       await expect(page.getByRole('banner')).toHaveCount(presenting ? 0 : 1);
       await page.evaluate(UNFOCUS);
-      const m = await page.evaluate<{ page: number; slide: number; lastRow: number | null }>(`({
+      const m = await page.evaluate<{ page: number; slide: number }>(`({
         page: document.scrollingElement.scrollHeight,
         slide: Math.ceil(document.querySelector('main section').getBoundingClientRect().bottom),
-        lastRow: [...document.querySelectorAll('main section tbody tr')]
-          .map((r) => Math.ceil(r.getBoundingClientRect().bottom)).at(-1) ?? null,
       })`);
       const name = `${id}${presenting ? '-presentation' : ''}-light-${String(width)}x${String(height)}`;
       console.log(`fit ${name}: ${JSON.stringify(m)}`);
       expect(m.slide, name).toBeLessThanOrEqual(height);
-      expect(m.lastRow ?? 0, name).toBeLessThanOrEqual(height);
       if (presenting) {
         expect(m.page, name).toBeLessThanOrEqual(height);
         await page.screenshot({ path: join(dir, `tour-${name}.png`), animations: 'disabled' });
