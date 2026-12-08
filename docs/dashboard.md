@@ -646,7 +646,7 @@ or `✓` glyph), then the **Timeline**. Times read relatively (`5m ago`), with t
 time, zone included, in the tooltip (the `When` component; its `<time datetime>` keeps the ISO
 value). The timeline is built by `timelineOf` in `src/server/status.ts` from every event of the
 types in `TIMELINE_TYPES`, uncapped: `stage.started`, `stage.completed` (with the review round
-and whether it requested changes), `stage.failed`, `job.blocked`, `job.resumed`, `job.reworked`, `job.interrupted`, `job.cancelled`,
+and whether it requested changes, or `no blocking findings at the round limit, on to Approve` for a last allowed round that asked for changes with `BLOCKING: 0`), `stage.failed`, `job.blocked`, `job.resumed`, `job.reworked`, `job.interrupted`, `job.cancelled`,
 and `job.completed`, oldest first, each with its time and a plain label. Going back (changes
 requested, rework from PR or CI, resume to an earlier stage) is a new entry, never an edit to an
 earlier one. An entry whose step has a tab (`STEP_TAB` in `web/src/tabs.ts`: Spec; Build and

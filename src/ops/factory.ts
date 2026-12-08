@@ -32,6 +32,7 @@ import {
 } from '../core/roles.ts';
 import {
   type ActionSource,
+  blockingCount,
   completionOf,
   describeNext,
   challengeSlot,
@@ -866,8 +867,15 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
       const key = job.ticketId === null ? '' : ticketKey(job.ticketId);
       const carried =
         !!worktree.head && ciCarriesThroughIntegration(job, worktree.head, integrations);
+      // From the stored rows only: a round that asked for changes with nothing blocking.
+      const asked = current.filter((r) => r.verdict === 'changes').map((r) => r.reviewer);
+      const consolidated = `round-${String(job.round)}/consolidated.md`;
       plan.reason =
         'Independent final approval: spec, build.md, git diff, review artifacts, outstanding findings.' +
+        (asked.length > 0 && blockingCount(detail.artifacts, job.round) === 0
+          ? ` Review round ${String(job.round)} counts no blocking finding in ${consolidated}, and ${asked.join(', ')} asked for changes: ` +
+            `decision.md lists each remaining finding from ${consolidated} under Outstanding findings.`
+          : '') +
         // Under `ci` approval needs CI passing for HEAD, so base integration waits for the next pr pass.
         (ciFirst
           ? carried

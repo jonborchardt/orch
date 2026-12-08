@@ -644,15 +644,19 @@ export function timelineOf(events: readonly Event[]): Timeline {
         const round = `Review round ${typeof n === 'number' ? String(n) : '?'}`;
         // The last allowed round escalates in the same transition instead of returning to Build.
         const escalated = back && events[i + 1]?.type === 'job.blocked';
+        // The last allowed round had no blocking finding: it went on to Approve.
+        const proceeded = step === 'review' && p['proceededAtLimit'] === true;
         const label =
           step !== 'review'
             ? `${stepName(p['stage'])} completed`
-            : escalated
-              ? `${round}: changes requested`
-              : back
-                ? `${round}: changes requested, back to Build`
-                : `${round} passed`;
-        add(e, step, back && !escalated ? 'back' : 'completed', label);
+            : proceeded
+              ? `${round}: no blocking findings at the round limit, on to Approve`
+              : escalated
+                ? `${round}: changes requested`
+                : back
+                  ? `${round}: changes requested, back to Build`
+                  : `${round} passed`;
+        add(e, step, back && !escalated && !proceeded ? 'back' : 'completed', label);
         break;
       }
       case 'stage.failed':
