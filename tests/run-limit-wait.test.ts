@@ -256,6 +256,26 @@ describe('an unreachable API waits instead of passing tickets over (AC7)', () =>
       ]);
     },
   );
+
+  it('redacts a credential in the matched line in the stop reason (ticket 0046)', async () => {
+    const token = `sk-ant-${'b'.repeat(40)}`;
+    const id = ticket('Offline with a key in the line');
+    const l = failsThenDone(99, failing(`ECONNREFUSED connecting with ${token}`));
+    const { sleep } = sleeper();
+
+    const s = await startSession(
+      store,
+      { mode: 'ticket', ticket: id },
+      opts(l, { sleep, limitWaits: { boundSeconds: 180 } }),
+    );
+
+    expect(s.tickets[0]).toMatchObject({ outcome: 'blocked', code: 'api-unreachable' });
+    const reason = String(
+      eventsOf(jobsOf(id)[0]?.id ?? '', 'runner.stopped').at(-1)?.payload['reason'],
+    );
+    expect(reason).toContain('(ECONNREFUSED connecting with [REDACTED])');
+    expect(reason).not.toContain(token);
+  });
 });
 
 describe('a wait is on the session log (ticket 0368)', () => {
