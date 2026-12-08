@@ -2,79 +2,71 @@
  * The Landscape group (ticket 0394): the operating models orch sits among, the orchestration
  * systems compared on 2026-12-06, and the coding agents and merge automation beside them. Every
  * statement about another tool restates `docs/landscape.md` with its basis label, named in each
- * slide's source note; a cell that page does not state reads "not covered", never a guess.
+ * slide; a cell that page does not state is a dash that reads "not covered", never a guess.
  */
-import { TableCell, TableRow, Typography } from '@mui/material';
+import { Box, TableCell, TableRow, Typography } from '@mui/material';
 
+import { measure, visuallyHidden } from '../theme.ts';
 import { Bridge, Columns, Grid, Lead, Panel } from './diagram.tsx';
 import type { TourSlide } from './slides.ts';
 import { SourceNote } from './SourceNote.tsx';
 
 /** The study every competitor statement on these slides comes from. */
 const SOURCE = 'docs/landscape.md';
-/** A cell `docs/landscape.md` gives no statement for. */
-const NOT_COVERED = 'not covered by the 2026-12-06 reading';
+/** A cell `docs/landscape.md` gives no statement for: a dash to the eye, these words to a reader. */
+const NOT_COVERED = 'not covered';
 
 // --- Landscape ---
 
-/** The eight dimensions the operating models are compared on, as ticket 0394 names them. */
+/**
+ * The four of ticket 0394's eight dimensions that carry the slide's point, who holds a change to
+ * delivery: a slide read from across a room has room for no more.
+ */
 const DIMENSIONS = [
-  'What work is delegated',
   'Who coordinates',
-  'Unit of work',
-  'Expected supervision',
   'What enforces progression',
   'What counts as delivery',
-  'What evidence is kept',
   'What stops an inadequately verified change from merging',
 ];
 
 /**
  * One row per operating model: its example in `docs/landscape.md` (a "By category" row or a named
- * comparison), then one cell per dimension.
+ * comparison) with that statement's basis label and read date, then one cell per dimension.
  */
 const MODELS: {
   model: string;
   example: string;
-  cells: [string, string, string, string, string, string, string, string];
+  basis: string;
+  cells: [string, string, string, string];
 }[] = [
   {
     model: 'Interactive coding assistants',
     example: "Claude Code's own features",
+    basis: 'documented, 2026-12-06',
     cells: [
-      'sessions, cloud threads, scheduled tasks, PR watches',
       'the agent and the person in the session, or a lead agent',
-      'a task, in a session or a cloud thread',
-      'the person supervising',
       'the agent and the person; hooks can block a tool call',
       'usually a PR ready for review',
-      'session logs, project memory, the Approvals comment with reasons',
       'GitHub branch rules and a required Claude Approvals check',
     ],
   },
   {
     model: 'Autonomous task-to-PR agents',
     example: 'cloud agents',
+    basis: 'claimed, 2026-11-24',
     cells: [
-      'one task, up to a PR, and with auto-merge on, up to the merge',
       'the agent, from a task prompt',
-      'one task',
-      NOT_COVERED,
       NOT_COVERED,
       'a PR; with auto-merge on, the merge',
-      NOT_COVERED,
       "the host's branch rules (required checks, reviews if configured); several merge on green through the host's auto-merge",
     ],
   },
   {
     model: 'Worktree and agent-session managers',
     example: 'worktree GUIs',
+    basis: 'claimed, 2026-11-24',
     cells: [
-      'several sessions side by side',
       'the person, choosing what each session does',
-      'a session',
-      'each session watched by the person',
-      NOT_COVERED,
       NOT_COVERED,
       NOT_COVERED,
       'human review',
@@ -83,54 +75,37 @@ const MODELS: {
   {
     model: 'Dependency-aware work trackers',
     example: 'Beads',
+    basis: 'demonstrated, 2026-12-06',
     cells: [
-      'not applicable: it runs no agents; it records work state',
       'any number of agents claim ready work',
-      'an issue in a persistent dependency graph',
-      NOT_COVERED,
       'the dependency graph decides readiness; the agent decides the rest',
       "an issue closed, at the agent's call",
-      'an events history of every change, version-controlled',
       'not applicable: it does not merge',
     ],
   },
   {
     model: 'Multi-agent factories and orchestrators',
     example: 'Gas Town',
+    basis: 'demonstrated, 2026-12-06',
     cells: [
-      'the whole delivery, merge included',
       'agents, from written procedures',
-      'a bead (a work item); convoys bundle beads',
-      'work keeps going without a person or a terminal',
       'agents following procedures',
       'a merged branch proved by a post-merge check',
-      'the bead ledger and mail',
       "the merging agent's judgement; it may merge past a failure it judges pre-existing",
     ],
   },
   {
     model: 'Specification frameworks',
     example: 'spec frameworks',
-    cells: [
-      'the steps of one feature, as long as the agent keeps to the procedure',
-      'a written procedure the agent follows',
-      'one feature',
-      NOT_COVERED,
-      NOT_COVERED,
-      NOT_COVERED,
-      NOT_COVERED,
-      'human review',
-    ],
+    basis: 'claimed, 2026-11-24',
+    cells: ['a written procedure the agent follows', NOT_COVERED, NOT_COVERED, 'human review'],
   },
   {
     model: 'Review and attestation systems',
     example: 'review bots',
+    basis: 'claimed, 2026-11-24',
     cells: [
-      'a review of every PR',
       'not applicable: they comment on PRs others open',
-      'a PR someone else opened',
-      NOT_COVERED,
-      NOT_COVERED,
       NOT_COVERED,
       NOT_COVERED,
       'nothing by themselves unless made a required check; some approve low-risk PRs by policy',
@@ -139,12 +114,9 @@ const MODELS: {
   {
     model: 'Merge and integration automation',
     example: 'merge queues',
+    basis: 'documented, 2026-12-06',
     cells: [
-      'merging approved PRs',
       'not applicable: they order merges, they do not write code',
-      'a PR, tested with the latest base and the PRs ahead of it',
-      NOT_COVERED,
-      NOT_COVERED,
       NOT_COVERED,
       NOT_COVERED,
       'the queue tests the integration candidate before landing',
@@ -153,14 +125,11 @@ const MODELS: {
   {
     model: 'orch',
     example: 'this repository',
+    basis: 'demonstrated, this repository',
     cells: [
-      'a backlog, from ticket to merge',
       'code: the controller and TypeScript transitions',
-      'a ticket',
-      'a person answers stops and exceptions',
       'TypeScript transitions and gates',
       'a verified merge that closes the ticket',
-      'a per-change record bound to commits, and a receipt on the PR',
       'mergeDecision: exact-head merge, current base, verified evidence; the merged tree compared after it',
     ],
   },
@@ -168,26 +137,32 @@ const MODELS: {
 
 function Models() {
   return (
-    <Grid
-      name="Operating models compared"
-      columns={['Operating model', ...DIMENSIONS]}
-      // The narrowest column: kept wide enough that none of its words breaks on a projector.
-      whole="Unit of work"
-      stack
-    >
+    <Grid name="Operating models compared" columns={['Operating model', ...DIMENSIONS]} stack>
       {MODELS.map((m) => (
         <TableRow key={m.model} role="row" data-model={m.model}>
           <TableCell component="th" scope="row" role="rowheader">
             {m.model}
             {m.model !== 'orch' && (
               <Typography variant="body2" color="text.secondary">
-                example: {m.example}
+                example: {m.example}{' '}
+                <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
+                  ({m.basis})
+                </Box>
               </Typography>
             )}
           </TableCell>
           {m.cells.map((cell, i) => (
             <TableCell key={DIMENSIONS[i]} role="cell">
-              {cell}
+              {cell === NOT_COVERED ? (
+                <>
+                  <span aria-hidden="true">—</span>
+                  <Box component="span" sx={visuallyHidden}>
+                    {NOT_COVERED}
+                  </Box>
+                </>
+              ) : (
+                cell
+              )}
             </TableCell>
           ))}
         </TableRow>
@@ -199,75 +174,53 @@ function Models() {
 // --- Alternatives ---
 
 /**
- * `docs/landscape.md`'s Matrix, row for row, shortened without changing its meaning. Its
- * "Distinctive strength or trade-off" column is not repeated here: `DIFFERENCES` says it.
+ * `docs/landscape.md`'s Matrix, row for row, cut to the one column the items above do not say:
+ * what enforces delivery. Each row ends with the basis label of that tool's entry, all read
+ * 2026-12-06.
  */
-const MATRIX_COLUMNS = [
-  'Tool',
-  'Primary operating model',
-  'Coordination and autonomy',
-  'What enforces delivery',
-];
-const MATRIX: [tool: string, model: string, coordination: string, enforces: string][] = [
+const MATRIX_COLUMNS = ['Tool', 'What enforces delivery', 'Basis'];
+const MATRIX: [tool: string, enforces: string, basis: string][] = [
   [
     'Beads',
-    'a dependency-aware work graph agents read and write',
-    'any number of agents claim ready work; no delivery of its own',
     'not applicable: it records work state; gates can wait on a PR or CI run',
+    'demonstrated',
   ],
   [
     'Gas Town',
-    'a town of long-lived agents under a daemon',
-    'many agents at once, restarted and nudged; merges by an agent',
     'agents following written procedures; Go transports and proves a few steps',
+    'demonstrated',
   ],
   [
     'AO',
-    'a desktop app supervising a fleet of agent sessions, one worktree each',
-    'an orchestrating agent spawns workers; CI and review feedback routed back; a person merges',
     "the app's code for feedback routing and the merge check; the person for the decision",
+    'demonstrated and documented',
   ],
   [
     'Gas City',
-    'a platform for building factories: formulas run as graphs over beads',
-    'an out-of-session orchestrator fans ready steps to pools of agents; publishes a PR only when authorized',
     'the formula graph and step checks the Go dispatcher executes',
+    'demonstrated and documented',
   ],
   [
     'Claude Code',
-    'Claude sessions locally and in the cloud: teams, projects, scheduled tasks',
-    'lead agents and threads in parallel; auto-fix and PR Steward push fixes; the host merges',
     'the agent and the person; hooks block tool calls; GitHub rules plus a Claude Approvals policy check',
+    'documented',
   ],
   [
     'OpenHands software factory',
-    'four independent scheduled automations: triage, developer, reviewer, watchdog',
-    'concurrent developer agents; a deterministic watchdog merges',
     "GitHub statuses on the exact head plus the watchdog's code",
+    'demonstrated and documented',
   ],
   [
     'Factory (Droid)',
-    'hosted orchestrator agents: Missions, Workstreams, automations',
-    'an orchestrator delegates to Droid agents; auto-fix on by default; auto-merge per PR',
     "the orchestrator agent, autonomy tiers on commands, the provider's branch rules",
+    'documented',
   ],
-  [
-    'Tessl Factory',
-    'hosted loops that turn a labelled issue into a PR and shepherd it',
-    'event loops run agents; a separate reviewer app; a person merges',
-    "declarative loops and the person's review",
-  ],
-  [
-    'Mastra Factory',
-    'a self-hosted or hosted board: issues move through phases to a reviewed PR',
-    'an agent per phase moves its own card; plans wait for a person; a person merges',
-    'board phases and rules, and the person',
-  ],
+  ['Tessl Factory', "declarative loops and the person's review", 'documented'],
+  ['Mastra Factory', 'board phases and rules, and the person', 'documented and demonstrated'],
   [
     'orch',
-    'a local foreground controller draining one queue through code-gated stages',
-    'one Claude Code child; one ticket per repository at a time (two with CI overlap); merges if opted in',
     'TypeScript transitions and gates, verification orch runs, mergeDecision, the post-merge tree check',
+    'demonstrated, this repository',
   ],
 ];
 
@@ -383,6 +336,9 @@ const ASSURANCES: [assurance: string, who: string][] = [
   ],
 ];
 
+/** The widest a paragraph of the assurance slide runs. */
+const PROSE = { maxWidth: measure, mb: 2 };
+
 /** The nine parts of the combination (docs/landscape.md, Conclusion). */
 const COMBINATION = [
   'a persistent dependency-aware backlog',
@@ -420,22 +376,17 @@ export const LANDSCAPE: TourSlide[] = [
     title:
       "orch didn't invent queues, agents, review or auto-merge. What it adds is integrating them " +
       'into one code-gated, traceable delivery lifecycle.',
-    takeaway: 'Nine operating models, on eight dimensions:',
+    takeaway: 'Nine operating models, and what holds each to delivery:',
     body: (
       <>
         <Models />
+        <Typography color="text.secondary" sx={{ maxWidth: measure }} data-line="legend">
+          — {NOT_COVERED}: {SOURCE} states nothing here, which says nothing about the tools.
+        </Typography>
         <SourceNote>
-          {SOURCE}, &quot;By category&quot; and &quot;Named comparisons&quot;; each model through
-          its example. Interactive coding assistants: Claude Code&apos;s own features, documented,
-          2026-12-06. Autonomous task-to-PR agents: cloud agents, claimed, 2026-11-24; merge column
-          documented, 2026-12-06. Worktree and agent-session managers: worktree GUIs, claimed,
-          2026-11-24. Dependency-aware work trackers: Beads, demonstrated, 2026-12-06. Multi-agent
-          factories and orchestrators: Gas Town, demonstrated, 2026-12-06. Specification frameworks:
-          spec frameworks, claimed, 2026-11-24. Review and attestation systems: review bots,
-          claimed, 2026-11-24; approvals documented, 2026-12-06; attestation projects were not
-          re-read on 2026-12-06. Merge and integration automation: merge queues, documented,
-          2026-12-06. orch: demonstrated, this repository. A cell reading &quot;{NOT_COVERED}&quot;
-          has no statement in {SOURCE}.
+          {SOURCE}, &quot;By category&quot; and &quot;Named comparisons&quot;. The last column for
+          cloud agents and review bots&apos; approvals: documented, 2026-12-06; attestation projects
+          were not re-read on 2026-12-06. orch: demonstrated, this repository.
         </SourceNote>
       </>
     ),
@@ -457,13 +408,7 @@ export const LANDSCAPE: TourSlide[] = [
         </Columns>
         <Matrix />
         <SourceNote>
-          {SOURCE}, &quot;Named comparisons, 2026-12-06&quot;: its Matrix and one entry per tool,
-          read 2026-12-06. Beads: demonstrated, 2026-12-06. Gas Town: demonstrated, re-read
-          2026-12-06. AO: demonstrated and documented, 2026-12-06. Gas City: demonstrated and
-          documented, 2026-12-06. Claude Code: documented, 2026-12-06. OpenHands software factory:
-          demonstrated and documented, 2026-12-06. Factory (Droid): documented, 2026-12-06. Tessl
-          Factory: documented, 2026-12-06. Mastra Factory: documented and demonstrated, 2026-12-06.
-          orch: demonstrated, this repository. Nothing was run or benchmarked.
+          {SOURCE}, &quot;Named comparisons, 2026-12-06&quot;. Nothing was run.
         </SourceNote>
       </>
     ),
@@ -476,42 +421,45 @@ export const LANDSCAPE: TourSlide[] = [
     body: (
       <>
         <Agents />
-        <Grid name="The four merge assurances" columns={['Merge assurance', 'Who provides it']}>
-          {ASSURANCES.map(([assurance, who]) => (
-            <TableRow key={assurance} data-assurance={assurance}>
-              <TableCell component="th" scope="row">
-                {assurance}
-              </TableCell>
-              <TableCell>{who}</TableCell>
-            </TableRow>
-          ))}
-        </Grid>
-        <Lead>
-          <strong>A merge queue gives stronger pre-merge integration assurance than orch</strong>:
-          it tests the combination before it lands, where orch either relies on GitHub&apos;s
-          up-to-date rule or detects a difference afterwards.
-        </Lead>
-        <Typography sx={{ my: 2 }} data-line="combination">
-          What orch combines: {COMBINATION.join(' · ')}. Among the nine systems compared on
-          2026-12-06, the closest on parts of this are OpenHands software factory, Gas City and AO;
-          none read combines all nine.
-        </Typography>
-        <Typography sx={{ my: 2 }} data-line="advantages">
-          Their real advantages: concurrency, cloud execution, team use, agent choice, zero setup,
-          enterprise governance, and, for a merge queue, pre-merge integration testing. orch&apos;s
-          trade: one person, one machine, about one ticket at a time per repository, Claude Code and
-          GitHub only, and assurance no stronger than the checks the repository commits.
-        </Typography>
+        <Columns count={2}>
+          <Grid name="The four merge assurances" columns={['Merge assurance', 'Who provides it']}>
+            {ASSURANCES.map(([assurance, who]) => (
+              <TableRow key={assurance} data-assurance={assurance}>
+                <TableCell component="th" scope="row">
+                  {assurance}
+                </TableCell>
+                <TableCell>{who}</TableCell>
+              </TableRow>
+            ))}
+          </Grid>
+          <Box sx={{ my: 2 }}>
+            <Lead>
+              <strong>
+                A merge queue gives stronger pre-merge integration assurance than orch
+              </strong>
+              : it tests the combination before it lands.
+            </Lead>
+            <Typography sx={PROSE} data-line="combination">
+              <strong>What orch combines:</strong> {COMBINATION.join(' · ')}. Among the nine systems
+              compared on 2026-12-06, the closest on parts are OpenHands software factory, Gas City
+              and AO; none read combines all nine.
+            </Typography>
+            <Typography sx={PROSE} data-line="advantages">
+              <strong>Their real advantages:</strong> concurrency · cloud execution · team use ·
+              agent choice · zero setup · enterprise governance · pre-merge integration testing (a
+              merge queue).
+            </Typography>
+          </Box>
+        </Columns>
         <Bridge>Next: exactly where orch&apos;s own guarantees end.</Bridge>
         <SourceNote>
           {SOURCE}, &quot;Adjacent: task-to-PR coding agents&quot;, &quot;Adjacent: merge queues and
           the four merge assurances&quot;, &quot;Claude Code&apos;s own orchestration&quot; and
-          &quot;Conclusion&quot;, read 2026-12-06. Claude Code: documented, 2026-12-06. GitHub
-          Copilot coding agent: documented, 2026-12-06. Devin: documented, 2026-12-06. Cursor cloud
-          agents: documented and unverified, 2026-12-06. GitHub&apos;s up-to-date rule: documented,
-          2026-12-06. Merge queue: GitHub Merge Queue and Mergify, documented, 2026-12-06. AO:
-          demonstrated, 2026-12-06. OpenHands watchdog: demonstrated, 2026-12-06. Gas City:
-          demonstrated, 2026-12-06. orch: demonstrated, this repository.
+          &quot;Conclusion&quot;, read 2026-12-06. Claude Code: documented. GitHub Copilot coding
+          agent: documented. Devin: documented. Cursor cloud agents: documented and unverified.
+          GitHub&apos;s up-to-date rule: documented. Merge queue: GitHub Merge Queue and Mergify,
+          documented. AO: demonstrated. OpenHands watchdog: demonstrated. Gas City: demonstrated.
+          orch: demonstrated, this repository.
         </SourceNote>
       </>
     ),

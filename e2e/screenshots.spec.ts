@@ -38,6 +38,12 @@ const TOUR_SLIDES = [
   'what-changes',
 ];
 
+/**
+ * A slide change by address moves the focus to the new heading, which then shows the keyboard's
+ * focus ring. A capture shows the slide as a room sees it, so the focus is dropped first.
+ */
+const UNFOCUS = 'document.activeElement?.blur()';
+
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [800, 1440]) {
     test(`screenshots: ${scheme} at ${String(width)}px`, async ({ page }) => {
@@ -46,6 +52,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height: 900 });
       const shot = async (name: string): Promise<void> => {
+        await page.evaluate(UNFOCUS);
         await page.screenshot({
           path: join(dir, `${name}-${scheme}-${String(width)}.png`),
           fullPage: true,
@@ -166,6 +173,7 @@ test('screenshots: the Landscape group of the Tour', async ({ page }) => {
       await expect(main.getByRole('status').first()).toContainText(
         `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
       );
+      await page.evaluate(UNFOCUS);
       await page.screenshot({
         path: join(dir, `tour-${id}-${scheme}-${String(width)}x${String(height)}.png`),
         fullPage: true,
@@ -196,6 +204,7 @@ for (const [width, height, ids] of [
       await expect(main.getByRole('status').first()).toContainText(
         `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
       );
+      await page.evaluate(UNFOCUS);
       if (id === 'already-operating') {
         await expect(
           main.getByRole('region', { name: 'This installation' }).locator('[data-metric]'),

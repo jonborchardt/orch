@@ -8,6 +8,7 @@ import { Link, Stack, TableCell, TableRow, Typography } from '@mui/material';
 
 import { STAGES } from '../format.ts';
 import { jobHref } from '../tabs.ts';
+import { measure } from '../theme.ts';
 import { EXAMPLE_JOB, useExampleJob } from '../tourReads.tsx';
 import {
   Bridge,
@@ -493,7 +494,7 @@ export const HOW: TourSlide[] = [
         <Lifecycle />
         <Legend />
         <Steps />
-        <Typography sx={{ my: 2 }} data-line="variants">
+        <Typography sx={{ my: 2, maxWidth: measure }} data-line="variants">
           Not every ticket takes this path: CI-authoritative verification (orch&apos;s own
           repository) runs pr and ci before review, a fast job runs only build, pr and ci, UI
           reviewers join by file pattern, and acceptance items wait for a person.
@@ -507,7 +508,7 @@ export const HOW: TourSlide[] = [
     body: (
       <>
         <Authority />
-        <Typography sx={{ my: 2 }} data-line="installed">
+        <Typography sx={{ my: 2, maxWidth: measure }} data-line="installed">
           The gates are the installed orch, not the job&apos;s branch, so they are enforced even
           while orch builds a newer version of itself.
         </Typography>

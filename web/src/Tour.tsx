@@ -211,7 +211,12 @@ export function TourPage({
         >
           Next
         </Button>
-        <Typography role="status" color="text.secondary">
+        {/* Beside the buttons the title wraps inside its own space, so Present stays on the row. */}
+        <Typography
+          role="status"
+          color="text.secondary"
+          sx={{ flex: { md: 1 }, minWidth: { md: 0 } }}
+        >
           {String(index + 1)} of {String(SLIDES.length)}: {slide.title}
         </Typography>
         {/* One button for both, so the focus stays on it when the mode changes. */}

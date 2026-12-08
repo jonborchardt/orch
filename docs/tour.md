@@ -318,12 +318,27 @@ that restated "auto-merge isn't the differentiator".
 heading. Before, it stayed on Next or a navigator link when one of them was used. The heading's
 ring is the browser's own, for the keyboard only, in the theme's primary colour.
 
-**Density.** Three slides lost text that said something twice. The `alternatives` matrix lost its
-"Distinctive strength or trade-off" column, which the panels above it say. The `how-it-works`
-table keeps each step with what orch requires before progress; what a step produces and who
-produces it are in the diagram. `delivery-data` keeps the chart and the reference box and says the
-A/B rule in one line; the steps are in the Walkthrough below. On `landscape` the "Unit of work"
-column keeps its words whole at 1280 pixels.
+**Density.** Five slides lost text that said something twice or that a room cannot read.
+
+- `landscape` keeps four of ticket 0394's eight dimensions, the ones that say who holds a change
+  to delivery: who coordinates, what enforces progression, what counts as delivery, and what stops
+  an inadequately verified change from merging. What is delegated, the unit of work, the expected
+  supervision and the evidence kept are no longer on the slide; the statements behind them are
+  still in [landscape.md](landscape.md). A cell that page does not state is a dash, explained
+  once under the table, and each row names its example with its basis label and read date, so the
+  source note is three sentences.
+- The `alternatives` matrix keeps one column of landscape.md's Matrix, "What enforces delivery",
+  and each tool's basis label; the panels above it say the rest. Its source note is one line.
+- `assurance-alternatives` sets the four merge assurances beside its conclusion. What orch
+  combines and the others' real advantages are one short paragraph each; orch's trade is not
+  repeated there, because the next slide's product boundaries say it.
+- The `how-it-works` table keeps each step with what orch requires before progress; what a step
+  produces and who produces it are in the diagram.
+- `delivery-data` keeps the chart and the reference box and says the A/B rule in one line; the
+  steps are in the Walkthrough below.
+
+Every table is set in the slides' reading size, and a body paragraph or source note is at most
+about 70 characters wide.
 
 **Registry.** Unchanged: thirteen slides, the same ids and order. The owner's preview already has
 this order, and no slide failed the review badly enough to merge or cut it.
@@ -349,8 +364,21 @@ under `web/src`.
 
 **Accessibility.** `e2e/dashboard.spec.ts` runs axe (`@axe-core/playwright`, the WCAG 2.0, 2.1 and
 2.2 A and AA rules) on every slide in the light and the dark theme, scoped to `main`, and expects
-no violation; it found none to fix. Headings, the keyboard path, visible focus, named diagrams and
-"never colour alone" have their own tests.
+no violation. It also scans the presentation layout and the `landscape` slide at a phone's width.
+
+Axe reported one violation while this test was written, once, and not again: `color-contrast` on
+`what-orch-is`. The run did not keep the element. A probe reproduced the rule on that slide: with
+transitions slowed, axe reads the Previous button at 2.0:1 while it leaves its disabled grey, on
+the way to its settled 4.6:1 (the second slide is the first on which Previous is enabled). At normal
+speed the probe did not reproduce it, so a scan taken during that transition is the most likely
+cause, not a proven one; the settled colours pass, and no colour was changed. The
+scan now runs with motion removed (the page asks for reduced motion, every transition and
+animation is switched off for the scan, and it still waits for any animation left), and the test
+prints each violation's element and axe's reason. Before that change the test passed 39 times of
+39 with only the wait; after it, 20 times of 20.
+
+Headings, the keyboard path, visible focus, the progress bar under reduced motion, named diagrams
+and "never colour alone" have their own tests.
 
 ## Walkthrough
 
@@ -409,8 +437,8 @@ them.
      and the pull request link on every installation.
 7. **`landscape`** (1 min). Say: "Every piece of orch exists somewhere else. What's unusual is
    that one program runs the whole lifecycle and the agent can't skip any of it."
-   - Follow-up, "Why do some cells say not covered?": the 2026-12-06 reading states nothing for
-     them, and the slide does not guess.
+   - Follow-up, "Why are some cells a dash?": landscape.md states nothing for them, and the slide
+     does not guess. A dash says nothing about the tool.
    - Live evidence: `docs/landscape.md`, linked from the last slide.
 8. **`alternatives`** (1.5 min). Say: "If you know Gas Town, it runs far more agents than orch.
    orch makes a different bet: fewer at once, and merge eligibility held in code. And orch's
@@ -418,8 +446,8 @@ them.
    - Follow-up, "Which is closest to orch?": on the merge rule, the OpenHands software factory;
      on code-run gates, Gas City; on the exact-head check, AO. None of the nine read combines all
      of it.
-   - Follow-up, "Did you run them?": no. Nothing was run or benchmarked; the source note gives
-     each statement's basis.
+   - Follow-up, "Did you run them?": no. Nothing was run or benchmarked; the Basis column gives
+     each tool's label.
    - Live evidence: `docs/landscape.md`, "Named comparisons", with sources and read dates.
 9. **`assurance-alternatives`** (1 min). Say: "Plenty of tools auto-merge, so that's not the
    point. And if you run a merge queue, it tests the integration result better than orch does.
@@ -427,6 +455,9 @@ them.
    - Follow-up, "Why no merge queue support?": a decision; without GitHub's up-to-date rule orch
      compares the merged tree afterwards and records a mismatch (`detected`), and with it the
      receipt says `prevented`.
+   - Follow-up, "What does orch give up for that?": one person, one machine, about one ticket at
+     a time per repository, Claude Code and GitHub only, and assurance no stronger than the checks
+     the repository commits. The next slide lists these boundaries.
    - Live evidence: a merged ticket's receipt (`#/tickets`, then a done ticket).
 10. **`guarantees-end`** (1 min). Say: "Here's exactly where my claims stop. If your tests are
     weak, orch will faithfully deliver code that passes weak tests."
@@ -435,7 +466,8 @@ them.
     - Follow-up, "Is the agent sandboxed?": full filesystem confinement is not guaranteed.
     - Live evidence: none needed; this slide qualifies the others.
 11. **`using-orch`** (1 min). Say: "My job moved from writing and reviewing code to writing
-    tickets and answering the jobs that stop: 44 of the 280 controller-run jobs in the snapshot."
+    tickets and answering the jobs that stop. 236 of the 280 controller-run jobs in the snapshot
+    merged unattended, so 44 did not."
     - Follow-up, "Are those all real decisions?": no. Some are preventable operational stops, and
       most past stops have not been attributed to a cause yet. The slide says so.
     - Live evidence: Tickets (`#/tickets`) and Jobs (`#/jobs`), linked from the slide.

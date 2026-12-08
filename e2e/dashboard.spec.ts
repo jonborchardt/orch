@@ -1126,25 +1126,41 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
   const box = must(await matrix.boundingBox());
   expect(box.x + box.width).toBeLessThanOrEqual(slide.x + slide.width + 0.5);
   expect(await fits()).toBe(true);
-  // The operating models' narrowest column, "Unit of work", breaks no word across two lines: each
-  // word of each of its cells is drawn in one piece.
+  // The operating models' table breaks no word across two lines: each word of each of its cells,
+  // in every column, is drawn in one piece (a hyphen is a place to break).
   await page.goto('/#/tour/landscape');
   await expect(main.getByRole('table', { name: 'Operating models compared' })).toBeVisible();
-  const broken = await page.evaluate<string[]>(`(() => {
-    const out = [];
-    for (const cell of document.querySelectorAll('main table tbody tr > :nth-child(4)')) {
-      const text = cell.firstChild;
-      for (const m of text.data.matchAll(/\\S+/g)) {
+  const words = await page.evaluate<{ seen: number; broken: string[] }>(`(() => {
+    const out = { seen: 0, broken: [] };
+    const table = document.querySelector('main table[aria-label="Operating models compared"]');
+    const texts = document.createTreeWalker(table.tBodies[0], NodeFilter.SHOW_TEXT);
+    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+      for (const m of text.data.matchAll(/[^\\s-]+/g)) {
         const range = document.createRange();
         range.setStart(text, m.index);
         range.setEnd(text, m.index + m[0].length);
-        if (range.getClientRects().length > 1) out.push(m[0]);
+        out.seen += 1;
+        if (range.getClientRects().length > 1) out.broken.push(m[0]);
       }
     }
     return out;
   })()`);
-  expect(broken).toEqual([]);
+  // Nine rows of five cells: none passes for want of text.
+  expect(words.seen).toBeGreaterThan(150);
+  expect(words.broken).toEqual([]);
   expect(await fits()).toBe(true);
+  // Table text is the slides' reading size, never the dashboard's smaller table size.
+  const sizes = await page.evaluate<number[]>(
+    "[...document.querySelectorAll('main table th, main table td')].map((c) => parseFloat(getComputedStyle(c).fontSize))",
+  );
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(14);
+  // No line of the source note or the legend runs the width of the slide.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const section = must(await main.locator('section').boundingBox());
+  for (const line of [main.getByText(/^Source: /), main.locator('[data-line="legend"]')]) {
+    await expect(line).not.toHaveCSS('max-width', 'none');
+    expect(must(await line.boundingBox()).width).toBeLessThan(section.width / 2);
+  }
   // At 390px the app bar's Sections row is wider than the page on every section, so the whole page
   // is checked in presentation mode, which hides the app bar, and the slide itself in both.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1168,8 +1184,8 @@ test('tour landscape: the matrix fits at 1280x720 and every table reflows at 390
   }
   // Stacked, the two wide tables keep their table, column-header, row and cell semantics.
   for (const [id, name, columns] of [
-    ['landscape', 'Operating models compared', 9],
-    ['alternatives', 'Orchestration systems compared', 4],
+    ['landscape', 'Operating models compared', 5],
+    ['alternatives', 'Orchestration systems compared', 3],
   ] as const) {
     await page.goto(`/#/tour/${id}`);
     const table = main.getByRole('table', { name });
@@ -1385,19 +1401,27 @@ test('tour: every slide has one h2 and skips no heading level', async ({ page })
 
 // Ticket 0396: axe finds no WCAG 2.2 A or AA violation on any slide, in either theme. Scoped to
 // `main`, the Tour's own content: the app bar belongs to the dashboard shell.
+//
+// The scan runs with motion removed. Axe reads a colour as it is at that instant, and a control
+// that is changing state has no settled colour: Previous, leaving its disabled grey on the second
+// slide, is read at 2:1 on the way to its own 4.6:1 when the transition is slowed. So the page asks for reduced motion,
+// every transition and animation is switched off for the scan, and the scan still waits for any
+// animation left. Nothing a rule looks at is excluded.
+const NO_MOTION =
+  '*, *::before, *::after { transition: none !important; animation: none !important; }';
 for (const scheme of ['light', 'dark'] as const) {
   test(`tour ${scheme}: axe finds no WCAG A or AA violation on any slide`, async ({ page }) => {
     test.setTimeout(180_000);
-    await page.emulateMedia({ colorScheme: scheme });
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#/tour');
+    await page.addStyleTag({ content: NO_MOTION });
     const main = page.getByRole('main');
-    // Every slide is scanned before the one assertion, so a failure lists them all.
+    const status = main.getByRole('status').first();
+    // Everything is scanned before the one assertion, so a failure lists every violation with
+    // its element and axe's own reason.
     const found: string[] = [];
-    for (const [i, id] of TOUR_SLIDES.entries()) {
-      await page.goto(`/#/tour/${id}`);
-      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
-      // A control mid-transition (Previous leaving its disabled colour) has no settled contrast.
+    const scan = async (where: string): Promise<void> => {
       await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))');
       const { violations } = await new AxeBuilder({ page })
         .include('main')
@@ -1405,12 +1429,37 @@ for (const scheme of ['light', 'dark'] as const) {
         .analyze();
       for (const v of violations) {
         for (const n of v.nodes)
-          found.push(`${id}: ${v.id}: ${n.html} (${n.failureSummary ?? ''})`);
+          found.push(`${where}: ${v.id}: ${n.html} (${n.failureSummary ?? ''})`);
       }
+    };
+    for (const [i, id] of TOUR_SLIDES.entries()) {
+      await page.goto(`/#/tour/${id}`);
+      await expect(status).toContainText(`${String(i + 1)} of 13`);
+      await scan(id);
     }
+    // The two other layouts, each drawn from its own markup: presenting, with the navigator as a
+    // strip above the slide, and a phone's width, where a wide table is stacked.
+    await main.getByRole('button', { name: 'Present' }).click();
+    await expect(page.getByRole('banner')).toHaveCount(0);
+    await scan('presenting');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/#/tour/landscape');
+    await expect(status).toContainText('7 of 13');
+    await scan('landscape at 390px');
     expect(found).toEqual([]);
   });
 }
+
+// Ticket 0396: the progress bar slides to its new length, except for a reader who asked for
+// reduced motion.
+test('tour: the progress bar does not animate under reduced motion', async ({ page }) => {
+  const bar = page.getByRole('progressbar', { name: 'Tour progress' }).locator('span');
+  await page.goto('/#/tour');
+  await expect(bar).not.toHaveCSS('transition-duration', '0s');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(bar).toHaveCSS('transition-duration', '0s');
+  await expect(bar).toHaveCSS('transition-property', 'none');
+});
 
 // Ticket 0396: the keyboard's own path, never a scripted focus. Next, a navigator link and an
 // arrow key each move one slide and leave a visible focus on the new slide's heading, in the
@@ -1488,7 +1537,7 @@ test('tour: walking every slide and following every link issues only GET request
   for (const [i, id] of TOUR_SLIDES.entries()) {
     await page.goto(`/#/tour/${id}`);
     await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
-    // The slide's links once its read has answered: ten example links and the pull request's.
+    // The slide's links once the read of the example job has answered: ten example links and the pull request's.
     if (id === 'what-it-records') await expect(main.locator('section a')).toHaveCount(11);
     // Six links into the dashboard's sections.
     if (id === 'using-orch') await expect(main.locator('section a')).toHaveCount(6);

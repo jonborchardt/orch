@@ -706,21 +706,19 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
   ];
   const AGENTS = ['Claude Code', 'GitHub Copilot coding agent', 'Devin', 'Cursor cloud agents'];
 
-  it('sets nine operating models against eight dimensions, ends on the conclusion, and draws no picture (AC2, AC5)', async () => {
+  it('sets nine operating models against four dimensions, ends on the conclusion, and draws no picture (AC2, AC5)', async () => {
     const { main, section, note } = await open('landscape');
     expect(within(main).queryAllByRole('img')).toHaveLength(0);
     const { head, rows } = cells(
       within(section).getByRole('table', { name: 'Operating models compared' }),
     );
+    // Four of the eight dimensions of ticket 0394: the ones that say who holds a change to
+    // delivery, at a size a room can read (ticket 0396).
     expect(head).toEqual([
       'Operating model',
-      'What work is delegated',
       'Who coordinates',
-      'Unit of work',
-      'Expected supervision',
       'What enforces progression',
       'What counts as delivery',
-      'What evidence is kept',
       'What stops an inadequately verified change from merging',
     ]);
     const models = [
@@ -736,15 +734,25 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     ];
     expect(rows).toHaveLength(9);
     rows.forEach((row, i) => {
-      expect(row).toHaveLength(9);
+      expect(row).toHaveLength(5);
       expect(row[0]?.startsWith(models[i] ?? '-'), row[0]).toBe(true);
       for (const cell of row) expect(cell.trim()).not.toBe('');
     });
     expect(rows.at(-1)?.[0]).toBe('orch');
-    // Where docs/landscape.md is silent, the cell says so.
-    expect(
-      rows.flat().filter((c) => c === 'not covered by the 2026-12-06 reading').length,
-    ).toBeGreaterThan(0);
+    // Where docs/landscape.md is silent, the cell says so: a dash to the eye, "not covered" to a
+    // screen reader, and one line under the table says what the dash means.
+    const silent = [...section.querySelectorAll('tbody td')].filter((c) =>
+      c.textContent.endsWith('not covered'),
+    );
+    expect(silent).toHaveLength(9);
+    for (const cell of silent) {
+      expect(cell.querySelector('[aria-hidden="true"]')).toHaveTextContent('—');
+      expect(cell.textContent).toBe('—not covered');
+    }
+    expect(section.textContent.match(/not covered/g)).toHaveLength(10);
+    expect(section.querySelector('[data-line="legend"]')).toHaveTextContent(
+      '— not covered: docs/landscape.md states nothing here, which says nothing about the tools.',
+    );
     // The conclusion is the headline, said once: no paragraph under the table restates it
     // (ticket 0396 AC2).
     const text = section.textContent;
@@ -753,39 +761,43 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     );
     expect(text.match(/invent/g)).toHaveLength(1);
     expect(text.match(/delivery lifecycle/g)).toHaveLength(1);
-    // The source note names every model with its example, label and date.
+    // Every model's row names its example with its label and date; orch's is in the source note.
     expect(note).toContain('docs/landscape.md');
     expect(note).toContain('2026-12-06');
-    for (const model of models) expect(note).toMatch(labelled(model));
+    const basis = (model: string) => rows.find((r) => r[0]?.startsWith(model))?.[0] ?? '';
+    for (const model of models.slice(0, -1)) {
+      expect(basis(model), model).toMatch(
+        /example: .+ \((?:demonstrated|documented|claimed|unverified), 2026-\d\d-\d\d\)$/,
+      );
+    }
+    expect(note).toMatch(labelled('orch'));
     for (const model of [
       'Autonomous task-to-PR agents',
       'Worktree and agent-session managers',
       'Specification frameworks',
       'Review and attestation systems',
     ]) {
-      expect(note).toMatch(new RegExp(`${model}: [^.]*claimed, 2026-11-24`));
+      expect(basis(model), model).toMatch(/\(claimed, 2026-11-24\)$/);
     }
+    // The two statements read later than their row's example say so.
+    expect(note).toMatch(/cloud agents and review bots' approvals: documented, 2026-12-06/);
     expect(note).toMatch(/attestation projects were not re-read on 2026-12-06/);
   });
 
-  it('compares the orchestration systems in one matrix and one item per tool, each in the source note (AC3, AC5)', async () => {
+  it('compares the orchestration systems in one matrix and one item per tool, each with its basis (AC3, AC5)', async () => {
     const { section, paragraphs, note } = await open('alternatives');
     // One table: getByRole fails on two.
     const { head, rows } = cells(within(section).getByRole('table'));
-    expect(head).toEqual([
-      'Tool',
-      'Primary operating model',
-      'Coordination and autonomy',
-      'What enforces delivery',
-    ]);
+    // The matrix keeps the one column the items above it do not say (ticket 0396): what enforces
+    // delivery, and each tool's basis label in place of a sentence of the source note.
+    expect(head).toEqual(['Tool', 'What enforces delivery', 'Basis']);
     expect(rows.map((r) => r[0])).toEqual(TOOLS);
-    // The strength or trade-off of each tool is said once, in its item above the matrix.
-    for (const row of rows) expect(row).toHaveLength(4);
+    for (const row of rows) expect(row).toHaveLength(3);
     // Qualifiers of docs/landscape.md's Matrix survive the shortening.
     const row = (tool: string) => rows.find((r) => r[0] === tool)?.join(' | ') ?? '';
-    expect(row('Gas Town')).toMatch(/merges by an agent/);
-    expect(row('orch')).toMatch(/merges if opted in/);
-    expect(row('AO')).toMatch(/a person merges/);
+    expect(row('Gas Town')).toMatch(/agents following written procedures/);
+    expect(row('orch')).toMatch(/TypeScript transitions and gates.*mergeDecision/);
+    expect(row('AO')).toMatch(/the person for the decision/);
     // One item per tool but orch, opening with its name.
     const item = (tool: string) => {
       const items = paragraphs.filter((p) => p.textContent.startsWith(`${tool} `));
@@ -815,6 +827,7 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     expect(beads).toMatch(/Beads is a work-state system; orch is a delivery control plane/);
     const gasTown = item('Gas Town');
     expect(gasTown).toMatch(/daemon/);
+    expect(gasTown).toMatch(/an agent decides the merge/);
     expect(gasTown).toMatch(
       /Daemon and concurrency breadth against code-held merge eligibility is a different architectural choice, not a lesser one\./,
     );
@@ -823,7 +836,14 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     expect(ao).toMatch(/orch enforces a lifecycle/);
     expect(note).toContain('docs/landscape.md');
     expect(note).toContain('2026-12-06');
-    for (const tool of TOOLS) expect(note).toMatch(labelled(tool));
+    // One short line: the labels are in the matrix, one per tool.
+    expect(note.length).toBeLessThanOrEqual(100);
+    for (const r of rows) {
+      expect(r[2], r[0]).toMatch(
+        /^(?:demonstrated|documented)(?: and (?:demonstrated|documented))?/,
+      );
+    }
+    expect(row('orch')).toMatch(/demonstrated, this repository$/);
   });
 
   it('gives each coding agent its merge path, the four assurances with who provides them, and the merge queue its due (AC4, AC5)', async () => {

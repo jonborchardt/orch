@@ -208,21 +208,25 @@ The first six slides are the opening of the story:
   request on GitHub.
 
 The Landscape group (`web/src/tour/landscape.tsx`) states only what
-[landscape.md](landscape.md) states, with its basis label and read date in each slide's source
-note, and ranks nothing:
+[landscape.md](landscape.md) states, with its basis label and read date on each slide (in a row,
+a Basis column, or the source note), and ranks nothing:
 
-- **`landscape`**: nine operating models against eight dimensions in one table, each model through
-  its example in landscape.md; a cell that page does not state reads "not covered by the
-  2026-12-06 reading". The conclusion (orch did not invent the parts, it integrates them) is the
-  headline, said once.
-- **`alternatives`**: landscape.md's Matrix of ten systems (Beads, Gas Town, AO, Gas City, Claude
-  Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch) without
-  its strength or trade-off column, under one panel per system other than orch, Beads and Gas Town
-  first: at most two sentences opening with its name, what it is strong at and how orch differs.
+- **`landscape`**: nine operating models against four dimensions in one table (who coordinates,
+  what enforces progression, what counts as delivery, what stops an inadequately verified change
+  from merging), each model through its example in landscape.md with that example's basis label
+  and date; a cell that page does not state is a dash that a screen reader hears as "not covered",
+  explained in one line under the table. The conclusion (orch did not invent the parts, it
+  integrates them) is the headline, said once.
+- **`alternatives`**: one panel per system other than orch, Beads and Gas Town first: at most two
+  sentences opening with its name, what it is strong at and how orch differs. Under them, the ten
+  systems of landscape.md's Matrix (Beads, Gas Town, AO, Gas City, Claude Code, OpenHands software
+  factory, Factory (Droid), Tessl Factory, Mastra Factory, orch) with its "What enforces delivery"
+  column and each tool's basis label.
 - **`assurance-alternatives`**: Claude Code, GitHub Copilot coding agent, Devin, and Cursor cloud
   agents side by side, each with how its merge happens; the four merge assurances with who
-  provides each; that a merge queue gives stronger pre-merge integration assurance than orch; the
-  nine-part combination; and one line that leads into Boundaries and use.
+  provides each, beside the conclusion that a merge queue gives stronger pre-merge integration
+  assurance than orch, the nine-part combination and the others' real advantages; and one line
+  that leads into Boundaries and use.
 
 On a narrow screen the two wide tables reflow: each row becomes a block of its cells, each under
 its column's name.
@@ -250,9 +254,10 @@ The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries
 
 `e2e/dashboard.spec.ts` fails if two labels of a drawing touch or one leaves it, on the diagrams of
 the second, fourth and eleventh slides and the chart of the twelfth, and if any slide is wider than
-the page, at 1920x1080, 1440x900, 1280x720, 800 and 390 pixels wide. It also runs axe on every slide in both themes
-expecting no WCAG A or AA violation, walks every slide for one `h2` and no skipped heading level, works Next, the navigator and presentation mode with Tab and
-Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
+the page, at 1920x1080, 1440x900, 1280x720, 800 and 390 pixels wide. It also runs axe on every
+slide in both themes, with motion removed, expecting no WCAG A or AA violation, walks every slide
+for one `h2` and no skipped heading level, works Next, the navigator and presentation mode with Tab
+and Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
 the final review and the 15-minute walkthrough.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
