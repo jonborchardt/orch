@@ -12,10 +12,7 @@ import { SourceNote } from './SourceNote.tsx';
 
 /** The study every competitor statement on these slides comes from. */
 const SOURCE = 'docs/landscape.md';
-/**
- * A cell `docs/landscape.md` gives no statement for; 2026-12-07 is the latest reading that
- * looked.
- */
+/** A cell `docs/landscape.md` gives no statement for. */
 const NOT_COVERED = 'not covered by the 2026-12-07 reading';
 
 // --- Landscape ---
@@ -34,8 +31,7 @@ const DIMENSIONS = [
 
 /**
  * One row per operating model: its example in `docs/landscape.md` (a "By category" row or a named
- * comparison), then one cell per dimension. A cell that page states under
- * "Operating-model cells, 2026-12-07" is a short restatement of its entry; the detail stays there.
+ * comparison), then one cell per dimension.
  */
 const MODELS: {
   model: string;
