@@ -659,7 +659,8 @@ outcome that would hit every ticket ends the whole session there: `usage-limit`
 or `api-unreachable` (after the controller's bounded wait, decision
 2026-11-26-controller-waits-for-limits; left unfinished, so `orch resume` continues the same ticket),
 or, also left unfinished,
-`orch-rebuilt` and `bad-config` (`RUN_ENDING_CODES` in `src/core/workflow.ts`; decision
+`orch-rebuilt`, `bad-config`, and `claude-signed-out` (Claude signed out, at once; decision
+2026-12-07-signed-out-claude-ends-the-run) (`RUN_ENDING_CODES` in `src/core/workflow.ts`; decision
 2026-11-25-environment-stops-are-resumable). Five more codes end it only under a condition
 (`REPO_ENDING_CODES`, `TICKET_ENDING_CODES`, and the one rule `endsRun` beside them; decision
 2026-11-30-narrowed-run-ending-outcomes): `github-unreadable` and `checkout-timeout` (the ticket's
@@ -690,7 +691,7 @@ Events tab, and, for a stop, the status mail (decision 2026-11-21-runner-evidenc
 `exited` with `exitCode` 0 says only that the process ended; `moved` says whether the job's
 stage, round, CI repairs, or artifacts changed during it. `runner.stopped` describes the
 controller, not the job: the job keeps the stage and status it had, and `code` says what stopped
-the ticket: `no-progress`, `claude-failed`, `usage-limit`, `api-unreachable`, `ci-pending`, `base-failing` (the base fails the same checks; the job waits in `ci`), `waiting-on-ticket` (the job waits on another ticket in its stage), `github-unreadable`, `needs-human`,
+the ticket: `no-progress`, `claude-failed`, `usage-limit`, `api-unreachable`, `claude-signed-out`, `ci-pending`, `base-failing` (the base fails the same checks; the job waits in `ci`), `waiting-on-ticket` (the job waits on another ticket in its stage), `github-unreadable`, `needs-human`,
 `unverified-merge`, `ticket-open`, `reland-refused`, `merge-no-answer`, `ownership` (another
 session held the job), `error` (any other `orch` refusal), any `mergeJob` block code
 (`MERGE_BLOCKS` in `src/core/workflow.ts`, listed under [Merging](#merging)), or `merge-blocked`

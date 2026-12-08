@@ -247,7 +247,7 @@ sessions do not overlap), `orch do --fast`, and `summarize`.
   and what it waits for (`agent`, `ci`, `merge`, `human`), and say which one has the child. The
   `next` sentence names both, for example: "Run ticket 0412 through the factory; read CI for
   ticket 0409 and merge it when it passes; then take the next ready ticket."
-- **A run-wide stop** (`usage-limit`, `api-unreachable`, `orch-rebuilt`, `bad-config`) leaves the
+- **A run-wide stop** (`usage-limit`, `api-unreachable`, `orch-rebuilt`, `bad-config`, `claude-signed-out`) leaves the
   session unfinished with both entries, and the rebuilt-controller hand-off resumes both.
 
 ### A crash with two jobs in flight
