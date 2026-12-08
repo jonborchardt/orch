@@ -64,6 +64,7 @@ const STOPS: Record<string, string> = {
   'claude-failed': 'claude-service',
   'usage-limit': 'claude-service',
   'api-unreachable': 'claude-service',
+  'claude-signed-out': 'claude-login',
   'checkout-timeout': 'environment',
   'bad-config': 'environment',
   'head-changed': 'outside-change',
@@ -82,6 +83,7 @@ const CONTROLLER_CODES = [
   'claude-failed',
   'usage-limit',
   'api-unreachable',
+  'claude-signed-out',
   'checkout-timeout',
   'ci-pending',
   'github-unreadable',
@@ -113,7 +115,7 @@ describe('cause codes and classes (AC1)', () => {
       'external',
       'unknown',
     ]);
-    expect(CAUSES).toHaveLength(22);
+    expect(CAUSES).toHaveLength(23);
     for (const c of CAUSES) expect(INTERVENTION_CLASSES).toContain(CAUSE_CLASSES[c]);
     expect(Object.values(CAUSE_CLASSES)).not.toContain('unnecessary');
     expect(CAUSE_CLASSES['product-decision']).toBe('inherently-human');

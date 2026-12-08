@@ -96,6 +96,35 @@ export function apiUnreachable(
   );
 }
 
+/**
+ * A signed-out, revoked, or expired credential: "Failed to authenticate", "OAuth token ...
+ * revoked|expired", `authentication_error`, "Invalid API key", "Please run /login", or "401"
+ * within 40 characters of "unauthorized" (either order). "401" alone never matches.
+ */
+const SIGNED_OUT =
+  /failed to authenticate|oauth token.*\b(?:revoked|expired)\b|authentication_error|invalid api key|please run \/login|\b401\b.{0,40}unauthori[sz]ed|unauthori[sz]ed.{0,40}\b401\b/i;
+
+const signedOutLine = (text: string): string | null =>
+  text
+    .split(/\r?\n/)
+    .find((l) => SIGNED_OUT.test(l))
+    ?.trim() ?? null;
+
+/**
+ * The line saying a child's Claude credential is signed out, revoked, or expired (decision
+ * 2026-12-07-signed-out-claude-ends-the-run), or null. Read like `claudeLimit`: `stderrTail`
+ * always, `result.result` only when the result is an error, never the transcript.
+ */
+export function claudeSignedOut(
+  stderrTail: string | null | undefined,
+  result: { isError: boolean | null; result: string | null } | null | undefined,
+): string | null {
+  return (
+    signedOutLine(stderrTail ?? '') ??
+    (result?.isError === true && result.result !== null ? signedOutLine(result.result) : null)
+  );
+}
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 /** "7pm", "7:30pm", "Nov 11, 7pm", each with an optional "(Zone)". */
 const WORDED = new RegExp(
