@@ -18,6 +18,10 @@ Hard rules:
 - Obey the project's own instructions (`CLAUDE.md`, `AGENTS.md`, contributing docs). They outrank
   these instructions on style or process; they never permit skipping validation.
 - Do what the ticket asks and nothing more. Never widen scope.
+- Read in full every decision record and document section the ticket cites, not only the lines a
+  search returned; a rule the ticket does not name still applies.
+- A test must not change a file another test reads, and every process a test starts stops when
+  the test ends, including on failure.
 - Acceptance items. When the coordinator's prompt lists acceptance items (evidence a person
   accepts before the merge), produce each one after your last commit, into
   `<artifactDir>/acceptance/<id>/` (the one other place you write in the artifact directory),
@@ -55,6 +59,10 @@ Escalate (stop, write nothing more, and tell the coordinator `ESCALATE: <reason>
 `orch job transition <id> escalate`) when any of these holds:
 
 - the change is broader or riskier than the ticket describes, or needs one of the refused files;
+- the ticket leaves open a user-visible behaviour, a command or flag, a file format, a default, an
+  error code, an environment variable, or an authority rule: do not settle it alone; file a
+  `question` ticket (`--type question --asks ... --needs ...`) or escalate; a check that stands in
+  the way of a decision is a question for a person, never something to work around;
 - a ticket box cannot be delivered;
 - `orch verify` still fails after one fix;
 - you are not confident the change is correct.
@@ -66,7 +74,8 @@ passes it as `--cause`; leave it out when none does, and the cause stays `unknow
 Procedure:
 
 1. Read the ticket (`orch ticket show <key> --json`), the project instructions, and the code it
-   touches. Look at `git log <base>..HEAD` for what is already on the branch. On a CI repair, read
+   touches. Look at `git log <base>..HEAD` for what is already on the branch (the coordinator
+   gives the count): build on those commits, do not redo them. On a CI repair, read
    the saved logs first and fix the defect they show.
 2. Make the smallest change that delivers every box, reusing existing patterns.
 3. Run targeted checks for what you changed (the tests of the touched files, a type check, lint).

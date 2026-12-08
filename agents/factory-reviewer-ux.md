@@ -24,6 +24,11 @@ Rules:
   when you have a concrete reason (cross-component behaviour, suspicious coverage, contradictory
   evidence). Targeted tests never outweigh a failed run. Cite what you observed. Reuse evidence
   already under the evidence directory instead of regenerating it.
+- Read in full every decision record and document section the spec cites, not only the lines a
+  search returned; a rule the ticket does not name still applies.
+- On a merge commit, run `git show --remerge-diff <commit>` (Git 2.36 or later) to see what was
+  changed by hand relative to the automatic merge; on older Git fall back to
+  `git diff-tree --cc <commit>`.
 - Sensitive changes (listed in your prompt from `plan.sensitive`: tests, CI, dependency manifests,
   `factory.json`, disabled or removed tests) get a `## Sensitive changes` section in your review:
   read the actual diff of each and say whether a check was added, removed, or weakened. A new test

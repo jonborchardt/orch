@@ -168,6 +168,24 @@ describe('a re-land starts from the superseded branch', () => {
     expect(plan.reason).toContain('re-implemented from the request');
   });
 
+  it('the build reason counts the commits already on the branch, and says nothing at zero', () => {
+    const c = start(store, clone);
+    go(store, c, 'start');
+    add(store, c, 'spec.md');
+    add(store, c, 'spec-review-1.md');
+    go(store, c, 'complete');
+    go(store, c, 'start');
+    const empty = planJob(store, c.id);
+    expect(empty.stage).toBe('build');
+    expect(empty.reason).not.toContain('already holds');
+    commitFile(c.wt, 'a.txt', 'a\n');
+    commitFile(c.wt, 'b.txt', 'b\n');
+    const two = planJob(store, c.id).reason;
+    expect(two).toContain('The branch already holds 2 commit(s) on top of origin/main');
+    expect(two).toContain('git log origin/main..HEAD');
+    expect(two).toContain('not redo them');
+  });
+
   it('a job with no predecessor starts from the base, with the unchanged notice', () => {
     const c = start(store, clone);
     const created = listEvents(store.db, c.id, 100).find((e) => e.type === 'worktree.created');
