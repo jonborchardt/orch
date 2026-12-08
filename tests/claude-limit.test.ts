@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { apiUnreachable, claudeLimit, limitUntil } from '../src/core/claude-limit.ts';
+import {
+  apiUnreachable,
+  claudeLimit,
+  claudeSignedOut,
+  limitUntil,
+} from '../src/core/claude-limit.ts';
 import { limitRecord } from '../src/ops/model-limit.ts';
 
 const error = (result: string) => ({ isError: true, result });
@@ -172,5 +177,45 @@ describe('apiUnreachable (ticket 0180 AC6)', () => {
       apiUnreachable('Error: ENOENT: no such file\n    at line 500', error('tool failed')),
     ).toBeNull();
     expect(apiUnreachable('5-hour limit reached ∙ resets 3pm', null)).toBeNull();
+  });
+});
+
+describe('claudeSignedOut (ticket 0037 AC1)', () => {
+  const full =
+    'Failed to authenticate. API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired. ..."}} · Please run /login';
+  it.each([
+    full,
+    'failed to authenticate',
+    'Error: OAuth token has been revoked',
+    'OAUTH TOKEN EXPIRED',
+    '{"type":"Authentication_Error"}',
+    'Invalid API key · Fix external API key',
+    'PLEASE RUN /LOGIN',
+    'API Error: 401 Unauthorized',
+    'Unauthorized (HTTP 401)',
+  ])('finds %j in stderr and in an error result, case-insensitively', (text) => {
+    expect(claudeSignedOut(`starting\n  ${text}  \n`, null)).toBe(text);
+    expect(claudeSignedOut('', error(text))).toBe(text);
+  });
+
+  it('never reads a result that is not an error, nor a bare 401, nor a limit or an outage', () => {
+    for (const text of ['The API returned 401 here', 'Please run /login to continue']) {
+      expect(claudeSignedOut('', { isError: false, result: text })).toBeNull();
+      expect(claudeSignedOut(undefined, { isError: null, result: text })).toBeNull();
+    }
+    expect(claudeSignedOut('Error: 401 at line 401', error('tool failed'))).toBeNull();
+    expect(
+      claudeSignedOut(`401 ${'x'.repeat(60)} unauthorized`, error('an OAuth token was used')),
+    ).toBeNull();
+    for (const text of [
+      '5-hour limit reached ∙ resets 3pm',
+      'API Error: 429 Too Many Requests',
+      'getaddrinfo ENOTFOUND api.anthropic.com',
+      'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}',
+    ]) {
+      expect(claudeSignedOut(text, error(text)), text).toBeNull();
+    }
+    expect(claudeSignedOut('', null)).toBeNull();
+    expect(claudeSignedOut(undefined, undefined)).toBeNull();
   });
 });

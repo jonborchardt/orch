@@ -1238,7 +1238,9 @@ export function personMergeStep(code: string, jobId: string, ticketKey: string):
  * - `api-unreachable`: the Claude API did not answer past that wait; no session can run.
  * - `orch-rebuilt`: `orch` was rebuilt since the controller started; this process runs old code.
  * - `bad-config`: `factory.json` fails validation; no gate can be trusted until it loads.
- * All four are left for `orch resume` (decision 2026-11-25-environment-stops-are-resumable). A
+ * - `claude-signed-out`: the Claude credential is signed out, revoked, or expired; nothing clears
+ *   until a person signs in (decision 2026-12-07-signed-out-claude-ends-the-run).
+ * All five are left for `orch resume` (decision 2026-11-25-environment-stops-are-resumable). A
  * stop request and a lost lock end the run on their own and are not ticket codes.
  */
 export const RUN_ENDING_CODES: readonly string[] = [
@@ -1246,6 +1248,7 @@ export const RUN_ENDING_CODES: readonly string[] = [
   'api-unreachable',
   'orch-rebuilt',
   'bad-config',
+  'claude-signed-out',
 ];
 
 /**

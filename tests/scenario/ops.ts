@@ -261,7 +261,8 @@ const OPS = {
   // pass when the condition never bites: no child reports a limit, nothing is launched or merged.
   /**
    * A queue pass that waits for no limit (`limitWaits` bound 0): a child whose exit reports a
-   * usage limit or an unreachable API ends it `usage-limit` / `api-unreachable` at once.
+   * usage limit or an unreachable API ends it `usage-limit` / `api-unreachable` at once, and one
+   * whose exit reports a signed-out Claude ends it `claude-signed-out` (no wait to bound).
    */
   limitPass: (c: Ctx, launch: NonNullable<RunOptions['launch']>) =>
     startSession(c.store, queue(c), pass(c, launch, { limitWaits: { boundSeconds: 0 } })),
