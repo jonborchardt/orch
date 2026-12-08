@@ -754,6 +754,8 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
         .slice(3, 6)
         .map((c) => c.trim()),
     );
+    // Every model has its row, so a missing one cannot pass as a zero count.
+    expect(cut.map((r) => r.length)).toEqual(models.map(() => 3));
     expect(cut.map((r) => r.filter((c) => c === 'not covered').length)).toEqual([
       0, 0, 0, 0, 0, 2, 0, 0, 0,
     ]);
