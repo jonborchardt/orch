@@ -777,13 +777,13 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
       'Primary operating model',
       'Coordination and autonomy',
       'What enforces delivery',
-      'Distinctive strength or trade-off',
     ]);
     expect(rows.map((r) => r[0])).toEqual(TOOLS);
-    for (const row of rows) expect(row).toHaveLength(5);
+    // The strength or trade-off of each tool is said once, in its item above the matrix.
+    for (const row of rows) expect(row).toHaveLength(4);
     // Qualifiers of docs/landscape.md's Matrix survive the shortening.
     const row = (tool: string) => rows.find((r) => r[0] === tool)?.join(' | ') ?? '';
-    expect(row('Gas Town')).toMatch(/the merge is a judgement/);
+    expect(row('Gas Town')).toMatch(/merges by an agent/);
     expect(row('orch')).toMatch(/merges if opted in/);
     expect(row('AO')).toMatch(/a person merges/);
     // One item per tool but orch, opening with its name.
@@ -1289,13 +1289,13 @@ describe('Tour: the opening slides (ticket 0392)', () => {
       ['humanDecision', expect.stringMatching(/person/)],
     ]);
 
-    // Per step: what is produced, by whom, what orch requires, with what each is bound to.
+    // Per step: what orch requires, with what each is bound to; the diagram says who produces what.
     const table = within(main).getByRole('table');
     expect(
       within(table)
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
-    ).toEqual(['Step', 'Produces', 'By', expect.stringMatching(/requires/)]);
+    ).toEqual(['Step', expect.stringMatching(/requires/)]);
     const rows = within(table).getAllByRole('row').slice(1);
     const steps = rows.map((r) => r.querySelector('th')?.textContent);
     expect(steps).toEqual([
@@ -1317,7 +1317,7 @@ describe('Tour: the opening slides (ticket 0392)', () => {
     expect(requires(STAGES.review)).toMatch(/commit.*only clean base merges/);
     expect(requires(STAGES.approve)).toMatch(/commit.*only clean base merges/);
     expect(requires(STAGES.ci)).toMatch(/delivered head/);
-    for (const r of rows) expect(r.querySelectorAll('td')).toHaveLength(3);
+    for (const r of rows) expect(r.querySelectorAll('td')).toHaveLength(1);
     // The Step column is kept whole (ticket 0404): its names break between words only, never
     // mid-word as the other cells may on a narrow screen.
     expect(within(table).getByRole('columnheader', { name: 'Step' })).toHaveStyle({
@@ -1331,12 +1331,10 @@ describe('Tour: the opening slides (ticket 0392)', () => {
     const variants = main.querySelector('[data-line="variants"]')?.textContent ?? '';
     for (const stated of [
       /^Not every ticket takes this path/,
-      /local-authoritative/,
-      /CI-authoritative, which runs pr and ci before review/,
-      /orch's own repository/,
+      /CI-authoritative verification \(orch's own repository\) runs pr and ci before review/,
       /fast job runs only build, pr and ci/,
-      /UI reviewers .*not required by the gate/,
-      /acceptance items/,
+      /UI reviewers join by file pattern/,
+      /acceptance items wait for a person/,
     ]) {
       expect(variants).toMatch(stated);
     }
@@ -1843,7 +1841,7 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('delivery-data draws the reference objection rates, the removal, the builders, the limits and the A/B flow (AC4)', async () => {
+  it('delivery-data draws the reference objection rates, the removal, the builders and the limits (AC4)', async () => {
     serve({});
     const main = await mount('#/tour/delivery-data');
     const chart = within(main).getByRole('img');
@@ -1885,13 +1883,8 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     expect(line(main, 'compared')).toMatch(
       /objection rates, blocking findings, revisions, finding dispositions, review duration, delivery time, rework, corrective tickets and interventions/,
     );
-    const flow = [...main.querySelectorAll('ol[aria-label="Trying a new model"] > li')];
-    expect(flow).toHaveLength(5);
-    expect(flow[4]?.querySelector('[data-treatment]')).toHaveAttribute(
-      'data-treatment',
-      'humanDecision',
-    );
-    expect(flow[4]).toHaveTextContent('5. Keep the better one, drop the worse');
+    // The A/B steps are in docs/tour.md's Walkthrough, not on the slide: one line says the rule.
+    expect(main.querySelector('ol')).toBeNull();
     const excerpt = reference.querySelector('blockquote');
     for (const command of MODELS.commands) expect(excerpt).toHaveTextContent(command);
     expect(reference).toHaveTextContent('Source: docs/tour.md');
@@ -1903,7 +1896,7 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     const main = await mount('#/tour/delivery-data');
     const ab = line(main, 'ab');
     expect(ab).toContain(
-      'It flags a difference only in reviewer objection rates, once each model has at least 20 reviews and the difference is statistically clear (|z| ≥ 1.96)',
+      'the Agents page flags a difference only in reviewer objection rates (at least 20 reviews each, |z| ≥ 1.96)',
     );
     expect(ab).toContain('builder outcomes are shown side by side');
     for (const sentence of ab.split(/(?<=\.)\s/)) {

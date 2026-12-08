@@ -408,28 +408,10 @@ function DeliveryData() {
         only that Sonnet passed nearly everything. orch never changes its own models: it draws and
         records, and a person decides.
       </Typography>
-      <Heading>Trying a new model is an A/B test on real work</Heading>
-      <Steps
-        name="Trying a new model"
-        steps={[
-          "Add the new model to a role's pool, beside the current one",
-          'Each job draws one at random, and the draw is recorded',
-          'Both work the same queue on the same days',
-          'Compare their outcomes',
-          { decision: 'Keep the better one, drop the worse' },
-        ]}
-      />
       <Typography data-line="ab">
-        When a new model comes out, you don&apos;t have to take its benchmarks on trust. Put it in
-        the pool beside the model you use now and let it do real tickets. For reviewers, the Agents
-        page compares objections, findings the builder actually fixed, and problems that got past
-        them. For builders, it compares first-pass verification, review rounds, CI repairs and
-        escalations. It flags a difference only in reviewer objection rates, once each model has at
-        least 20 reviews and the difference is statistically clear (|z| ≥ 1.96); builder outcomes
-        are shown side by side for a person to read. Then a person keeps the better one: that is how
-        Sonnet came out of the reviewer pools. Repeating this with each new release keeps the
-        factory on the models that work best on your code, and the draws show when each change was
-        made.
+        Trying a new model is an A/B test on real work: add it to a role&apos;s pool, and the Agents
+        page flags a difference only in reviewer objection rates (at least 20 reviews each, |z| ≥
+        1.96); builder outcomes are shown side by side.
       </Typography>
     </>
   );

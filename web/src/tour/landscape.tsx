@@ -168,7 +168,13 @@ const MODELS: {
 
 function Models() {
   return (
-    <Grid name="Operating models compared" columns={['Operating model', ...DIMENSIONS]} stack>
+    <Grid
+      name="Operating models compared"
+      columns={['Operating model', ...DIMENSIONS]}
+      // The narrowest column: kept wide enough that none of its words breaks on a projector.
+      whole="Unit of work"
+      stack
+    >
       {MODELS.map((m) => (
         <TableRow key={m.model} role="row" data-model={m.model}>
           <TableCell component="th" scope="row" role="rowheader">
@@ -192,90 +198,76 @@ function Models() {
 
 // --- Alternatives ---
 
-/** `docs/landscape.md`'s Matrix, row for row, shortened without changing its meaning. */
+/**
+ * `docs/landscape.md`'s Matrix, row for row, shortened without changing its meaning. Its
+ * "Distinctive strength or trade-off" column is not repeated here: `DIFFERENCES` says it.
+ */
 const MATRIX_COLUMNS = [
   'Tool',
   'Primary operating model',
   'Coordination and autonomy',
   'What enforces delivery',
-  'Distinctive strength or trade-off',
 ];
-const MATRIX: [
-  tool: string,
-  model: string,
-  coordination: string,
-  enforces: string,
-  trade: string,
-][] = [
+const MATRIX: [tool: string, model: string, coordination: string, enforces: string][] = [
   [
     'Beads',
     'a dependency-aware work graph agents read and write',
     'any number of agents claim ready work; no delivery of its own',
     'not applicable: it records work state; gates can wait on a PR or CI run',
-    'shared, distributed, version-controlled work state; deliberately not a factory',
   ],
   [
     'Gas Town',
     'a town of long-lived agents under a daemon',
     'many agents at once, restarted and nudged; merges by an agent',
     'agents following written procedures; Go transports and proves a few steps',
-    'breadth: concurrency, persistent coordination, self-restart; the merge is a judgement',
   ],
   [
     'AO',
     'a desktop app supervising a fleet of agent sessions, one worktree each',
     'an orchestrating agent spawns workers; CI and review feedback routed back; a person merges',
     "the app's code for feedback routing and the merge check; the person for the decision",
-    'many agents and about 35 CLIs, live board, mobile; no enforced stages',
   ],
   [
     'Gas City',
     'a platform for building factories: formulas run as graphs over beads',
     'an out-of-session orchestrator fans ready steps to pools of agents; publishes a PR only when authorized',
     'the formula graph and step checks the Go dispatcher executes',
-    'configurable, concurrent, crash-surviving; you assemble the factory and its gates',
   ],
   [
     'Claude Code',
     'Claude sessions locally and in the cloud: teams, projects, scheduled tasks',
     'lead agents and threads in parallel; auto-fix and PR Steward push fixes; the host merges',
     'the agent and the person; hooks block tool calls; GitHub rules plus a Claude Approvals policy check',
-    'zero setup, first party, cloud scale, team policy; no enforced lifecycle',
   ],
   [
     'OpenHands software factory',
     'four independent scheduled automations: triage, developer, reviewer, watchdog',
     'concurrent developer agents; a deterministic watchdog merges',
     "GitHub statuses on the exact head plus the watchdog's code",
-    "issue to merge with a code-run merge and a current-base rule; review evidence is an agent's status",
   ],
   [
     'Factory (Droid)',
     'hosted orchestrator agents: Missions, Workstreams, automations',
     'an orchestrator delegates to Droid agents; auto-fix on by default; auto-merge per PR',
     "the orchestrator agent, autonomy tiers on commands, the provider's branch rules",
-    'scale, cloud computers, integrations; its merge-after-approval rule is an instruction',
   ],
   [
     'Tessl Factory',
     'hosted loops that turn a labelled issue into a PR and shepherd it',
     'event loops run agents; a separate reviewer app; a person merges',
     "declarative loops and the person's review",
-    'zero local setup and a separate review identity; delivery stops at the PR',
   ],
   [
     'Mastra Factory',
     'a self-hosted or hosted board: issues move through phases to a reviewed PR',
     'an agent per phase moves its own card; plans wait for a person; a person merges',
     'board phases and rules, and the person',
-    'team boards and integrations; the agent moves the card and has a merge tool',
   ],
   [
     'orch',
     'a local foreground controller draining one queue through code-gated stages',
     'one Claude Code child; one ticket per repository at a time (two with CI overlap); merges if opted in',
     'TypeScript transitions and gates, verification orch runs, mergeDecision, the post-merge tree check',
-    'evidence and predictability; gives up concurrency, teams, other agents and hosts',
   ],
 ];
 

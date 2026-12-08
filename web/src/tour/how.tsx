@@ -216,70 +216,37 @@ function Legend() {
   );
 }
 
-/** Per step: what is produced, by whom, and what orch requires before the work moves on. */
-const STEPS: [step: string, produces: string, by: string, requires: string][] = [
-  [
-    STAGES.spec,
-    'the specification and its challenge',
-    'spec writer, spec challenger',
-    "a passing challenge verdict bound to the spec's content hash",
-  ],
+/** Per step: what orch requires before the work moves on. The diagram says who produces what. */
+const STEPS: [step: string, requires: string][] = [
+  [STAGES.spec, "a passing challenge verdict bound to the spec's content hash"],
   [
     STAGES.build,
-    'commits and a build report',
-    'builder',
     'a passing verification run orch executed itself, bound to the commit, its tree and the policy fingerprint',
   ],
-  [
-    STAGES.simplify,
-    'a simplification review and what was done with it',
-    'simplifier, builder',
-    'both reports registered against a clean commit with a valid verification run',
-  ],
+  [STAGES.simplify, 'both reports registered against a clean commit with a valid verification run'],
   [
     STAGES.review,
-    'one review per reviewer and the consolidated findings',
-    'security, correctness and code-quality reviewers',
     'every required verdict bound to one commit, which only clean base merges may follow; no blocking finding',
   ],
   [
     STAGES.approve,
-    'the decision, with its rationale and checklist',
-    'approver',
     'an approval bound to that commit, which only clean base merges may follow; verification still valid',
   ],
-  [
-    STAGES.pr,
-    'the pushed branch and a draft pull request',
-    'orch',
-    'only clean base merges since the approval; the verification policy unchanged',
-  ],
-  [
-    STAGES.ci,
-    "GitHub's verdict on the pull request's checks",
-    'GitHub',
-    'the checks passed for the delivered head',
-  ],
-  [
-    'Verified merge',
-    'the merge record and a receipt on the pull request',
-    'orch',
-    'the merged head is the verified commit; a second read confirms the merge',
-  ],
+  [STAGES.pr, 'only clean base merges since the approval; the verification policy unchanged'],
+  [STAGES.ci, 'the checks passed for the delivered head'],
+  ['Verified merge', 'the merged head is the verified commit; a second read confirms the merge'],
 ];
-const STEP_COLUMNS = ['Step', 'Produces', 'By', 'orch requires before progress'];
+const STEP_COLUMNS = ['Step', 'orch requires before progress'];
 
 function Steps() {
   return (
-    <Grid name="What each step produces and requires" columns={STEP_COLUMNS} whole="Step">
-      {STEPS.map(([name, ...cells]) => (
+    <Grid name="What orch requires at each step" columns={STEP_COLUMNS} whole="Step">
+      {STEPS.map(([name, requires]) => (
         <TableRow key={name}>
           <TableCell component="th" scope="row">
             {name}
           </TableCell>
-          {cells.map((cell) => (
-            <TableCell key={cell}>{cell}</TableCell>
-          ))}
+          <TableCell>{requires}</TableCell>
         </TableRow>
       ))}
     </Grid>
@@ -527,11 +494,9 @@ export const HOW: TourSlide[] = [
         <Legend />
         <Steps />
         <Typography sx={{ my: 2 }} data-line="variants">
-          Not every ticket takes this path. Verification is local-authoritative, as drawn, or
-          CI-authoritative, which runs pr and ci before review and is what orch&apos;s own
-          repository uses. A fast job runs only build, pr and ci. UI reviewers join when a changed
-          file matches a pattern and are not required by the gate. A ticket can list acceptance
-          items: evidence a person accepts before the merge.
+          Not every ticket takes this path: CI-authoritative verification (orch&apos;s own
+          repository) runs pr and ci before review, a fast job runs only build, pr and ci, UI
+          reviewers join by file pattern, and acceptance items wait for a person.
         </Typography>
       </>
     ),

@@ -60,7 +60,13 @@ function Navigator({ index, compact }: { index: number; compact: boolean }) {
       variant="determinate"
       value={((index + 1) / SLIDES.length) * 100}
       aria-label="Tour progress"
-      sx={{ mx: compact ? 0 : 2, my: 1 }}
+      sx={{
+        mx: compact ? 0 : 2,
+        my: 1,
+        '@media (prefers-reduced-motion: reduce)': {
+          '& .MuiLinearProgress-bar': { transition: 'none' },
+        },
+      }}
     />
   );
   if (compact)

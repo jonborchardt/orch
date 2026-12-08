@@ -28,8 +28,9 @@ export function Slide({
         variant="h4"
         component="h2"
         gutterBottom
-        // As wide as its text, so the focus ring it takes after a slide change hugs the title.
-        sx={{ width: 'fit-content' }}
+        // As wide as its text, so the focus ring it takes after a slide change hugs the title; the
+        // ring is the browser's own, shown for the keyboard only, in the theme's colour.
+        sx={{ width: 'fit-content', '&:focus-visible': { outlineColor: 'primary.main' } }}
       >
         {headline}
       </Typography>

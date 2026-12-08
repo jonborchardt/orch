@@ -315,7 +315,15 @@ from the one before.
 that restated "auto-merge isn't the differentiator".
 
 **Focus.** After every slide change, however it was made, the focus is on the new slide's
-heading. Before, it stayed on Next or a navigator link when one of them was used.
+heading. Before, it stayed on Next or a navigator link when one of them was used. The heading's
+ring is the browser's own, for the keyboard only, in the theme's primary colour.
+
+**Density.** Three slides lost text that said something twice. The `alternatives` matrix lost its
+"Distinctive strength or trade-off" column, which the panels above it say. The `how-it-works`
+table keeps each step with what orch requires before progress; what a step produces and who
+produces it are in the diagram. `delivery-data` keeps the chart and the reference box and says the
+A/B rule in one line; the steps are in the Walkthrough below. On `landscape` the "Unit of work"
+column keeps its words whole at 1280 pixels.
 
 **Registry.** Unchanged: thirteen slides, the same ids and order. The owner's preview already has
 this order, and no slide failed the review badly enough to merge or cut it.
@@ -339,10 +347,10 @@ under `web/src`.
 | Parallelism caused a quality decline                | Absent: no slide relates concurrency to quality. Refused                                                                                                                          |
 | Every intervention is an intentional human decision | Denied on `using-orch`: "Not every stop is a real decision", with preventable operational stops and stops not yet attributed. Refused                                             |
 
-**Not done.** The automated axe pass the ticket asks for is not in the suite yet: it needs the
-`@axe-core/playwright` dev dependency, which is not installed. Headings, the keyboard path, visible
-focus, named diagrams and "never colour alone" are tested; contrast in light and dark rests on the
-theme's roles and the screenshots.
+**Accessibility.** `e2e/dashboard.spec.ts` runs axe (`@axe-core/playwright`, the WCAG 2.0, 2.1 and
+2.2 A and AA rules) on every slide in the light and the dark theme, scoped to `main`, and expects
+no violation; it found none to fix. Headings, the keyboard path, visible focus, named diagrams and
+"never colour alone" have their own tests.
 
 ## Walkthrough
 
@@ -397,8 +405,8 @@ them.
      Git and GitHub; it is not signed or tamper-proof.
    - Follow-up, "Can I see why the model did something?": no. The model's private reasoning is
      not captured; its artifacts, verdicts and answers are.
-   - Live evidence: the "example" link of each row (on the author's installation), and the pull
-     request link on every installation.
+   - Live evidence: the "example" link on each row that has one (on the author's installation),
+     and the pull request link on every installation.
 7. **`landscape`** (1 min). Say: "Every piece of orch exists somewhere else. What's unusual is
    that one program runs the whole lifecycle and the agent can't skip any of it."
    - Follow-up, "Why do some cells say not covered?": the 2026-12-06 reading states nothing for
@@ -437,6 +445,10 @@ them.
       show which reviewer is right, only that Sonnet passed nearly everything. A person decided.
     - Follow-up, "Does orch change its own models?": never. It draws and records; a person edits
       the pool.
+    - Follow-up, "How would I try a new model?": as an A/B test on real work. Add it to a role's
+      pool beside the current one; each job draws one at random and records the draw; both work
+      the same queue on the same days; compare their outcomes on the Agents page; a person keeps
+      the better one and drops the worse.
     - Live evidence: Agents (`#/agents`).
 13. **`what-changes`** (1 min). Say: "I'm not claiming this replaces a team. I'm showing what the
     control and evidence layer for autonomous delivery could look like. Delegate the work, enforce

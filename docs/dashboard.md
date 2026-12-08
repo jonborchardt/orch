@@ -191,8 +191,8 @@ The first six slides are the opening of the story:
   yet", and a failed read is an alert inside that region.
 - **`how-it-works`**: the lifecycle of a full job as one diagram (the main path from ticket to
   verified merge, orch's own verification run as its own box, four rework arrows, one dashed way
-  out to a person), a legend naming each kind of step, a table of what each step produces, who
-  produces it, and what orch requires, and one line on the variants.
+  out to a person), a legend naming each kind of step, a table of what orch requires at each step before
+  the work moves on, and one line on the variants.
 - **`more-than-a-prompt`**: agent judgment, orch enforcement and human authority side by side,
   and three things an agent cannot do.
 - **`what-it-records`**: a table of eleven questions with what is recorded for each, and the four
@@ -212,9 +212,9 @@ note, and ranks nothing:
   2026-12-06 reading". The conclusion (orch did not invent the parts, it integrates them) is the
   headline, said once.
 - **`alternatives`**: landscape.md's Matrix of ten systems (Beads, Gas Town, AO, Gas City, Claude
-  Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch), under one
-  panel per system other than orch, Beads and Gas Town first: at most two sentences opening with
-  its name, what it is strong at and how orch differs.
+  Code, OpenHands software factory, Factory (Droid), Tessl Factory, Mastra Factory, orch) without
+  its strength or trade-off column, under one panel per system other than orch, Beads and Gas Town
+  first: at most two sentences opening with its name, what it is strong at and how orch differs.
 - **`assurance-alternatives`**: Claude Code, GitHub Copilot coding agent, Devin, and Cursor cloud
   agents side by side, each with how its merge happens; the four merge assurances with who
   provides each; that a merge queue gives stronger pre-merge integration assurance than orch; the
@@ -237,7 +237,7 @@ The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries
   bar chart of the reviewer objection rate of Sonnet against Haiku in four roles over the window
   in which both were drawn (a group under 20 reviews draws no bar), the removal of Sonnet from
   those pools and Haiku's rate since, the builders' first-pass verification by model, and the
-  snapshot's commands. Then the limits in one line and a five-step A/B flow for trying a new model.
+  snapshot's commands. Then the limits in one line and one line on trying a new model as an A/B test.
   Nothing on it is read from this installation.
 - **`what-changes`**: five implications for an engineering leader, where orch is today (the
   delivered-ticket count labelled as the reference installation's, with its date), the closing
@@ -246,8 +246,8 @@ The last four slides, the **Boundaries and use** group (`web/src/tour/boundaries
 
 `e2e/dashboard.spec.ts` fails if two labels of a drawing touch or one leaves it, on the diagrams of
 the second, fourth and eleventh slides and the chart of the twelfth, and if any slide is wider than
-the page, at 1920x1080, 1440x900, 1280x720, 800 and 390 pixels wide. It also walks every slide for
-one `h2` and no skipped heading level, works Next, the navigator and presentation mode with Tab and
+the page, at 1920x1080, 1440x900, 1280x720, 800 and 390 pixels wide. It also runs axe on every slide in both themes
+expecting no WCAG A or AA violation, walks every slide for one `h2` and no skipped heading level, works Next, the navigator and presentation mode with Tab and
 Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
 the final review and the 15-minute walkthrough.
 
