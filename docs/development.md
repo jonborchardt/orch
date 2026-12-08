@@ -60,6 +60,7 @@ docs/            guides, one file per topic (see the README's links), decisions/
 
 ```
 skills/factory/  SKILL.md (the coordinator), reference.md (agent inputs, artifact templates)
+skills/review-local/  SKILL.md (simplifier and reviewers over uncommitted changes, no orch)
 agents/          factory-spec-writer, factory-spec-challenger, factory-builder,
                  factory-fast-builder, factory-simplifier,
                  factory-reviewer-{security,correctness,code-quality,ui-design,ux,accessibility},
