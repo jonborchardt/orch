@@ -11,7 +11,6 @@ import { jobHref } from '../tabs.ts';
 import { measure } from '../theme.ts';
 import { EXAMPLE_JOB, useExampleJob } from '../tourReads.tsx';
 import {
-  Bridge,
   Card,
   Columns,
   Diagram,
@@ -446,7 +445,6 @@ function Records() {
         The record is traceable: it is local and readable in the dashboard, and it can be
         cross-checked against Git and GitHub. It is not signed or tamper-proof.
       </Lead>
-      <Bridge>Next: where this sits among the systems you already know.</Bridge>
     </>
   );
 }

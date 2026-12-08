@@ -1,16 +1,12 @@
 /**
  * The Why group (ticket 0392): what changes when delivery is delegated, what orch is, and what it
  * has already delivered. `already-operating` shows the reference snapshot's figures under the
- * author's first-person headline, and this installation's own in one labelled box.
+ * author's first-person headline.
  */
-import { Alert, Box, Typography } from '@mui/material';
-import { useId } from 'react';
+import { Box, Typography } from '@mui/material';
 
-import type { Metrics } from '../../../src/server/types.ts';
-import { elapsed } from '../format.ts';
 import { measure } from '../theme.ts';
 import type { IconName } from '../tourIcons.tsx';
-import { useLiveMetrics } from '../tourReads.tsx';
 import {
   Card,
   Columns,
@@ -24,7 +20,7 @@ import {
   said,
   type BoxSpec,
 } from './diagram.tsx';
-import { MetricTile, MIN_SAMPLE } from './MetricTile.tsx';
+import { MetricTile } from './MetricTile.tsx';
 import { REFERENCE } from './reference.ts';
 import { Treatment, type TreatmentKind } from './semantics.tsx';
 import type { TourSlide } from './slides.ts';
@@ -362,44 +358,7 @@ function Decides() {
 
 // --- Already operating ---
 
-/** This installation's three live values, each with its own unavailable state. */
-function LiveTiles({ metrics }: { metrics: Partial<Metrics> }) {
-  const time = metrics.timeToMerge;
-  const median = time?.medianMs ?? null;
-  const p90 = time?.p90Ms ?? null;
-  const figure =
-    median === null || p90 === null ? undefined : `Median ${elapsed(median)}, P90 ${elapsed(p90)}`;
-  return (
-    <Columns count={3}>
-      <MetricTile
-        compact
-        label="Tickets delivered by a verified merge"
-        value={metrics.delivered?.tickets}
-      />
-      <MetricTile
-        compact
-        label="Controller-run jobs merged unattended"
-        value={metrics.unattended?.n}
-        denominator={metrics.unattended === undefined ? undefined : metrics.unattended.of}
-      />
-      <MetricTile
-        compact
-        label="Time from job start to merge"
-        // A sample at the minimum with no median is a field the reply should have had.
-        value={time !== undefined && time.n >= MIN_SAMPLE && figure === undefined ? null : time?.n}
-        figure={figure}
-        period={
-          "From the job's creation to its verified merge" +
-          (figure === undefined ? '' : `, ${(time?.n ?? 0).toLocaleString()} jobs`)
-        }
-      />
-    </Columns>
-  );
-}
-
 function Operating() {
-  const live = useLiveMetrics();
-  const id = useId();
   return (
     <>
       <Box
@@ -413,7 +372,6 @@ function Operating() {
         {REFERENCE.figures.map((f) => (
           <MetricTile
             key={f.label}
-            compact
             label={f.short}
             value={f.value}
             denominator={'denominator' in f ? f.denominator : undefined}
@@ -425,22 +383,9 @@ function Operating() {
         Unattended means merged at the verified commit with no escalation, no stop and no action by
         anyone. Writing the tickets is not counted.
       </Lead>
-      <Box
-        component="section"
-        aria-labelledby={id}
-        sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2, mt: 3 }}
-      >
-        <Typography id={id} variant="h6" component="h3">
-          This installation
-        </Typography>
-        {live === null ? (
-          <Typography role="status">Loading this installation&apos;s results.</Typography>
-        ) : 'error' in live ? (
-          <Alert severity="error">{live.error}</Alert>
-        ) : (
-          <LiveTiles metrics={live.value} />
-        )}
-      </Box>
+      <Typography color="text.secondary" data-line="as-of">
+        Snapshot as of {REFERENCE.takenAt}.
+      </Typography>
     </>
   );
 }
@@ -485,7 +430,6 @@ export const WHY: TourSlide[] = [
           The orchestration and the record stay on your machine. The code goes to Anthropic through
           Claude Code, and the PR to GitHub. orch has no hosted service and no telemetry.
         </Typography>
-        <Lead>Unattended, not unchecked.</Lead>
       </>
     ),
   },
