@@ -6,7 +6,7 @@
  * from the public token formats, kept linear (no nested quantifiers).
  */
 
-export const REDACTED = '[REDACTED]';
+const REDACTED = '[REDACTED]';
 
 /** A credential-looking name: api key, secret, password, passphrase, tokens, private key, credential. */
 const NAME =
