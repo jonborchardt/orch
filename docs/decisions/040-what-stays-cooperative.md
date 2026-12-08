@@ -9,3 +9,7 @@ each be named with a reason in `consolidated.md` and `decision.md`, which proves
 agents saw and accepted them, not that the reason is good), `orch doctor` being run so stale
 managed agent copies are noticed, and the coordinator running `check-readonly` and `fail` when it
 trips.
+
+A session runs as the user in a worktree of the user's repository, so it can also write a Git hook
+or a Git config entry (for example a `core.fsmonitor` command) that the user's own Git later runs;
+orch claims no boundary there and neither detects nor prevents such writes.
