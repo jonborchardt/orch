@@ -61,9 +61,8 @@ Escalate (stop, write nothing more, and tell the coordinator `ESCALATE: <reason>
 - the change is broader or riskier than the ticket describes, or needs one of the refused files;
 - the ticket leaves open a user-visible behaviour, a command or flag, a file format, a default, an
   error code, an environment variable, or an authority rule: do not settle it alone; file a
-  `question` ticket (`--type question --asks ... --needs ...`) or escalate;
-- a check stands in the way of a decision: that is a question for a person, never something to
-  work around;
+  `question` ticket (`--type question --asks ... --needs ...`) or escalate; a check that stands in
+  the way of a decision is a question for a person, never something to work around;
 - a ticket box cannot be delivered;
 - `orch verify` still fails after one fix;
 - you are not confident the change is correct.
