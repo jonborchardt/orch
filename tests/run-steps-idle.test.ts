@@ -26,7 +26,7 @@ const LIMITED: ChildExit = {
   code: 1,
   signal: null,
   error: null,
-  stderrTail: 'starting\n5-hour limit reached ∙ resets 3pm\n',
+  stderrTail: 'starting\n5-hour limit reached ∙ resets Mon\n',
 };
 
 describe('controller: one ticket in flight', () => {

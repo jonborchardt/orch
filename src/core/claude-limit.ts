@@ -96,8 +96,81 @@ export function apiUnreachable(
   );
 }
 
-/** The ISO time a limit lifts: only the epoch form (`limit reached|<epoch>`) is a known time. */
-export function limitUntil(resetsAt: string | null | undefined): string | null {
-  if (resetsAt == null || !/^\d{9,11}$/.test(resetsAt)) return null;
-  return new Date(Number(resetsAt) * 1000).toISOString();
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** "7pm", "7:30pm", "Nov 11, 7pm", each with an optional "(Zone)". */
+const WORDED = new RegExp(
+  `^(?:(${MONTHS.join('|')})\\s+(\\d{1,2}),?\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)(?:\\s*\\(([^)]+)\\))?$`,
+  'i',
+);
+const DAY = 86_400_000;
+
+/** The zone as `Intl` knows it, or UTC for none or one it rejects. */
+function zoneOf(name: string | undefined): string {
+  if (name === undefined) return 'UTC';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: name.trim() });
+    return name.trim();
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** The wall clock in `zone` at `ms`, as if it were UTC (milliseconds). */
+function wall(zone: string, ms: number): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).formatToParts(new Date(ms));
+  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'));
+}
+
+/** The instant whose wall clock in `zone` reads `local` (wall-clock milliseconds). */
+function fromWall(zone: string, local: number): number {
+  const first = local - (wall(zone, local) - local);
+  return local - (wall(zone, first) - first);
+}
+
+/**
+ * The ISO time a limit lifts, or null when it cannot be read: the epoch form
+ * (`limit reached|<epoch>`), or a worded reset ("7pm", "7:30pm", "Nov 11, 7pm", optionally with a
+ * zone in parentheses; none or an unknown one is UTC). A time of day not after `now` is tomorrow; a
+ * month and day more than a day before `now` is next year (decision
+ * 2026-12-07-worded-limit-resets). Pure: time comes only from `now`.
+ */
+export function limitUntil(resetsAt: string | null | undefined, now: Date): string | null {
+  if (resetsAt == null) return null;
+  if (/^\d{9,11}$/.test(resetsAt)) return new Date(Number(resetsAt) * 1000).toISOString();
+  const m = WORDED.exec(resetsAt.trim());
+  if (m === null) return null;
+  const [, mon, day, hh, mm, ampm, zoneName] = m;
+  const hour12 = Number(hh);
+  const minute = Number(mm ?? 0);
+  if (hour12 < 1 || hour12 > 12 || minute > 59) return null;
+  const hour = (hour12 % 12) + (ampm?.toLowerCase() === 'pm' ? 12 : 0);
+  const zone = zoneOf(zoneName);
+  const today = new Date(wall(zone, now.getTime()));
+  const at = (y: number, mo: number, d: number) => fromWall(zone, Date.UTC(y, mo, d, hour, minute));
+  let y = today.getUTCFullYear();
+  let mo = today.getUTCMonth();
+  let d = today.getUTCDate();
+  if (mon === undefined) {
+    if (at(y, mo, d) <= now.getTime()) {
+      const next = new Date(Date.UTC(y, mo, d + 1));
+      [y, mo, d] = [next.getUTCFullYear(), next.getUTCMonth(), next.getUTCDate()];
+    }
+  } else {
+    mo = MONTHS.indexOf(mon.toLowerCase());
+    d = Number(day);
+    if (at(y, mo, d) < now.getTime() - DAY) y += 1;
+    const check = new Date(Date.UTC(y, mo, d));
+    if (check.getUTCMonth() !== mo || check.getUTCDate() !== d) return null;
+  }
+  return new Date(at(y, mo, d)).toISOString();
 }

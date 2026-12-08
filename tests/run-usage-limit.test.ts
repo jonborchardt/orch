@@ -37,7 +37,7 @@ beforeAll(() => {
   const script = join(dir, 'claude-limit.cjs');
   writeFileSync(
     script,
-    "process.stderr.write('5-hour limit reached \\u2219 resets 3pm\\n'); process.exitCode = 1;\n",
+    "process.stderr.write('5-hour limit reached \\u2219 resets Mon\\n'); process.exitCode = 1;\n",
   );
   process.env[CLAUDE_SHIM_ENV] = script;
 });
@@ -72,7 +72,7 @@ describe('a usage limit ends the run resumably past the wait', () => {
       next: 'orch resume',
     });
     expect(s.reason).toBe(
-      'Claude usage limit reached (resets 3pm); orch resume continues the session',
+      'Claude usage limit reached (resets Mon); orch resume continues the session',
     );
     expect(s.stopped).toBe(false);
     expect(s.handoff).toBeUndefined(); // only orch-rebuilt hands off
