@@ -43,6 +43,7 @@ import {
   scanDiff,
   type SensitiveReport,
 } from '../core/sensitive.ts';
+import { scrub } from '../core/scrub.ts';
 import { ticketKey } from '../core/tickets.ts';
 import {
   type Authority,
@@ -381,8 +382,9 @@ export function runCheck(
     r = { status: null, stdout: '', stderr: '', signal: null, error: (err as Error).message };
   }
   const durationMs = Date.now() - t0;
-  const out = cap(r.stdout);
-  const errOut = cap(r.stderr);
+  // Scrubbed before the cap, so a truncation cannot split a secret (best effort, ticket 0038).
+  const out = cap(scrub(r.stdout));
+  const errOut = cap(scrub(r.stderr));
   const status: CheckResult['status'] = r.timedOut
     ? 'timed-out'
     : r.error !== undefined
@@ -405,7 +407,7 @@ export function runCheck(
     '',
   ].join('\n');
   mkdirSync(path.dirname(logFile), { recursive: true });
-  writeFileSync(logFile, text);
+  writeFileSync(logFile, scrub(text));
   // The log's stdout section as saved: the log itself always ends with the stderr section.
   const counts = parseTestSummary(out.text);
   return {
