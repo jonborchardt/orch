@@ -47,6 +47,7 @@ describe('scrub', () => {
       'Authorization: Basic [REDACTED]',
     );
     expect(scrub(`header token ${A(40)} sent`)).toBe('header token [REDACTED] sent');
+    expect(scrub('Authorization: Basic dXNlcjpwYXNz')).toBe('Authorization: Basic [REDACTED]');
   });
 
   it('redacts credential-named name=value pairs and keeps the name', () => {
@@ -63,6 +64,7 @@ describe('scrub', () => {
       'export SECRET_KEY="[REDACTED]" && run',
     );
     expect(scrub(`PASSWORD='hunter2 hunter2'`)).toBe(`PASSWORD='[REDACTED]'`);
+    expect(scrub('password="p@ss\\"word123" next')).toBe('password="[REDACTED]" next');
   });
 
   it('redacts an INI-style name = value pair and keeps the spacing', () => {
@@ -78,6 +80,20 @@ describe('scrub', () => {
       expect(scrub(text)).toBe(text);
       expect(performance.now() - start).toBeLessThan(500);
     }
+  });
+
+  it('stays linear on long runs of each token prefix', () => {
+    const prefixes = ['-eyJ', 'eyJ', '-sk-', 'sk-', '-xoxb-', 'xoxb-', '-AIza', 'AIza', 'ghp_'];
+    const more = ['Bearer ', 'Basic ', 'Token ', '-----BEGIN PRIVATE KEY-----', '-----BEGIN '];
+    for (const prefix of [...prefixes, ...more, 'password="', '"a": "', 'a="\\x']) {
+      const text = prefix.repeat(Math.ceil(250000 / prefix.length));
+      const start = performance.now();
+      scrub(text);
+      expect(performance.now() - start, prefix).toBeLessThan(500);
+    }
+    const start = performance.now();
+    scrub('-eyJ'.repeat(50000));
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it('redacts credential-named "name": "value" pairs and keeps the name and quotes', () => {
