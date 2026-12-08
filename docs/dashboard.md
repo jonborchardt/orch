@@ -123,7 +123,11 @@ a download link. **Accept** and **Reject** each open a confirm and post `accept-
 takes your own answer), through `dashboardAction` like every action. While any item is not
 accepted, Merge is disabled and says "N items await acceptance". The Tickets queue shows such a
 ticket as `awaiting acceptance` (`BoardRow.awaitingAcceptance`), and the status mail links to
-`#/jobs/<id>?panel=acceptance`, which opens the job page scrolled to the panel.
+`#/jobs/<id>?panel=acceptance`, which opens the job page scrolled to the panel, and lists each
+unaccepted item with its text evidence: a document copy whenever its bytes are UTF-8 without a NUL
+(so a `.html` or `.svg` copy, a download here, is text in the mail), and for the other kinds only
+the files this panel shows as text, each cut to 40 lines and 2,000 characters
+([workflow.md](workflow.md#status-mail)).
 
 The bytes come from `GET /api/jobs/<id>/artifacts/acceptance/<item>/<file>`: only a registered
 path, only from inside the job's artifact directory, only while the file still has the registered

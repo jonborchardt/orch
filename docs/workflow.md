@@ -903,7 +903,19 @@ is mailed. Job creation, stage starts, completions, and failures, resume, rework
 completion are not mailed (a failed stage that matters ends in `job.blocked` or `runner.stopped`).
 A job with acceptance items not yet accepted (and not merged, superseded, or cancelled) adds one `Acceptance:` line to what
 it needs, with the count and `http://127.0.0.1:<port>/#/jobs/<id>?panel=acceptance`, which opens
-the job page at its panel ([Acceptance items](#acceptance-items)).
+the job page at its panel ([Acceptance items](#acceptance-items)). Under it, `acceptanceMailLines`
+in `src/ops/acceptance.ts` lists each unaccepted item, indented, in the wording of `acceptanceLines`
+(id, state, kind, target, instruction), then, for an item produced for the head (not `missing`),
+its text evidence under each file name, indented further. A `document` copy is text whatever its
+extension when its bytes decode as UTF-8 without error and hold no NUL byte (`documentText` in
+`src/core/mail-report.ts`), so a `.ts`, `.yml`, `.html`, or `.svg` copy is shown in the mail though
+the panel offers the last two as downloads; otherwise one line says it is not text. For the other
+kinds only the files the panel shows as text (`.md`, `.txt`, `.log`, `.json`, `.csv`: a question's
+`answer.md`, a video's `transcript.md`) are shown; images, videos, and other artifacts are not
+mentioned. Each file is excerpted (`excerpt`) to its first `EXCERPT_LINES` (40) lines and at most
+`EXCERPT_CHARS` (2,000) characters, with control characters other than tab replaced, and one
+`[cut: ...]` line when it was shortened. Bytes are read only through `acceptanceBytes`; a file
+missing or changed on disk is one `could not be read` line and never stops the mail.
 A batch with the confirmed merge adds the receipt under the PR line: `Merged: <merge commit>` and
 the cost line `costLine` in `src/ops/run-report.ts` prints for the end-of-session summary.
 

@@ -38,7 +38,7 @@ import {
 import type { Event, Job } from '../storage/schema.ts';
 import { waitingOn } from '../storage/tickets.ts';
 import { latestRun } from '../storage/verification.ts';
-import { acceptanceView } from './acceptance.ts';
+import { acceptanceMailLines, acceptanceView } from './acceptance.ts';
 import { allowedActions, briefLines, needsHuman } from './actions.ts';
 import { planJob } from './factory.ts';
 import type { RunSummary } from './run.ts';
@@ -82,13 +82,15 @@ function neededOf(store: Store, job: Job): Needed | null {
   const ci = ciView(job, evidence.events, plan?.worktree?.head ?? undefined);
   const state = liveness(job);
   const blocker = blockerOf(job, state, evidence);
-  // Items a person has not accepted: one line that opens the job page at its acceptance panel.
+  // Items a person has not accepted: one line that opens the job page at its acceptance panel,
+  // then each item with its text evidence.
   const view = acceptanceView(store, job);
   const accept =
     view !== null && view.open && view.waiting !== null
       ? [
           `Acceptance: ${view.waiting}. Look at each and accept or reject it: ${acceptancePanelUrl(job.id)}` +
             ` (run orch ui first; or orch job accept ${job.id} <item>)`,
+          ...acceptanceMailLines(store, view),
         ]
       : [];
   if (!blocker) {
