@@ -10,7 +10,6 @@ import type {
   BoardRow,
   HomeView,
   JobDetailView,
-  Metrics,
   ReadinessView,
   RepoMergeBody,
   ReposOverview,
@@ -76,11 +75,6 @@ export const fetchRuns = (repo?: string, since?: string) => {
 export const fetchHome = () => getJson<HomeView>('/api/home');
 export const fetchReposOverview = () => getJson<ReposOverview>('/api/repos/overview');
 export const fetchAgents = () => getJson<AgentsView>('/api/agents');
-/** `orch metrics --json` for jobs finished in `[since, until)`; all of them without a window. */
-export const fetchMetrics = (window?: { since: string; until: string }) =>
-  getJson<Metrics>(
-    `/api/metrics${window ? `?since=${encodeURIComponent(window.since)}&until=${encodeURIComponent(window.until)}` : ''}`,
-  );
 export const fetchUsage = (hours: UsageRange) =>
   getJson<UsageView>(`/api/usage?hours=${String(hours)}`);
 /** A document item's diff against the base, read when its card is shown. */
