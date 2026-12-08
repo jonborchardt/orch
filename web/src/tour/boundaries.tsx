@@ -9,6 +9,7 @@ import { Box, Link, Stack, Typography } from '@mui/material';
 import { type ReactNode, useId } from 'react';
 
 import { jobHref } from '../tabs.ts';
+import { measure } from '../theme.ts';
 import type { IconName } from '../tourIcons.tsx';
 import { EXAMPLE_JOB, useExampleJob } from '../tourReads.tsx';
 import {
@@ -326,7 +327,7 @@ function Using() {
           </Panel>
         ))}
       </Columns>
-      <Typography sx={{ my: 2 }} data-line="stops">
+      <Typography sx={{ my: 2, maxWidth: measure }} data-line="stops">
         Not every stop is a real decision. orch still hits preventable operational stops, and most
         past stops haven&apos;t been attributed to a cause yet.
       </Typography>
@@ -355,7 +356,7 @@ function DeliveryData() {
   const id = useId();
   return (
     <>
-      <Typography sx={{ my: 2 }} data-line="compared">
+      <Typography sx={{ my: 2, maxWidth: measure }} data-line="compared">
         What can be compared, per role and model: objection rates, blocking findings, revisions,
         finding dispositions, review duration, delivery time, rework, corrective tickets and
         interventions.
@@ -373,7 +374,7 @@ function DeliveryData() {
           Not this installation: the author&apos;s own, in a snapshot taken {MODELS.takenAt}.
         </Typography>
         <Heading>Reviewer objection rate, both models in the pool</Heading>
-        <Typography>
+        <Typography sx={{ maxWidth: measure }}>
           Window: {WINDOW}, the span in which these roles&apos; reviews carry both models. Roles:{' '}
           {ROLES}. Objections out of reviews.
         </Typography>
@@ -383,7 +384,7 @@ function DeliveryData() {
           noun="reviews"
           rows={MODELS.reviewers.map((r) => ({ label: r.model, n: r.objections, of: r.reviews }))}
         />
-        <Typography sx={{ my: 1 }} data-line="removed">
+        <Typography sx={{ my: 1, maxWidth: measure }} data-line="removed">
           A person removed {SONNET.model} from those four pools (between its last draw,{' '}
           {MODELS.removed.lastDraw}, and the next draw, {MODELS.removed.nextDraw}). The draws show
           the change; no ticket records it. Since then, {HAIKU.model} alone has objected in{' '}
@@ -391,7 +392,7 @@ function DeliveryData() {
           {percent(MODELS.haikuSince.objections / MODELS.haikuSince.reviews)}), from{' '}
           {MODELS.removed.lastDraw} to {MODELS.takenAt}.
         </Typography>
-        <Typography sx={{ my: 1 }} data-line="builders">
+        <Typography sx={{ my: 1, maxWidth: measure }} data-line="builders">
           Builders, {OPUS.model} against {FABLE.model}: first-pass verification{' '}
           {percent(OPUS.firstPass)} of {OPUS.model}&apos;s {OPUS.jobs} jobs against{' '}
           {percent(FABLE.firstPass)} of {FABLE.model}&apos;s {FABLE.jobs}, counting the jobs with a
@@ -403,33 +404,15 @@ function DeliveryData() {
           source="docs/tour.md, Model comparison; web/src/tour/reference.ts"
         />
       </Box>
-      <Typography sx={{ my: 2 }} data-line="limits">
+      <Typography sx={{ my: 2, maxWidth: measure }} data-line="limits">
         This is evidence, not proof. An objection rate doesn&apos;t show which reviewer is right,
         only that Sonnet passed nearly everything. orch never changes its own models: it draws and
         records, and a person decides.
       </Typography>
-      <Heading>Trying a new model is an A/B test on real work</Heading>
-      <Steps
-        name="Trying a new model"
-        steps={[
-          "Add the new model to a role's pool, beside the current one",
-          'Each job draws one at random, and the draw is recorded',
-          'Both work the same queue on the same days',
-          'Compare their outcomes',
-          { decision: 'Keep the better one, drop the worse' },
-        ]}
-      />
-      <Typography data-line="ab">
-        When a new model comes out, you don&apos;t have to take its benchmarks on trust. Put it in
-        the pool beside the model you use now and let it do real tickets. For reviewers, the Agents
-        page compares objections, findings the builder actually fixed, and problems that got past
-        them. For builders, it compares first-pass verification, review rounds, CI repairs and
-        escalations. It flags a difference only in reviewer objection rates, once each model has at
-        least 20 reviews and the difference is statistically clear (|z| ≥ 1.96); builder outcomes
-        are shown side by side for a person to read. Then a person keeps the better one: that is how
-        Sonnet came out of the reviewer pools. Repeating this with each new release keeps the
-        factory on the models that work best on your code, and the draws show when each change was
-        made.
+      <Typography sx={{ maxWidth: measure }} data-line="ab">
+        Trying a new model is an A/B test on real work: add it to a role&apos;s pool, and the Agents
+        page flags a difference only in reviewer objection rates (at least 20 reviews each, |z| ≥
+        1.96); builder outcomes are shown side by side.
       </Typography>
     </>
   );
@@ -516,7 +499,7 @@ export const BOUNDARIES: TourSlide[] = [
       <>
         <Guarantees />
         <Heading>Deliberate product boundaries</Heading>
-        <Typography data-line="boundaries">
+        <Typography sx={{ maxWidth: measure }} data-line="boundaries">
           Local and single-user · Claude Code and GitHub · foreground orchestration · limited
           concurrency (one ticket, optionally two during CI) · no general agent hosting · no shared
           team tracker.

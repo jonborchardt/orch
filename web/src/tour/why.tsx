@@ -8,6 +8,7 @@ import { useId } from 'react';
 
 import type { Metrics } from '../../../src/server/types.ts';
 import { elapsed } from '../format.ts';
+import { measure } from '../theme.ts';
 import type { IconName } from '../tourIcons.tsx';
 import { useLiveMetrics } from '../tourReads.tsx';
 import {
@@ -459,8 +460,10 @@ export const WHY: TourSlide[] = [
         </Typography>
         <Points>
           <Point icon="arrow">How orch delivers a change.</Point>
-          <Point icon="lock">What it enforces and records.</Point>
-          <Point icon="scale">How it differs from other systems.</Point>
+          <Point icon="lock">What it enforces, and what it has already delivered.</Point>
+          <Point icon="scale">
+            How it differs from systems you already know, and where its guarantees end.
+          </Point>
         </Points>
       </>
     ),
@@ -478,7 +481,7 @@ export const WHY: TourSlide[] = [
       <>
         <System />
         <Decides />
-        <Typography sx={{ my: 2 }} data-line="boundary">
+        <Typography sx={{ my: 2, maxWidth: measure }} data-line="boundary">
           The orchestration and the record stay on your machine. The code goes to Anthropic through
           Claude Code, and the PR to GitHub. orch has no hosted service and no telemetry.
         </Typography>

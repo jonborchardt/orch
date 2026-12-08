@@ -370,6 +370,15 @@ export function Point({ icon, children }: { icon: IconName; children: ReactNode 
   );
 }
 
+/** One line at the foot of a slide that leads into the next group. */
+export function Bridge({ children }: { children: ReactNode }) {
+  return (
+    <Typography color="text.secondary" sx={{ my: 2 }} data-bridge>
+      {children}
+    </Typography>
+  );
+}
+
 export function Lead({ children }: { children: ReactNode }) {
   return (
     <Typography variant="h5" component="p" sx={{ mb: 2 }}>
@@ -384,12 +393,12 @@ export function Panel({ children }: { children: ReactNode }) {
 }
 
 /**
- * A table whose cells wrap anywhere to fit a narrow screen; the `whole` column breaks between words only
- * and its header never breaks. With
- * `stack`, below the `md` breakpoint each row becomes a block of its cells, each under its
- * column's name, so a wide table reflows instead of scrolling. The header row is then only
- * visually hidden, and the rows and cells carry explicit roles (the callers' `role="row"`,
- * `"rowheader"` and `"cell"`), so the table keeps its semantics at every width.
+ * A table in the slide's reading size, whose cells wrap anywhere to fit a narrow screen. The
+ * `whole` column breaks between words only, and its header never breaks. With `stack`, below the
+ * `md` breakpoint each row becomes a block of its cells, each under its column's name, so a wide
+ * table reflows instead of scrolling. The header row is then only visually hidden, and the rows
+ * and cells carry explicit roles (the callers' `role="row"`, `"rowheader"` and `"cell"`), so the
+ * table keeps its semantics at every width.
  */
 export function Grid({
   name,
@@ -412,7 +421,8 @@ export function Grid({
         role="table"
         aria-label={name}
         sx={(theme) => ({
-          '& td, & th': { overflowWrap: 'anywhere' },
+          '& td, & th': { overflowWrap: 'anywhere', typography: 'body1' },
+          '& thead th': { typography: 'subtitle1' },
           ...(whole !== undefined && {
             [`& tr > :nth-child(${String(columns.indexOf(whole) + 1)})`]: {
               overflowWrap: 'break-word',
