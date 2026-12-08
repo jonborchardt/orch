@@ -810,6 +810,13 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
               ? `Rework round ${String(job.round + 1)}: address round-${String(job.round)}/consolidated.md, then rebuild build.md.`
               : 'Implement spec.md in the worktree, commit, run orch verify, and write build.md citing the run id.') +
             reworkNote;
+      const ahead = worktree.ahead ?? 0;
+      if (ahead > 0) {
+        const base = worktree.baseRef ?? job.baseBranch;
+        plan.reason +=
+          ` The branch already holds ${String(ahead)} commit(s) on top of ${base}: ` +
+          `tell the builder to read them with git log ${base}..HEAD, build on them, and not redo them.`;
+      }
       plan.commands = [...start, verify, add('build.md', rework), complete];
       break;
     }

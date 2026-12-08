@@ -139,6 +139,41 @@ describe('agents', () => {
     for (const a of anchors) expect(skill).toContain(a);
     expect(skill).toContain('earlier `round-*/consolidated.md`');
   });
+
+  it('builders and reviewers carry the rules other factories learned from failures (ticket 0044)', () => {
+    const norm = (s: string) => s.replace(/\s+/g, ' ');
+    const read = (agent: string) => norm(readFileSync(join(agentsDir, `${agent}.md`), 'utf8'));
+    const inFull =
+      'not only the lines a search returned; a rule the ticket does not name still applies';
+    const builders = [
+      inFull,
+      'a user-visible behaviour, a command or flag, a file format, a default, an error code, an environment variable, or an authority rule',
+      'is a question for a person, never something to work around',
+      'A test must not change a file another test reads',
+      'stops when the test ends, including on failure',
+      'build on those commits, do not redo them',
+    ];
+    for (const agent of ['factory-builder', 'factory-fast-builder']) {
+      for (const a of builders) expect(read(agent), agent).toContain(a);
+    }
+    for (const r of ROLES.filter((x) => x.kind === 'review')) {
+      const text = read(r.agent);
+      expect(text, r.agent).toContain(inFull);
+      expect(text, r.agent).toContain('git show --remerge-diff <commit>');
+      expect(text, r.agent).toContain('fall back to `git diff-tree --cc <commit>`');
+    }
+    for (const agent of ['factory-reviewer-correctness', 'factory-reviewer-security']) {
+      expect(read(agent), agent).toContain(
+        'A deny-by-default rule is tested in its empty case (nothing configured or listed) as well as its explicit one',
+      );
+    }
+    const skill = norm(readFileSync(join(skillDir, 'SKILL.md'), 'utf8'));
+    expect(skill).toContain(
+      'Report a stage as done only when the `orch` command that completes it returned success in this session',
+    );
+    const reference = readFileSync(join(skillDir, 'reference.md'), 'utf8');
+    expect(reference.split('"build on them, do not redo them"').length - 1).toBe(2);
+  });
 });
 
 describe('skill', () => {
