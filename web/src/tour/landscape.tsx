@@ -1,97 +1,16 @@
 /**
- * The Landscape group (ticket 0394): the operating models orch sits among, the orchestration
- * systems compared on 2026-12-06, and the coding agents and merge automation beside them. Every
- * statement about another tool restates `docs/landscape.md`. Each slide is cut to what fits a
- * 1280x720 screen without scrolling (ticket 0396); what was cut is in `docs/tour.md`, "Detail kept
- * off the slides".
+ * The Landscape slides (ticket 0394), placed and grouped by `REGISTRY` in `slides.ts`: where different tools put the delivery decision, and how the
+ * orchestration systems compared on 2026-12-06 coordinate agents and govern delivery, each with a
+ * sparkline of the phases it handles against orch. Every statement about another tool restates
+ * `docs/landscape.md`.
  */
-import { Box, TableCell, TableRow, Typography } from '@mui/material';
+import { Box, Link, TableCell, TableRow, Typography } from '@mui/material';
 
 import { measure } from '../theme.ts';
-import { Columns, Grid, Lead, Panel } from './diagram.tsx';
+import { Columns, Grid, Panel } from './diagram.tsx';
 import type { TourSlide } from './slides.ts';
 
-// --- Landscape ---
-
-/** The one of ticket 0394's eight dimensions that carries the slide's point. */
-const STOPS = 'What stops an inadequately verified change from merging';
-
-/**
- * One row per operating model: its example in `docs/landscape.md` (a "By category" row or a named
- * comparison) and what that page says stops a wrong merge there.
- */
-const MODELS: [model: string, example: string, stops: string][] = [
-  [
-    'Interactive coding assistants',
-    'Claude Code',
-    'GitHub branch rules and a required Claude Approvals check',
-  ],
-  [
-    'Autonomous task-to-PR agents',
-    'cloud agents',
-    "the host's branch rules; several merge on green through the host's auto-merge",
-  ],
-  ['Worktree and agent-session managers', 'worktree GUIs', 'human review'],
-  ['Dependency-aware work trackers', 'Beads', 'not applicable: it does not merge'],
-  ['Multi-agent factories and orchestrators', 'Gas Town', "the merging agent's judgement"],
-  ['Specification frameworks', 'spec frameworks', 'human review'],
-  [
-    'Review and attestation systems',
-    'review bots',
-    'nothing by themselves unless made a required check',
-  ],
-  [
-    'Merge and integration automation',
-    'merge queues',
-    'the queue tests the integration candidate before landing',
-  ],
-  ['orch', 'this repository', 'mergeDecision: exact-head merge, current base, verified evidence'],
-];
-
-function Models() {
-  return (
-    <Grid name="Operating models compared" columns={['Operating model', 'Example', STOPS]} stack>
-      {MODELS.map(([model, example, stops]) => (
-        <TableRow key={model} role="row" data-model={model}>
-          <TableCell component="th" scope="row" role="rowheader">
-            {model}
-          </TableCell>
-          <TableCell role="cell">{example}</TableCell>
-          <TableCell role="cell">{stops}</TableCell>
-        </TableRow>
-      ))}
-    </Grid>
-  );
-}
-
 // --- Alternatives ---
-
-/**
- * `docs/landscape.md`'s Matrix, row for row, cut to the one column the items above do not say:
- * what enforces delivery.
- */
-const MATRIX_COLUMNS = ['Tool', 'What enforces delivery'];
-const MATRIX: [tool: string, enforces: string][] = [
-  ['Beads', 'not applicable: it records work state; gates can wait on a PR or CI run'],
-  ['Gas Town', 'agents following written procedures; Go transports and proves a few steps'],
-  ['AO', "the app's code for feedback routing and the merge check; the person for the decision"],
-  ['Gas City', 'the formula graph and step checks the Go dispatcher executes'],
-  [
-    'Claude Code',
-    'the agent and the person; hooks block tool calls; GitHub rules plus a Claude Approvals policy check',
-  ],
-  ['OpenHands software factory', "GitHub statuses on the exact head plus the watchdog's code"],
-  [
-    'Factory (Droid)',
-    "the orchestrator agent, autonomy tiers on commands, the provider's branch rules",
-  ],
-  ['Tessl Factory', "declarative loops and the person's review"],
-  ['Mastra Factory', 'board phases and rules, and the person'],
-  [
-    'orch',
-    'TypeScript transitions and gates, verification orch runs, mergeDecision, the post-merge tree check',
-  ],
-];
 
 /**
  * At most two sentences per tool, opening with its name: what it is strong at, then how orch
@@ -136,16 +55,34 @@ const DIFFERENCES: [tool: string, text: string][] = [
   ],
 ];
 
-function Matrix() {
+const LANDSCAPE_URL = 'https://github.com/jonborchardt/orch/blob/main/docs/landscape.md';
+
+function AnalysisLink() {
   return (
-    <Grid name="Orchestration systems compared" columns={MATRIX_COLUMNS} stack>
-      {MATRIX.map(([tool, ...cells]) => (
-        <TableRow key={tool} role="row" data-tool={tool}>
+    <Typography sx={{ my: 2 }}>
+      <Link
+        href={LANDSCAPE_URL}
+        target="_blank"
+        rel="noopener"
+        aria-label="Landscape analysis (opens in a new tab)"
+      >
+        Landscape analysis
+      </Link>
+    </Typography>
+  );
+}
+
+/** A table of rows whose first cell names the row. */
+function Rows({ name, columns, rows }: { name: string; columns: string[]; rows: string[][] }) {
+  return (
+    <Grid name={name} columns={columns} stack>
+      {rows.map(([head, ...cells]) => (
+        <TableRow key={head} role="row">
           <TableCell component="th" scope="row" role="rowheader">
-            {tool}
+            {head}
           </TableCell>
           {cells.map((cell, i) => (
-            <TableCell key={MATRIX_COLUMNS[i + 1]} role="cell">
+            <TableCell key={columns[i + 1]} role="cell">
               {cell}
             </TableCell>
           ))}
@@ -155,110 +92,340 @@ function Matrix() {
   );
 }
 
-// --- Assurance alternatives ---
+// --- Phase sparklines ---
 
-/** The four merge assurances, in the ticket's order, each with who provides it and its basis. */
-const ASSURANCES: [assurance: string, who: string][] = [
+/** The phases every sparkline plots, left to right. */
+const PHASES = [
+  'track work',
+  'refine spec',
+  'build',
+  'review and open PR',
+  'verify',
+  'merge and close',
+];
+
+/**
+ * How much of each phase a tool handles, 0 to 1: qualitative judgments read from its paragraph in
+ * `DIFFERENCES`, not measurements. orch's line is the same under every tool.
+ */
+const ORCH_SHAPE = [0.8, 0.9, 0.75, 0.95, 1, 0.95];
+const SHAPES: Record<string, number[]> = {
+  // Shared, dependency-aware work state; no factory. Can wait on a PR or CI run.
+  Beads: [1, 0.1, 0, 0, 0.15, 0],
+  // Many agents under a daemon; written procedures; an agent decides the merge.
+  'Gas Town': [0.6, 0.5, 1, 0.6, 0.4, 0.6],
+  // Many sessions and agent types, a live board; exact-head merges a person asks for.
+  AO: [0.55, 0.3, 1, 0.65, 0.6, 0.5],
+  // A platform to build factories: concurrent, crash-surviving, step checks it runs.
+  'Gas City': [0.5, 0.5, 0.95, 0.6, 0.8, 0.5],
+  // Parallel sessions locally and in the cloud; the host merges.
+  'Claude Code': [0.1, 0.4, 1, 0.6, 0.3, 0.2],
+  // Concurrent developer agents; a watchdog merges the exact head on a current base.
+  'OpenHands software factory': [0.3, 0.3, 1, 0.7, 0.7, 1],
+  // Hosted agents at scale; merge-after-approval is an instruction.
+  'Factory (Droid)': [0.4, 0.5, 1, 0.7, 0.5, 0.6],
+  // Hosted issue-to-PR loops with a separate reviewer; a person merges.
+  'Tessl Factory': [0.4, 0.6, 0.8, 0.85, 0.4, 0.1],
+  // Team boards move issues to a reviewed PR; a person merges.
+  'Mastra Factory': [0.85, 0.6, 0.8, 0.85, 0.3, 0.1],
+};
+
+/** A plot area in a drawing's units: phases from `left` to `right`, 1 at `top`, 0 at `bottom`. */
+interface Plot {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+/** A shape's points in `plot`, one per phase. */
+const pointsOf = (shape: number[], plot: Plot) =>
+  shape
+    .map((v, i) => {
+      const x = plot.left + (i * (plot.right - plot.left)) / (shape.length - 1);
+      const y = plot.bottom - v * (plot.bottom - plot.top);
+      return `${String(x)},${String(y)}`;
+    })
+    .join(' ');
+
+/** The sparkline's units. */
+const SPARK = { w: 100, h: 24 };
+const SPARK_PLOT: Plot = { left: 5, right: 95, top: 3, bottom: 21 };
+
+/** The two line styles: orch solid in the primary colour, the tool dashed in the secondary. */
+function SparkLine({ points, orch }: { points: string; orch: boolean }) {
+  return (
+    <Box component="g" sx={{ color: orch ? 'primary.main' : 'secondary.main' }}>
+      <polyline
+        points={points}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={orch ? 2 : 2.5}
+        strokeDasharray={orch ? undefined : '5 3'}
+        vectorEffect="non-scaling-stroke"
+      />
+    </Box>
+  );
+}
+
+/** How a tool's line stands against orch's at each phase, in words. */
+function compared(tool: string, shape: number[]): string {
+  const at = PHASES.map((phase, i) => {
+    const d = (shape[i] ?? 0) - (ORCH_SHAPE[i] ?? 0);
+    return `${phase}: ${Math.abs(d) < 0.1 ? 'about the same' : d > 0 ? `${tool} more` : 'orch more'}`;
+  });
+  return `${tool} against orch, by phase. ${at.join('; ')}.`;
+}
+
+function Sparkline({ tool }: { tool: string }) {
+  const shape = SHAPES[tool];
+  if (shape === undefined) return null;
+  return (
+    <Box
+      component="svg"
+      role="img"
+      aria-label={compared(tool, shape)}
+      data-chart="sparkline"
+      viewBox={`0 0 ${String(SPARK.w)} ${String(SPARK.h)}`}
+      preserveAspectRatio="none"
+      sx={{ display: 'block', width: '100%', height: (t) => t.spacing(5), mt: 1 }}
+    >
+      <SparkLine points={pointsOf(ORCH_SHAPE, SPARK_PLOT)} orch />
+      <SparkLine points={pointsOf(shape, SPARK_PLOT)} orch={false} />
+    </Box>
+  );
+}
+
+/** A short sample of one line style, for the key. */
+function KeyLine({ orch }: { orch: boolean }) {
+  return (
+    <Box
+      component="svg"
+      aria-hidden
+      viewBox="0 0 24 6"
+      sx={{ width: (t) => t.spacing(4), height: (t) => t.spacing(1), mr: 1 }}
+    >
+      <SparkLine points="0,3 24,3" orch={orch} />
+    </Box>
+  );
+}
+
+/** The one key for every sparkline: colours and styles, phase order, and what height means. */
+function SparkKey() {
+  return (
+    <Box sx={{ my: 1 }}>
+      <Typography
+        component="p"
+        sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 3 }}
+      >
+        <span>
+          <KeyLine orch />
+          orch
+        </span>
+        <span>
+          <KeyLine orch={false} />
+          the tool on each card
+        </span>
+      </Typography>
+      <SparkExample />
+      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: measure }}>
+        Each card&apos;s line reads the same way, left to right. Heights are a judgment from the
+        card&apos;s paragraph, not a measurement.
+      </Typography>
+    </Box>
+  );
+}
+
+/** The phase labels under the example, broken to fit their column. */
+const PHASE_LINES = [
+  ['track', 'work'],
+  ['refine', 'spec'],
+  ['build'],
+  ['review and', 'open PR'],
+  ['verify'],
+  ['merge and', 'close'],
+];
+/** A made-up tool for the example: strong at build, little at merge. */
+const EXAMPLE_SHAPE = [0.3, 0.5, 1, 0.6, 0.4, 0.15];
+/** The example's drawing: its plot, `top` (more) to `bottom` (less), and its size. */
+const EX = { w: 380, h: 92, left: 64, right: 344, top: 8, bottom: 44 };
+const exX = (i: number) => EX.left + (i * (EX.right - EX.left)) / (PHASES.length - 1);
+
+/** One sparkline drawn large, with its phases named under it and which way is more. */
+function SparkExample() {
+  return (
+    <Box
+      component="svg"
+      role="img"
+      data-chart="sparkline"
+      aria-label={`How to read a sparkline. Left to right: ${PHASES.join(', ')}. Higher means the tool handles more of that phase. In this example the tool's dashed line is above orch's at build and below it elsewhere.`}
+      viewBox={`0 0 ${String(EX.w)} ${String(EX.h)}`}
+      sx={{
+        display: 'block',
+        width: '100%',
+        maxWidth: measure,
+        my: 1,
+        color: 'text.primary',
+        fill: 'currentColor',
+        typography: 'body2',
+      }}
+    >
+      <text x={EX.left - 14} y={EX.top + 4} textAnchor="end">
+        more ↑
+      </text>
+      <text x={EX.left - 14} y={EX.bottom} textAnchor="end">
+        less ↓
+      </text>
+      <line
+        x1={EX.left - 8}
+        y1={EX.top}
+        x2={EX.left - 8}
+        y2={EX.bottom}
+        stroke="currentColor"
+        strokeOpacity={0.4}
+      />
+      <SparkLine points={pointsOf(ORCH_SHAPE, EX)} orch />
+      <SparkLine points={pointsOf(EXAMPLE_SHAPE, EX)} orch={false} />
+      {PHASE_LINES.map((lines, i) => (
+        <text key={lines.join(' ')} x={exX(i)} y={EX.bottom + 18} textAnchor="middle">
+          {lines.map((line, j) => (
+            <tspan key={line} x={exX(i)} dy={j === 0 ? 0 : 14}>
+              {line}
+            </tspan>
+          ))}
+        </text>
+      ))}
+    </Box>
+  );
+}
+
+const DECISION_ROWS: string[][] = [
   [
-    '1. Pinning a delivered head to successful verification',
-    'orch; AO and the OpenHands watchdog also pin the head',
+    'Claude Code',
+    'Coding sessions and implementation',
+    "GitHub rules and the repository's configured checks",
   ],
   [
-    '2. Requiring an up-to-date branch',
-    "GitHub's up-to-date rule; then orch's receipt says prevented",
+    'Task-to-PR agents',
+    'Taking a task through to a PR',
+    'Host branch rules and the configured review or auto-merge policy',
+  ],
+  ['Beads', 'Dependency-aware work tracking', 'The delivery system that consumes the work'],
+  [
+    'Gas Town',
+    'Many concurrent agents under a daemon',
+    'Agents follow written procedures and a merging agent makes the decision',
   ],
   [
-    '3. Verifying an integration candidate before merging',
-    'A merge queue: it tests the PR merged with the latest base',
+    'GitHub merge queue',
+    'Testing a proposed integration',
+    'Required checks on the integration candidate',
   ],
   [
-    '4. Comparing the resulting tree after merging',
-    "orch's detected: the merged tree compared with the verified tree",
+    'orch',
+    'Running and recording the ticket-to-merge workflow',
+    'orch checks the required evidence and verified PR head, then confirms the merge outcome',
   ],
 ];
 
-/** The nine parts of the combination (docs/landscape.md, Conclusion). */
-const COMBINATION = [
-  'a persistent dependency-aware backlog',
-  'autonomous progression',
-  'a code-enforced workflow',
-  'explicitly bound evidence',
-  'verification orch runs itself',
-  'recorded review and approval rationale',
-  'exact-head delivery',
-  'a confirmed merge outcome',
-  'inspectable local history',
+const COORDINATION_ROWS: string[][] = [
+  [
+    'Beads',
+    'Shared, dependency-aware work tracking',
+    'A separate delivery system handles merge. Beads can track dependencies on PRs and CI runs.',
+  ],
+  [
+    'Gas Town',
+    'Many concurrent agents under a daemon',
+    'Agents follow written procedures and a merging agent makes the decision.',
+  ],
+  [
+    'AO',
+    'Concurrent sessions across agent types',
+    'A person requests the merge and AO checks the exact PR head.',
+  ],
+  [
+    'Gas City',
+    'Configurable factories with concurrent execution and crash recovery',
+    'The factory author defines the gates and the dispatcher runs the step checks.',
+  ],
+  [
+    'Claude Code',
+    'Local and cloud coding sessions',
+    'Hooks can restrict tool calls. GitHub rules and configured checks govern merge.',
+  ],
+  [
+    'OpenHands software factory',
+    'Concurrent developer agents across models',
+    'A watchdog checks GitHub statuses and merges the exact head on a current base.',
+  ],
+  [
+    'Factory (Droid)',
+    'Hosted agents with configurable autonomy and enterprise controls',
+    'Command permissions and branch rules constrain delivery. The CVE workflow directs the agent to merge after approval.',
+  ],
+  [
+    'Tessl Factory',
+    'Hosted issue-to-PR loops with separate review',
+    'A person makes the merge decision.',
+  ],
+  [
+    'Mastra Factory',
+    'Issues moving through team board phases to a reviewed PR',
+    'Board rules guide progression and a person merges.',
+  ],
+  [
+    'orch',
+    'A local ticket backlog and the workflow through verified merge',
+    'orch validates the required evidence at each stage, runs verification directly or uses GitHub CI under repository policy, and checks the merge outcome.',
+  ],
 ];
 
 export const LANDSCAPE: TourSlide[] = [
   {
     id: 'landscape',
-    title:
-      "orch didn't invent queues, agents, review or auto-merge. What it adds is integrating them " +
-      'into one code-gated, traceable delivery lifecycle.',
-    takeaway: 'Nine operating models, and what holds each to delivery:',
+    title: 'Where different tools put the delivery decision',
     body: (
       <>
-        <Models />
+        <Rows
+          name="Where different tools put the delivery decision"
+          columns={['Tool or operating model', 'What it handles', 'What governs merge']}
+          rows={DECISION_ROWS}
+        />
+        <Typography sx={{ my: 2, maxWidth: measure }} data-line="combines">
+          orch combines a persistent backlog, agent work, verification, review, and delivery in one
+          workflow. The delivery record shows what allowed a change to advance.
+        </Typography>
+        <AnalysisLink />
       </>
     ),
   },
   {
     id: 'alternatives',
-    title: 'Others favour breadth and concurrency. orch holds merge eligibility in code.',
-    takeaway: 'The orchestration systems compared:',
+    title: 'How other tools coordinate agents and govern delivery',
     body: (
       <>
+        <SparkKey />
         <Columns count={3}>
           {DIFFERENCES.map(([tool, text]) => (
             <Panel key={tool}>
               <Typography data-compare={tool}>
                 <strong>{tool}</strong> {text}
               </Typography>
+              <Sparkline tool={tool} />
             </Panel>
           ))}
         </Columns>
-        <Matrix />
-      </>
-    ),
-  },
-  {
-    id: 'assurance-alternatives',
-    title:
-      "Auto-merge isn't the differentiator, and a merge queue's pre-merge integration check is " +
-      "stronger than orch's.",
-    body: (
-      <>
-        <Columns count={2}>
-          <Box>
-            <Typography sx={{ mb: 2, maxWidth: measure }} data-line="agents">
-              Claude Code, GitHub Copilot coding agent and Devin can each merge through GitHub
-              auto-merge with nobody acting. For Cursor cloud agents that was not found in the
-              documentation read, which does not mean it cannot.
-            </Typography>
-            <Typography sx={{ maxWidth: measure }} data-line="advantages">
-              <strong>Their real advantages:</strong> concurrency · cloud execution · team use ·
-              agent choice · zero setup · enterprise governance · pre-merge integration testing (a
-              merge queue).
-            </Typography>
-          </Box>
-          <Typography sx={{ maxWidth: measure }} data-line="combination">
-            <strong>What orch combines:</strong> {COMBINATION.join(' · ')}.
-          </Typography>
-        </Columns>
-        <Lead>
-          <strong>A merge queue gives stronger pre-merge integration assurance than orch.</strong>
-        </Lead>
-        <Grid name="The four merge assurances" columns={['Merge assurance', 'Who provides it']}>
-          {ASSURANCES.map(([assurance, who]) => (
-            <TableRow key={assurance} data-assurance={assurance}>
-              <TableCell component="th" scope="row">
-                {assurance}
-              </TableCell>
-              <TableCell>{who}</TableCell>
-            </TableRow>
-          ))}
-        </Grid>
+        <Rows
+          name="How other tools coordinate agents and govern delivery"
+          columns={['Tool', 'What it coordinates', 'How delivery is governed']}
+          rows={COORDINATION_ROWS}
+        />
+        <Typography sx={{ my: 2, maxWidth: measure }} data-line="design-choice">
+          <strong>The design choice in orch:</strong> The controller advances work after checking
+          the evidence each stage requires. That gives it enough information to merge eligible
+          changes unattended and leave a record of why they advanced.
+        </Typography>
+        <AnalysisLink />
       </>
     ),
   },

@@ -5,129 +5,58 @@ source document: who it is for, which slides it is meant to have, where its refe
 from, and how to keep it true. The code is `web/src/Tour.tsx` (the shell) and `web/src/tour/`
 (slides, components, and the reference snapshot); the decisions behind it are
 [2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md),
-[2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md) and
-[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md).
+[2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md),
+[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md) and
+[2026-12-08-tour-revision](decisions/2026-12-08-tour-revision.md), which supersedes parts of the
+other three.
 
 ## Audience and narrative intent
 
-The reader is a senior technical executive (a VP or Head of Engineering, a CTO): someone who knows
-Git, pull requests, CI and AI coding agents, may know Beads, Gas Town or Claude Code, and has never
-used orch. The Tour works both as a 15-minute walkthrough the author presents (presentation mode
-hides the app bar) and as something a reader explores alone (every slide has its own address and a
-navigator).
+The reader is an engineering team and its leads: people who know Git, pull requests, CI and AI
+coding agents, may know Beads, Gas Town or Claude Code, and have never used orch. The Tour works
+both as a walkthrough the author presents (presentation mode hides the app bar) and as something a
+reader explores alone (every slide has its own address and a navigator).
 
 The narrative: **Delegate the work. Enforce the process. Preserve the evidence. Inspect the
 outcome.**
 
-A slide shows real, named, dated examples labelled as the author's installation, links into the
-dashboard's own sections, and shows no live figure of this installation. One slide,
-`already-operating`, shows the snapshot's figures under the author's first-person headline instead of the Reference installation heading, and one,
-`what-it-records`, links each kind of record to one real change (ticket 0355, `job-16793858`, pull
-request 281). `delivery-data` holds the Tour's one Reference installation region: the model
-comparison below, with the snapshot's date.
+A slide shows real, dated examples labelled as the author's installation, links into the
+dashboard's own sections, and shows no live figure of this installation. `already-operating`
+states the author's own figures in plain words; `what-it-records` links each question to one real
+change (ticket 0355, `job-16793858`, pull request 281), shown only where that job exists;
+`using-orch` links only to pages (Tickets, Jobs, Home), never to one installation's items;
+`delivery-data` shows the model comparison below, with the snapshot's date.
 
 ## Slide registry
 
-The target slides, in order, grouped as the navigator groups them. Each slide's address is
-`#/tour/<id>`. The Why and How groups hold their six slides (ticket 0392, `web/src/tour/why.tsx`
-and `how.tsx`), the Landscape group its three (ticket 0394, `landscape.tsx`), and Boundaries and
-use its four (ticket 0395, `boundaries.tsx`). No slide carried over from ticket 0348 is left.
+The slides, in presentation order, grouped as the navigator groups them. Each slide's address is
+`#/tour/<id>`. `REGISTRY` in `web/src/tour/slides.ts` sets the order and the groups (a group is a
+run of consecutive slides); the slides live in one module per topic: `why.tsx` and `how.tsx`
+(ticket 0392), `landscape.tsx` (ticket 0394) and `boundaries.tsx` (ticket 0395). No slide carried
+over from ticket 0348 is left, and `assurance-alternatives` was removed: its point about merge
+queues is on `guarantees-end`.
 
-| Group              | id                       | Primary question                                                       |
-| ------------------ | ------------------------ | ---------------------------------------------------------------------- |
-| Why                | `beyond-coding`          | What changes when we delegate delivery rather than code generation?    |
-| Why                | `what-orch-is`           | What does orch actually do?                                            |
-| Why                | `already-operating`      | Is this a prototype, or has it delivered software?                     |
-| How                | `how-it-works`           | What happens after I give orch a ticket?                               |
-| How                | `more-than-a-prompt`     | What happens if an agent tries to proceed without sufficient evidence? |
-| How                | `what-it-records`        | If I want to know why something happened, what can I inspect?          |
-| Landscape          | `landscape`              | What category of system is orch?                                       |
-| Landscape          | `alternatives`           | How does orch differ from orchestrators I already know?                |
-| Landscape          | `assurance-alternatives` | How does it compare with coding agents and merge automation?           |
-| Boundaries and use | `guarantees-end`         | What does orch not prove or provide?                                   |
-| Boundaries and use | `using-orch`             | What does the developer actually do?                                   |
-| Boundaries and use | `delivery-data`          | What can we learn when the engineering process is observable?          |
-| Boundaries and use | `what-changes`           | Why should an engineering leader care?                                 |
+| Group         | id                   | Primary question                                                       |
+| ------------- | -------------------- | ---------------------------------------------------------------------- |
+| Why           | `beyond-coding`      | What changes when we delegate delivery rather than code generation?    |
+| Why           | `what-orch-is`       | What does orch actually do?                                            |
+| How           | `using-orch`         | What does the developer actually do?                                   |
+| How           | `how-it-works`       | What happens after I give orch a ticket?                               |
+| How           | `more-than-a-prompt` | What happens if an agent tries to proceed without sufficient evidence? |
+| How           | `what-it-records`    | If I want to know why something happened, what can I inspect?          |
+| In practice   | `already-operating`  | Is this a prototype, or has it delivered software?                     |
+| In practice   | `delivery-data`      | What can we learn when the engineering process is observable?          |
+| Where it fits | `guarantees-end`     | What does orch not prove or provide?                                   |
+| Where it fits | `landscape`          | What category of system is orch?                                       |
+| Where it fits | `alternatives`       | How does orch differ from orchestrators I already know?                |
+| Wrap-up       | `what-changes`       | Why should an engineering leader care?                                 |
 
 ## Reference snapshot
 
-The **Reference installation** figures (`REFERENCE` in `web/src/tour/reference.ts`) were taken
-in one sitting, from **2026-12-08 18:44 UTC** to 18:56 UTC, against the author's own orch
-installation with the installed `orch` and the `gh` CLI. Every command is read-only. In order: the metrics and the two `gh` counts, the event walk below,
-the model walk and the builders read of "Model comparison", then the metrics again.
-
-```sh
-orch metrics --json
-gh pr list --repo jonborchardt/orch --state merged --search "merged:>=2026-11-23" --limit 1000 --json headRefName --jq '[.[] | select(.headRefName | startswith("factory/job-"))] | length'
-gh pr list --repo jonborchardt/orch --state merged --search "merged:>=2026-11-23" --limit 1000 --json headRefName --jq 'length'
-```
-
-The two `gh` counts are the pull-request figure and its denominator: the merged pull requests of
-factory jobs, out of every pull request of the repository merged on or after 2026-11-23 (217 and
-221 here).
-
-`orch metrics` has no aggregate for exact-head merges or tree matches, so those two figures come
-from each merge's evidence (the `pr.merged` event), read with `orch job list --json`, then
-`orch job events <id> --limit 100000 --json` for each completed job. The counting rule, as a Node
-script (`node walk.mjs`; it spawns only those two commands and writes nothing):
-
-```js
-import { execSync } from 'node:child_process';
-
-const run = (cmd) => JSON.parse(execSync(cmd, { encoding: 'utf8', maxBuffer: 1 << 30 }));
-const jobs = run('orch job list --json').filter((j) => j.status === 'completed');
-let merges = 0;
-let exactHead = 0;
-let treeCompared = 0;
-let treeMatches = 0;
-let firstCompared = null;
-for (const job of jobs) {
-  for (const e of run(`orch job events ${job.id} --limit 100000 --json`)) {
-    const p = e.payload;
-    // A recorded merge: a pr.merged event with ok and a merge commit.
-    if (e.type !== 'pr.merged' || !p?.ok || !p.mergeCommit) continue;
-    merges += 1;
-    if (p.head && p.head === p.verifiedHead) exactHead += 1;
-    if ('treeMatches' in p) {
-      treeCompared += 1;
-      if (p.treeMatches === true) treeMatches += 1;
-      if (!firstCompared || e.createdAt < firstCompared) firstCompared = e.createdAt;
-    }
-  }
-}
-console.log(
-  JSON.stringify({
-    jobs: jobs.length,
-    merges,
-    exactHead,
-    treeCompared,
-    treeMatches,
-    firstCompared,
-  }),
-);
-```
-
-At the snapshot it printed
-`{"jobs":347,"merges":312,"exactHead":311,"treeCompared":87,"treeMatches":87,"firstCompared":"2026-12-01T01:27:21.176Z"}`.
-The sitting is one moment only when the walk's `jobs` equals `jobs.completed` of the same sitting's
-`orch metrics --json` (347 before and after the walks here: `orch metrics --json` printed `delivered.tickets` 304,
-`unattended` 242 of 291, and `jobs.completed` 347 both times; the cross-check held); otherwise rerun every command.
-
-| Figure                                          | Value            | Population                                                            | Window                                                 | Definition                                                                                                                                                                                                | From                                                |
-| ----------------------------------------------- | ---------------- | --------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Verified tickets delivered                      | 304              | Tickets of every repository in the author's record                    | Whole record, to 2026-12-08                            | Distinct tickets of completed jobs with a `pr.merged` event with `ok`, a merge commit, `verified: true`, and a ticket ([metrics.md](metrics.md), Delivered tickets)                                       | `delivered.tickets` of `orch metrics --json`        |
-| Unattended completion                           | 242 of 291 (83%) | Finished controller-run jobs, every repository in the author's record | Whole record, to 2026-12-08                            | Finished controller-run jobs with a `pr.merged` event (`ok`, a merge commit) by the controller and no intervention, out of all finished controller-run jobs ([metrics.md](metrics.md))                    | `unattended.n` of `unattended.of`                   |
-| Exact-head merges                               | 311 of 312 (99%) | Recorded merges of the author's completed jobs, every repository      | Whole record, to 2026-12-08                            | Recorded merges (a `pr.merged` event with `ok` and a merge commit) whose `head` equals `verifiedHead`, the commit orch verified, out of all recorded merges                                               | `exactHead` of `merges` from the event walk         |
-| Merged-tree matches since tree comparison began | 87 of 87 (100%)  | Recorded merges whose evidence has the `treeMatches` field            | 2026-12-01 (first comparison, 01:27 UTC) to 2026-12-08 | Recorded merges with `treeMatches: true` (the merged tree equals the verified tree, `src/ops/receipt.ts`), out of recorded merges whose evidence has the field; the window starts at the first such merge | `treeMatches` of `treeCompared` from the event walk |
-| orch PRs merged from factory jobs               | 217 of 221 (98%) | Pull requests of the orch repository merged on or after 2026-11-23    | 2026-11-23 to 2026-12-08                               | Pull requests of `github.com/jonborchardt/orch` merged on or after 2026-11-23 whose head branch starts with `factory/job-`, out of all pull requests merged in that window, as GitHub lists them          | the two `gh pr list` commands above                 |
-
-No figure is estimated or copied from `docs/completion.md`. `web/src/tour/reference.ts` keeps each
-definition in one shorter sentence; the wording above is the full one. The `already-operating`
-slide shows the same five figures as compact tiles (value, denominator, a short label, and the
-start day where the number means nothing without it: 2026-12-01 for tree matches, 2026-11-23 for
-pull requests), and one line "Snapshot as of" its date (`takenAt`). `what-changes` shows the
-first, verified tickets delivered, in its "Where orch is today" list, labelled reference installation with the snapshot's
-date. The preview's "in three weeks" is not shown: no figure of this sitting gives that span.
+The model comparison of `delivery-data` (`MODELS` in `web/src/tour/reference.ts`) was taken in one
+sitting at **2026-12-08 18:44 UTC** against the author's own orch installation, with read-only
+commands only. The figures of `already-operating` are the author's own, typed on the slide and not
+read from this snapshot; no test checks them against a record.
 
 ### Model comparison
 
@@ -230,32 +159,27 @@ came out of this sitting.
   accordion, drawer, dialog, "show more", tooltip carrying content, or `title` attribute. What is
   worth saying is on the slide; the rest is cut (it may live in this file). A test walks every
   slide at a wide and a narrow width and while presenting, and fails on any such element.
-- **One-line definitions.** A metric tile has no definition line; a term it needs
-  ("unattended") is defined in one visible line on its slide. Each figure's definition in
-  `reference.ts` is one sentence of at most 140 characters; the full one is in the tables above.
-- **Re-date the snapshot.** Rerun every command above in one sitting (the metrics, the two `gh`
-  counts, the event walk, the model walk and the builders read), check that the event walk's job
-  count equals `jobs.completed`, then replace every figure and `takenAt` of `REFERENCE` and
-  `MODELS` in `web/src/tour/reference.ts` and this section together. If a reviewer group falls
-  under 20 reviews or the difference under |z| 1.96, the slide says so instead of the claim.
-  Never mix figures from two moments under one date. A figure of another moment (a later ticket's
-  model comparison, say) gets its own dated block beside this one.
-- **Never present a reference figure as local.** Reference figures appear under the Reference
-  installation heading, with their date, or, on `already-operating` only, under the author's
-  first-person headline. The Tour shows no live figure of this installation.
-- **One read, three links out.** The Tour makes one read, `GET /api/jobs/job-16793858`, once, when `what-it-records` or `using-orch` first opens, only to
-  learn whether this installation has the example job: where it does not (a 404 on every
-  installation but the author's), the dashboard "example" links are not shown. The links out of
-  the dashboard are `what-it-records`' pull request and `what-changes`' repository and landscape
-  analysis on GitHub, each in a new tab. Add neither a read nor an external link without a
-  decision record.
+- **Re-date the snapshot.** Rerun the model walk and the builders read of "Model comparison" in
+  one sitting, then replace every figure and `takenAt` of `MODELS` in
+  `web/src/tour/reference.ts` and this section together, and the pools from
+  `orch factory config`. If a reviewer group falls under 20 reviews or the difference under |z|
+  1.96, the slide says so instead of the claim. Never mix figures from two moments under one date.
+- **The author's own figures.** `already-operating` states the author's figures in plain words;
+  they are typed on the slide, and the author keeps them current.
+- **One read, three links out.** The Tour makes one read, `GET /api/jobs/job-16793858`, once,
+  when `what-it-records` first opens, only to learn whether this installation has the example job:
+  where it does not (a 404 on every installation but the author's), the dashboard "example" links
+  are not shown. The links out of the dashboard are `what-it-records`' pull request, the landscape
+  analysis under `landscape` and `alternatives`, and `what-changes`' repository on GitHub, each in a
+  new tab. `using-orch` links only to pages (Tickets, Jobs, Home). Add neither a read nor an
+  external link without a decision record.
 - **Validate every claim.** A statement on a slide is checked against `src/`, `docs/`, or the
   record before it ships; a rework budget or any other number is shown only when the code or the
   snapshot gives it.
 - **Keep slide addresses stable.** A slide's id is its address; a new slide takes a registry id
-  above, and a removed carried-over slide's id (`problem`, `orch-is`, `stage-flow`, `roles`,
-  `records`, `gates`, `differs`, `day-to-day`, `results`, `non-goals`, `next`) simply opens the
-  first slide.
+  above, and a removed slide's id (`problem`, `orch-is`, `stage-flow`, `roles`, `records`, `gates`,
+  `differs`, `day-to-day`, `results`, `non-goals`, `next`, `assurance-alternatives`) simply opens
+  the first slide.
 
 ## Competitors and sources
 
@@ -281,6 +205,10 @@ The rule for refreshing it:
 
 ## Final review
 
+This section is ticket 0396's record and describes the thirteen-slide Tour as it stood then;
+the 2026-12-08 revision replaced those slides with the twelve in the registry above. The claims it
+refuses are still refused by `web/src/Tour.test.tsx`.
+
 Ticket 0396 read the whole Tour as one presentation, as a senior technical executive with 15
 minutes would, against the owner's content preview. The seven questions that reader must be able
 to answer, the slides that answer each, what was weak, and what changed:
@@ -292,7 +220,7 @@ to answer, the slides that answer each, what was weak, and what changed:
 | 3. How does it deliver without continuous supervision? | `how-it-works`, `using-orch`                                                                     | Nothing: the lifecycle, its rework arrows and the failure diagram already answer it                                                                          | Unchanged                                                                                                                                                                                              |
 | 4. What gives me confidence in its output?             | `more-than-a-prompt`, `how-it-works`, `assurance-alternatives` (the four merge assurances)       | Nothing on the slides; the step from the How group into the comparison was abrupt                                                                            | A one-line bridge ended `what-it-records` (removed 2026-12-08)                                                                                                                                         |
 | 5. How far can I trace why and how a change was made?  | `what-it-records`, supported by `how-it-works`, `more-than-a-prompt`, `delivery-data`            | "Not captured" was one loose clause; it did not say what is kept of a rewritten artifact                                                                     | It names the model's private reasoning, superseded artifact text (only a fingerprint is kept), and which model actually ran; "Inferred" stays "not confirmed"                                          |
-| 6. What actual evidence shows this works?              | `already-operating`, `delivery-data`, the "example" links of `what-it-records`                   | Nothing: the figures were dated, sourced and apart from this installation's (the live box and source notes were removed 2026-12-08)                          | Unchanged; a test now fails if a reference figure is written into a slide instead of read from `reference.ts`                                                                                          |
+| 6. What actual evidence shows this works?              | `already-operating`, `delivery-data`, the "example" links of `what-it-records`                   | Nothing: the figures were dated, sourced and apart from this installation's (the live box and source notes were removed 2026-12-08)                          | Unchanged; a test failed if a reference figure was written into a slide instead of read from `reference.ts` (removed 2026-12-08)                                                                       |
 | 7. Where do its guarantees end?                        | `guarantees-end`, the merge-queue line of `assurance-alternatives`, `what-it-records`' last line | The Landscape group ended on orch's trade and jumped to a new group                                                                                          | A one-line bridge ended `assurance-alternatives` (removed 2026-12-08)                                                                                                                                  |
 
 **Transitions.** Two bridges were added, each one line that names what comes next without
@@ -361,7 +289,7 @@ under `web/src`.
 | Code decides whether work is correct                | Denied on `more-than-a-prompt`: "Code doesn't decide whether the software is correct". Refused                                                                                                                     |
 | Reviewers are guaranteed to run independently       | Absent. `guarantees-end` lists "every agent judgment or review being right" as not guaranteed; `what-it-records` says which model actually ran is not captured. Refused                                            |
 | Branch protection requires approval                 | Absent. `guarantees-end` puts branch protection under "Depends on the environment". Refused                                                                                                                        |
-| Others cannot auto-merge                            | Denied on `assurance-alternatives`: the headline, and the sentence naming three coding agents that merge through GitHub auto-merge with nobody acting. Refused                                                     |
+| Others cannot auto-merge                            | Denied on `assurance-alternatives` (removed 2026-12-08; `landscape` now names the host's auto-merge policy as what governs a task-to-PR agent's merge). Refused                                                    |
 | The record is immutable or tamper-proof             | Denied on `what-it-records` ("not signed or tamper-proof") and `guarantees-end` ("cryptographic audit integrity" is not guaranteed). Refused                                                                       |
 | orch guarantees correctness                         | Denied on `guarantees-end`: its headline, and "absence of defects" under "Not guaranteed". Refused                                                                                                                 |
 | Parallelism caused a quality decline                | Absent: no slide relates concurrency to quality. Refused                                                                                                                                                           |
@@ -390,8 +318,9 @@ colour alone" have their own tests.
 
 ## Detail kept off the slides
 
-Three slides were cut so that each fits a 1280x720 window without scrolling (ticket 0396). What
-they no longer show is here, for the presenter and for a reader who wants it.
+Detail the slides do not show, for the presenter and for a reader who wants it: what each step of
+`how-it-works` requires, more dimensions of the operating models `landscape` compares, and the
+coding agents' merge paths beside the merge-queue point of `guarantees-end`.
 
 ### What orch requires at each step
 
@@ -414,8 +343,8 @@ and acceptance items wait for a person.
 
 ### Operating models: three more dimensions
 
-`landscape` shows what stops an inadequately verified change from merging. The same nine models on
-three more dimensions, each through its example in [landscape.md](landscape.md); "not covered"
+`landscape` shows where each tool puts the delivery decision. Nine operating models on three more
+dimensions, each through its example in [landscape.md](landscape.md); "not covered"
 means that page states nothing, which says nothing about the tools.
 The progression and delivery cells of four rows restate its "Operating-model cells, 2026-12-07"
 section: cloud agents from GitHub Copilot coding agent, Devin and Cursor cloud agents (documented,
@@ -437,7 +366,7 @@ landscape.md, so none was read.
 | Merge and integration automation        | merge queues (documented, 2026-12-06)               | not applicable: they order merges, they do not write code | the queue's own rules: order, required checks on the combined changes, removal on failure                 | the PR merged into the base after checks passed on the combined changes            |
 | orch                                    | this repository (demonstrated)                      | code: the controller and TypeScript transitions           | TypeScript transitions and gates                                                                          | a verified merge that closes the ticket                                            |
 
-The slide's last column is shortened in four rows. In full: cloud agents, "the host's branch rules
+What stops an inadequately verified change from merging, for four of them: cloud agents, "the host's branch rules
 (required checks, reviews if configured); several merge on green through the host's auto-merge"
 (documented, 2026-12-06); Gas Town, "the merging agent's judgement; it may merge past a failure it
 judges pre-existing"; review bots, "nothing by themselves unless made a required check; some
@@ -447,8 +376,8 @@ evidence; the merged tree compared after it".
 
 ### Coding agents and the four merge assurances
 
-`assurance-alternatives` says the agents' merge paths in one paragraph and each assurance in one
-line. In full, from [landscape.md](landscape.md), read 2026-12-06:
+The coding agents' merge paths and the four merge assurances, from [landscape.md](landscape.md),
+read 2026-12-06:
 
 - **Claude Code**: cloud threads open PRs; auto-fix and PR Steward push fixes for failing checks
   and review comments. Zero setup, first party, parallel cloud execution. It does not merge
@@ -483,121 +412,76 @@ OpenHands software factory, Gas City and AO (each demonstrated); none read combi
 
 ## Walkthrough
 
-The 15-minute path, in registry order. Present from `#/tour` with **Present** on; the right arrow
-moves one slide. Figures are the reference snapshot's (2026-12-08); say them as the slide shows
-them.
+The path, in registry order. Present from `#/tour` with **Present** on; the right arrow moves one
+slide.
 
-1. **`beyond-coding`** (1 min). Say: "Everyone here has seen agents write code. The question is
-   what it takes to let them deliver while nobody watches each change. Delegate the work. Enforce
-   the process. Preserve the evidence. Inspect the outcome."
-   - Follow-up, "Isn't this just an autonomous agent with auto-merge?": no. The middle column's
-     assurance depends on whatever surrounds the agent; orch is that surrounding process, in code.
-     Slide 9 compares the merge itself.
-   - Live evidence: none on this slide; `#/tour/already-operating` is two slides on.
-2. **`what-orch-is`** (1 min). Say: "The agents do the creative work. orch, a program they can't
-   edit, decides whether each step counts."
-   - Follow-up, "What leaves my machine?": the code goes to Anthropic through Claude Code and the
-     PR to GitHub. The orchestration and the record stay local; there is no hosted service and no
+1. **`beyond-coding`** (1 min). Say: "Writing code got faster. Getting it safely merged still
+   takes work. The question is what you hand off, and what you still do."
+   - Follow-up, "Isn't this just a task-to-PR agent with auto-merge?": no. With a task-to-PR agent
+     you still set the rules for review, verification and merge; orch runs that workflow, in code.
+     Slides 10 and 11 compare the tools.
+2. **`what-orch-is`** (1.5 min). Say: "orch is a local controller. It calls Claude Code as the
+   worker, in an isolated worktree, and decides whether each step counts."
+   - Follow-up, "What leaves my machine?": Claude Code sends code to Anthropic and GitHub handles
+     PRs and CI. The controller and its record stay local; there is no hosted service and no
      telemetry.
-   - Follow-up, "Does it merge by itself?": only where the user enabled merging for that
-     repository; otherwise it stops at a ready PR with CI passing.
+   - Follow-up, "Does it merge by itself?": only where merging is enabled for that repository;
+     otherwise it stops at a ready PR with CI passing.
    - Live evidence: Repos (`#/repos`) shows each repository and whether merging is enabled.
-3. **`already-operating`** (1 min). Say: "This isn't a demo script. 304 tickets delivered, 83% of
-   controller-run jobs with nobody touching them, and 311 of 312 merges were exactly the commit
-   that was checked."
-   - Follow-up, "What does unattended exclude?": any job with an escalation, a stop, or an action
-     by anyone. Writing the tickets is not counted.
-   - Follow-up, "What was the one merge that was not exact-head?": a merge a person made by hand,
-     and it is recorded as such.
-   - Live evidence: Runs (`#/runs`).
-4. **`how-it-works`** (1.5 min). Say: "Agents produce each artifact; orch won't let the job move
-   until the artifact exists, is well-formed, and is bound to the right commit."
+3. **`using-orch`** (1.5 min). Say: "My part is three steps: file the ticket, run `orch start`,
+   inspect the result. When a job stops, it tells me why and what I can do."
+   - Follow-up, "Are all stops real decisions?": no. Some are operational interruptions that still
+     need work to make them recoverable; the failure diagram shows which kinds are retried within a
+     budget.
+   - Live evidence: Tickets (`#/tickets`), Jobs (`#/jobs`) and Home (`#/`), linked from the slide.
+4. **`how-it-works`** (1.5 min). Say: "A full job moves through four sections, and orch won't let
+   it move on until each stage's evidence exists and is bound to the right commit."
    - Follow-up, "What if review keeps failing?": each rework loop has a budget; when it is spent
      the ticket stops for a person (the dashed arrow).
-   - Follow-up, "Does every change go through all of this?": no. A fast job runs build, pr and ci,
-     and a CI-authoritative repository runs pr and ci before review. The line under the diagram
-     says so. Also, UI reviewers join by file pattern, and acceptance items wait for a person.
+   - Follow-up, "Does every change go through all of this?": no. A fast job uses build, PR and CI,
+     and with CI-authoritative verification the PR and CI run before review. UI reviewers join by
+     file pattern, and acceptance items wait for a person.
    - Follow-up, "What exactly does orch check at a step?": the table "What orch requires at each
-     step" above, for example a passing verification run orch executed itself, bound to the
-     commit, its tree and the policy fingerprint, before Build counts.
+     step" above.
    - Live evidence: any job's page under Jobs (`#/jobs`): its stage timeline and tabs.
-5. **`more-than-a-prompt`** (1.5 min). Say: "The skill prose tells the agent what to do. The
-   TypeScript decides whether it counts. A skipped step is a non-zero exit code."
-   - Follow-up, "Can the agent edit the checks?": the policy is read from the merge base, so an
-     edit on the branch changes nothing that runs, and approval is refused until a person accepts
-     the change.
+5. **`more-than-a-prompt`** (1.5 min). Say: "Agents make judgments. orch enforces three rules:
+   verification must run, review applies to a commit, and policy changes need a person."
    - Follow-up, "Can it delete a failing test?": in a full job that is flagged for the reviewers,
      not refused. Code checks that the judgments exist, not that they are right.
    - Live evidence: a job's Verification tab: the command, exit code, commit and policy of each
      run.
-6. **`what-it-records`** (1.5 min). Say: "If someone asks why a change was made or why it was
-   allowed to merge, the answer is written down, and you can tell which parts were recorded, which
-   were inferred, and which were never captured."
-   - Follow-up, "Is it an audit log?": no. It is local, readable, and can be cross-checked against
-     Git and GitHub; it is not signed or tamper-proof.
-   - Follow-up, "Can I see why the model did something?": no. The model's private reasoning is
-     not captured; its artifacts, verdicts and answers are.
-   - Live evidence: the "example" link on each row that has one (on the author's installation),
-     and the pull request link on every installation.
-7. **`landscape`** (1 min). Say: "Every piece of orch exists somewhere else. What's unusual is
-   that one program runs the whole lifecycle and the agent can't skip any of it."
-   - Follow-up, "Who coordinates in each, and what counts as delivered?": the table "Operating
-     models: three more dimensions" above. Where landscape.md states nothing it says "not
-     covered" and does not guess.
-   - Live evidence: `docs/landscape.md`, linked from the last slide.
-8. **`alternatives`** (1.5 min). Say: "If you know Gas Town, it runs far more agents than orch.
-   orch makes a different bet: fewer at once, and merge eligibility held in code. And orch's
-   ticket model came from Beads, which tracks work and deliberately is not a factory."
-   - Follow-up, "Which is closest to orch?": on the merge rule, the OpenHands software factory;
-     on code-run gates, Gas City; on the exact-head check, AO. Per docs/landscape.md (not on the
-     slide), none of the nine read combines all of it.
-   - Follow-up, "Did you run them?": no. Nothing was run or benchmarked; docs/landscape.md gives
-     each tool's basis (demonstrated, documented, claimed), not the slide.
-   - Live evidence: `docs/landscape.md`, "Named comparisons", with sources and read dates.
-9. **`assurance-alternatives`** (1 min). Say: "Plenty of tools auto-merge, so that's not the
-   point. And if you run a merge queue, it tests the integration result better than orch does.
-   orch's difference is everything before the merge."
-   - Follow-up, "How exactly does each agent merge?": the list under "Coding agents and the four
-     merge assurances" above, with each statement's source tag.
-   - Follow-up, "Why no merge queue support?": a decision; without GitHub's up-to-date rule orch
-     compares the merged tree afterwards and records a mismatch (`detected`), and with it the
-     receipt says `prevented`.
-   - Follow-up, "What does orch give up for that?": one person, one machine, about one ticket at
-     a time per repository, Claude Code and GitHub only, and assurance no stronger than the checks
-     the repository commits. The next slide lists these boundaries.
-   - Live evidence: a merged ticket's receipt (`#/tickets`, then a done ticket).
-10. **`guarantees-end`** (1 min). Say: "Here's exactly where my claims stop. If your tests are
-    weak, orch will faithfully deliver code that passes weak tests."
-    - Follow-up, "Can someone bypass it?": yes, outside orch: a person can merge directly on
-      GitHub. orch records what it did, not what it could not see.
-    - Follow-up, "Is the agent sandboxed?": full filesystem confinement is not guaranteed.
-    - Live evidence: none needed; this slide qualifies the others.
-11. **`using-orch`** (1 min). Say: "My job moved from writing and reviewing code to writing
-    tickets and answering the jobs that stop. 242 of the 291 controller-run jobs in the snapshot
-    merged unattended, so 49 did not."
-    - Follow-up, "Are those all real decisions?": no. Some are preventable operational stops, and
-      most past stops have not been attributed to a cause yet. The slide says so.
-    - Live evidence: Tickets (`#/tickets`) and Jobs (`#/jobs`), linked from the slide.
-12. **`delivery-data`** (1 min). Say: "Haiku, the smaller model, objected nine times as often. Because the
-    draw is random and recorded, I could see that and act on it."
-    - Follow-up, "Does that prove Haiku is the better reviewer?": no. An objection rate does not
-      show which reviewer is right, only that Sonnet passed nearly everything. A person decided.
-    - Follow-up, "Why did a person remove Sonnet?": the slide gives the reason: Haiku objected far
-      more often. No ticket records the decision; the draws show it (not on the slide). The
-      builders' first-pass verification by model is the second chart.
-    - Follow-up, "Does orch change its own models?": never. It draws and records; a person edits
-      the pool.
-    - Follow-up, "How would I try a new model?": as an A/B test on real work. Add it to a role's
-      pool beside the current one; each job draws one at random and records the draw; both work
-      the same queue on the same days; compare their outcomes on the Agents page; a person keeps
-      the better one and drops the worse.
-    - Live evidence: Agents (`#/agents`).
-13. **`what-changes`** (1 min). Say: "I'm not claiming this replaces a team. I'm showing what the
-    control and evidence layer for autonomous delivery could look like. Delegate the work, enforce
-    the process, preserve the evidence, inspect the outcome."
-    - Follow-up, "Who else uses it?": one person, on his own repositories. Broader adoption is
-      still to be shown, and the slide says so.
-    - Live evidence: the Explore links: Jobs, Runs, Agents, and on GitHub the repository and its
-      landscape analysis.
-
-Total: 15 minutes.
+6. **`what-it-records`** (1.5 min). Say: "Every question you might ask about a merged change has a
+   place to look, from the ticket as written to the merge receipt."
+   - Follow-up, "Is it an audit log?": no. It is local and can be cross-checked against Git and
+     GitHub; it is unsigned, and the model that actually ran is not independently confirmed.
+   - Live evidence: the "example" link on each row (on the author's installation), and the pull
+     request link on every installation.
+7. **`already-operating`** (0.5 min). Say what the slide says: real work on my own repositories,
+   most of it merged with nobody touching it.
+8. **`delivery-data`** (1 min). Say: "Haiku objected far more often than Sonnet, so I took Sonnet
+   out of those reviewer pools. The builders were about equal, so both stayed."
+   - Follow-up, "Does that prove Haiku is the better reviewer?": no. Objection rate measures how
+     often reviewers raised issues; review quality is which findings held up.
+   - Follow-up, "Does orch change its own models?": never. It draws and records; a person edits
+     the pool.
+   - Live evidence: Agents (`#/agents`).
+9. **`guarantees-end`** (1 min). Say: "Here's where my claims stop. orch enforces the process;
+   correctness depends on your checks."
+   - Follow-up, "Why no merge queue support?": a merge queue tests integration earlier; orch
+     compares the merged tree afterwards and records a mismatch.
+   - Follow-up, "Can someone bypass it?": yes: a direct merge on GitHub follows GitHub's rules.
+10. **`landscape`** (1 min). Say: "Each tool puts the delivery decision somewhere: in GitHub's
+    rules, in a merge queue, in an agent. orch checks the evidence and the verified head."
+    - Follow-up, "Who coordinates in each, and what counts as delivered?": the table "Operating
+      models: three more dimensions" above.
+11. **`alternatives`** (1.5 min). Say: "Read each sparkline left to right through the phases; the
+    dashed line rises above orch's where the tool does more, often at build."
+    - Follow-up, "Are the sparklines measured?": no. They are judgments from each paragraph,
+      which restates docs/landscape.md.
+    - Follow-up, "Did you run them?": no. Nothing was run or benchmarked; docs/landscape.md gives
+      each tool's basis (demonstrated, documented, claimed).
+    - Live evidence: `docs/landscape.md`, "Named comparisons", linked from the slide.
+12. **`what-changes`** (1 min). Say the closing question: "Which parts of our delivery workflow
+    would we be comfortable handing off, and what evidence would we need?"
+    - Follow-up, "Who else uses it?": only me, on my own repositories. Broader use is still to be
+      shown, and the slide says so.

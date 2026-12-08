@@ -6,6 +6,8 @@
 import { Box, Typography } from '@mui/material';
 import type { ReactNode, Ref } from 'react';
 
+import { measure } from '../theme.ts';
+
 export function Slide({
   headline,
   takeaway,
@@ -30,12 +32,20 @@ export function Slide({
         gutterBottom
         // As wide as its text, so the focus ring it takes after a slide change hugs the title; the
         // ring is the browser's own, shown for the keyboard only, in the theme's colour.
-        sx={{ width: 'fit-content', '&:focus-visible': { outlineColor: 'primary.main' } }}
+        sx={{
+          width: 'fit-content',
+          '&:focus-visible': { outlineColor: 'primary.main', outlineOffset: 4 },
+        }}
       >
         {headline}
       </Typography>
       {takeaway !== undefined && (
-        <Typography variant="h5" component="p" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography
+          variant="subtitle1"
+          component="p"
+          color="text.secondary"
+          sx={{ mb: 2, maxWidth: measure }}
+        >
           {takeaway}
         </Typography>
       )}

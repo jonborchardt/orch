@@ -193,7 +193,7 @@ export function TourPage({
         </Typography>
         <Button
           variant="outlined"
-          size="large"
+          size="medium"
           disabled={index === 0}
           onClick={() => {
             go(index - 1);
@@ -203,7 +203,7 @@ export function TourPage({
         </Button>
         <Button
           variant="contained"
-          size="large"
+          size="medium"
           disabled={index === LAST}
           onClick={() => {
             go(index + 1);
@@ -222,7 +222,7 @@ export function TourPage({
         {/* One button for both, so the focus stays on it when the mode changes. */}
         <Button
           variant={presenting ? 'contained' : 'outlined'}
-          size="large"
+          size="medium"
           sx={{ ml: 'auto' }}
           onClick={() => {
             onPresent?.(!presenting);
