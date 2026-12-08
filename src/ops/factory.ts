@@ -271,6 +271,28 @@ function relandNote(job: Job, reland: Reland | null, worktree: WorktreeInfo): st
   );
 }
 
+/**
+ * What a job in spec or build is told when its branch started at a person's seed
+ * (`orch ticket adopt`, decision 2026-12-08-adopt-seeds-a-ticket), or null.
+ */
+function seedNote(store: Store, job: Job): string | null {
+  if (job.ticketId === null || (job.stage !== 'spec' && job.stage !== 'build')) return null;
+  const seed = getTicket(store.db, job.ticketId).seedBranch;
+  if (!seed) return null;
+  const created = eventsOfTypes(store.db, job.id, ['worktree.created'])[0];
+  const ref = (created?.payload['from'] as { ref?: unknown } | undefined)?.ref;
+  if (ref !== `origin/${seed}`) return null;
+  const start = `This branch starts at a person's seed (${seed}): code they began by hand and handed over with orch ticket adopt.`;
+  if (job.stage === 'spec') {
+    return `${start} Write the spec from the ticket body, not from the diff; build completes the seed against it.`;
+  }
+  const draft =
+    `${start} Treat the seed as a draft, not as finished work: merge ${job.baseBranch} if the branch is ` +
+    `behind and resolve the conflicts, complete what the ${job.mode === 'fast' ? 'ticket' : 'spec'} asks, ` +
+    'add tests, run orch verify, and write build.md.';
+  return job.mode === 'fast' ? draft : `${draft} The seed is reviewed as new code.`;
+}
+
 function noticesFor(
   store: Store,
   job: Job,
@@ -669,6 +691,8 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
   const notes: string[] = [];
   const relanding = relandNote(job, reland, worktree);
   if (relanding) notes.push(relanding);
+  const seeded = seedNote(store, job);
+  if (seeded) notes.push(seeded);
   if (planProblem) notes.push(`Policy problem: ${planProblem}.`);
   if (verification && !verification.configured) {
     notes.push(

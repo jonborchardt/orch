@@ -76,6 +76,8 @@ function ticket(over: Partial<TicketView> & { id: number }): TicketView {
     originTicket: null,
     originCommit: null,
     originRole: null,
+    seedBranch: null,
+    seedSha: null,
     revision: 1,
     createdAt: '2026-11-20T08:00:00.000Z',
     updatedAt: '2026-11-20T08:00:00.000Z',
@@ -1025,6 +1027,32 @@ describe('ticket detail', () => {
     const h = await header();
     expect(screen.queryByTestId('ticket-origin')).toBeNull();
     expect(h).not.toHaveTextContent(/filed by|origin|unknown|person/i);
+  });
+
+  it('shows the seed of an adopted ticket, and nothing for a ticket without one', async () => {
+    const one = db.tickets.find((t) => t.id === 1);
+    if (!one) throw new Error('no ticket 1');
+    Object.assign(one, {
+      seedBranch: 'orch/seed/20261208-101500-fix-it',
+      seedSha: '0123456789abcdef0123456789abcdef01234567',
+    });
+    const view = mount('#/tickets/1');
+    await header();
+    expect(screen.getByTestId('ticket-seed').textContent).toBe(
+      ' · seed orch/seed/20261208-101500-fix-it at 0123456',
+    );
+    // The full commit is one hover away, and a long branch name wraps instead of overflowing.
+    expect(screen.getByTestId('ticket-seed')).toHaveAttribute(
+      'title',
+      '0123456789abcdef0123456789abcdef01234567',
+    );
+    expect(getComputedStyle(screen.getByTestId('ticket-seed')).overflowWrap).toBe('anywhere');
+    view.unmount();
+
+    Object.assign(one, { seedBranch: null, seedSha: null });
+    mount('#/tickets/1');
+    await header();
+    expect(screen.queryByTestId('ticket-seed')).toBeNull();
   });
 
   it('opens from its URL with the description, read-only checklist, links, jobs, and history', async () => {

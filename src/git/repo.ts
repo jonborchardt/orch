@@ -123,16 +123,18 @@ export function primaryCheckout(cwd: string): string {
   return resolve(path);
 }
 
-/** Paths with uncommitted changes (staged, unstaged, untracked). Empty when clean. */
-export function dirtyFiles(cwd: string): string[] {
+/** `git status --porcelain` lines, untracked files listed one by one, ignored ones left out. */
+export function statusLines(cwd: string): string[] {
   // Raw stdout, not `git()`: that trims, so a first line like " M path" would lose its leading
   // space and then the first character of the path.
   const r = spawnTool('git', ['status', '--porcelain', '--untracked-files=all'], { cwd });
   if (r.status !== 0) throw new ToolError(`git status failed in ${cwd}: ${r.stderr.trim()}`);
-  return r.stdout
-    .split(/\r?\n/)
-    .filter((l) => l.length > 3)
-    .map((l) => l.slice(3));
+  return r.stdout.split(/\r?\n/).filter((l) => l.length > 3);
+}
+
+/** Paths with uncommitted changes (staged, unstaged, untracked). Empty when clean. */
+export function dirtyFiles(cwd: string): string[] {
+  return statusLines(cwd).map((l) => l.slice(3));
 }
 
 export function remoteExists(repoRoot: string, name = 'origin'): boolean {
@@ -141,7 +143,8 @@ export function remoteExists(repoRoot: string, name = 'origin'): boolean {
 
 /**
  * `git fetch origin <branch>` in `cwd`, bounded so a hung remote or a credential prompt cannot
- * stall the caller. Null on success, else the first stderr line (or the timeout).
+ * stall the caller. Null on success, else the first stderr line (or the timeout). `branch` is a
+ * job's base, or a seeded ticket's seed branch (`startPoint` in src/ops/worktree.ts).
  */
 export function fetchBase(cwd: string, branch: string, timeoutMs = 15_000): string | null {
   const r = spawnTool('git', ['fetch', '--quiet', 'origin', branch], {

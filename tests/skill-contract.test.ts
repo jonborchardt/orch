@@ -379,7 +379,12 @@ describe('orch install with the real skill and agents', () => {
     const dry = runInstall({ source: root, 'claude-dir': claude, 'dry-run': true });
     expect(dry.problems).toBe(false);
     expect(dry.entries.map((e) => `${e.kind}:${e.name}`).sort()).toEqual(
-      ['skill:factory', 'skill:log-todo', ...ROLES.map((r) => `agent:${r.agent}`)].sort(),
+      [
+        'skill:factory',
+        'skill:log-todo',
+        'skill:adopt',
+        ...ROLES.map((r) => `agent:${r.agent}`),
+      ].sort(),
     );
     const real = runInstall({ source: root, 'claude-dir': claude });
     expect(real.problems).toBe(false);
@@ -424,5 +429,36 @@ describe('the todo skills use the ticket commands that exist', () => {
 
   it('log-todo names no path that exists only in the orch repository', () => {
     expect(skill('log-todo')).not.toMatch(/docs\/|src\/|todo\//);
+  });
+
+  it('adopt dry-runs first, asks before --yes, and calls only orch (ticket 0410)', () => {
+    const adopt = skill('adopt');
+    expect(frontmatter(join(root, '.claude', 'skills', 'adopt', 'SKILL.md'))['name']).toBe('adopt');
+    const used = new Set([...adopt.matchAll(/orch ticket ([a-z]+)/g)].map((m) => m[1]));
+    expect(used).toContain('adopt');
+    for (const cmd of used) {
+      expect(TICKET_HELP, `adopt uses orch ticket ${String(cmd)}`).toContain(`\n  ${String(cmd)} `);
+    }
+    expect(adopt).not.toMatch(/docs\/|src\/|todo\//);
+    // Every command it shows is an orch command, and the one it shows has no --yes: that comes
+    // only after the file list was shown and the person said yes.
+    const blocks = [...adopt.matchAll(/```sh\n\s*(\S+)[^]*?```/g)];
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const b of blocks) {
+      expect(b[1]).toBe('orch');
+      expect(b[0]).not.toContain('--yes');
+    }
+    const flat = adopt.replace(/\s+/g, ' ');
+    expect(flat.indexOf('without `--yes`')).toBeGreaterThan(-1);
+    expect(flat.indexOf('without `--yes`')).toBeLessThan(flat.indexOf('with `--yes` added'));
+    for (const part of [
+      '`.env`',
+      'private keys',
+      '`credentials*`',
+      'Never continue without a yes',
+    ]) {
+      expect(flat, part).toContain(part);
+    }
+    expect(flat).toContain('exactly as the `log-todo` skill does');
   });
 });

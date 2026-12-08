@@ -105,6 +105,8 @@ describe('orch ticket', () => {
         'repo',
         'repoPath',
         'revision',
+        'seedBranch',
+        'seedSha',
         'status',
         'title',
         'type',

@@ -52,6 +52,7 @@ unchanged and reported as blocked by its repository.
 | `classified`  | `auto` or `user`: whether a person gave the area, priority, or effort                       |
 | `body`        | the whole Markdown description, stored as text: What, Why, checklists, Screenshot           |
 | `duplicateOf` | set exactly while `status` is `duplicate`                                                   |
+| `seedBranch`  | with `seedSha`: the pushed seed of an adopted ticket (see [Seed](#seed)); empty otherwise   |
 | `revision`    | incremented by every change; pass `--revision <n>` to refuse a concurrent one (exit 4)      |
 
 Defaults for `add`: `feature`, `other`, `P3`, `0.075`, `auto`. Areas are one shared list, not per
@@ -61,6 +62,41 @@ Status changes: `start` (open to in-progress), `done`, `drop`, `duplicate --of <
 in-progress), `reopen` (from anything but open; clears `duplicateOf`). `done`, `drop`, and
 `duplicate` are refused while an unfinished job is working on the ticket. `start` is refused while
 the ticket has an unfinished dependency or is a question, as creating a job for it is.
+
+## Seed
+
+A ticket can carry a person's code. `orch ticket adopt "<title>" [classification flags] --body-file <file|->`
+(behind the `/adopt` skill) hands the changes in the cwd's checkout to orch (decision
+[2026-12-08-adopt-seeds-a-ticket](decisions/2026-12-08-adopt-seeds-a-ticket.md)):
+
+- Without `--yes` it prints the files it would commit (`git status --porcelain`, untracked files
+  included, ignored ones not), the commits already ahead of the base, and the seed branch name,
+  and changes nothing.
+- With `--yes` it creates `orch/seed/<YYYYMMDD-HHMMSS>-<slug>` (UTC) at HEAD, commits everything
+  not ignored (no commit when the tree is clean and only commits ahead of the base exist), pushes
+  the branch to origin, files the ticket, and switches back to the branch the person was on. The
+  ticket records `seedBranch` and `seedSha`; nothing else writes them and no command edits them.
+- It refuses (exit 1, nothing changed) outside a checkout with an `origin`, on a detached HEAD,
+  during a merge, rebase, or cherry-pick, and when there is nothing to seed. The base is the one
+  a job for the repository gets: the primary checkout's branch, `origin/<base>` when it exists.
+- If the commit, the push, or the filing fails, the checkout stays on the seed branch with the
+  work, no ticket is filed, and the message names the commands that retry or undo it. It never forces,
+  resets, or switches back over unpushed work.
+
+A job created for a seeded ticket starts its branch at `seedSha`: `createWorktree` fetches
+`origin <seedBranch>`, checks the commit is on it, and records `from: { ref: origin/<seedBranch>, sha }`
+on `worktree.created`. A seed that cannot be fetched, or that does not contain the commit, fails
+worktree creation; the job never starts from the base instead. A re-land of a seeded ticket keeps
+the re-land rule: it starts at the superseded job's branch, which already descends from the seed.
+No stage is skipped: the plan tells spec to write from the ticket body, not the diff, and build
+to treat the seed as a draft (merge the base, complete, test, verify); everything after reviews
+it as new code. A fast job (`orch do <id> --fast`) does the same in its one build stage, and its
+refusal of policy, CI, test-configuration, and dependency changes covers the seed's files too.
+
+When a recorded merge completes the ticket, orch deletes the seed branch on origin
+(`git push origin --delete`), once; a failure is recorded on the job as a `seed.kept` event and
+never fails the merge. A ticket closed any other way (`done`, `drop`, `duplicate`, a disposition)
+keeps its branch.
 
 ## Origin
 
@@ -558,6 +594,7 @@ revision.
 ```sh
 orch ticket add "Fix verification race" --priority P1 --area core --body-file ticket.md
 orch ticket add "Flaky verify test" --from-job job-1a2b3c4d --role builder  # an agent's ticket
+orch ticket adopt "Finish the CSV export" --body-file ticket.md          # dry run; --yes seeds and files it
 orch ticket list --repo . --status open        # also: order, ready, blocked, next
 orch ticket show 85 --json
 orch ticket edit 85 --effort 2 --body-file -    # Markdown body from stdin
@@ -606,8 +643,12 @@ intentional: this is one person's machine.
 
 ## Skills
 
-`orch install` links `log-todo` into `~/.claude/skills` next to `factory`, so `/log-todo` works
-in every repository; in this checkout it is also a project skill.
+`orch install` links `log-todo` and `adopt` into `~/.claude/skills` next to `factory`, so
+`/log-todo` and `/adopt` work in every repository; in this checkout they are also project skills.
+
+`.claude/skills/adopt` hands the checkout's changes to orch as a seeded ticket ([Seed](#seed)):
+it writes the body, classifies like `log-todo`, runs `orch ticket adopt` without `--yes`, shows
+the file list, flags anything that looks like a secret, and asks before rerunning with `--yes`.
 
 `.claude/skills/log-todo` files and maintains tickets through `orch ticket --json`: it decides the
 split and the classification, and acts on `orch ticket add`'s duplicate answer; `orch` allocates ids and enforces every rule.

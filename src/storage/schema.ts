@@ -70,6 +70,12 @@ export const tickets = sqliteTable(
     originTicket: integer(),
     originCommit: text(),
     originRole: text(),
+    /**
+     * The seed a person handed over with `orch ticket adopt`: a branch on origin and the commit a
+     * job's branch starts at. Both set together at creation by that command only, never edited.
+     */
+    seedBranch: text(),
+    seedSha: text(),
     revision: integer().notNull().default(1),
     createdAt: text().notNull(),
     updatedAt: text().notNull(),
