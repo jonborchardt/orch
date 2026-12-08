@@ -75,7 +75,7 @@ import {
   ticketsFiledBy,
 } from '../storage/tickets.ts';
 import { baseRef, commonGitDirWithin, refExists, remoteExists, statusLines } from '../git/repo.ts';
-import { git, tryGit } from '../git/run.ts';
+import { git, sentencePart, tryGit } from '../git/run.ts';
 import {
   commitAll,
   commitsAhead,
@@ -1056,9 +1056,7 @@ export function adoptTicket(
         'To give up instead, run only the undo.',
     );
   };
-  /** An error's text on one line without a final period, to sit inside a sentence. */
-  const why = (err: unknown): string =>
-    (err as Error).message.trim().replace(/\s+/g, ' ').replace(/\.$/, '');
+  const why = (err: unknown): string => sentencePart((err as Error).message);
   let sha: string;
   try {
     sha = committed ? commitAll(root, `Seed: ${title.trim()}`) : git(root, 'rev-parse', 'HEAD');

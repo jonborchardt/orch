@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { spawnTool } from '../core/exec.ts';
-import { git, tryGit } from './run.ts';
+import { git, sentencePart, tryGit } from './run.ts';
 
 /** The branch HEAD is on; undefined when HEAD is detached. */
 export function currentBranch(cwd: string): string | undefined {
@@ -60,8 +60,7 @@ function pushOrigin(cwd: string, ...args: string[]): string | null {
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   });
   if (r.status === 0) return null;
-  const said = (r.stderr || r.stdout).trim().replace(/\s+/g, ' ').replace(/\.$/, '');
-  return said || `git push exited ${String(r.status)}`;
+  return sentencePart(r.stderr || r.stdout) || `git push exited ${String(r.status)}`;
 }
 
 /** `git push -u origin <branch>`. Null on success, else Git's error. */

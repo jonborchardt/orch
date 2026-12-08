@@ -83,17 +83,22 @@ function conflicting(): string {
   return sha;
 }
 
-function refused(dir: string, why: RegExp, yes = true): void {
-  const inRepo = dir === clone;
-  const before = inRepo ? snapshot(dir) : null;
+/** What `--yes` in the clone threw: a ValidationError's message, or the test fails. */
+function adoptError(dir = clone): string {
   let err: unknown;
   try {
-    adopt(dir, yes);
+    adopt(dir, true);
   } catch (e) {
     err = e;
   }
   expect(err).toBeInstanceOf(ValidationError);
-  expect((err as Error).message).toMatch(why);
+  return (err as Error).message;
+}
+
+function refused(dir: string, why: RegExp): void {
+  const inRepo = dir === clone;
+  const before = inRepo ? snapshot(dir) : null;
+  expect(adoptError(dir)).toMatch(why);
   if (inRepo) expect(snapshot(dir)).toEqual(before);
   expect(listTickets(store).total).toBe(0);
 }
@@ -219,14 +224,7 @@ describe('orch ticket adopt', () => {
     dirty();
     const ahead = gitIn(clone, 'rev-parse', 'HEAD');
     rmSync(bare, { recursive: true, force: true });
-    let err: unknown;
-    try {
-      adopt(clone, true);
-    } catch (e) {
-      err = e;
-    }
-    expect(err).toBeInstanceOf(ValidationError);
-    const said = (err as Error).message;
+    const said = adoptError();
     expect(said).toContain(`Could not push ${SEED} to origin`);
     expect(said).toContain('No ticket was filed');
     // Git's own words sit inside the sentence: one line, no doubled period.
@@ -265,15 +263,8 @@ describe('orch ticket adopt', () => {
         "CREATE TRIGGER crash BEFORE INSERT ON tickets BEGIN SELECT RAISE(ABORT, 'crash'); END",
       ),
     );
-    let err: unknown;
-    try {
-      adopt(clone, true);
-    } catch (e) {
-      err = e;
-    }
+    const said = adoptError();
     store.db.run(sql.raw('DROP TRIGGER crash'));
-    expect(err).toBeInstanceOf(ValidationError);
-    const said = (err as Error).message;
     expect(said).toContain(`${SEED} was pushed, but the ticket could not be filed: `);
     expect(said).not.toMatch(/[\r\n]|\.\./);
     expect(said).toContain(
@@ -308,14 +299,7 @@ describe('orch ticket adopt', () => {
     writeFileSync(join(hooks, 'pre-commit'), '#!/bin/sh\necho "hook says no." >&2\nexit 1\n', {
       mode: 0o755,
     });
-    let err: unknown;
-    try {
-      adopt(clone, true);
-    } catch (e) {
-      err = e;
-    }
-    expect(err).toBeInstanceOf(ValidationError);
-    const said = (err as Error).message;
+    const said = adoptError();
     expect(said).toContain(`Could not commit on ${SEED}: `);
     expect(said).not.toMatch(/[\r\n]|\.\./);
     expect(said).toContain(
