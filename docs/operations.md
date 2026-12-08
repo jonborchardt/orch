@@ -571,7 +571,9 @@ types:
 
 Stop codes `src/ops/run.ts` can write:
 
-- the controller's own: `no-progress` (two Claude sessions in a row without moving the job),
+- the controller's own: `no-progress` (two Claude sessions in a row without moving the job; the
+  reason ends with the job branch's commits ahead of its base, such as
+  `1 commit ahead of origin/main`, or says they could not be read: work to resume, or nothing),
   `claude-failed` (Claude could not be started), `usage-limit` (the session ended on a Claude
   usage or rate limit past the controller's wait; next step `orch resume`), `api-unreachable` (the
   Claude API stayed unreachable or overloaded past the wait; next step `orch resume`),
