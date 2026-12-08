@@ -625,6 +625,16 @@ The controller reads CI with the same rules as `orch gh ci` ([workflow.md](workf
 - `ci-pending` means the controller read GitHub 60 times without a verdict; `github-unreadable`
   means five reads in a row failed. Neither changed the job: `orch do <ticket>` reads again.
 
+Saved logs are scrubbed. Before orch writes a check log (`verification/<run>/<check>.log`, the
+regression and `orch init --check --run` logs), a saved Actions log (`ci/<sha7>/<name>.log`), or
+a Claude child's `stderrTail` and result into a `runner.session` event, it replaces
+credential-shaped text with `[REDACTED]` (`scrub` in `src/core/scrub.ts`): PEM private keys,
+common provider token formats (AWS, GitHub, `sk-`, Slack, Google, Stripe, JWTs), the value after
+`Bearer`/`Basic`/`Token`, and the value of a credential-named `name=value` or `"name": "value"`
+pair. The dashboard serves these files, so it shows the scrubbed form. The scrub is best effort: a
+secret in a format it does not know is kept. It labels nothing and blocks nothing; no gate reads
+it. Artifacts and acceptance evidence are stored unchanged.
+
 ### Diagnosing merge failures
 
 `orch job merge <id> --json` prints `outcome`, `code`, `reason`, `prHead`, `verifiedHead`,
@@ -940,3 +950,8 @@ require it), no replies read. A mail is sent at most once: a failed send is reco
 a `mail.failed` event, warned about on stderr, and never retried, and it never fails or undoes the
 command. Unset, nothing is sent and nothing changes. Internals:
 [workflow.md](workflow.md#status-mail).
+
+Every mail's subject and body go through the same best-effort scrub as the saved logs (see
+[Diagnosing CI failures](#diagnosing-ci-failures)) just before sending, so an acceptance excerpt
+or event reason that holds a credential leaves the machine as `[REDACTED]`. It labels nothing and
+blocks nothing: a mail is never held back for what it contained.
