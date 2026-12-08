@@ -201,8 +201,8 @@ export function excerpt(text: string): string[] {
     .split('\n')
     .map((l) => l.split('\t').map(stripControl).join('\t'));
   const whole = all.join('\n');
+  if (all.length <= EXCERPT_LINES && whole.length <= EXCERPT_CHARS) return all;
   const shown = all.slice(0, EXCERPT_LINES).join('\n').slice(0, EXCERPT_CHARS);
-  if (shown.length === whole.length) return all;
   const left = whole.length - shown.length;
   return [
     ...shown.split('\n'),

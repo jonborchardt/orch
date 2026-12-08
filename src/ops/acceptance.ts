@@ -159,8 +159,8 @@ export function acceptanceMailLines(store: Store, view: AcceptanceView): string[
     if (item.state === 'accepted') return [];
     const out = [`  ${lines[i] ?? item.id}`];
     if (item.state === 'missing') return out;
+    const doc = item.kind === 'document';
     for (const f of item.files) {
-      const doc = item.kind === 'document';
       if (!doc && f.show !== 'markdown' && f.show !== 'text') continue;
       let bytes: Buffer;
       try {
