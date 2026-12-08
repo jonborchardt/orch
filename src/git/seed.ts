@@ -45,22 +45,27 @@ export function commitAll(cwd: string, message: string): string {
   return git(cwd, 'rev-parse', 'HEAD');
 }
 
+/** Switch to the existing `branch`; Git refuses when that would overwrite a local change. */
 export function switchTo(cwd: string, branch: string): void {
   git(cwd, 'switch', '-q', branch);
 }
 
-/** `git push <args>` to origin, bounded and never prompting. Null on success, else Git's error. */
+/**
+ * `git push <args>` to origin, bounded and never prompting. Null on success, else Git's error on
+ * one line without a final period, so a caller can put it inside a sentence.
+ */
 function pushOrigin(cwd: string, ...args: string[]): string | null {
   const r = spawnTool('git', ['push', '--quiet', ...args], {
     cwd,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   });
   if (r.status === 0) return null;
-  return (r.stderr || r.stdout).trim() || `git push exited ${String(r.status)}`;
+  const said = (r.stderr || r.stdout).trim().replace(/\s+/g, ' ').replace(/\.$/, '');
+  return said || `git push exited ${String(r.status)}`;
 }
 
 /** `git push -u origin <branch>`. Null on success, else Git's error. */
-export function pushBranch(cwd: string, branch: string): string | null {
+export function pushSeedBranch(cwd: string, branch: string): string | null {
   return pushOrigin(cwd, '-u', 'origin', branch);
 }
 

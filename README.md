@@ -316,7 +316,8 @@ Details and an example: [docs/workflow.md](docs/workflow.md#claude-code-configur
 ```sh
 # tickets
 orch ticket add "Fix verification race" --priority P1 --area core   # for the cwd's repository
-orch ticket adopt "Finish CSV export" --body-file t.md --yes   # or /adopt: your checkout's changes become a ticket's seed branch
+orch ticket adopt "Finish CSV export" --body-file t.md   # or /adopt: lists the files it would commit and push, changes nothing
+orch ticket adopt "Finish CSV export" --body-file t.md --yes   # after reading that list: your checkout's changes become a ticket's seed branch
 orch ticket dep add 85 62             # 0085 waits until 0062 is done
 orch ticket ready                     # what can be worked on now, in order, every repository
 orch ticket blocked                   # what cannot, and why

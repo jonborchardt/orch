@@ -143,7 +143,8 @@ export function remoteExists(repoRoot: string, name = 'origin'): boolean {
 
 /**
  * `git fetch origin <branch>` in `cwd`, bounded so a hung remote or a credential prompt cannot
- * stall the caller. Null on success, else the first stderr line (or the timeout).
+ * stall the caller. Null on success, else the first stderr line (or the timeout). `branch` is a
+ * job's base, or a seeded ticket's seed branch (`startPoint` in src/ops/worktree.ts).
  */
 export function fetchBase(cwd: string, branch: string, timeoutMs = 15_000): string | null {
   const r = spawnTool('git', ['fetch', '--quiet', 'origin', branch], {

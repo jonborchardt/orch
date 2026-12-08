@@ -699,11 +699,16 @@ export function TicketDetail({
             </span>
           )}
           {t.seedBranch !== null && (
-            <span data-testid="ticket-seed">
+            <Box
+              component="span"
+              data-testid="ticket-seed"
+              title={t.seedSha ?? undefined}
+              sx={{ overflowWrap: 'anywhere' }}
+            >
               {' · seed '}
               {t.seedBranch}
               {t.seedSha !== null && ` at ${t.seedSha.slice(0, 7)}`}
-            </span>
+            </Box>
           )}
         </Typography>
       </Box>

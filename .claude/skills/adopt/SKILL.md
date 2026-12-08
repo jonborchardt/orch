@@ -65,8 +65,10 @@ takes `--json`; read that, never the text. Run it from inside the checkout that 
    Flag every path that looks like a secret or does not belong in a commit: `.env` and `.env.*`, private
    keys (`*.pem`, `*.key`, `id_rsa`, `*.p12`, `*.pfx`), `credentials*`, `secrets*`, `*.keystore`, token or
    password files, large binaries or build output. A pushed secret cannot be taken back. Ask: "Commit and
-   push these N files as the seed of this ticket?" If the user wants a file left out, they remove it or
-   add it to `.gitignore` first; then run the dry run again. Never continue without a yes.
+   push these N files as the seed of this ticket?" When `files` is empty (only `commitsAhead` is above
+   zero), ask instead: "Push the N commits ahead of the base as the seed of this ticket?" If the user
+   wants a file left out, they remove it or add it to `.gitignore` first; then run the dry run again.
+   Never continue without a yes.
 
 5. **Adopt.** Run the same command with `--yes` added. The answer is the filed ticket: its `key`,
    `seedBranch` and `seedSha`. When `likelyDuplicates` is non-empty, say which tickets it may duplicate.

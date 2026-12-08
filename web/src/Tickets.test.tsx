@@ -1041,6 +1041,12 @@ describe('ticket detail', () => {
     expect(screen.getByTestId('ticket-seed').textContent).toBe(
       ' · seed orch/seed/20261208-101500-fix-it at 0123456',
     );
+    // The full commit is one hover away, and a long branch name wraps instead of overflowing.
+    expect(screen.getByTestId('ticket-seed')).toHaveAttribute(
+      'title',
+      '0123456789abcdef0123456789abcdef01234567',
+    );
+    expect(getComputedStyle(screen.getByTestId('ticket-seed')).overflowWrap).toBe('anywhere');
     view.unmount();
 
     Object.assign(one, { seedBranch: null, seedSha: null });

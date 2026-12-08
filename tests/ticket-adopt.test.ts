@@ -1,11 +1,13 @@
 /**
  * Ticket 0410, `orch ticket adopt` (decision 2026-12-08-adopt-seeds-a-ticket): the refusals, the
- * dry run, the seed branch on origin, the restored checkout, and a failed push. Real temporary
+ * dry run, the seed branch on origin, the restored checkout, and a failed commit, push, and filing
+ * with the undo each names. Real temporary
  * repositories with a local bare origin; nothing reaches the network.
  */
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ValidationError } from '../src/core/errors.ts';
@@ -227,14 +229,16 @@ describe('orch ticket adopt', () => {
     const said = (err as Error).message;
     expect(said).toContain(`Could not push ${SEED} to origin`);
     expect(said).toContain('No ticket was filed');
-    // The retry never names a step that fails once the undo has run (the seed branch is gone).
+    // Git's own words sit inside the sentence: one line, no doubled period.
+    expect(said).not.toMatch(/[\r\n]|\.\./);
+    // The undo is printed once, before the sentences that refer to it.
     expect(said).toContain(
-      `To retry: fix the cause (git push --dry-run origin ${SEED}, run here, shows whether the push would work now), run the undo below, then run orch ticket adopt again`,
+      `Undo: git reset --soft HEAD~1, then git switch main, then git branch -d ${SEED}. ` +
+        // The retry never names a step that fails once the undo has run (the seed branch is gone).
+        `To retry: fix the cause (git push --dry-run origin ${SEED}, run here, shows whether the push would work now), run that undo, then run orch ticket adopt again; it makes a new seed branch. ` +
+        'To give up instead, run only the undo.',
     );
     expect(said).not.toContain('git push -u');
-    expect(said).toContain(
-      `To give up instead, run only the undo: git reset --soft HEAD~1, then git switch main, then git branch -d ${SEED}.`,
-    );
     expect(listTickets(store).total).toBe(0);
     // Never switched back over unpushed work: the commit and the person are on the seed branch.
     expect(gitIn(clone, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(SEED);
@@ -245,6 +249,83 @@ describe('orch ticket adopt', () => {
     ]);
     // The undo it names gives the work back on the original branch.
     gitIn(clone, 'reset', '-q', '--soft', 'HEAD~1');
+    gitIn(clone, 'switch', '-q', 'main');
+    gitIn(clone, 'branch', '-q', '-d', SEED);
+    expect(gitIn(clone, 'status', '--porcelain').split('\n').sort()).toEqual([
+      'A  new.txt',
+      'M  app.txt',
+    ]);
+  });
+
+  it('a failed filing after the push says to delete the seed on origin first, and that undo works', () => {
+    dirty();
+    const ahead = gitIn(clone, 'rev-parse', 'HEAD');
+    store.db.run(
+      sql.raw(
+        "CREATE TRIGGER crash BEFORE INSERT ON tickets BEGIN SELECT RAISE(ABORT, 'crash'); END",
+      ),
+    );
+    let err: unknown;
+    try {
+      adopt(clone, true);
+    } catch (e) {
+      err = e;
+    }
+    store.db.run(sql.raw('DROP TRIGGER crash'));
+    expect(err).toBeInstanceOf(ValidationError);
+    const said = (err as Error).message;
+    expect(said).toContain(`${SEED} was pushed, but the ticket could not be filed: `);
+    expect(said).not.toMatch(/[\r\n]|\.\./);
+    expect(said).toContain(
+      `No ticket was filed. You are on ${SEED} with your changes; nothing was lost. ` +
+        `Undo: git push origin --delete ${SEED}, then git reset --soft HEAD~1, then git switch main, then git branch -d ${SEED}. ` +
+        'To retry: fix the cause, run that undo, then run orch ticket adopt again',
+    );
+    expect(listTickets(store).total).toBe(0);
+    expect(gitIn(clone, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(SEED);
+    expect(gitIn(bare, 'rev-parse', `refs/heads/${SEED}~1`)).toBe(ahead);
+    // The undo it names, in order: origin loses the seed and the work is back on the branch.
+    gitIn(clone, 'push', '-q', 'origin', '--delete', SEED);
+    gitIn(clone, 'reset', '-q', '--soft', 'HEAD~1');
+    gitIn(clone, 'switch', '-q', 'main');
+    gitIn(clone, 'branch', '-q', '-d', SEED);
+    expect(gitIn(bare, 'for-each-ref', 'refs/heads/orch')).toBe('');
+    expect(gitIn(clone, 'rev-parse', 'HEAD')).toBe(ahead);
+    expect(gitIn(clone, 'status', '--porcelain').split('\n').sort()).toEqual([
+      'A  new.txt',
+      'M  app.txt',
+    ]);
+    // And the retry it names works: adopt again files the ticket.
+    expect(adopt(clone, true)).toMatchObject({ seedBranch: SEED });
+  });
+
+  it('a failed commit says no commit was made, and its undo has no reset and no remote delete', () => {
+    dirty();
+    const ahead = gitIn(clone, 'rev-parse', 'HEAD');
+    // The person's own hook refuses the commit.
+    const hooks = join(clone, '.git', 'hooks');
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(join(hooks, 'pre-commit'), '#!/bin/sh\necho "hook says no." >&2\nexit 1\n', {
+      mode: 0o755,
+    });
+    let err: unknown;
+    try {
+      adopt(clone, true);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ValidationError);
+    const said = (err as Error).message;
+    expect(said).toContain(`Could not commit on ${SEED}: `);
+    expect(said).not.toMatch(/[\r\n]|\.\./);
+    expect(said).toContain(
+      `Nothing was pushed. No ticket was filed. You are on ${SEED} with your changes (no commit was made); nothing was lost. ` +
+        `Undo: git switch main, then git branch -d ${SEED}. ` +
+        'To retry: fix the cause, run that undo, then run orch ticket adopt again',
+    );
+    expect(listTickets(store).total).toBe(0);
+    expect(gitIn(bare, 'for-each-ref', 'refs/heads/orch')).toBe('');
+    expect(gitIn(clone, 'rev-parse', 'HEAD')).toBe(ahead);
     gitIn(clone, 'switch', '-q', 'main');
     gitIn(clone, 'branch', '-q', '-d', SEED);
     expect(gitIn(clone, 'status', '--porcelain').split('\n').sort()).toEqual([

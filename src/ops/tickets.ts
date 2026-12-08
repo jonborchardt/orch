@@ -81,7 +81,7 @@ import {
   commitsAhead,
   currentBranch,
   operationInProgress,
-  pushBranch,
+  pushSeedBranch,
   switchTo,
   switchToNew,
 } from '../git/seed.ts';
@@ -1050,21 +1050,25 @@ export function adoptTicket(
     return new ValidationError(
       `${what} No ticket was filed. You are on ${seedBranch} with your changes` +
         `${made.commit ? '' : ' (no commit was made)'}; nothing was lost. ` +
+        `Undo: ${undo}. ` +
         `To retry: fix the cause${check}, ` +
-        'run the undo below, then run orch ticket adopt again; it makes a new seed branch. ' +
-        `To give up instead, run only the undo: ${undo}.`,
+        'run that undo, then run orch ticket adopt again; it makes a new seed branch. ' +
+        'To give up instead, run only the undo.',
     );
   };
+  /** An error's text on one line without a final period, to sit inside a sentence. */
+  const why = (err: unknown): string =>
+    (err as Error).message.trim().replace(/\s+/g, ' ').replace(/\.$/, '');
   let sha: string;
   try {
     sha = committed ? commitAll(root, `Seed: ${title.trim()}`) : git(root, 'rev-parse', 'HEAD');
   } catch (err) {
-    throw stuck(
-      `Could not commit on ${seedBranch}: ${(err as Error).message}. Nothing was pushed.`,
-      { commit: false, pushed: false },
-    );
+    throw stuck(`Could not commit on ${seedBranch}: ${why(err)}. Nothing was pushed.`, {
+      commit: false,
+      pushed: false,
+    });
   }
-  const pushError = pushBranch(root, seedBranch);
+  const pushError = pushSeedBranch(root, seedBranch);
   if (pushError !== null) {
     throw stuck(
       `Could not push ${seedBranch} to origin: ${pushError}.`,
@@ -1082,10 +1086,10 @@ export function adoptTicket(
       { branch: seedBranch, sha },
     );
   } catch (err) {
-    throw stuck(
-      `${seedBranch} was pushed, but the ticket could not be filed: ${(err as Error).message}.`,
-      { commit: committed, pushed: true },
-    );
+    throw stuck(`${seedBranch} was pushed, but the ticket could not be filed: ${why(err)}.`, {
+      commit: committed,
+      pushed: true,
+    });
   }
   // The push succeeded, so the changes are on origin: now it is safe to leave the seed branch.
   switchTo(root, branch);
