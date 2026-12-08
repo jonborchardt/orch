@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  countMatchingLines,
   type Flake,
   flakeLabel,
   flakeReason,
@@ -297,5 +298,15 @@ describe('shareFlakes and flakeLabel', () => {
     expect(flakeLabel(out.get('job-c') ?? flag({ sharedWith: ['x'] }))).toBe(
       'likely flaky test: r',
     );
+  });
+});
+
+describe('countMatchingLines', () => {
+  it('counts lines matching the pattern after cleaning CRLF and escape sequences', () => {
+    const log = 'SKIP a\r\n\u001b[33mSKIP b\u001b[0m\nok SKIP c\n\nSKIP';
+    expect(countMatchingLines(log, '^SKIP ')).toBe(2);
+    expect(countMatchingLines(log, 'SKIP')).toBe(4);
+    expect(countMatchingLines(log, '^skip')).toBe(0);
+    expect(countMatchingLines('', '^$')).toBe(1);
   });
 });
