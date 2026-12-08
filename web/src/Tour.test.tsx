@@ -744,6 +744,24 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     // No cell guesses: the one column kept is stated for every model, so nothing is a dash.
     expect(section.textContent).not.toMatch(/—|not covered/);
     for (const cut of DIMENSIONS_CUT) expect(tourDoc).toContain(cut);
+    // In that table, only the two specification-framework cells docs/landscape.md has no
+    // statement for still read "not covered" (ticket 0401 AC4, AC7); the worktree row's cells
+    // name the one product they were read from.
+    const detail = tourDoc.slice(tourDoc.indexOf('### Operating models: three more dimensions'));
+    const cut = models.map((m) =>
+      (detail.split('\n').find((l) => l.startsWith(`| ${m[0] ?? '-'} `)) ?? '')
+        .split('|')
+        .slice(3, 6)
+        .map((c) => c.trim()),
+    );
+    // Every model has its row, so a missing one cannot pass as a zero count.
+    expect(cut.map((r) => r.length)).toEqual(models.map(() => 3));
+    expect(cut.map((r) => r.filter((c) => c === 'not covered').length)).toEqual([
+      0, 0, 0, 0, 0, 2, 0, 0, 0,
+    ]);
+    expect(cut[2]?.slice(1).every((c) => c.startsWith('AO: '))).toBe(true);
+    expect(tourDoc).toContain('Operating-model cells, 2026-12-07');
+    expect(tourDoc).not.toContain('not re-read');
     // The conclusion is the headline, said once: no paragraph under the table restates it
     // (ticket 0396 AC2).
     const text = section.textContent;
