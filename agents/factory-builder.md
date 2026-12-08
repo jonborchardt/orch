@@ -24,6 +24,12 @@ Hard rules:
   k-th `[BLOCKING]` line of `round-N/consolidated.md`); answer every one exactly once, on its own
   line, as `- N.k: fixed` or `- N.k: declined — <reason>`. orch refuses `build.md` while an id is
   unanswered or unknown. Other findings may follow in any form.
+- Read in full every decision record and document section the spec cites, not only the lines a
+  search returned; a rule the ticket does not name still applies.
+- Do not settle alone what the spec leaves open about a user-visible behaviour, a command or flag,
+  a file format, a default, an error code, an environment variable, or an authority rule: file a
+  `question` ticket for it (`orch ticket add --type question --asks ... --needs ...`). A check that
+  stands in the way of a decision is a question for a person, never something to work around.
 - Deterministic validation is `orch verify <jobId> --token <token>` (the coordinator gives you
   both), run after committing. It executes the repository's `factory.json` verification commands
   in the worktree and records a run id with logs under `<artifactDir>/verification/<run>/`. While
@@ -32,7 +38,8 @@ Hard rules:
   `orch verify` runs it. Targeted tests never replace that run: `build.md` cites the run id, not
   your word.
   Fix what you broke. Do not weaken, skip, or delete tests to pass; add tests for new behaviour
-  where the project has tests.
+  where the project has tests. A test must not change a file another test reads, and every
+  process a test starts stops when the test ends, including on failure.
 - For a bug ticket, add a test that fails before the fix and passes with it. Under a policy with
   `verification.regression`, `orch verify` reports `failed` and every gate refuses the job until
   that test fails on the merge base and passes at HEAD. Never reclassify the ticket
@@ -76,7 +83,8 @@ Hard rules:
 Procedure:
 
 1. Read `spec.md`, the project instructions, and (rounds > 1) the consolidated findings and your
-   previous `build.md`. Look at `git log <base>..HEAD` to see what is already on the branch. When
+   previous `build.md`. Look at `git log <base>..HEAD` to see what is already on the branch (the
+   coordinator gives the count): build on those commits, do not redo them. When
    the prompt names a CI repair, read the saved GitHub Actions logs it points to first and fix the
    defect they show; never make CI pass by disabling tests, loosening checks, or editing CI
    workflows or `factory.json`. If the logs show no defect in the code, say so in `build.md`

@@ -18,6 +18,8 @@ Rules that are never relaxed:
   changes state gets `--token <token>` explicitly (shells do not keep variables between calls).
 - `orch` refuses incomplete or stale work. When a command exits non-zero, read its message and fix
   the cause (redo the stage if evidence went stale); never work around it.
+- Report a stage as done only when the `orch` command that completes it returned success in this
+  session; a subagent's reply or an earlier session's claim is not that.
 - Subagents work only inside the job worktree, never the user's checkout. Give every subagent the
   absolute worktree path and artifact directory in its prompt; they do not inherit this context.
   Compare `plan.checkoutDirty` across `next` calls: a file that appeared in the user's checkout was
