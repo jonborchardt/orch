@@ -748,8 +748,8 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     // statement for still read "not covered" (ticket 0401 AC4, AC7); the worktree row's cells
     // name the one product they were read from.
     const detail = tourDoc.slice(tourDoc.indexOf('### Operating models: three more dimensions'));
-    const cut = models.map(([model]) =>
-      (detail.split('\n').find((l) => l.startsWith(`| ${model} `)) ?? '')
+    const cut = models.map((m) =>
+      (detail.split('\n').find((l) => l.startsWith(`| ${m[0] ?? '-'} `)) ?? '')
         .split('|')
         .slice(3, 6)
         .map((c) => c.trim()),
