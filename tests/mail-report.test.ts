@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  documentText,
   EMOJI,
+  EXCERPT_CHARS,
+  EXCERPT_LINES,
   eventEmoji,
+  excerpt,
   outcomeEmoji,
   REPORTED_EVENTS,
   reportBody,
@@ -266,5 +270,38 @@ describe('reportBody needed block', () => {
 describe('reportSubject', () => {
   it('carries no emoji', () => {
     expect(reportSubject(job('build', 'failed'))).toBe('job-1: Mail me');
+  });
+});
+
+describe('acceptance evidence in the mail', () => {
+  it('excerpt keeps a file within the bound whole, with no cut line', () => {
+    expect(excerpt('one\ntwo\n')).toEqual(['one', 'two']);
+    const forty = Array.from({ length: EXCERPT_LINES }, (_, i) => `l${String(i)}`).join('\n');
+    expect(excerpt(forty)).toHaveLength(EXCERPT_LINES);
+  });
+
+  it('excerpt cuts at the line bound and says how much was left out', () => {
+    const lines = Array.from({ length: EXCERPT_LINES + 5 }, (_, i) => `l${String(i)}`);
+    const out = excerpt(lines.join('\n'));
+    expect(out.slice(0, -1)).toEqual(lines.slice(0, EXCERPT_LINES));
+    expect(out.at(-1)).toMatch(/^\[cut: \d+ of \d+ characters left out; .*acceptance panel\]$/);
+  });
+
+  it('excerpt cuts at the character bound', () => {
+    const out = excerpt('x'.repeat(EXCERPT_CHARS + 10));
+    expect(out).toEqual([
+      'x'.repeat(EXCERPT_CHARS),
+      `[cut: 10 of ${String(EXCERPT_CHARS + 10)} characters left out; the whole file is in the acceptance panel]`,
+    ]);
+  });
+
+  it('excerpt removes control characters but keeps tabs and line breaks', () => {
+    expect(excerpt('a\u0007b\tc\u0000d\r\ne')).toEqual(['a b\tc d', 'e']);
+  });
+
+  it('documentText accepts UTF-8 without NUL and refuses the rest', () => {
+    expect(documentText(Buffer.from('héllo', 'utf8'))).toBe('héllo');
+    expect(documentText(Buffer.from([0x41, 0xff]))).toBeNull();
+    expect(documentText(Buffer.from([0x41, 0x00, 0x42]))).toBeNull();
   });
 });

@@ -3,6 +3,7 @@
  * the event types worth a mail, and the subject and plain-text body for one batch of them.
  */
 import type { Event, Job } from '../storage/schema.ts';
+import { stripControl } from './flake.ts';
 import { type SpecChallengeState, STAGES, type Stage, type Status } from './workflow.ts';
 
 /** The only emojis a status mail uses: single codepoints, no variation selectors. */
@@ -170,4 +171,41 @@ export function reportBody(
     `Inspect: orch factory status ${job.id}`,
     '',
   ].join('\n');
+}
+
+/** The most of one acceptance evidence file a status mail shows (ticket 0399). */
+export const EXCERPT_LINES = 40;
+export const EXCERPT_CHARS = 2000;
+
+/**
+ * A document copy's text for the mail, or null when it is not text: its bytes must decode as
+ * UTF-8 without error and hold no NUL byte. The panel's extension table is not consulted.
+ */
+export function documentText(bytes: Uint8Array): string | null {
+  if (bytes.includes(0)) return null;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The evidence lines of one text file: control characters other than tab removed per line, at
+ * most `EXCERPT_LINES` lines and `EXCERPT_CHARS` characters, then one line when it was cut.
+ */
+export function excerpt(text: string): string[] {
+  const all = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/\n$/, '')
+    .split('\n')
+    .map((l) => l.split('\t').map(stripControl).join('\t'));
+  const whole = all.join('\n');
+  if (all.length <= EXCERPT_LINES && whole.length <= EXCERPT_CHARS) return all;
+  const shown = all.slice(0, EXCERPT_LINES).join('\n').slice(0, EXCERPT_CHARS);
+  const left = whole.length - shown.length;
+  return [
+    ...shown.split('\n'),
+    `[cut: ${String(left)} of ${String(whole.length)} characters left out; the whole file is in the acceptance panel]`,
+  ];
 }

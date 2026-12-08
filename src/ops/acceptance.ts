@@ -21,6 +21,7 @@ import {
   viewHead,
 } from '../core/acceptance.ts';
 import { NotFoundError, OwnershipError, ValidationError } from '../core/errors.ts';
+import { documentText, excerpt } from '../core/mail-report.ts';
 import { jobArtifactDir } from '../core/paths.ts';
 import { type ActionSource, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { baseRef, blobAt, fileDiff } from '../git/repo.ts';
@@ -143,6 +144,40 @@ export function acceptanceLines(view: AcceptanceView | null): string[] {
     const target = i.target === null ? '' : ` ${i.target}`;
     const proposed = i.source === 'agent' ? ' [proposed by the job]' : '';
     return `${i.id} ${i.state}: ${i.kind}${target}: ${i.instruction}${proposed}${who}`;
+  });
+}
+
+/**
+ * The status mail's lines under its `Acceptance:` line (ticket 0399): each unaccepted item's line,
+ * then, for an item produced for the head, its text evidence excerpted under each file name. A
+ * `document` copy is text when its bytes are (`documentText`); other kinds only show the files the
+ * panel shows as text. Bytes come only through `acceptanceBytes`; a file it refuses is one line.
+ */
+export function acceptanceMailLines(store: Store, view: AcceptanceView): string[] {
+  const lines = acceptanceLines(view);
+  return view.items.flatMap((item, i) => {
+    if (item.state === 'accepted') return [];
+    const out = [`  ${lines[i] ?? item.id}`];
+    if (item.state === 'missing') return out;
+    const doc = item.kind === 'document';
+    for (const f of item.files) {
+      if (!doc && f.show !== 'markdown' && f.show !== 'text') continue;
+      let bytes: Buffer;
+      try {
+        bytes = acceptanceBytes(store, view.jobId, f.path).bytes;
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        out.push(`      ${f.name}: could not be read (${why}); see the acceptance panel`);
+        continue;
+      }
+      const text = doc ? documentText(bytes) : bytes.toString('utf8');
+      if (text === null) {
+        out.push(`      ${f.name}: not text; see it in the acceptance panel`);
+        continue;
+      }
+      out.push(`      ${f.name}:`, ...excerpt(text).map((l) => `        ${l}`));
+    }
+    return out;
   });
 }
 
