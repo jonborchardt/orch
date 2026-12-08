@@ -12,6 +12,7 @@ import { parseEnv } from 'node:util';
 
 import { MailError, ValidationError } from '../core/errors.ts';
 import { runtimePaths } from '../core/paths.ts';
+import { scrub } from '../core/scrub.ts';
 
 export interface MailConfig {
   host: string;
@@ -223,7 +224,13 @@ export async function sendReport(cfg: MailConfig, report: MailReport): Promise<M
   const domain = /@([^<>\s@]+)$/.exec(from)?.[1] ?? 'localhost';
   const messageId = `<${randomUUID()}@${domain}>`;
   const subject = [cfg.subjectPrefix, report.subject].filter(Boolean).join(' ');
-  const data = buildMessage(cfg, subject, report, messageId);
+  // Every mail leaves the machine: scrub what a builder put in it (best effort, ticket 0038).
+  const data = buildMessage(
+    cfg,
+    scrub(subject),
+    { ...report, text: scrub(report.text) },
+    messageId,
+  );
 
   const where = `${cfg.host}:${String(cfg.port)}`;
   const socket = connect({

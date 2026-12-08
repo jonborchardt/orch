@@ -32,12 +32,17 @@ import {
 
 describe('ci stage: failing checks and the repair cycle', () => {
   it('saves the failing log, reworks to build, repairs on the same PR, and passes', () => {
+    const SECRET = 'ghp_' + 'Fake0'.repeat(8);
     const c = start(store, clone);
     toCi(store, c);
     const sha1 = head(c.wt);
     const failed = run('test', 'failure');
     shim.write({
-      logs: { [String(failed.id)]: 'npm test\n\nFAIL src/export.test.ts\n  expected 1 to be 2\n' },
+      // A secret the job printed is saved scrubbed (ticket 0038).
+      logs: {
+        [String(failed.id)]:
+          `npm test\nnpm_token=${SECRET}\nFAIL src/export.test.ts\n  expected 1 to be 2\n`,
+      },
     });
     checks(sha1, [run('lint', 'success'), failed]);
 
@@ -52,7 +57,10 @@ describe('ci stage: failing checks and the repair cycle', () => {
       },
     ]);
     const log = join(c.dir, 'ci', sha1.slice(0, 7), 'test.log');
-    expect(readFileSync(log, 'utf8')).toContain('expected 1 to be 2');
+    const saved = readFileSync(log, 'utf8');
+    expect(saved).toContain('expected 1 to be 2');
+    expect(saved).toContain('npm_token=[REDACTED]');
+    expect(saved).not.toContain(SECRET);
     expect(r.reason).toContain('CI failed for');
     expect(r.reason).toContain(`ci/${sha1.slice(0, 7)}/test.log`);
     expect(job(c)).toMatchObject({ stage: 'build', status: 'pending', ciRepairs: 1, ciHead: sha1 });

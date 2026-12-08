@@ -45,6 +45,7 @@ import {
   waitsFor,
 } from '../core/retake.ts';
 import { OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
+import { scrub } from '../core/scrub.ts';
 import { orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import {
   endsRun,
@@ -958,8 +959,10 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
       status: after.status,
       // What the child left behind, for when it failed: evidence, never decided on.
       sessionId,
-      stderrTail: exit.stderrTail ?? null,
-      result: exit.result ?? null,
+      stderrTail: exit.stderrTail == null ? null : scrub(exit.stderrTail),
+      result: exit.result
+        ? { ...exit.result, result: exit.result.result === null ? null : scrub(exit.result.result) }
+        : null,
       ...slot,
       ...pickOf(run.session.inFlight.find((e) => e.jobId === jobId)),
       ...idsOf(run),

@@ -151,6 +151,7 @@ describe('runner.session: one Claude child, from start to exit', () => {
   });
 
   it('keeps the stderr tail and result summary of a child that failed', async () => {
+    const FAKE = 'Fake0' + 'x'.repeat(35);
     const id = ticket('Crashed');
     const launch = (input: LaunchInput) => {
       input.onLine?.('Bash: npm test');
@@ -161,8 +162,14 @@ describe('runner.session: one Claude child, from start to exit', () => {
           code: 1,
           signal: null,
           error: null,
-          stderrTail: 'API Error: 529 overloaded\n',
-          result: { subtype: 'error_during_execution', isError: true, result: null, numTurns: 3 },
+          // A secret the child printed is stored scrubbed (ticket 0038).
+          stderrTail: `API Error: 529 overloaded\nAuthorization: Bearer ${FAKE}\n`,
+          result: {
+            subtype: 'error_during_execution',
+            isError: true,
+            result: `used ghp_${FAKE}`,
+            numTurns: 3,
+          },
         }),
         kill: () => undefined,
       };
@@ -183,8 +190,13 @@ describe('runner.session: one Claude child, from start to exit', () => {
     expect(sessions(jobId)[0]?.payload).toMatchObject({
       outcome: 'exited',
       exitCode: 1,
-      stderrTail: 'API Error: 529 overloaded\n',
-      result: { subtype: 'error_during_execution', isError: true, numTurns: 3 },
+      stderrTail: 'API Error: 529 overloaded\nAuthorization: Bearer [REDACTED]\n',
+      result: {
+        subtype: 'error_during_execution',
+        isError: true,
+        result: 'used [REDACTED]',
+        numTurns: 3,
+      },
     });
     await resumeSession(store, {}, { launch: launcher(done).launch, ...quick });
     expect(status(id)).toBe('done');
