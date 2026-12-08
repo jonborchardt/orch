@@ -26,6 +26,7 @@ import {
 import { ToolError, ValidationError } from '../core/errors.ts';
 import { ciOutcomeCause } from '../core/intervention.ts';
 import { jobArtifactDir } from '../core/paths.ts';
+import { scrub } from '../core/scrub.ts';
 import { authorityOf } from '../core/verification.ts';
 import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
 import { describeRepo } from '../git/repo.ts';
@@ -575,7 +576,7 @@ function collectDiagnostics(
       if (text !== null) {
         const file = `${c.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'check'}.log`;
         mkdirSync(abs, { recursive: true });
-        writeFileSync(join(abs, file), cap(text).text);
+        writeFileSync(join(abs, file), cap(scrub(text)).text);
         log = `${dir.split('\\').join('/')}/${file}`;
       }
     }
