@@ -10,7 +10,7 @@ const REDACTED = '[REDACTED]';
 
 /** A credential-looking name: api key, secret, password, passphrase, tokens, private key, credential. */
 const NAME =
-  '(?:api[_-]?key|secret|password|passphrase|(?:access|refresh|auth)[_-]?token|private[_-]?key|credential)[A-Za-z0-9_-]*';
+  /api[_-]?key|secret|password|passphrase|(?:access|refresh|auth)[_-]?token|private[_-]?key|credential/i;
 
 const WHOLE: readonly RegExp[] = [
   // PEM private key: the whole block, or from BEGIN to the end of the text when END is missing.
@@ -28,19 +28,32 @@ const WHOLE: readonly RegExp[] = [
 // The value after an auth scheme: 8+ token characters with at least one digit or symbol.
 const SCHEME =
   /\b(Bearer|Basic|Token)(\s+)(?=[A-Za-z0-9._~+/=-]*[0-9+/=_.-])[A-Za-z0-9._~+/=-]{8,}(?![A-Za-z0-9._~+/=-])/gi;
-// `name=value` (value up to whitespace, &, comma, semicolon, or a quote) and `"name": "value"`.
-// A prefix such as `MY_` or `--` stays outside the match, so it needs no pattern of its own.
-const ASSIGN = new RegExp(`(${NAME})=(?!\\[REDACTED\\])[^\\s&,;"']{6,}`, 'gi');
-const QUOTED = new RegExp(
-  `("[A-Za-z0-9_.-]*?${NAME}"\\s*:\\s*")(?!\\[REDACTED\\]")(?:[^"\\\\]|\\\\.){6,}(?=")`,
-  'gi',
-);
+// `name=value` (also `name = value`, `name="value"`, `name='value'`; a bare value runs up to
+// whitespace, &, comma, semicolon, or a quote) and `"name": "value"`. The name is a whole
+// identifier, taken once through a lookahead and back-reference (an atomic group), and the
+// credential word is tested in the replacer, so a long run of name characters cannot backtrack.
+const ASSIGN =
+  /(?<![A-Za-z0-9_-])(?=([A-Za-z0-9_-]+))\1([ \t]*=[ \t]*)(?:"([^"\n]*)"|'([^'\n]*)'|([^\s&,;"']+))/g;
+const QUOTED = /"([^"\n]*)"(\s*:\s*)"((?:[^"\\\n]|\\.)*)"/g;
+
+const isSecret = (name: string, value: string): boolean =>
+  NAME.test(name) && value.length >= 6 && value !== REDACTED;
 
 export function scrub(text: string): string {
   let out = text;
   for (const re of WHOLE) out = out.replace(re, REDACTED);
   return out
     .replace(SCHEME, (_m, word: string, space: string) => `${word}${space}${REDACTED}`)
-    .replace(ASSIGN, (_m, name: string) => `${name}=${REDACTED}`)
-    .replace(QUOTED, (_m, head: string) => `${head}${REDACTED}`);
+    .replace(
+      ASSIGN,
+      (m, name: string, eq: string, dq?: string, sq?: string, bare?: string): string => {
+        const value = dq ?? sq ?? bare ?? '';
+        if (!isSecret(name, value)) return m;
+        const quote = dq !== undefined ? '"' : sq !== undefined ? "'" : '';
+        return `${name}${eq}${quote}${REDACTED}${quote}`;
+      },
+    )
+    .replace(QUOTED, (m, name: string, sep: string, value: string) =>
+      isSecret(name, value) ? `"${name}"${sep}"${REDACTED}"` : m,
+    );
 }

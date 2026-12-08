@@ -57,6 +57,29 @@ describe('scrub', () => {
     expect(scrub(`"privateKey=${A(10)}"`)).toBe('"privateKey=[REDACTED]"');
   });
 
+  it('redacts a quoted name=value pair and keeps the quotes', () => {
+    expect(scrub(`API_KEY="${A(12)}"`)).toBe('API_KEY="[REDACTED]"');
+    expect(scrub(`export SECRET_KEY="${A(12)}" && run`)).toBe(
+      'export SECRET_KEY="[REDACTED]" && run',
+    );
+    expect(scrub(`PASSWORD='hunter2 hunter2'`)).toBe(`PASSWORD='[REDACTED]'`);
+  });
+
+  it('redacts an INI-style name = value pair and keeps the spacing', () => {
+    expect(scrub(`aws_secret_access_key = ${A(40)}\nregion = us-east-1`)).toBe(
+      'aws_secret_access_key = [REDACTED]\nregion = us-east-1',
+    );
+  });
+
+  it('stays linear on long runs of name characters', () => {
+    const run = 'secret'.repeat(50000);
+    for (const text of [run, `"${run}`, `${run}=`, `"${run}": `]) {
+      const start = performance.now();
+      expect(scrub(text)).toBe(text);
+      expect(performance.now() - start).toBeLessThan(500);
+    }
+  });
+
   it('redacts credential-named "name": "value" pairs and keeps the name and quotes', () => {
     expect(scrub(`{"client_secret": "${A(24)}", "id": 3}`)).toBe(
       '{"client_secret": "[REDACTED]", "id": 3}',

@@ -34,6 +34,7 @@ import {
   HISTORY_DAYS,
 } from '../core/flake-history.ts';
 import { canonicalPath, jobArtifactDir, verifyLockPath, verifyQueueDir } from '../core/paths.ts';
+import { scrub } from '../core/scrub.ts';
 import {
   buildReport,
   type ChangedPath,
@@ -43,7 +44,6 @@ import {
   scanDiff,
   type SensitiveReport,
 } from '../core/sensitive.ts';
-import { scrub } from '../core/scrub.ts';
 import { ticketKey } from '../core/tickets.ts';
 import {
   type Authority,
