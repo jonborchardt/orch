@@ -17,6 +17,8 @@ import {
   addTicket,
   addTicketArea,
   addTicketAsset,
+  type AddedTicket,
+  type AdoptPreview,
   adoptTicket,
   causeList,
   eventLine,
@@ -32,6 +34,7 @@ import {
 } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
 import { need, oneOf } from './args.ts';
+import { human } from './output.ts';
 
 export interface TicketOptions {
   title?: string;
@@ -112,7 +115,9 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               nothing changed) outside a checkout with an origin, on a detached
                               HEAD, during a merge, rebase, or cherry-pick, or with nothing to
                               seed. If the push fails it stays on the seed branch, files no
-                              ticket, and says how to undo. Never forces; --body works too
+                              ticket, and says how to undo. If only the switch back fails, the
+                              ticket is filed, the checkout stays on the seed branch, and the
+                              message names the git switch to run. Never forces; --body works too
   list [filters]              Every ticket, by id
   order [filters]             Proposed order of the open tickets: dependencies first, then
                               ranked tickets by rank (a dependency takes its dependents' rank),
@@ -394,6 +399,18 @@ export function runTicket(
     default:
       throw new UsageError(`Unknown ticket command: ${cmd}\n\n${TICKET_HELP}`);
   }
+}
+
+/**
+ * Text for `orch ticket adopt`: the dry run with one file per line, or the filed ticket followed
+ * by one line saying where the seed is and that the checkout is back on its branch.
+ */
+export function formatAdopt(r: AdoptPreview | AddedTicket): string {
+  if (!('dryRun' in r)) {
+    return `${human(r)}\n\nTicket ${r.key} filed with seed branch ${r.seedBranch ?? ''}; the checkout is back on its branch.`;
+  }
+  const { files, next, ...head } = r;
+  return [human(head), 'files:', human(files, '  '), '', next].join('\n');
 }
 
 /**

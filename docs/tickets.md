@@ -82,6 +82,8 @@ A ticket can carry a person's code. `orch ticket adopt "<title>" [classification
 - If the commit, the push, or the filing fails, the checkout stays on the seed branch with the
   work, no ticket is filed, and the message names the commands that retry or undo it. It never forces,
   resets, or switches back over unpushed work.
+- If only the switch back fails, the ticket is filed and its seed pushed; the checkout stays on
+  the seed branch and the message names the `git switch <branch>` to run once the cause is fixed.
 
 A job created for a seeded ticket starts its branch at `seedSha`: `createWorktree` fetches
 `origin <seedBranch>`, checks the commit is on it, and records `from: { ref: origin/<seedBranch>, sha }`

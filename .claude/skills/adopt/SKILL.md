@@ -75,10 +75,13 @@ takes `--json`; read that, never the text. Run it from inside the checkout that 
    Reply with one line: `NNNN  title  seed <seedBranch>`, and that the checkout is back on its branch
    and `orch do NNNN` works the ticket.
 
-   Exit 1 after `--yes` files no ticket. When the message says the checkout is on the seed branch, the
-   commit, the push or the filing failed: the work is there, and the message names the commands to retry
-   or to undo it. Otherwise it was a refusal (the state changed since the dry run) and nothing changed.
-   Show the user that message whole; do not run those commands yourself.
+   Exit 1 after `--yes` files no ticket, but one case: when the message says the ticket was filed, only
+   the switch back failed; the ticket and its pushed seed exist, the checkout is on the seed branch, and
+   the message names the `git switch` to run. When the message says the checkout is on the seed branch
+   and no ticket was filed, the commit, the push or the filing failed: the work is there, and the
+   message names the commands to retry or to undo it. Otherwise it was a refusal (the state changed
+   since the dry run) and nothing changed. Show the user that message whole; do not run those commands
+   yourself.
 
 ## Common mistakes
 
