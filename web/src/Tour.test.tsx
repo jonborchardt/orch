@@ -13,7 +13,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import tourDoc from '../../docs/tour.md?raw';
+import initSource from '../../src/cli/init.ts?raw';
+import mainSource from '../../src/cli/main.ts?raw';
+import runSource from '../../src/cli/run.ts?raw';
+import uiSource from '../../src/cli/ui.ts?raw';
+import actionsSource from './Actions.tsx?raw';
 import { App } from './App.tsx';
+import reposSource from './Repos.tsx?raw';
 import { STAGES } from './format.ts';
 import tourSource from './Tour.tsx?raw';
 import iconsSource from './tourIcons.tsx?raw';
@@ -25,7 +31,7 @@ import { GROUPS, REGISTRY, SLIDES } from './tour/slides.ts';
 configure({ asyncUtilTimeout: 10_000 });
 
 /**
- * The twelve slides in presentation order, by group. The headlines are read from `SLIDES`, never
+ * The thirteen slides in presentation order, by group. The headlines are read from `SLIDES`, never
  * pinned here.
  */
 const ORDER: [group: string, ids: string[]][] = [
@@ -33,13 +39,19 @@ const ORDER: [group: string, ids: string[]][] = [
   ['How', ['using-orch', 'how-it-works', 'more-than-a-prompt', 'what-it-records']],
   ['In practice', ['already-operating', 'delivery-data']],
   ['Where it fits', ['guarantees-end', 'landscape', 'alternatives']],
-  ['Wrap-up', ['what-changes']],
+  ['Wrap-up', ['what-you-can-do', 'what-changes']],
 ];
 const GROUP_NAMES = ORDER.map(([group]) => group);
 /** The slides of the Landscape module (ticket 0394). */
 const LANDSCAPE = ['landscape', 'alternatives'];
 /** The slides of the Boundaries and use module (ticket 0395). */
-const BOUNDARY_IDS = ['guarantees-end', 'using-orch', 'delivery-data', 'what-changes'];
+const BOUNDARY_IDS = [
+  'guarantees-end',
+  'using-orch',
+  'delivery-data',
+  'what-you-can-do',
+  'what-changes',
+];
 /** Removed slides: each address now opens the first slide. */
 const REMOVED = [
   'problem',
@@ -250,8 +262,8 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     expect(window.location.hash).toBe('#/tour/no-such-slide');
   });
 
-  it('has the twelve slides in presentation order, in five groups of consecutive slides, and a registry of 12 (ticket 0392 AC1, ticket 0394 AC1, ticket 0395 AC1)', async () => {
-    expect(IDS).toHaveLength(12);
+  it('has the thirteen slides in presentation order, in five groups of consecutive slides, and a registry of 13 (ticket 0392 AC1, ticket 0394 AC1, ticket 0395 AC1, ticket 0424 AC1)', async () => {
+    expect(IDS).toHaveLength(13);
     expect(SLIDES.map((s) => s.id)).toEqual(IDS);
     expect(SLIDES.map((s) => s.title)).toEqual(TITLES);
     expect(new Set(IDS).size).toBe(IDS.length);
@@ -261,7 +273,7 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     expect(GROUPS.map((g) => g.slides.map((s) => s.id))).toEqual(ORDER.map(([, ids]) => ids));
     // The registry sets the order and the groups; no carried-over slide is left, so the slides are
     // the registry's.
-    expect(REGISTRY).toHaveLength(12);
+    expect(REGISTRY).toHaveLength(13);
     expect(REGISTRY.map((r) => r.id)).toEqual(IDS);
     expect(REGISTRY.map((r) => r.group)).toEqual(
       ORDER.flatMap(([group, ids]) => ids.map(() => group)),
@@ -330,10 +342,10 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(shown(main).position).toMatch(new RegExp(`^${N} of ${N}`));
     key('ArrowLeft');
-    await showing(main, 'alternatives');
+    await showing(main, 'what-you-can-do');
     // The new slide's title and position are announced politely.
     expect(within(main).getAllByRole('status')[0]).toHaveTextContent(
-      `11 of ${N}: ${titleOf('alternatives')}`,
+      `12 of ${N}: ${titleOf('what-you-can-do')}`,
     );
     // A modifier leaves the key to the browser.
     for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
@@ -346,7 +358,7 @@ describe('Tour shell (tickets 0348, 0390)', () => {
     key('ArrowLeft', {}, field);
     field.remove();
     await new Promise((r) => setTimeout(r, 50));
-    expect(shown(main).position).toMatch(new RegExp(`^11 of ${N}`));
+    expect(shown(main).position).toMatch(new RegExp(`^12 of ${N}`));
   });
 
   it('ignores the arrow keys while Help is open (AC5)', async () => {
@@ -1263,6 +1275,8 @@ describe('Tour sources (AC10, AC11, AC14)', () => {
 });
 
 describe('Tour: boundaries and use (ticket 0395)', () => {
+  /** Every skill's SKILL.md, by path: the skills a slide may name (ticket 0424). */
+  const SKILLS = import.meta.glob(['../../skills/*/SKILL.md', '../../.claude/skills/*/SKILL.md']);
   /** Serves `routes` by path with 200; any other path is a 404, as for a job this store lacks. */
   function serve(routes: Record<string, unknown>) {
     fetched = vi.fn((input: string) => {
@@ -1420,6 +1434,85 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     expect(link?.getAttribute('rel')).toBe('noopener');
     expect(text).not.toMatch(/\breplac|roadmap|\bNext:|fit test|taken on only/i);
     expect(text).not.toMatch(/\d/);
+  });
+
+  it('what-you-can-do lists the commands and skills, one line each, with real buttons, and says how /review-local relates to a job (ticket 0424 AC2-AC6)', async () => {
+    const main = await mount('#/tour/what-you-can-do');
+    expect(shown(main).position).toBe(`12 of 13: ${titleOf('what-you-can-do')}`);
+    const items = [...slide(main).querySelectorAll('ul > li')];
+    expect(items.length).toBeGreaterThanOrEqual(7);
+    expect(items.length).toBeLessThanOrEqual(10);
+    const entries = items.map((li) => {
+      const code = li.querySelector('code');
+      if (code === null) throw new Error(`no code in "${li.textContent}"`);
+      const line = (li.textContent.split(code.textContent)[1] ?? '').trim();
+      // One sentence beside the entry: a colon, then one sentence ending in its only full stop.
+      expect(line, code.textContent).toMatch(/^: [A-Z][^.!?]{15,160}\.$/);
+      return code.textContent;
+    });
+    for (const required of [
+      '/adopt',
+      '/review-local',
+      '/log-todo',
+      'orch do <ticket>',
+      'orch start',
+      'orch ui',
+      'orch init --check',
+    ]) {
+      expect(entries).toContain(required);
+    }
+    const text = slide(main).textContent;
+    // orch ui names dashboard buttons as Actions.tsx and Repos.tsx render them, and no other spelling.
+    const ui = items.find((li) => li.querySelector('code')?.textContent === 'orch ui');
+    const buttons = ['Merge', 'Request rework', 'Re-trigger CI', 'Cancel job', 'Stop next'];
+    for (const button of buttons) {
+      expect(ui?.textContent).toContain(button);
+      expect(`${actionsSource}\n${reposSource}`).toMatch(
+        new RegExp(`'${button}'|\\n\\s*${button}\\{`),
+      );
+    }
+    expect(text).not.toMatch(/\bApprove\b|Retrigger|Stop controller/);
+    // The relation of /review-local to a job's reviews.
+    const relation = line(main, 'review-local');
+    expect(relation).toMatch(/runs the same simplifier and reviewer agents a factory job runs/);
+    expect(relation).toMatch(
+      /In a job, their verdicts are recorded and gate the job, against the job's spec/,
+    );
+    expect(relation).toMatch(
+      /runs in your session on uncommitted changes, records nothing, gates nothing, and never commits/,
+    );
+    // No claim beyond the verified commands: no merge promise (the Merge button aside), no number,
+    // no link.
+    for (const li of items.filter((li) => li !== ui)) expect(li.textContent).not.toMatch(/merg/i);
+    expect(relation).not.toMatch(/merg/i);
+    expect(text).not.toMatch(/\d/);
+    expect(hrefsOf(main)).toEqual([]);
+    // Everything named exists: each skill has a SKILL.md, each orch verb is in the top-level help,
+    // each flag in its command's help.
+    const skills = Object.keys(SKILLS).map((path) => `/${path.split('/').at(-2) ?? ''}`);
+    const named = { skills: 0, verbs: 0 };
+    for (const skill of text.match(/(?<![\w/])\/[a-z]+(?:-[a-z]+)*/g) ?? []) {
+      expect(skills, skill).toContain(skill);
+      named.skills += 1;
+    }
+    const topLevel = mainSource.slice(mainSource.indexOf('const HELP = `'));
+    for (const [, verb = ''] of text.matchAll(/\borch ([a-z]+)/g)) {
+      expect(topLevel, verb).toMatch(new RegExp(`^  ${verb}\\b`, 'm'));
+      named.verbs += 1;
+    }
+    expect(named.skills).toBeGreaterThanOrEqual(3);
+    expect(named.verbs).toBeGreaterThanOrEqual(7);
+    const help: Record<string, string> = {
+      '--check': initSource,
+      '--run': initSource,
+      '--fast': runSource,
+      '--open': uiSource,
+      '--port': uiSource,
+    };
+    for (const flag of text.match(/--[a-z]+/g) ?? []) {
+      const usage = /_HELP = `([^`]*)`/.exec(help[flag] ?? '')?.[1];
+      expect(usage, flag).toMatch(new RegExp(`${flag}\\b`));
+    }
   });
 
   it('shows no region labelled This installation and no alert on an empty installation (AC7)', async () => {

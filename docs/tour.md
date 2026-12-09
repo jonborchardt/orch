@@ -6,9 +6,10 @@ from, and how to keep it true. The code is `web/src/Tour.tsx` (the shell) and `w
 (slides, components, and the reference snapshot); the decisions behind it are
 [2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md),
 [2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md),
-[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md) and
+[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md),
 [2026-12-08-tour-revision](decisions/2026-12-08-tour-revision.md), which supersedes parts of the
-other three.
+other three, and [2026-12-08-tour-what-you-can-do](decisions/2026-12-08-tour-what-you-can-do.md),
+which adds the thirteenth slide.
 
 ## Audience and narrative intent
 
@@ -32,7 +33,8 @@ change (ticket 0355, `job-16793858`, pull request 281), shown only where that jo
 The slides, in presentation order, grouped as the navigator groups them. Each slide's address is
 `#/tour/<id>`. `REGISTRY` in `web/src/tour/slides.ts` sets the order and the groups (a group is a
 run of consecutive slides); the slides live in one module per topic: `why.tsx` and `how.tsx`
-(ticket 0392), `landscape.tsx` (ticket 0394) and `boundaries.tsx` (ticket 0395). No slide carried
+(ticket 0392), `landscape.tsx` (ticket 0394) and `boundaries.tsx` (ticket 0395, which also holds
+`what-you-can-do`, ticket 0424). No slide carried
 over from ticket 0348 is left, and `assurance-alternatives` was removed: its point about merge
 queues is on `guarantees-end`.
 
@@ -49,6 +51,7 @@ queues is on `guarantees-end`.
 | Where it fits | `guarantees-end`     | What does orch not prove or provide?                                   |
 | Where it fits | `landscape`          | What category of system is orch?                                       |
 | Where it fits | `alternatives`       | How does orch differ from orchestrators I already know?                |
+| Wrap-up       | `what-you-can-do`    | What can I try today?                                                  |
 | Wrap-up       | `what-changes`       | Why should an engineering leader care?                                 |
 
 ## Reference snapshot
@@ -206,7 +209,7 @@ The rule for refreshing it:
 ## Final review
 
 This section is ticket 0396's record and describes the thirteen-slide Tour as it stood then;
-the 2026-12-08 revision replaced those slides with the twelve in the registry above. The claims it
+the 2026-12-08 revision replaced those slides with the ones in the registry above. The claims it
 refuses are still refused by `web/src/Tour.test.tsx`.
 
 Ticket 0396 read the whole Tour as one presentation, as a senior technical executive with 15

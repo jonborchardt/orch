@@ -342,6 +342,77 @@ function DeliveryData() {
   );
 }
 
+// --- What you can do ---
+
+/** Each entry: the literal command or skill, its icon, and one line of what it gives a person. */
+const CAN_DO: [entry: string, icon: IconName, line: string][] = [
+  [
+    '/log-todo',
+    'pencil',
+    'Files a ticket from your Claude session; from a terminal, orch ticket add files one and orch ticket show reads it.',
+  ],
+  [
+    '/adopt',
+    'branch',
+    "Commits your checkout's changes to a seed branch, pushes it to origin, and files a ticket carrying them; its job reviews that code as new code.",
+  ],
+  [
+    '/review-local',
+    'magnifier',
+    'Runs the simplifier and the reviewers over your uncommitted changes, applies their findings, and reviews a second time.',
+  ],
+  [
+    'orch do <ticket>',
+    'play',
+    'Runs one ticket to its outcome; with --fast a new job has no spec, simplify, review or approval step.',
+  ],
+  [
+    'orch start',
+    'terminal',
+    'Works the ready tickets one at a time in your terminal; orch stop next ends it after the current ticket.',
+  ],
+  ['orch status', 'list', 'Shows each controller, its ticket and job, and what happens next.'],
+  [
+    'orch ui',
+    'monitor',
+    'Opens this dashboard, where a job page offers Merge, Request rework, Re-trigger CI and Cancel job, and the Repos page offers Stop next.',
+  ],
+  [
+    'orch init --check',
+    'checkCircle',
+    'Says, without changing anything, whether a repository is ready for orch; --run also executes its checks.',
+  ],
+  ['orch doctor', 'shield', 'Checks the local environment: Node, Git, Claude Code and paths.'],
+];
+
+const reviewLocal = (
+  <Box component="code" sx={{ whiteSpace: 'nowrap' }}>
+    /review-local
+  </Box>
+);
+
+function WhatYouCanDo() {
+  return (
+    <>
+      <Lead>The commands and skills a person reaches for most, each with what it gives you.</Lead>
+      <Points dense>
+        {CAN_DO.map(([entry, icon, text]) => (
+          <Point key={entry} icon={icon}>
+            <code>{entry}</code>: {text}
+          </Point>
+        ))}
+      </Points>
+      <Heading>Local reviews and a job&apos;s reviews</Heading>
+      <Typography sx={{ maxWidth: measure }} data-line="review-local">
+        {reviewLocal} runs the same simplifier and reviewer agents a factory job runs. In a job,
+        their verdicts are recorded and gate the job, against the job&apos;s spec. {reviewLocal}{' '}
+        runs in your session on uncommitted changes, records nothing, gates nothing, and never
+        commits.
+      </Typography>
+    </>
+  );
+}
+
 // --- What changes ---
 
 const REPO_URL = 'https://github.com/jonborchardt/orch';
@@ -418,6 +489,11 @@ export const BOUNDARIES: TourSlide[] = [
       'orch randomly assigns a model from the configured pool for each role, keeps that ' +
       'assignment fixed for the job, and records the findings, rework, verification, and outcome.',
     body: <DeliveryData />,
+  },
+  {
+    id: 'what-you-can-do',
+    title: 'What you can do with orch',
+    body: <WhatYouCanDo />,
   },
   {
     id: 'what-changes',

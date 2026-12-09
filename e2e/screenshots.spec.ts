@@ -21,7 +21,7 @@ const state = (): E2eState => {
 test.skip(!dir, 'set ORCH_SCREENSHOT_DIR to capture screenshots');
 test.use({ baseURL: state().url });
 
-/** The Tour's twelve slides in presentation order (`REGISTRY` of `web/src/tour/slides.ts`). */
+/** The Tour's thirteen slides in presentation order (`REGISTRY` of `web/src/tour/slides.ts`). */
 const TOUR_SLIDES = [
   'beyond-coding',
   'what-orch-is',
@@ -34,6 +34,7 @@ const TOUR_SLIDES = [
   'guarantees-end',
   'landscape',
   'alternatives',
+  'what-you-can-do',
   'what-changes',
 ];
 
@@ -104,7 +105,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const main = page.getByRole('main');
       for (const [i, id] of TOUR_SLIDES.entries()) {
         await page.goto(`/#/tour/${id}`);
-        await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
+        await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
         await shot(`tour-${id}`);
       }
       // The navigator as the always-visible strip at the narrow width.
@@ -142,7 +143,7 @@ test('screenshots: the Landscape slides of the Tour', async ({ page }) => {
     for (const id of ids) {
       await page.goto(`/#/tour/${id}`);
       await expect(main.getByRole('status').first()).toContainText(
-        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 12`,
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
       );
       await page.evaluate(UNFOCUS);
       await page.screenshot({
@@ -154,7 +155,7 @@ test('screenshots: the Landscape slides of the Tour', async ({ page }) => {
   }
 });
 
-// Every slide as a projector shows it (ticket 0396): all twelve at 1920x1080, then the five
+// Every slide as a projector shows it (ticket 0396): all thirteen at 1920x1080, then the five
 // with the most on them at 1280x720, light theme. The loop above captures them at 1440x900.
 for (const [width, height, ids] of [
   [1920, 1080, TOUR_SLIDES],
@@ -173,7 +174,7 @@ for (const [width, height, ids] of [
     for (const id of ids) {
       await page.goto(`/#/tour/${id}`);
       await expect(main.getByRole('status').first()).toContainText(
-        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 12`,
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
       );
       await page.evaluate(UNFOCUS);
       await page.screenshot({
@@ -203,7 +204,7 @@ test('screenshots: light, landscape and how-it-works fit the screen', async ({ p
     for (const id of ['how-it-works', 'landscape']) {
       await page.goto(`/#/tour/${id}`);
       await expect(main.getByRole('status').first()).toContainText(
-        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 12`,
+        `${String(TOUR_SLIDES.indexOf(id) + 1)} of 13`,
       );
       if (presenting && (await page.getByRole('banner').count()) > 0) {
         await main.getByRole('button', { name: 'Present' }).click();

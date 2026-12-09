@@ -67,6 +67,7 @@ export const REGISTRY: { group: string; id: string; question: string }[] = [
     id: 'alternatives',
     question: 'How does orch differ from orchestrators I already know?',
   },
+  { group: 'Wrap-up', id: 'what-you-can-do', question: 'What can I try today?' },
   { group: 'Wrap-up', id: 'what-changes', question: 'Why should an engineering leader care?' },
 ];
 
