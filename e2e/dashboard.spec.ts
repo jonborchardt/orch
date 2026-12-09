@@ -894,7 +894,7 @@ test('a ?choose= link opens that choice to confirm and performs nothing until Co
   expect(await stage()).toBe('approve');
 });
 
-/** The Tour's twelve slides in presentation order (`REGISTRY` of `web/src/tour/slides.ts`). */
+/** The Tour's thirteen slides in presentation order (`REGISTRY` of `web/src/tour/slides.ts`). */
 const TOUR_SLIDES = [
   'beyond-coding',
   'what-orch-is',
@@ -907,6 +907,7 @@ const TOUR_SLIDES = [
   'guarantees-end',
   'landscape',
   'alternatives',
+  'what-you-can-do',
   'what-changes',
 ];
 const TOUR_GROUPS = ['Why', 'How', 'In practice', 'Where it fits', 'Wrap-up'];
@@ -970,7 +971,7 @@ for (const [width, height] of [
     for (const [i, id] of TOUR_SLIDES.entries()) {
       const section = i + 1;
       await page.goto(`/#/tour/${id}`);
-      await expect(status).toContainText(`${String(section)} of 12`);
+      await expect(status).toContainText(`${String(section)} of 13`);
       expect(
         await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),
         `section ${String(section)} fits the width`,
@@ -1001,7 +1002,7 @@ test('tour: Next, Next, then Back, Forward and a reload keep the slide (AC3)', a
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 2 });
   const status = main.getByRole('status').first();
-  await expect(status).toContainText('1 of 12');
+  await expect(status).toContainText('1 of 13');
   await main.getByRole('button', { name: 'Next' }).click();
   await expect(page).toHaveURL(/#\/tour\/what-orch-is$/);
   await expect(heading).toHaveText(/^orch is a local control plane/);
@@ -1016,7 +1017,7 @@ test('tour: Next, Next, then Back, Forward and a reload keep the slide (AC3)', a
   await expect(heading).toHaveText(/^What I do to get a ticket delivered/);
   await page.reload();
   await expect(heading).toHaveText(/^What I do to get a ticket delivered/);
-  await expect(status).toContainText('3 of 12');
+  await expect(status).toContainText('3 of 13');
 });
 
 /** The smallest rendered size, in pixels, of the text in the `n`th drawing of the slide. */
@@ -1035,7 +1036,7 @@ test('tour at 390px: every diagram and chart label renders at 12px or more (tick
   const drawn: Record<string, number> = {};
   for (const [i, id] of TOUR_SLIDES.entries()) {
     await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
     const drawings = await main.locator('svg[role="img"]:has(> title)').all();
     drawn[id] = drawings.length;
     for (const [n, drawing] of drawings.entries()) {
@@ -1093,7 +1094,7 @@ test('tour at 390px: the navigator is a numbered strip above the slide that jump
   await page.goto('/#/tour/how-it-works');
   const main = page.getByRole('main');
   const heading = main.getByRole('heading', { level: 2 });
-  await expect(main.getByRole('status').first()).toContainText('4 of 12');
+  await expect(main.getByRole('status').first()).toContainText('4 of 13');
   await expect(main.getByRole('button', { name: 'Slides' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'Previous' })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Next' })).toBeVisible();
@@ -1102,7 +1103,7 @@ test('tour at 390px: the navigator is a numbered strip above the slide that jump
   for (const group of TOUR_GROUPS) {
     await expect(nav.getByText(group, { exact: true })).toBeVisible();
   }
-  await expect(nav.getByRole('link')).toHaveCount(12);
+  await expect(nav.getByRole('link')).toHaveCount(13);
   const current = nav.locator('[aria-current="step"]');
   await expect(current).toHaveText('4');
   await expect(current).toHaveAccessibleName(/^4\. A full job moves forward/);
@@ -1324,7 +1325,7 @@ for (const [mode, width] of [
     }
     for (const [i, id] of TOUR_SLIDES.entries()) {
       await page.goto(`/#/tour/${id}`);
-      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
+      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
       if (mode === 'presenting') await expect(page.getByRole('banner')).toHaveCount(0);
       expect(await main.locator(EXPANDABLE).count(), id).toBe(0);
     }
@@ -1360,13 +1361,14 @@ test('tour: the later slides open from the navigator', async ({ page }) => {
     [7, 'already-operating', /^Not a demo$/],
     [8, 'delivery-data', /^The delivery record changed which models/],
     [9, 'guarantees-end', /^orch enforces the delivery process/],
-    [12, 'what-changes', /^What changes when you can hand off delivery/],
+    [12, 'what-you-can-do', /^What you can do with orch$/],
+    [13, 'what-changes', /^What changes when you can hand off delivery/],
   ];
   for (const [n, id, headline] of slides) {
     await nav.getByRole('link', { name: new RegExp(`^${String(n)}\\. `) }).click();
     await expect(page).toHaveURL(new RegExp(`#/tour/${id}$`));
     await expect(heading).toHaveText(headline);
-    await expect(main.getByRole('status').first()).toContainText(`${String(n)} of 12`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(n)} of 13`);
   }
   await expect(main.getByRole('region', { name: 'This installation' })).toHaveCount(0);
   await page.goto('/#/tour/delivery-data');
@@ -1388,7 +1390,7 @@ test('tour: every slide has one h2 and skips no heading level', async ({ page })
   const main = page.getByRole('main');
   for (const [i, id] of TOUR_SLIDES.entries()) {
     await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
     const levels = await page.evaluate<number[]>(
       "[...document.querySelectorAll('main :is(h1, h2, h3, h4, h5, h6)')].map((h) => Number(h.tagName.slice(1)))",
     );
@@ -1440,7 +1442,7 @@ for (const scheme of ['light', 'dark'] as const) {
     };
     for (const [i, id] of TOUR_SLIDES.entries()) {
       await page.goto(`/#/tour/${id}`);
-      await expect(status).toContainText(`${String(i + 1)} of 12`);
+      await expect(status).toContainText(`${String(i + 1)} of 13`);
       await scan(id);
     }
     // The two other layouts, each drawn from its own markup: presenting, with the navigator as a
@@ -1450,7 +1452,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await scan('presenting');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#/tour/landscape');
-    await expect(status).toContainText('10 of 12');
+    await expect(status).toContainText('10 of 13');
     await scan('landscape at 390px');
     expect(found).toEqual([]);
   });
@@ -1545,7 +1547,7 @@ test('tour: walking every slide and following every link issues only GET request
   let external = 0;
   for (const [i, id] of TOUR_SLIDES.entries()) {
     await page.goto(`/#/tour/${id}`);
-    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
+    await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
     // The slide's links once the read of the example job has answered: ten example links and the pull request's.
     if (id === 'what-it-records') await expect(main.locator('section a')).toHaveCount(11);
     // Four links to pages of the dashboard: Tickets, Jobs, Tickets, Home.
@@ -1570,7 +1572,7 @@ test('tour: walking every slide and following every link issues only GET request
       followed.push(href);
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`#/tour/${id}$`));
-      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 12`);
+      await expect(main.getByRole('status').first()).toContainText(`${String(i + 1)} of 13`);
     }
   }
   // The walk left the Tour and came back: the links were followed, not only counted.

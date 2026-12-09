@@ -145,8 +145,9 @@ demonstration of orch for an engineering team, presented by the author or explor
 rules);
 [2026-12-06-tour-shows-real-evidence](decisions/2026-12-06-tour-shows-real-evidence.md),
 [2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md),
-[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md) and
-[2026-12-08-tour-revision](decisions/2026-12-08-tour-revision.md)
+[2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md),
+[2026-12-08-tour-revision](decisions/2026-12-08-tour-revision.md) and
+[2026-12-08-tour-what-you-can-do](decisions/2026-12-08-tour-what-you-can-do.md)
 are the decisions behind it. Each slide has its own address: `#/tour` and an unknown id open the first
 slide, every slide change is a history entry, so Back, Forward, a reload, and a link out and back
 all land on the same slide. It moves with Previous and Next, the left and right arrow keys
@@ -166,7 +167,7 @@ per topic under `web/src/tour/` (`why.tsx`, `how.tsx`, `landscape.tsx`, `boundar
 the shared parts: the slide layout (`Slide.tsx`: headline, one-line takeaway, visual, optional
 detail) and the eight semantic treatments of `semantics.tsx` (agent judgment, code-enforced gate,
 executed evidence, passing outcome, blocking finding, human decision, inferred relationship,
-unavailable or incomplete evidence), each an icon, a label, and a palette role. It has twelve
+unavailable or incomplete evidence), each an icon, a label, and a palette role. It has thirteen
 slides, with three static diagrams (the local controller and what leaves the machine, the
 lifecycle of a full job in four sections, what happens when something goes wrong), two bar charts,
 and the phase sparklines of `alternatives`. Below the theme's `md` breakpoint a drawing keeps the
@@ -214,6 +215,12 @@ the landscape analysis, and the repository on GitHub.
   against orch's (qualitative, with one shared key), and a table of what each coordinates and how
   delivery is governed. On a narrow screen the wide tables reflow: each row becomes a block of its
   cells, each under its column's name.
+- **`what-you-can-do`**: the commands and skills a person reaches for most (`/log-todo`, `/adopt`,
+  `/review-local`, `orch do <ticket>`, `orch start`, `orch status`, `orch ui` with the dashboard
+  buttons it offers, `orch init --check`, `orch doctor`), each with one line of what it gives, then
+  how `/review-local` relates to a job's reviews: the same simplifier and reviewer agents, recorded
+  and gating in a job, recording and gating nothing in a session. No read and no link; a test
+  checks every skill and `orch` verb it names against the skills and the CLI's help.
 - **`what-changes`**: what changes when delivery is handed off, where orch is today, a question
   for the team, and the repository on GitHub, in a new tab.
 

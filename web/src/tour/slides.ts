@@ -1,7 +1,8 @@
 /**
  * The Tour's slides in order, by group (ticket 0390). Each slide has its own address,
  * `#/tour/<id>`. `REGISTRY` sets the order and the groups; the slides themselves live in one module
- * per topic (Why and How, ticket 0392; Landscape, ticket 0394; Boundaries and use, ticket 0395), so
+ * per topic (Why and How, ticket 0392; Landscape, ticket 0394; Boundaries and use, ticket 0395, with
+ * what-you-can-do, ticket 0424), so
  * `SLIDES` and `REGISTRY` list the same ids. `docs/tour.md` holds the registry with its questions.
  */
 import type { ReactNode } from 'react';
@@ -67,6 +68,7 @@ export const REGISTRY: { group: string; id: string; question: string }[] = [
     id: 'alternatives',
     question: 'How does orch differ from orchestrators I already know?',
   },
+  { group: 'Wrap-up', id: 'what-you-can-do', question: 'What can I try today?' },
   { group: 'Wrap-up', id: 'what-changes', question: 'Why should an engineering leader care?' },
 ];
 
