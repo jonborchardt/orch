@@ -21,10 +21,16 @@ import type { HookOutcome } from '../ops/checkout.ts';
 import type { FactoryRow } from '../ops/dispatch.ts';
 import type { Plan } from '../ops/factory.ts';
 import type { MergeResult } from '../ops/merge.ts';
-import { questionLines, type TicketDetail, type TicketList } from '../ops/tickets.ts';
+import {
+  type AddedTicket,
+  type AdoptPreview,
+  questionLines,
+  type TicketDetail,
+  type TicketList,
+} from '../ops/tickets.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
 import { RECOVER_HELP, runRecover } from './recover.ts';
-import { formatTicketList, runTicket, TICKET_HELP } from './ticket.ts';
+import { formatAdopt, formatTicketList, runTicket, TICKET_HELP } from './ticket.ts';
 import { RUN_COMMANDS, RUN_HELP, runRunner } from './run.ts';
 import { runUi, UI_HELP } from './ui.ts';
 import { formatBackfill, runUsage, USAGE_HELP } from './usage.ts';
@@ -341,6 +347,10 @@ export async function main(argv: string[]): Promise<number> {
           const asked = questionLines((result as TicketDetail).ticket);
           if (asked.length > 0) console.log([...asked, ''].join('\n'));
           print(result, json);
+          return 0;
+        }
+        if (rest[0] === 'adopt' && !json) {
+          console.log(formatAdopt(result as AdoptPreview | AddedTicket));
           return 0;
         }
         print(

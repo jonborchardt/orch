@@ -958,7 +958,8 @@ function seedBranchName(title: string, at: Date): string {
  * it would commit. With it: a new seed branch, one commit of everything not ignored (none when
  * the tree is clean and only commits ahead of the base exist), a push to origin, the ticket, and
  * only then the switch back. A refusal changes nothing; a failure after the branch exists leaves
- * the person on it with their work and says how to undo, and files no ticket.
+ * the person on it with their work and says how to undo, and files no ticket. A failed switch
+ * back, the one step after the filing, leaves the ticket filed and says to run `git switch`.
  */
 export function adoptTicket(
   store: Store,
@@ -1090,7 +1091,16 @@ export function adoptTicket(
     });
   }
   // The push succeeded, so the changes are on origin: now it is safe to leave the seed branch.
-  switchTo(root, branch);
+  try {
+    switchTo(root, branch);
+  } catch (err) {
+    // The ticket exists, so there is nothing to undo: only the switch is left for the person.
+    throw new ValidationError(
+      `Seed branch ${seedBranch} was pushed and ticket ${filed.key} was filed, but switching ` +
+        `back to ${branch} failed: ${why(err)}. The checkout is still on the seed branch. ` +
+        `Fix the cause, then run git switch ${branch}.`,
+    );
+  }
   return filed;
 }
 
