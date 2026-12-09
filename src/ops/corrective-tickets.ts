@@ -18,6 +18,7 @@ import {
   attributeInterventions,
   type Cause,
   type Intervention,
+  pendingHandoff,
   type ResolutionTally,
   tallyResolution,
 } from '../core/intervention.ts';
@@ -148,10 +149,11 @@ function bodyOf(
 
 function evaluate(store: Store, job: Job, auth: Auth, controller: string, nowMs: number): void {
   const own = eventsByJob(store.db, [job.id]).get(job.id) ?? [];
-  // The latest unresolved intervention of each cause, unless it already has its decision.
+  // The latest unresolved intervention of each cause, unless it already has its decision. A stop
+  // whose hand-off is not decided yet is dropped first, so it never stands in for an earlier one.
   const open = new Map<Cause, Intervention>();
   for (const iv of attributeInterventions(job, own, controller)) {
-    if (iv.resolution === null) open.set(iv.cause, iv);
+    if (iv.resolution === null && !pendingHandoff(own, iv)) open.set(iv.cause, iv);
   }
   const todo = [...open.values()].filter(
     (iv) =>

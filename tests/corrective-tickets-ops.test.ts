@@ -6,7 +6,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { correctiveTitle, TEMPLATES } from '../src/core/corrective-tickets.ts';
+import { CORRECTIVE_JOBS, correctiveTitle, TEMPLATES } from '../src/core/corrective-tickets.ts';
 import { ticketKey } from '../src/core/tickets.ts';
 import { fileCorrectiveTickets } from '../src/ops/corrective-tickets.ts';
 import { showTicket } from '../src/ops/tickets.ts';
@@ -266,5 +266,103 @@ describe('orch files one corrective ticket per recurring intervention cause', ()
       (e) => e.type === 'corrective.filing-failed',
     );
     expect(errors.map((e) => typeof e.payload['error'])).toEqual(['string']);
+  });
+});
+
+/** Ticket 0415: each describe below works in a store of its own. */
+function ownStore(): void {
+  let outer: TempStore;
+  beforeAll(() => {
+    outer = store;
+    store = tempStore();
+  });
+  afterAll(() => {
+    store.cleanup();
+    store = outer;
+  });
+}
+const REBUILT = 'orch-rebuilt';
+function add(id: string, ...evs: Ev[]): void {
+  for (const [type, payload, actor] of evs) {
+    appendEvent(store.db, id, type, payload, actor ?? 'claude-session', iso(T0 - HOUR));
+  }
+}
+/** The id of the job's newest `orch-rebuilt` stop. */
+const rebuiltStop = (id: string) =>
+  listEvents(store.db, id, 1000).findLast(
+    (e) => e.type === 'runner.stopped' && e.payload['code'] === REBUILT,
+  )?.id ?? 0;
+/** A job whose `orch-rebuilt` stop the new build's resume recorded as handed off. */
+function handedOff(): string {
+  const id = job(stopped(REBUILT));
+  add(id, ['runner.handoff', { stopped: rebuiltStop(id) }, R]);
+  return id;
+}
+const each = <T>(make: () => T) => Array.from({ length: CORRECTIVE_JOBS }, make);
+
+describe('a rebuild stop handed to the new build is not a recurring intervention (ticket 0415)', () => {
+  ownStore();
+  let handed: string[] = [];
+  let filed = 0;
+
+  it('evaluates nothing for handed-off stops, nor for the stop just recorded (AC7, AC8)', () => {
+    handed = each(handedOff);
+    for (const id of handed) expect(evaluate(id)).toEqual([]);
+
+    // The stop just recorded: its hand-off is not decided yet. The job's other cause is evaluated.
+    const pending = job([...stopped('conflict'), ...stopped(REBUILT)]);
+    expect(evaluate(pending)).toMatchObject([{ kind: 'none', cause: 'merge-conflict', jobs: 1 }]);
+    expect(titled(REBUILT)).toEqual([]);
+  });
+
+  it('still files for stops that were not handed off, counting no handed-off job (AC9, AC7)', () => {
+    const [last] = each(() => job(stopped(REBUILT))).slice(-1);
+    // A later stop of another code: the rebuild stop is no longer the newest, so it is evaluated.
+    add(last ?? '', ...stopped('conflict'));
+    const found = evaluate(last ?? '').find((d) => d['cause'] === REBUILT);
+    filed = titled(REBUILT)[0]?.id ?? 0;
+    // The jobs of this test and the pending one above; none of the handed-off ones.
+    expect(found).toMatchObject({ kind: 'file', jobs: CORRECTIVE_JOBS + 1, ticket: filed });
+    expect(titled(REBUILT)).toHaveLength(1);
+    for (const id of handed) expect(titled(REBUILT)[0]?.body).not.toContain(id);
+  });
+
+  it('adds no note to the open ticket for a handed-off stop (AC7)', () => {
+    const later = handedOff();
+    add(later, ...stopped('conflict'));
+    expect(evaluate(later).map((d) => d['cause'])).toEqual(['merge-conflict']);
+    for (const id of handed) expect(evaluate(id)).toEqual([]);
+    expect(notes(filed)).toEqual([]);
+    expect(titled(REBUILT)).toHaveLength(1);
+  });
+});
+
+describe('a job rebuilt again after a hand-off that did not happen (ticket 0415, AC10)', () => {
+  ownStore();
+  /** A job with a first, never handed-off rebuild stop, then a second one just recorded. */
+  const rebuiltAgain = (id = job(stopped(REBUILT))) => {
+    const first = rebuiltStop(id);
+    add(id, ...stopped(REBUILT));
+    return { id, first, second: rebuiltStop(id) };
+  };
+
+  it('files for the first stop at the second, then notes the open ticket naming the first', () => {
+    const [, , w] = each(() => job(stopped(REBUILT)));
+    const again = rebuiltAgain(w);
+    const decided = evaluate(again.id);
+    const [ticket] = titled(REBUILT);
+    expect(decided).toMatchObject([
+      { kind: 'file', cause: REBUILT, jobs: CORRECTIVE_JOBS, ticket: ticket?.id },
+    ]);
+    expect(ticket?.title).toBe('Recurring intervention: orch-rebuilt');
+
+    const next = rebuiltAgain();
+    expect(evaluate(next.id)).toMatchObject([{ kind: 'note', cause: REBUILT, ticket: ticket?.id }]);
+    expect(titled(REBUILT)).toHaveLength(1);
+    const [note, ...more] = notes(ticket?.id ?? 0).map((e) => String(e.payload['text']));
+    expect(more).toEqual([]);
+    expect(note).toContain(`Seen again: job ${next.id}`);
+    expect(note).toContain(`(event ${String(next.first)})`);
+    expect(note).not.toContain(`(event ${String(next.second)})`);
   });
 });

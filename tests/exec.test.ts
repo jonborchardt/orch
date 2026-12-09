@@ -378,6 +378,12 @@ describe('runForeground', () => {
     expect(await runForeground(join(dir, 'missing.exe'), [])).toBeNull();
   });
 
+  it('adds env to the environment the child inherits', async () => {
+    const body = 'process.exit(process.env.ORCH_TEST_MARK === "1" && process.env.PATH ? 0 : 3)';
+    expect(await runForeground(process.execPath, ['-e', body])).toBe(3);
+    expect(await runForeground(process.execPath, ['-e', body], { ORCH_TEST_MARK: '1' })).toBe(0);
+  });
+
   it('holds a SIGINT until the child exits, forwarding it on POSIX only', async () => {
     const ready = join(dir, 'ready');
     // Exits 5 on SIGINT; on its own after a while with 6 (Windows: the console delivers Ctrl-C).
