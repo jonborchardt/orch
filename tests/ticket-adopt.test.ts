@@ -1,7 +1,8 @@
 /**
  * Ticket 0410, `orch ticket adopt` (decision 2026-12-08-adopt-seeds-a-ticket): the refusals, the
  * dry run, the seed branch on origin, the restored checkout, and a failed commit, push, and filing
- * with the undo each names. Real temporary
+ * with the undo each names, a failed switch back after the filing (ticket 0414), and the text
+ * output. Real temporary
  * repositories with a local bare origin; nothing reaches the network.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -319,6 +320,41 @@ describe('orch ticket adopt', () => {
   });
 });
 
+describe('orch ticket adopt after the filing', () => {
+  it('a failed switch back says the ticket is filed and names the git switch', () => {
+    dirty();
+    // A stale index lock appears after the push, so the real `git switch main` fails.
+    const hooks = join(clone, '.git', 'hooks');
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(join(hooks, 'pre-push'), '#!/bin/sh\n: > .git/index.lock\nexit 0\n', {
+      mode: 0o755,
+    });
+    const said = adoptError();
+    rmSync(join(hooks, 'pre-push'));
+    const tickets = listTickets(store).tickets;
+    expect(tickets).toHaveLength(1);
+    const t = tickets[0];
+    if (t === undefined) throw new Error('expected a ticket');
+    expect(t.key).toMatch(/^\d{4}$/);
+    expect(said).toContain(`Seed branch ${SEED} was pushed and ticket ${t.key} was filed`);
+    expect(said).toContain('switching back to main failed: ');
+    expect(said).toContain('The checkout is still on the seed branch.');
+    expect(said).toContain('git switch main');
+    expect(said).not.toMatch(/[\r\n]|\.\./);
+    for (const not of ['No ticket was filed', 'Undo:', 'orch ticket adopt again']) {
+      expect(said).not.toContain(not);
+    }
+    const sha = gitIn(bare, 'rev-parse', `refs/heads/${SEED}`);
+    expect(t).toMatchObject({ seedBranch: SEED, seedSha: sha });
+    expect(gitIn(clone, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(SEED);
+    // With the cause gone, the named switch works and leaves a clean tree.
+    rmSync(join(clone, '.git', 'index.lock'));
+    gitIn(clone, 'switch', '-q', 'main');
+    expect(gitIn(clone, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+    expect(gitIn(clone, 'status', '--porcelain')).toBe('');
+  });
+});
+
 describe('orch ticket adopt on the command line', () => {
   it('is in the help with the classification flags, --body-file, and --yes', () => {
     const help = TICKET_HELP.slice(
@@ -351,10 +387,20 @@ describe('orch ticket adopt on the command line', () => {
     expect(nothing.err).toContain('Nothing to seed');
 
     writeFileSync(join(clone, 'new.txt'), 'untracked\n');
+    // Text: one file per line, never comma-joined.
+    writeFileSync(join(clone, 'more.txt'), 'untracked\n');
     const text = run(['Finish the export', '--body-file', '-'], input.body);
     expect(text.code).toBe(0);
-    expect(text.out).toContain('?? new.txt');
+    const lines = text.out.split(/\r?\n/);
+    expect(lines).toContain('  ?? new.txt');
+    expect(lines).toContain('  ?? more.txt');
+    expect(lines.filter((l) => l.includes('new.txt') || l.includes('more.txt'))).toHaveLength(2);
+    expect(text.out).not.toContain(', ??');
     expect(text.out).toMatch(/seedBranch\s+orch\/seed\/\d{8}-\d{6}-finish-the-export/);
+    expect(text.out).toMatch(/branch\s+main/);
+    expect(text.out).toMatch(/commitsAhead\s+0/);
+    expect(text.out).toContain('Nothing was changed. Run the same command with --yes');
+    rmSync(join(clone, 'more.txt'));
     const dry = run(['Finish the export', '--body-file', '-', '--json'], input.body);
     expect(json<AdoptPreview>(dry)).toMatchObject({ dryRun: true, files: ['?? new.txt'] });
     expect(listTickets(store).total).toBe(0);
@@ -381,5 +427,24 @@ describe('orch ticket adopt on the command line', () => {
       seedBranch: null,
       seedSha: null,
     });
+  });
+
+  it('in text says when there is no file to commit, and ends --yes with one summary line', () => {
+    const run = (args: string[]) =>
+      orch(store.home, clone, ['ticket', 'adopt', 'Finish the export', '--body', 'b', ...args]);
+    commitFile(clone, 'keep.txt', 'k\n');
+    const dry = run([]);
+    expect(dry.code).toBe(0);
+    expect(dry.out).toMatch(/files:\r?\n {2}\(none\)/);
+    expect(dry.out).toContain('push the 1 commit ahead of origin/main as the seed branch');
+
+    const done = run(['--yes']);
+    expect(done.code).toBe(0);
+    const t = listTickets(store).tickets[0];
+    if (t === undefined) throw new Error('expected a ticket');
+    expect(done.out.trimEnd().split(/\r?\n/).pop()).toBe(
+      `Ticket ${t.key} filed with seed branch ${t.seedBranch ?? ''}; the checkout is back on its branch.`,
+    );
+    expect(t.seedBranch).toMatch(/^orch\/seed\/\d{8}-\d{6}-finish-the-export$/);
   });
 });
