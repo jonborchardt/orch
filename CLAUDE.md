@@ -74,7 +74,9 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
 - A ticket can carry a person's code as a seed (`seedBranch`, `seedSha`; decision
   [2026-12-08-adopt-seeds-a-ticket](docs/decisions/2026-12-08-adopt-seeds-a-ticket.md)):
   `adoptTicket` in `ops/tickets.ts` is the only writer, and `startPoint` in `ops/worktree.ts`
-  is the one rule for where a job's new branch starts.
+  is the one rule for where a job's new branch starts; once a merge is recorded for the ticket,
+  later jobs start from the base (decision
+  [2026-12-08-merged-seed-starts-from-base](docs/decisions/2026-12-08-merged-seed-starts-from-base.md)).
 - Acceptance items (evidence a person accepts before the merge; decision
   [2026-12-05-acceptance-items-gate-the-merge](docs/decisions/2026-12-05-acceptance-items-gate-the-merge.md)):
   every rule is pure in `src/core/acceptance.ts` (the ticket section's parser, files per kind,

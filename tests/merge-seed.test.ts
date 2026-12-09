@@ -1,17 +1,22 @@
 /**
  * Ticket 0410: a merge that completes a seeded ticket deletes the seed branch on origin, once and
- * best effort; a failure is recorded as `seed.kept` and the merge still counts.
+ * best effort; a failure is recorded as `seed.kept` and the merge still counts. Ticket 0412: once
+ * a merge is recorded, a later job on the ticket starts from the base, seed branch or not.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { dispatchJob } from '../src/ops/dispatch.ts';
+import { planJob } from '../src/ops/factory.ts';
 import { mergeJob, setMergeAuthorization } from '../src/ops/merge.ts';
-import { adoptTicket, showTicket } from '../src/ops/tickets.ts';
+import { adoptTicket, showTicket, ticketAction } from '../src/ops/tickets.ts';
+import { createWorktree } from '../src/ops/worktree.ts';
 import { listEvents } from '../src/storage/events.ts';
-import { type Ctx, deliverPr, fastBuild, go, head, startFast } from './drive.ts';
-import { bare, checks, clone, job, reconcile, run, store } from './ci-fixture.ts';
+import { claimJob } from '../src/storage/jobs.ts';
+import { add, type Ctx, deliverPr, fastBuild, go, head, SESSION, startFast } from './drive.ts';
+import { bare, checks, clone, job, reconcile, run, shim, store } from './ci-fixture.ts';
 import { gitIn } from './helpers.ts';
 
 /** A fast job on a seeded ticket, delivered and completed on passing checks. */
@@ -38,6 +43,25 @@ const kept = (c: Ctx) =>
     .map((e) => e.payload);
 const merge = (c: Ctx) => mergeJob(store, c.id, { session: 'merger' });
 
+/** A full job for the ticket, claimed, without a worktree yet. */
+function newJob(ticket: number): { id: string; token: string } {
+  const { job: j } = dispatchJob(store, { ticket, session: SESSION, cwd: clone });
+  return { id: j.id, token: claimJob(store, j.id, { session: SESSION }).token };
+}
+
+/** A new job for the ticket whose worktree starts at the base tip, as its event records. */
+function fromBase(ticket: number): Ctx {
+  const n = newJob(ticket);
+  const r = createWorktree(store, n.id, { token: n.token });
+  const from = { ref: 'origin/main', sha: gitIn(bare, 'rev-parse', 'refs/heads/main') };
+  expect(r).toMatchObject({ created: true, from });
+  const wt = r.job.worktreePath ?? '';
+  expect(head(wt)).toBe(from.sha);
+  const event = listEvents(store.db, n.id, 100).find((e) => e.type === 'worktree.created');
+  expect(event?.payload['from']).toEqual(from);
+  return { ...n, dir: planJob(store, n.id).artifactDir, wt };
+}
+
 describe('the seed branch after a merge completes its ticket', () => {
   it('is deleted on origin, once', () => {
     const { c, ticket, seed } = completedSeeded();
@@ -54,6 +78,40 @@ describe('the seed branch after a merge completes its ticket', () => {
     expect(again).toMatchObject({ outcome: 'already_merged' });
     expect(again.reason).not.toContain('seed branch');
     expect(kept(c)).toEqual([]);
+  });
+
+  it('a reopened ticket whose merge deleted the seed gets a job that starts from the base', () => {
+    const { c, ticket, seed } = completedSeeded();
+    expect(merge(c)).toMatchObject({ outcome: 'merged' });
+    expect(seedOnOrigin(seed)).toBe(false);
+    ticketAction(store, ticket, { action: 'reopen' });
+    const n = fromBase(ticket);
+    go(store, n, 'start');
+    expect(planJob(store, n.id).reason).not.toContain("a person's seed");
+    add(store, n, 'spec.md');
+    add(store, n, 'spec-review-1.md');
+    go(store, n, 'complete');
+    expect(planJob(store, n.id).reason).not.toContain("a person's seed");
+  });
+
+  it('a seed that survived the recorded merge is not the start either', () => {
+    const { c, ticket, seed } = completedSeeded();
+    const seedSha = gitIn(bare, 'rev-parse', `refs/heads/${seed}`);
+    expect(merge(c)).toMatchObject({ outcome: 'merged' });
+    // The deletion did not happen (or the ticket stayed open): the seed is on origin again.
+    gitIn(bare, 'update-ref', `refs/heads/${seed}`, seedSha);
+    ticketAction(store, ticket, { action: 'reopen' });
+    expect(head(fromBase(ticket).wt)).not.toBe(seedSha);
+  });
+
+  it('a refused merge is not a recorded merge: the next job still starts from the seed', () => {
+    const { c, ticket, seed } = completedSeeded();
+    shim.write({ fail: 'pr merge' });
+    expect(merge(c)).toMatchObject({ outcome: 'blocked', code: 'github-refused' });
+    expect(listEvents(store.db, c.id, 1000).some((e) => e.type === 'pr.merged')).toBe(true);
+    const n = newJob(ticket);
+    const r = createWorktree(store, n.id, { token: n.token });
+    expect(r.from?.ref).toBe(`origin/${seed}`);
   });
 
   it('a failed delete is recorded as seed.kept and the merge still counts', () => {

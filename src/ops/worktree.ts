@@ -32,12 +32,13 @@ import {
   clearWorktree,
   getJob,
   listJobs,
+  mergeRecordedFor,
   predecessorsOf,
   setWorktree,
   transitionJob,
 } from '../storage/jobs.ts';
 import type { Integration, Job } from '../storage/schema.ts';
-import { getTicket } from '../storage/tickets.ts';
+import { getTicket, ticketJobs } from '../storage/tickets.ts';
 import { finishIntegration, listIntegrations, startIntegration } from '../storage/verification.ts';
 import { jobCheckout } from './repo.ts';
 import { requireClean, worktreeOf } from './tree.ts';
@@ -148,7 +149,10 @@ export function createWorktree(
  * reviewed commits are its ancestors and merging the base meets the real conflict. Otherwise a
  * job on a seeded ticket (`orch ticket adopt`) starts at the recorded seed commit, fetched from
  * origin: a seed that cannot be found is a ValidationError, never a start from the base
- * (decision 2026-12-08-adopt-seeds-a-ticket). Undefined (the base) for any other job.
+ * (decision 2026-12-08-adopt-seeds-a-ticket). Once any job of the ticket has a recorded merge,
+ * the seed's work is in the base and a later job starts from the base, decided from that record,
+ * never from whether the seed branch exists (decision 2026-12-08-merged-seed-starts-from-base).
+ * Undefined (the base) for any other job.
  */
 function startPoint(
   store: Store,
@@ -163,6 +167,8 @@ function startPoint(
   }
   const ticket = job.ticketId === null ? null : getTicket(store.db, job.ticketId);
   if (!ticket?.seedBranch || !ticket.seedSha) return undefined;
+  const ids = ticketJobs(store.db, ticket.id).map((j) => j.id);
+  if (mergeRecordedFor(store.db, ids).size > 0) return undefined;
   const seed = ticket.seedBranch;
   const ref = `origin/${seed}`;
   const fetchError = fetchBase(root, seed);
