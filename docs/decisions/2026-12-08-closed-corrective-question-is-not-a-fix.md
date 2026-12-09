@@ -5,7 +5,7 @@ Ticket 0416, on top of
 
 **Decision.** When a cause recurs after its `done` corrective ticket D was closed, the new
 ticket's body says "this occurrence came after its fix" only when a correction is recorded for D
-(`fixRecorded` in `src/ops/corrective-tickets.ts`):
+(`fixRecorded` in `src/ops/flaky-tickets.ts`, exported beside `filingFacts`):
 
 1. **D merged itself.** A verified `pr.merged` event of the repository carries `ticketId` D
    (`verifiedMerges` in `src/storage/jobs.ts`, the merges `filingFacts` reads). A question never
@@ -17,6 +17,11 @@ ticket's body says "this occurrence came after its fix" only when a correction i
 Otherwise the body says D "covered this cause and was closed without a recorded fix", and the
 Related tickets line reads `covered this cause, closed without a recorded fix`.
 
+**The unreliable-test rule follows the same rule (ticket 0418).** A ticket filed by
+`fileFlakyTickets` for a sighting after its `done` match D says "this sighting came after its
+fix" only when `fixRecorded` holds for D, the one function both rules call; otherwise it says D
+"covered this test and was closed without a recorded fix".
+
 **Why.** A corrective question a person closes as done, with no retype, merge, or link behind it,
 changed nothing. Calling the next occurrence "after its fix" reports a fix that failed when none
 was made (ticket 0402, then 0413).
@@ -26,11 +31,11 @@ after D's close files a new ticket, `related` to D, fix or no fix. The correctiv
 `orch metrics` needed no change: it splits at the linked ticket's own first merge, so a ticket
 closed without one prints `fixed not merged` and reads `too early`.
 
-**Closing does not ask for the correcting ticket.** Closing a ticket stays as it is, on every
-surface. A person records a fix by linking the fixing ticket to the closed one (rule 2). That
-reads facts already stored, adds no prompt, schema, or completion path, and leaves the three
-things that complete a ticket alone. Rejected for now: a required "corrected by" field on Done,
-which needs a schema change and a dashboard field; it is left as a follow-up question.
+**Done does not ask for a correcting ticket.** Decided (ticket 0418): closing a ticket stays as
+it is, on every surface. A person records a fix by linking the fixing ticket to the closed one
+(rule 2); the `related` link is the only record. That reads facts already stored, adds no
+prompt, schema, or completion path, and leaves the three things that complete a ticket alone.
+Rejected: a "corrected by" field or prompt on Done.
 
 **Limits.**
 
@@ -40,5 +45,4 @@ which needs a schema change and a dashboard field; it is left as a follow-up que
 - `ticket_causes` cannot express rule 2: a cause names a job that merged, and a question has none.
 - Only verified merges count. A merge a person made on GitHub that a refresh recorded is
   `verified: false` and does not count, the same reading `filingFacts` uses for "after the fix".
-- The unreliable-test rule's matching sentence in `src/ops/flaky-tickets.ts` is unchanged.
 - Nothing rewrites the body of a ticket already filed.

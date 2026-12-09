@@ -89,6 +89,18 @@ export function filingFacts(
 }
 
 /**
+ * Whether a correction is recorded for the done ticket `id` of `repo`: a verified merge of the
+ * ticket itself, or of a ticket with a `related` link to it (decision
+ * 2026-12-08-closed-corrective-question-is-not-a-fix). The merges are the ones `filingFacts` reads.
+ */
+export function fixRecorded(store: Store, repo: string, id: number): boolean {
+  const merged = new Set(verifiedMerges(store.db, repo).map((m) => m.ticketId));
+  return (
+    merged.has(id) || allTickets(store.db).some((t) => t.related.includes(id) && merged.has(t.id))
+  );
+}
+
+/**
  * Evaluate the run's sightings: the tests a failed run failed on, or the tests this job's earlier
  * failed runs at a passed run's tree and policy failed on.
  */
@@ -185,8 +197,11 @@ export function fileFlakyTickets(
               ? []
               : [
                   '',
-                  `Ticket ${ticketKey(decision.related)} covered this test and is done; this ` +
-                    'sighting came after its fix.',
+                  fixRecorded(store, test.repo, decision.related)
+                    ? `Ticket ${ticketKey(decision.related)} covered this test and is done; ` +
+                      'this sighting came after its fix.'
+                    : `Ticket ${ticketKey(decision.related)} covered this test and was closed ` +
+                      'without a recorded fix.',
                 ]),
             '',
             '## Failing runs',

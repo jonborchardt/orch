@@ -25,10 +25,10 @@ import {
 import { ticketKey } from '../core/tickets.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsByJob } from '../storage/events.ts';
-import { type Auth, getJob, listJobs, recordEvent, verifiedMerges } from '../storage/jobs.ts';
+import { type Auth, getJob, listJobs, recordEvent } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
-import { addTicketNote, allTickets, createTicket } from '../storage/tickets.ts';
-import { filingFacts } from './flaky-tickets.ts';
+import { addTicketNote, createTicket } from '../storage/tickets.ts';
+import { filingFacts, fixRecorded } from './flaky-tickets.ts';
 
 const ACTOR = 'orch';
 const EVIDENCE_JOBS = 5;
@@ -65,18 +65,6 @@ const lines = (m: Record<string, number>, label: (k: string) => string) =>
   Object.entries(m)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, n]) => `- ${label(k)}: ${String(n)}`);
-
-/**
- * Whether a correction is recorded for the done ticket `id` of `repo`: a verified merge of the
- * ticket itself, or of a ticket with a `related` link to it (decision
- * 2026-12-08-closed-corrective-question-is-not-a-fix). The merges are the ones `filingFacts` reads.
- */
-function fixRecorded(store: Store, repo: string, id: number): boolean {
-  const merged = new Set(verifiedMerges(store.db, repo).map((m) => m.ticketId));
-  return (
-    merged.has(id) || allTickets(store.db).some((t) => t.related.includes(id) && merged.has(t.id))
-  );
-}
 
 /** The filed ticket's body: every section the decision record lists, from recorded facts only. */
 function bodyOf(

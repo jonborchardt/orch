@@ -203,7 +203,10 @@ describe('orch files one ticket per recurring unreliable test', () => {
     verify(store, a);
     const [, fresh] = flaky();
     expect(fresh).toMatchObject({ status: 'open', related: [old] });
-    expect(fresh?.body).toContain(`Ticket ${ticketKey(old)} covered this test`);
+    expect(fresh?.body).toContain(
+      `Ticket ${ticketKey(old)} covered this test and is done; this sighting came after its fix.`,
+    );
+    expect(fresh?.body).not.toContain('without a recorded fix');
     expect(getLinkedTicket(store.db, old).status).toBe('done');
     const newer = fresh?.id ?? 0;
 
@@ -223,6 +226,30 @@ describe('orch files one ticket per recurring unreliable test', () => {
     expect(listTicketEvents(store.db, newer).filter((e) => e.type === 'ticket.note')).toHaveLength(
       1,
     );
+  });
+
+  it('says a done ticket closed by hand was closed without a recorded fix (ticket 0418)', () => {
+    const { a } = threeJobs([T]);
+    const old = flaky()[0]?.id ?? 0;
+    // Closed by hand: no `pr.merged` event names the ticket.
+    ticketLifecycle(store, old, 'done');
+    store.db
+      .update(ticketEvents)
+      .set({ createdAt: '2000-01-01T00:00:00.000Z' })
+      .where(and(eq(ticketEvents.ticketId, old), eq(ticketEvents.type, 'ticket.completed')))
+      .run();
+
+    // A later sighting still files a new ticket, related to the closed one.
+    verify(store, a);
+    expect(flaky()).toHaveLength(2);
+    const fresh = flaky().find((t) => t.id !== old);
+    expect(fresh).toMatchObject({ status: 'open', related: [old] });
+    const body = fresh?.body ?? '';
+    expect(body).toContain(
+      `Ticket ${ticketKey(old)} covered this test and was closed without a recorded fix.`,
+    );
+    expect(body).not.toContain('after its fix');
+    expect(body).not.toContain('covered this test and is done');
   });
 
   it('files at most five a day per repository, and a filing error never fails the run', () => {
