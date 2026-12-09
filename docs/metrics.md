@@ -106,6 +106,7 @@ factory could in principle clear), `unnecessary` (no code yet: no rule identifie
 | `outward-action`        | `inherently-human` | `--cause outward-action`: a person must act outside the repository                                                                                                                                                                   |
 | `manual-exercise`       | `inherently-human` | `--cause manual-exercise`: a person must run or try something by hand                                                                                                                                                                |
 | `merge-authorization`   | `inherently-human` | stop codes `not-authorized`, `workflow-changed`; a `pr.merged` by a person                                                                                                                                                           |
+| `ticket-finish`         | `inherently-human` | stop code `ticket-open`: merged and verified, the ticket waits for a person's finish choice                                                                                                                                          |
 | `review-budget`         | `recoverable`      | reason `max review rounds reached`                                                                                                                                                                                                   |
 | `ci-repair-budget`      | `recoverable`      | reason `max CI repair cycles reached`                                                                                                                                                                                                |
 | `scope-gap`             | `recoverable`      | reason `scope gap found again after the automatic scope rework`                                                                                                                                                                      |
@@ -122,7 +123,7 @@ factory could in principle clear), `unnecessary` (no code yet: no rule identifie
 | `claude-login`          | `external`         | stop code `claude-signed-out`                                                                                                                                                                                                        |
 | `environment`           | `external`         | stop codes `checkout-timeout`, `bad-config`                                                                                                                                                                                          |
 | `outside-change`        | `external`         | a `reconcileCi` escalation with outcome `closed`, `outdated`, or a merge the delivery gate refused; stop codes `head-changed`, `pr-closed`, `pr-draft`, `unverified-merge`                                                           |
-| `unknown`               | `unknown`          | anything else: an escalation without `--cause` and with free-text reason, stop codes `needs-human`, `no-progress`, `ownership`, `ticket-open`, `merge-blocked`, any code not listed; a person's resume, cancel, or reopen on its own |
+| `unknown`               | `unknown`          | anything else: an escalation without `--cause` and with free-text reason, stop codes `needs-human`, `no-progress`, `ownership`, `merge-blocked`, bare outcomes, any code not listed; a person's resume, cancel, or reopen on its own |
 
 A `job.blocked` event's cause is its payload `cause` when that is a code of the set
 (`orch job transition <job> escalate --cause <code>`, or orch's own escalations), else the cause
@@ -142,6 +143,11 @@ of a constant reason (exact match), else `unknown`.
   and a later action by an actor other than the controller is an intervention of its own. Inside
   an open escalation it joins the evidence like any `runner.stopped`. The `runner.handoff` event
   itself is never evidence or a resolution and changes no link.
+- A `runner.stopped` with code `base-failing` is read as if it were absent, inside an escalation
+  or not: it opens no intervention, joins no evidence, and changes no link. The job waits for a
+  green base and no person is needed (decision
+  [2026-12-08-ticket-open-and-base-failing-causes](decisions/2026-12-08-ticket-open-and-base-failing-causes.md)).
+  The table above still counts it as `runner-stopped:base-failing`.
 - An action by an actor other than the controller that joins nothing is an intervention with its
   action's cause and no resolution. The controller's own actions are never interventions.
 

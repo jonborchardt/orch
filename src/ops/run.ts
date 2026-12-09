@@ -50,6 +50,7 @@ import { scrub } from '../core/scrub.ts';
 import { orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import {
   endsRun,
+  MERGE_BLOCKS,
   REPO_ENDING_CODES,
   now,
   personMergeStep,
@@ -122,6 +123,7 @@ import {
   slotPid,
   type StopRequests,
   stopRequests,
+  TICKET_OUTCOMES,
   type TicketOutcome,
   type TicketResult,
   writeSession,
@@ -202,6 +204,35 @@ const API_UNREACHABLE = 'api-unreachable';
 const CLAUDE_SIGNED_OUT = 'claude-signed-out';
 /** The stop code of a ticket whose checkout did not answer Git past the checkout wait's bound. */
 const CHECKOUT_TIMEOUT = 'checkout-timeout';
+/**
+ * Every code a `runner.stopped` can carry (`out`'s `code`). Only literal-typed sources: never
+ * spread a `string[]` (the `*_ENDING_CODES` lists), which would widen `StopCode` to `string`.
+ * A new code is added here and to one of the three tables of `core/intervention.ts`
+ * (`tests/intervention.test.ts` fails until it is).
+ */
+export const STOP_CODES = [
+  ...TICKET_OUTCOMES,
+  ...MERGE_BLOCKS,
+  WAITING_ON_TICKET,
+  BASE_FAILING,
+  USAGE_LIMIT,
+  API_UNREACHABLE,
+  CLAUDE_SIGNED_OUT,
+  CHECKOUT_TIMEOUT,
+  'orch-rebuilt',
+  'bad-config',
+  'no-progress',
+  'claude-failed',
+  'ci-pending',
+  'github-unreadable',
+  'unverified-merge',
+  'ticket-open',
+  'merge-no-answer',
+  'merge-blocked',
+  'ownership',
+  'error',
+] as const;
+export type StopCode = (typeof STOP_CODES)[number];
 export const REBUILT_REASON = 'orch was rebuilt since this controller started; run orch resume';
 /**
  * Run-wide stops that leave the session unfinished with its ticket in flight, for `orch resume`
@@ -418,7 +449,7 @@ interface Run {
 
 /** `code` says which budget or refusal stopped the job; it goes on `runner.stopped`. */
 interface Blocked {
-  code: string;
+  code: StopCode;
   reason: string;
 }
 
@@ -1150,7 +1181,7 @@ function stepMerge(run: Run, e: Entry, jobId: string, m: NonNullable<Entry['merg
     return;
   }
   m.attempts += 1;
-  const refuse = (code: string, reason: string): void => {
+  const refuse = (code: StopCode, reason: string): void => {
     // A refusal only a person can lift waits for that person, like an escalation (decision
     // 2026-11-23-queue-passes-over-person-merge-blocks).
     const person = personMergeStep(code, jobId, key);
@@ -1198,7 +1229,7 @@ function stepMerge(run: Run, e: Entry, jobId: string, m: NonNullable<Entry['merg
       enter(run, e, r.relandJob);
       return;
     case 'blocked': {
-      const code = r.code ?? 'merge-blocked';
+      const code: StopCode = r.code ?? 'merge-blocked';
       if (code !== 'github-refused' || !transientGitHubError(r.reason)) {
         refuse(code, `${code}: ${r.reason}`);
         return;
@@ -1265,7 +1296,7 @@ function out(
   reason: string,
   jobId: string | null,
   next: string | null = null,
-  code: string = outcome,
+  code: StopCode = outcome,
 ): void {
   const { store, session } = run;
   const { ticketId, ticket } = e;
@@ -1317,7 +1348,7 @@ function endStopped(run: Run, e: Entry, jobId: string): void {
 }
 
 /** A budget or a refusal stopped the job: the ticket is blocked, with what continues it. */
-function endBlocked(run: Run, e: Entry, jobId: string, code: string, reason: string): void {
+function endBlocked(run: Run, e: Entry, jobId: string, code: StopCode, reason: string): void {
   const key = e.ticket.key;
   const next = resumable(code)
     ? 'orch resume'
