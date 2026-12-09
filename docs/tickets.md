@@ -144,6 +144,9 @@ days classes it `intermittent` and it failed in at least 3 jobs. The rule is `fl
   `originTicket` that job's ticket, and `originCommit` the run's head. Its body and its
   `ticket.created` event carry the run id; the body lists every failing run of the test in the
   window (run, time, job, log). The agent rules below do not apply.
+- A ticket filed after a `done` match names it: "covered this test and is done; this sighting
+  came after its fix", or "covered this test and was closed without a recorded fix", by the
+  corrective rule's condition below (`fixRecorded`).
 - At most 5 such tickets per repository in the last 24 hours (a split's follow-up, which has no
   `originJob`, does not count). A qualifying test that is not filed (cap, only dropped or
   duplicate matches, not after the fix) leaves a `flaky.not-filed` event on the run's job. A
