@@ -410,13 +410,7 @@ export function formatAdopt(r: AdoptPreview | AddedTicket): string {
     return `${human(r)}\n\nTicket ${r.key} filed with seed branch ${r.seedBranch ?? ''}; the checkout is back on its branch.`;
   }
   const { files, next, ...head } = r;
-  return [
-    human(head),
-    'files:',
-    ...(files.length > 0 ? files.map((f) => `  ${f}`) : ['  (none)']),
-    '',
-    next,
-  ].join('\n');
+  return [human(head), 'files:', human(files, '  '), '', next].join('\n');
 }
 
 /**
