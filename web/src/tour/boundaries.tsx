@@ -355,7 +355,7 @@ const CAN_DO: [entry: string, icon: IconName, line: string][] = [
   [
     '/adopt',
     'branch',
-    "Commits your checkout's changes to a seed branch and files a ticket carrying them; its job starts at the seed and reviews that code as new code.",
+    "Commits your checkout's changes to a seed branch, pushes it to origin, and files a ticket carrying them; its job reviews that code as new code.",
   ],
   [
     '/review-local',
@@ -399,10 +399,16 @@ function WhatYouCanDo() {
       </Points>
       <Heading>Local reviews and a job&apos;s reviews</Heading>
       <Typography sx={{ maxWidth: measure }} data-line="review-local">
-        <code>/review-local</code> runs the same simplifier and reviewer agents a factory job runs.
-        In a job, their verdicts are recorded and gate the job, against the job&apos;s spec.{' '}
-        <code>/review-local</code> runs in your session on uncommitted changes, records nothing,
-        gates nothing, and never commits.
+        <Box component="code" sx={{ whiteSpace: 'nowrap' }}>
+          /review-local
+        </Box>{' '}
+        runs the same simplifier and reviewer agents a factory job runs. In a job, their verdicts
+        are recorded and gate the job, against the job&apos;s spec.{' '}
+        <Box component="code" sx={{ whiteSpace: 'nowrap' }}>
+          /review-local
+        </Box>{' '}
+        runs in your session on uncommitted changes, records nothing, gates nothing, and never
+        commits.
       </Typography>
     </>
   );
