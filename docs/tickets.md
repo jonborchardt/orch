@@ -170,6 +170,11 @@ the repository in the last 7 days. The rule is `correctiveDecision` in
 - The body gives the pattern and its count, up to 5 jobs with their event ids, how the
   occurrences were resolved, the impact (jobs, stops handed to a person, hours in `needs-human`),
   the autonomous behaviour wanted as the cause's template states it, and the related tickets.
+  It says the occurrence came after the `done` match's fix only when a correction is recorded
+  for that ticket: a verified merge of the ticket itself, or of a ticket with a `related` link
+  to it (`orch ticket related add <fix> <closed>`). Otherwise it says the ticket was closed
+  without a recorded fix. Closing a ticket does not ask for the one that corrects it (decision
+  [2026-12-08-closed-corrective-question-is-not-a-fix](decisions/2026-12-08-closed-corrective-question-is-not-a-fix.md)).
 - The cap is the one above: at most 5 `orch` tickets with an `originJob` per repository in the
   last 24 hours, counted over both rules.
 - Every evaluated cause leaves one `corrective.decision` event on the job (`kind`: `none`, `file`,
