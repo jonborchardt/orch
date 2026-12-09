@@ -222,9 +222,11 @@ with the reason and the test file that covers each: `claimed` (`tests/run.test.t
 `checkout-timeout` (`tests/run-checkout-wait.test.ts`) need a mocked production module, which no
 operation can supply.
 
-The per-ticket stop codes that are literals in `src/ops/run.ts` (`ci-pending`, `no-progress`, ...)
-are in no exported list, so the contract test (`tests/scenario/contract.test.ts`) does not see
-them.
+Every code a `runner.stopped` can carry is in `STOP_CODES` in `src/ops/run.ts` (type `StopCode`,
+which `out` takes, so a new literal code does not compile until it is listed).
+`tests/intervention.test.ts` fails until each has a cause, is in `UNKNOWN_STOP_CODES`, or is in
+`NOT_COUNTED_STOP_CODES` (`src/core/intervention.ts`). The contract test
+(`tests/scenario/contract.test.ts`) does not read that list.
 
 ## Database and migrations
 

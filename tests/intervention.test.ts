@@ -17,8 +17,10 @@ import {
   ciOutcomeCause,
   INTERVENTION_CLASSES,
   type InterventionEvent,
+  NOT_COUNTED_STOP_CODES,
   reasonCause,
   stopCause,
+  UNKNOWN_STOP_CODES,
 } from '../src/core/intervention.ts';
 import { installRoot } from '../src/core/paths.ts';
 import { RECOVERY_EXHAUSTED_REASON } from '../src/core/recovery.ts';
@@ -32,6 +34,8 @@ import {
   SCOPE_GAP_REASON,
   TICKET_ENDING_CODES,
 } from '../src/core/workflow.ts';
+import { STOP_CODES, type StopCode } from '../src/ops/run.ts';
+import { TICKET_OUTCOMES } from '../src/ops/runner-state.ts';
 
 const RUNNER = 'orch-runner';
 const JOB = { id: 'job-1', ticketId: 7, repo: 'github.com/acme/alpha' };
@@ -46,6 +50,7 @@ const STOPS: Record<string, string> = {
   'base-moving': 'merge-conflict',
   'reland-refused': 'merge-conflict',
   'reopen-refused': 'merge-conflict',
+  'ticket-open': 'ticket-finish',
   'waiting-on-ticket': 'dependency-wait',
   'orch-rebuilt': 'orch-rebuilt',
   'no-pr': 'orch-defect',
@@ -73,29 +78,16 @@ const STOPS: Record<string, string> = {
   'unverified-merge': 'outside-change',
   'no-progress': 'unknown',
   ownership: 'unknown',
-  'ticket-open': 'unknown',
   'merge-blocked': 'unknown',
   'needs-human': 'unknown',
+  done: 'unknown',
+  blocked: 'unknown',
+  refused: 'unknown',
+  claimed: 'unknown',
+  stopped: 'unknown',
 };
-/** The controller's own codes in docs/operations.md "Stop codes". */
-const CONTROLLER_CODES = [
-  'no-progress',
-  'claude-failed',
-  'usage-limit',
-  'api-unreachable',
-  'claude-signed-out',
-  'checkout-timeout',
-  'ci-pending',
-  'github-unreadable',
-  'unverified-merge',
-  'ticket-open',
-  'reland-refused',
-  'merge-no-answer',
-  'ownership',
-  'error',
-  'needs-human',
-  'merge-blocked',
-];
+/** `npm run typecheck` fails here if `StopCode` ever widens to `string` (a `string[]` spread). */
+const STOP_CODE_IS_LITERAL: string extends StopCode ? never : true = true;
 
 let nextId = 1;
 const ev = (
@@ -115,10 +107,11 @@ describe('cause codes and classes (AC1)', () => {
       'external',
       'unknown',
     ]);
-    expect(CAUSES).toHaveLength(23);
+    expect(CAUSES).toHaveLength(24);
     for (const c of CAUSES) expect(INTERVENTION_CLASSES).toContain(CAUSE_CLASSES[c]);
     expect(Object.values(CAUSE_CLASSES)).not.toContain('unnecessary');
     expect(CAUSE_CLASSES['product-decision']).toBe('inherently-human');
+    expect(CAUSE_CLASSES['ticket-finish']).toBe('inherently-human');
     expect(CAUSE_CLASSES['review-budget']).toBe('recoverable');
     expect(CAUSE_CLASSES['orch-defect']).toBe('system-defect');
     expect(CAUSE_CLASSES.github).toBe('external');
@@ -167,20 +160,33 @@ describe('reasons (AC2)', () => {
 });
 
 describe('stop codes and actions (AC3, AC4)', () => {
-  it('every listed code has its cause; an unlisted code is unknown', () => {
-    const codes = [
+  it('every stop code the controller can record is mapped, left unknown, or not counted', () => {
+    expect(STOP_CODE_IS_LITERAL).toBe(true);
+    expect(new Set(STOP_CODES).size).toBe(STOP_CODES.length);
+    for (const code of STOP_CODES) {
+      const places = [
+        stopCause(code) !== 'unknown',
+        UNKNOWN_STOP_CODES.includes(code),
+        NOT_COUNTED_STOP_CODES.includes(code),
+      ];
+      expect(places.filter(Boolean), code).toHaveLength(1);
+      if (!NOT_COUNTED_STOP_CODES.includes(code)) expect(stopCause(code), code).toBe(STOPS[code]);
+    }
+    for (const code of [
       ...MERGE_BLOCKS,
+      ...TICKET_OUTCOMES,
       ...RUN_ENDING_CODES,
       ...REPO_ENDING_CODES,
       ...TICKET_ENDING_CODES,
       WAITING_ON_TICKET,
-      ...CONTROLLER_CODES,
-    ];
-    for (const code of codes) {
-      expect(STOPS[code], code).toBeDefined();
-      expect(stopCause(code), code).toBe(STOPS[code]);
+    ]) {
+      expect(STOP_CODES, code).toContain(code);
     }
+    // No list names a code the controller cannot record.
+    for (const code of [...UNKNOWN_STOP_CODES, ...NOT_COUNTED_STOP_CODES, ...Object.keys(STOPS)])
+      expect(STOP_CODES, code).toContain(code);
     for (const [code, cause] of Object.entries(STOPS)) expect(stopCause(code), code).toBe(cause);
+    expect(stopCause('ticket-open')).toBe('ticket-finish');
     expect(stopCause('some-new-code')).toBe('unknown');
     expect(stopCause(undefined)).toBe('unknown');
   });
@@ -395,5 +401,43 @@ describe('a rebuild stop handed to the new build (ticket 0415)', () => {
     expect(out[0]?.evidence).toEqual([block.id, stop.id, r.id]);
     expect(out[0]?.resolution?.id).toBe(r.id);
     expect(out).toEqual(attribute([block, stop, r]));
+  });
+});
+
+describe('ticket-open and base-failing stops (ticket 0417)', () => {
+  const stop = (code: string, stage = 'ci') => ev('runner.stopped', { code, stage }, RUNNER);
+  const resumed = () => ev('job.resumed', { to: 'build' }, 'dashboard');
+
+  it('a lone ticket-open stop is one ticket-finish intervention', () => {
+    const s = stop('ticket-open', 'completed');
+    expect(attribute([s])).toMatchObject([
+      { cause: 'ticket-finish', class: 'inherently-human', evidence: [s.id], resolution: null },
+    ]);
+  });
+
+  it('a lone base-failing stop is no intervention', () => {
+    expect(attribute([stop('base-failing')])).toEqual([]);
+  });
+
+  it('outside an escalation a base-failing stop changes nothing', () => {
+    const conflict = stop('conflict');
+    const base = stop('base-failing');
+    const r = resumed();
+    const out = attribute([conflict, base, r]);
+    expect(out).toEqual(attribute([conflict, r]));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ cause: 'merge-conflict', evidence: [conflict.id, r.id] });
+    expect(out[0]?.resolution?.id).toBe(r.id);
+    // With no earlier stop, the person's action is its own intervention, as without it.
+    expect(attribute([base, r])).toEqual(attribute([r]));
+  });
+
+  it('inside an escalation a base-failing stop is not linked as evidence', () => {
+    const block = ev('job.blocked', { from: 'ci', reason: 'x', cause: 'product-decision' });
+    const base = stop('base-failing');
+    const r = resumed();
+    const out = attribute([block, base, r]);
+    expect(out).toEqual(attribute([block, r]));
+    expect(out[0]?.evidence).toEqual([block.id, r.id]);
   });
 });

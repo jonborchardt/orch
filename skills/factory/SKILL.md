@@ -288,6 +288,8 @@ and the cause is then `unknown`. A guess is worse than `unknown`. When an agent 
 - `outward-action`: a person must act outside the repository (publish, send, change an account).
 - `manual-exercise`: a ticket box needs a person to run, install, or try something by hand.
 - `merge-authorization`: only a person may merge.
+- `ticket-finish`: the job merged and its ticket waits for a person's finish choice; orch names
+  it for the controller's `ticket-open` stop, so you rarely pass it.
 - `review-budget`: review rounds keep finding blocking issues (orch names it at `maxRounds`, when
   the last allowed round still counts one).
 - `ci-repair-budget`: CI still fails after the allowed repairs.

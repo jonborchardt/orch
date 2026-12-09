@@ -26,6 +26,7 @@ export const CAUSE_CLASSES = {
   'outward-action': 'inherently-human',
   'manual-exercise': 'inherently-human',
   'merge-authorization': 'inherently-human',
+  'ticket-finish': 'inherently-human',
   'review-budget': 'recoverable',
   'ci-repair-budget': 'recoverable',
   'scope-gap': 'recoverable',
@@ -81,7 +82,7 @@ const CI_OUTCOME_CAUSES: Record<string, Cause> = {
 };
 export const ciOutcomeCause = (outcome: string): Cause => look(CI_OUTCOME_CAUSES, outcome);
 
-/** `runner.stopped` codes; `needs-human` and any code not named here are `unknown`. */
+/** `runner.stopped` codes; `UNKNOWN_STOP_CODES` and any code not named here are `unknown`. */
 const STOP_CAUSES: Record<string, Cause> = {
   'awaiting-acceptance': 'acceptance-item',
   'not-authorized': 'merge-authorization',
@@ -91,6 +92,7 @@ const STOP_CAUSES: Record<string, Cause> = {
   'base-moving': 'merge-conflict',
   'reland-refused': 'merge-conflict',
   'reopen-refused': 'merge-conflict',
+  'ticket-open': 'ticket-finish',
   'waiting-on-ticket': 'dependency-wait',
   'orch-rebuilt': 'orch-rebuilt',
   'no-pr': 'orch-defect',
@@ -118,6 +120,30 @@ const STOP_CAUSES: Record<string, Cause> = {
   'unverified-merge': 'outside-change',
 };
 export const stopCause = (code: unknown): Cause => look(STOP_CAUSES, code);
+
+/**
+ * Stop codes deliberately left `unknown`: the evidence names no cause (`needs-human` is an
+ * escalation, attributed from its `job.blocked`), or the code is a bare ticket outcome.
+ */
+export const UNKNOWN_STOP_CODES: readonly string[] = [
+  'needs-human',
+  'no-progress',
+  'ownership',
+  'merge-blocked',
+  'done',
+  'blocked',
+  'refused',
+  'claimed',
+  'stopped',
+];
+
+/**
+ * Stop codes that hand nothing to a person: `attributeInterventions` reads a `runner.stopped`
+ * with one as if it were absent (decision 2026-12-08-ticket-open-and-base-failing-causes).
+ */
+export const NOT_COUNTED_STOP_CODES: readonly string[] = ['base-failing'];
+const notCounted = (code: unknown): boolean =>
+  typeof code === 'string' && NOT_COUNTED_STOP_CODES.includes(code);
 
 /** Non-controller actions that count as an intervention, by event type, with their labels. */
 export const ACTIONS: Record<string, string> = {
@@ -246,6 +272,7 @@ export function pendingHandoff(events: readonly InterventionEvent[], iv: Interve
  * actions up to the next block or stop, the first as its resolution. A non-controller action
  * linked to nothing is one of its own. A handed-off stop (`handedOffStops`) outside an escalation
  * opens none and ends the current link at its place; inside one it is evidence like any stop.
+ * A `runner.stopped` with a `NOT_COUNTED_STOP_CODES` code is skipped wherever it is.
  * `controller` is the factory controller's actor name.
  */
 export function attributeInterventions(
@@ -272,6 +299,7 @@ export function attributeInterventions(
   // The intervention later events link to, its root's index, and whether a job.blocked opened it.
   let cur: { iv: Intervention; root: number; blocked: boolean } | null = null;
   for (const [i, e] of events.entries()) {
+    if (e.type === 'runner.stopped' && notCounted(e.payload['code'])) continue;
     const action = Object.hasOwn(ACTIONS, e.type);
     if (e.type === 'job.blocked') {
       cur = { iv: open(e, blockedCause(e.payload), e.payload['from']), root: i, blocked: true };
