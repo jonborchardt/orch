@@ -68,7 +68,7 @@ A finished controller-run job is unattended when none of these applies:
 | cause                      | recorded as                                                       |
 | -------------------------- | ----------------------------------------------------------------- |
 | `needs-human`              | a `job.blocked` event, by any actor                               |
-| `runner-stopped:<code>`    | a `runner.stopped` event; one cause per `code`                    |
+| `runner-stopped:<code>`    | a `runner.stopped` event, not handed off; one cause per `code`    |
 | `resume`                   | a `job.resumed` event by an actor other than the controller       |
 | `cancel`                   | a `job.cancelled` event by an actor other than the controller     |
 | `merge`                    | a `pr.merged` event by an actor other than the controller         |
@@ -77,7 +77,13 @@ A finished controller-run job is unattended when none of these applies:
 | `not-merged-by-controller` | no verified `pr.merged` event by the controller actor             |
 
 A `runner.stopped` with a code such as `orch-rebuilt` or `ticket-open` counts although no person
-acted: the controller gave the ticket up. Who or what intervened is not recorded beyond the
+acted: the controller gave the ticket up. The exception is a handed-off stop: a `runner.stopped`
+with code `orch-rebuilt` whose id a later `runner.handoff` event of the same job, by the
+controller actor, names in `stopped`. The new build's `orch resume` records that event when the
+rebuilt controller's hand-off reached it and it went on to drive; such a stop is not counted,
+inside an escalation or not. A stop whose hand-off did not run, was refused, or halted again
+before driving has no such event and counts (decision
+[2026-12-08-handed-off-rebuild-stops-are-not-interventions](decisions/2026-12-08-handed-off-rebuild-stops-are-not-interventions.md)). Who or what intervened is not recorded beyond the
 actor; "an actor other than the controller" includes another Claude session.
 
 #### Attribution: cause codes and classes
@@ -108,7 +114,7 @@ factory could in principle clear), `unnecessary` (no code yet: no rule identifie
 | `ci-not-reported`       | `recoverable`      | a `reconcileCi` escalation with outcome `dropped`, `infrastructure`, or `none`                                                                                                                                                       |
 | `merge-conflict`        | `recoverable`      | stop codes `conflict`, `second-conflict`, `base-moving`, `reland-refused`, `reopen-refused`                                                                                                                                          |
 | `dependency-wait`       | `recoverable`      | stop code `waiting-on-ticket`                                                                                                                                                                                                        |
-| `orch-rebuilt`          | `recoverable`      | stop code `orch-rebuilt`                                                                                                                                                                                                             |
+| `orch-rebuilt`          | `recoverable`      | stop code `orch-rebuilt`, unless the stop was handed off (a later `runner.handoff` names it)                                                                                                                                         |
 | `orch-defect`           | `system-defect`    | stop codes `no-pr`, `not-completed`, `wrong-completion`, `no-ci-evidence`, `superseded`, `wrong-repository`, `wrong-base`, `wrong-head-branch`, `error`                                                                              |
 | `github`                | `external`         | a `reconcileCi` escalation with outcome `unconfirmed`; stop codes `github-unreadable`, `github-refused`, `merge-no-answer`                                                                                                           |
 | `ci-provider`           | `external`         | stop code `ci-pending`                                                                                                                                                                                                               |
@@ -131,6 +137,11 @@ of a constant reason (exact match), else `unknown`.
 - A `runner.stopped` outside an open escalation is an intervention with its code's cause, at its
   `stage`. Later actions by an actor other than the controller, up to the next `job.blocked` or
   `runner.stopped`, join its evidence; the first is its resolution.
+- A handed-off `orch-rebuilt` stop outside an open escalation opens no intervention and ends the
+  current link at its place: an earlier stop's intervention receives nothing recorded after it,
+  and a later action by an actor other than the controller is an intervention of its own. Inside
+  an open escalation it joins the evidence like any `runner.stopped`. The `runner.handoff` event
+  itself is never evidence or a resolution and changes no link.
 - An action by an actor other than the controller that joins nothing is an intervention with its
   action's cause and no resolution. The controller's own actions are never interventions.
 

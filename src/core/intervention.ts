@@ -203,11 +203,50 @@ function resolve(
 }
 
 /**
+ * Recorded by the new build's `orch resume` when a rebuilt controller's hand-off reached it and it
+ * went on to drive; `stopped` in its payload is the id of the `orch-rebuilt` `runner.stopped` it
+ * continues (decision 2026-12-08-handed-off-rebuild-stops-are-not-interventions).
+ */
+export const HANDOFF_EVENT = 'runner.handoff';
+const REBUILT_CODE = 'orch-rebuilt';
+
+/**
+ * The ids of the job's handed-off stops: each `runner.stopped` with code `orch-rebuilt` that a
+ * later `runner.handoff` by the controller names in `stopped`. No person was handed these.
+ */
+export function handedOffStops(
+  events: readonly InterventionEvent[],
+  controller: string,
+): Set<number> {
+  const rebuilt = new Set<number>();
+  const handed = new Set<number>();
+  for (const e of events) {
+    if (e.type === 'runner.stopped' && e.payload['code'] === REBUILT_CODE) rebuilt.add(e.id);
+    else if (e.type === HANDOFF_EVENT && e.actor === controller) {
+      const stopped = e.payload['stopped'];
+      if (typeof stopped === 'number' && rebuilt.has(stopped)) handed.add(stopped);
+    }
+  }
+  return handed;
+}
+
+/**
+ * Whether `iv` is the stop whose hand-off is not decided yet: rooted at the job's newest
+ * `runner.stopped`, with cause `orch-rebuilt`. Asked at the stop itself, before any hand-off ran.
+ */
+export function pendingHandoff(events: readonly InterventionEvent[], iv: Intervention): boolean {
+  const newest = events.findLast((e) => e.type === 'runner.stopped');
+  return iv.cause === REBUILT_CODE && newest !== undefined && iv.evidence[0] === newest.id;
+}
+
+/**
  * A job's interventions from its events in order. A `job.blocked` opens one, and links every
  * `runner.stopped` and `ACTIONS` event until the `job.resumed` or `job.cancelled` that resolves
  * it. A `runner.stopped` outside an escalation is one of its own, linking the non-controller
  * actions up to the next block or stop, the first as its resolution. A non-controller action
- * linked to nothing is one of its own. `controller` is the factory controller's actor name.
+ * linked to nothing is one of its own. A handed-off stop (`handedOffStops`) outside an escalation
+ * opens none and ends the current link at its place; inside one it is evidence like any stop.
+ * `controller` is the factory controller's actor name.
  */
 export function attributeInterventions(
   job: { id: string; ticketId: number | null; repo: string },
@@ -215,6 +254,7 @@ export function attributeInterventions(
   controller: string,
 ): Intervention[] {
   const out: Intervention[] = [];
+  const handed = handedOffStops(events, controller);
   const open = (e: InterventionEvent, cause: Cause, stage: unknown): Intervention => {
     const iv: Intervention = {
       jobId: job.id,
@@ -243,11 +283,13 @@ export function attributeInterventions(
         cur = null;
       }
     } else if (e.type === 'runner.stopped') {
-      cur = {
-        iv: open(e, stopCause(e.payload['code']), e.payload['stage']),
-        root: i,
-        blocked: false,
-      };
+      cur = handed.has(e.id)
+        ? null
+        : {
+            iv: open(e, stopCause(e.payload['code']), e.payload['stage']),
+            root: i,
+            blocked: false,
+          };
     } else if (action && e.actor !== controller) {
       if (cur === null) {
         open(e, look(ACTION_CAUSES, e.type), e.payload['stage'] ?? e.payload['from']);

@@ -154,7 +154,9 @@ and `orch resume` then takes a stranded in-progress ticket first (decision
 session to the new build itself: it runs the installed `orch resume` for the same slot in the
 same terminal, waits for it, and exits with its code; a handoff refused at once (non-zero within
 10 s) is reported and leaves the session for your `orch resume` (decision
-2026-11-26-rebuilt-controller-hands-off).
+2026-11-26-rebuilt-controller-hands-off). A handoff that reaches the new build and drives is
+recorded on the stopped job as `runner.handoff`, and that stop is then not counted as an
+intervention (decision 2026-12-08-handed-off-rebuild-stops-are-not-interventions).
 The codes that always end the run are `RUN_ENDING_CODES` in `src/core/workflow.ts`, the
 conditional ones `REPO_ENDING_CODES` and `TICKET_ENDING_CODES` beside it, and `endsRun` there is
 the one rule; a code in none of the lists continues the queue (decision

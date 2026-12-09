@@ -339,3 +339,61 @@ describe('resolution (AC8, AC9)', () => {
     expect(attribute(events)).toEqual(attribute(events));
   });
 });
+
+describe('a rebuild stop handed to the new build (ticket 0415)', () => {
+  const rebuilt = () => ev('runner.stopped', { code: 'orch-rebuilt', stage: 'build' }, RUNNER);
+  const handoff = (stopped: number, actor = RUNNER) => ev('runner.handoff', { stopped }, actor);
+  const resumed = () => ev('job.resumed', { to: 'build' }, 'dashboard');
+
+  it('is no intervention once the controller recorded the hand-off (AC1)', () => {
+    const stop = rebuilt();
+    expect(attribute([stop, handoff(stop.id)])).toEqual([]);
+  });
+
+  it('counts with no hand-off, one naming another id, or one by another actor (AC2)', () => {
+    const stop = rebuilt();
+    const one = [{ cause: 'orch-rebuilt', evidence: [stop.id], resolution: null }];
+    expect(attribute([stop])).toMatchObject(one);
+    expect(attribute([stop, handoff(stop.id + 1000)])).toMatchObject(one);
+    expect(attribute([stop, handoff(stop.id, 'claude-x')])).toMatchObject(one);
+    // Recorded before the stop it names: not a later event.
+    expect(attribute([handoff(stop.id), stop])).toMatchObject(one);
+    expect(attribute([stop, handoff(stop.id)])).toHaveLength(0);
+
+    const other = ev('runner.stopped', { code: 'bad-config', stage: 'build' }, RUNNER);
+    const out = attribute([other, handoff(other.id)]);
+    expect(out).toMatchObject([{ cause: 'environment', evidence: [other.id] }]);
+  });
+
+  it('ends the link of an earlier stop; a later action is its own intervention (AC3)', () => {
+    const conflict = ev('runner.stopped', { code: 'conflict', stage: 'ci' }, RUNNER);
+    const stop = rebuilt();
+    const tail = [stop, handoff(stop.id), resumed()];
+    const r = tail[2]?.id;
+    const out = attribute([conflict, ...tail]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({
+      cause: 'merge-conflict',
+      evidence: [conflict.id],
+      resolution: null,
+    });
+    expect(out[1]).toMatchObject({ cause: 'unknown', evidence: [r] });
+    expect(out.map((iv) => iv.cause)).not.toContain('orch-rebuilt');
+
+    const alone = attribute(tail);
+    expect(alone).toHaveLength(1);
+    expect(alone[0]).toMatchObject({ cause: 'unknown', evidence: [r] });
+  });
+
+  it('inside an escalation is evidence like any stop (AC4)', () => {
+    const block = ev('job.blocked', { from: 'build', reason: 'x', cause: 'product-decision' });
+    const stop = rebuilt();
+    const mark = handoff(stop.id);
+    const r = resumed();
+    const out = attribute([block, stop, mark, r]);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.evidence).toEqual([block.id, stop.id, r.id]);
+    expect(out[0]?.resolution?.id).toBe(r.id);
+    expect(out).toEqual(attribute([block, stop, r]));
+  });
+});

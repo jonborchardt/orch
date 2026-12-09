@@ -324,10 +324,15 @@ function launchError(message: string): ToolResult {
  * not start. A SIGINT this process receives meanwhile keeps it alive until the child exits and,
  * on POSIX, is forwarded to the child. On Windows the console already delivers Ctrl-C to the
  * child, and `kill('SIGINT')` there would terminate it without its own cleanup, so nothing is sent.
+ * `env` is added to this process's environment for the child.
  */
-export function runForeground(exe: string, args: readonly string[]): Promise<number | null> {
+export function runForeground(
+  exe: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv = {},
+): Promise<number | null> {
   return new Promise((resolve) => {
-    const child = spawn(exe, args, { stdio: 'inherit' });
+    const child = spawn(exe, args, { stdio: 'inherit', env: { ...process.env, ...env } });
     const forward = () => {
       if (!WIN) child.kill('SIGINT');
     };

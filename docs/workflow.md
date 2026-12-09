@@ -683,10 +683,11 @@ What the controller did is also written to the job's own events, as `orch-runner
 `runner.json` (which the next session replaces) and shows in `orch job events`, the dashboard's
 Events tab, and, for a stop, the status mail (decision 2026-11-21-runner-evidence-on-the-job):
 
-| Event            | Written                                                                    | Payload                                                                                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runner.session` | each time a Claude process the controller started has ended                | `outcome` (`exited` on its own, `stopped` by `orch stop`, `failed` to start), `exitCode`, `signal`, `error`, `pid`, `seconds`, `moved`, `stage`, `status`, `sessionId`, `stderrTail`, `result` |
-| `runner.stopped` | when a ticket ends `blocked` or `needs-human` and its job is not cancelled | `outcome`, `code`, `reason`, `stage`, `status`, `next` (the command that continues it)                                                                                                         |
+| Event            | Written                                                                                                                                      | Payload                                                                                                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runner.session` | each time a Claude process the controller started has ended                                                                                  | `outcome` (`exited` on its own, `stopped` by `orch stop`, `failed` to start), `exitCode`, `signal`, `error`, `pid`, `seconds`, `moved`, `stage`, `status`, `sessionId`, `stderrTail`, `result` |
+| `runner.stopped` | when a ticket ends `blocked` or `needs-human` and its job is not cancelled                                                                   | `outcome`, `code`, `reason`, `stage`, `status`, `next` (the command that continues it)                                                                                                         |
+| `runner.handoff` | when the `orch resume` a rebuilt controller started goes on to drive, on each job in flight whose `orch-rebuilt` stop is still its last news | `stopped` (the id of that `runner.stopped`)                                                                                                                                                    |
 
 `exited` with `exitCode` 0 says only that the process ended; `moved` says whether the job's
 stage, round, CI repairs, or artifacts changed during it. `runner.stopped` describes the
@@ -699,6 +700,10 @@ when `mergeJob` blocked without a code. A stop on request (`orch stop`, `orch st
 writes no `runner.stopped`, and neither does a cancelled job. Asking again when nothing happened
 since (the same code and reason are the job's last news) adds no second one. What each code
 means and how to act on it: [operations.md](operations.md#runner-events-on-the-job).
+
+`runner.handoff` says the stop it names was continued by the new build with no person involved;
+a person's own `orch resume` never writes it. Only the intervention attribution reads it
+(decision 2026-12-08-handed-off-rebuild-stops-are-not-interventions).
 
 A gate refusing a session's job command is written to the job too, by the session that was
 refused, under the lease it holds (decision
