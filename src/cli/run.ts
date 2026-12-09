@@ -11,6 +11,7 @@ import { parseTicketId, ticketKey } from '../core/tickets.ts';
 import {
   type ControllerStatus,
   handOff,
+  HANDOFF_ENV,
   type HandoffLaunch,
   IDLE_NEXT,
   resumeSession,
@@ -216,6 +217,10 @@ async function runOnce(
   if (o.repo !== undefined && (command === 'do' || command === 'status')) {
     throw new UsageError(`--repo belongs to orch start, stop, and resume\n\n${RUN_HELP}`);
   }
+  // The mark of a rebuilt controller's hand-off: read once and removed, so no Claude session this
+  // process starts inherits it.
+  const handoff = process.env[HANDOFF_ENV] === '1';
+  Reflect.deleteProperty(process.env, HANDOFF_ENV);
   const store = openStoreWithBackup();
   try {
     if (command === 'status') {
@@ -246,7 +251,7 @@ async function runOnce(
       let summary: RunSummary;
       if (command === 'resume') {
         noMore(arg);
-        summary = await resumeSession(store, { force: o.force, repo: o.repo }, opts);
+        summary = await resumeSession(store, { force: o.force, repo: o.repo, handoff }, opts);
       } else if (command === 'do') {
         noMore(extra);
         if (arg === undefined) {

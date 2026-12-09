@@ -32,6 +32,7 @@ import { unaccepted } from '../core/acceptance.ts';
 import { nextChild, type SlotEntry } from '../core/child-slot.ts';
 import { apiUnreachable, claudeLimit, claudeSignedOut, limitUntil } from '../core/claude-limit.ts';
 import { runForeground } from '../core/exec.ts';
+import { HANDOFF_EVENT } from '../core/intervention.ts';
 import { installRoot, jobArtifactDir } from '../core/paths.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import {
@@ -76,7 +77,7 @@ import {
   releaseJob,
   renewLease,
 } from '../storage/jobs.ts';
-import type { Job } from '../storage/schema.ts';
+import type { Event, Job } from '../storage/schema.ts';
 import { ticketJobs, waitingOn } from '../storage/tickets.ts';
 import { briefLines, type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
 import { fileCorrectiveTickets } from './corrective-tickets.ts';
@@ -474,10 +475,11 @@ interface Entry {
 /**
  * What the controller itself did to a job, on the job's own event log: `runner.session` (one
  * Claude child, from start to exit) and `runner.stopped` (the controller gave the ticket up
- * without completing it). They describe the controller, never the job's stage or status.
+ * without completing it), and `runner.handoff` (a rebuilt controller's stop was continued by the
+ * new build, `noteHandoffs`). They describe the controller, never the job's stage or status.
  */
 interface Note {
-  type: 'runner.session' | 'runner.stopped';
+  type: 'runner.session' | 'runner.stopped' | typeof HANDOFF_EVENT;
   payload: Record<string, unknown>;
 }
 
@@ -596,17 +598,38 @@ function limitLine(exit: ChildExit): string {
 /** Events that follow a stop without anything having happened to the job. */
 const AFTER_STOP = /^(job\.(claimed|released)|mail\.|corrective\.)/;
 
-/** The same stop is already the last thing on record: `orch do` again changed nothing. */
-function sameStop(store: Store, jobId: string, code: string, reason: string): boolean {
+/** The job's newest `runner.stopped` while it is still its last news, else null. */
+function lastStop(store: Store, jobId: string): Event | null {
   const events = listEvents(store.db, jobId, 20).reverse();
   const i = events.findIndex((e) => e.type === 'runner.stopped');
   const last = events[i];
-  if (last === undefined) return false;
-  return (
-    last.payload['code'] === code &&
-    last.payload['reason'] === reason &&
-    events.slice(0, i).every((e) => AFTER_STOP.test(e.type))
-  );
+  if (last === undefined) return null;
+  return events.slice(0, i).every((e) => AFTER_STOP.test(e.type)) ? last : null;
+}
+
+/** The same stop is already the last thing on record: `orch do` again changed nothing. */
+function sameStop(store: Store, jobId: string, code: string, reason: string): boolean {
+  const last = lastStop(store, jobId);
+  return last !== null && last.payload['code'] === code && last.payload['reason'] === reason;
+}
+
+/**
+ * A resume that `handOff` started and that goes on to drive: record `runner.handoff` on each job
+ * in flight whose `orch-rebuilt` stop is still its last news, naming that stop. It is what tells
+ * a hand-off from a person's `orch resume` (decision
+ * 2026-12-08-handed-off-rebuild-stops-are-not-interventions); only the intervention attribution
+ * reads it.
+ */
+function noteHandoffs(run: Run): void {
+  for (const { jobId } of run.session.inFlight) {
+    if (jobId === null) continue;
+    const stop = lastStop(run.store, jobId);
+    if (stop?.payload['code'] !== 'orch-rebuilt') continue;
+    leaveJob(run, jobId, () => ({
+      type: HANDOFF_EVENT,
+      payload: { stopped: stop.id, ...idsOf(run) },
+    }));
+  }
 }
 
 /** What a Claude session must change for its run to count as progress. */
@@ -2334,7 +2357,10 @@ function maxJobsInFlight(store: Store, session: RunnerSession): InFlightSetting 
   return inFlightSetting(session, settings);
 }
 
-/** Run the session to its end as the lock holder; `resuming` continues the ticket in flight. */
+/**
+ * Run the session to its end as the lock holder; `resuming` continues the ticket in flight, and
+ * `handoff` says a rebuilt controller's `handOff` started this resume.
+ */
 async function drive(
   store: Store,
   lock: RunnerLock,
@@ -2342,6 +2368,7 @@ async function drive(
   resuming: boolean,
   opts: RunOptions,
   slot: string | undefined,
+  handoff = false,
 ): Promise<RunSummary> {
   const paths = store.paths;
   const pause = opts.sleep ?? ((ms: number) => delay(ms, undefined, { ref: true }));
@@ -2455,6 +2482,7 @@ async function drive(
           ? session.inFlight
           : [];
     if (firsts.length === 0 || run.environment() === null) {
+      if (handoff) noteHandoffs(run);
       reason = await runLoop(run, firsts, !resuming, opts.ciRetakeSeconds);
       stopped = reason === null;
     }
@@ -2516,8 +2544,22 @@ function slotRepo(store: Store, session: RunnerSession, slot: string | undefined
 /** A handoff child that exits non-zero within this long refused the session: reported, not retried. */
 export const HANDOFF_REFUSAL_MS = 10_000;
 
-/** Runs the handoff child in the foreground and resolves with its exit code; tests replace it. */
-export type HandoffLaunch = (exe: string, args: readonly string[]) => Promise<number | null>;
+/**
+ * The mark `handOff` puts in its child's environment, and nothing else does: the `orch resume`
+ * that reads it (`cli/run.ts`, which removes it from its own environment so no child inherits
+ * it) is a hand-off, not a person's. An older build ignores it.
+ */
+export const HANDOFF_ENV = 'ORCH_HANDOFF';
+
+/**
+ * Runs the handoff child in the foreground with `env` added to its environment and resolves with
+ * its exit code; tests replace it.
+ */
+export type HandoffLaunch = (
+  exe: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+) => Promise<number | null>;
 
 /**
  * Hand a session that halted on `orch-rebuilt` to the new build (decision
@@ -2526,6 +2568,7 @@ export type HandoffLaunch = (exe: string, args: readonly string[]) => Promise<nu
  * session returned, so its lock is released and the session left resumable; the child takes both.
  * Resolves with the exit code this process should end with: the child's, and 1 when a signal
  * ended it. Nothing here retries: a refusal leaves the session for a person's `orch resume`.
+ * The child is marked (`HANDOFF_ENV`), so it records the hand-off it completes (`noteHandoffs`).
  */
 export async function handOff(
   handoff: NonNullable<RunSummary['handoff']>,
@@ -2545,7 +2588,7 @@ export async function handOff(
   ];
   o.log('Handing this session to the new build: orch resume');
   const started = clock();
-  const code = await (o.launch ?? runForeground)(process.execPath, args);
+  const code = await (o.launch ?? runForeground)(process.execPath, args, { [HANDOFF_ENV]: '1' });
   if (code !== 0 && clock() - started < HANDOFF_REFUSAL_MS) {
     o.log(
       `Handoff refused: the new build's orch resume exited ${code === null ? 'on a signal' : String(code)} ` +
@@ -2653,7 +2696,12 @@ function lastFinished(slots: RunnerSlot[]): RunnerSlot | undefined {
  */
 export async function resumeSession(
   store: Store,
-  input: { force?: boolean | undefined; repo?: string | undefined } = {},
+  input: {
+    force?: boolean | undefined;
+    repo?: string | undefined;
+    /** Started by `handOff` (`HANDOFF_ENV`), never by a person. */
+    handoff?: boolean | undefined;
+  } = {},
   opts: RunOptions = {},
 ): Promise<RunSummary> {
   const all = runnerSlots(store.paths);
@@ -2687,7 +2735,8 @@ export async function resumeSession(
         throw new ValidationError(orphanRefusal(session, identity, 'orch resume'));
     }
     session.id ??= randomUUID(); // a record written before ids gets one, kept from here on
-    return await ended(store, await drive(store, release, session, true, opts, slot), opts);
+    const summary = await drive(store, release, session, true, opts, slot, input.handoff === true);
+    return await ended(store, summary, opts);
   } finally {
     release();
   }

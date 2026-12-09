@@ -21,6 +21,8 @@ import {
   type Cause,
   CAUSES,
   classOf,
+  handedOffStops,
+  HANDOFF_EVENT,
   type Intervention,
   INTERVENTION_CLASSES,
   type InterventionClass,
@@ -430,6 +432,7 @@ const JOB_EVENTS = [
   'policy.authorized',
   'runner.session',
   'runner.stopped',
+  HANDOFF_EVENT,
   'verification.started',
   'verification.completed',
   FLAKY_EVENT,
@@ -610,9 +613,12 @@ function childTime(events: readonly Event[], from: number, to: number): number {
 /** Why a controller-run job was not unattended; empty when it was. */
 function interventions(events: readonly Event[]): Set<string> {
   const out = new Set<string>();
+  const handed = handedOffStops(events, RUNNER_SESSION);
   for (const e of events) {
     if (e.type === 'job.blocked') out.add('needs-human');
-    if (e.type === 'runner.stopped') out.add(`runner-stopped:${String(e.payload['code'])}`);
+    if (e.type === 'runner.stopped' && !handed.has(e.id)) {
+      out.add(`runner-stopped:${String(e.payload['code'])}`);
+    }
     const action = ACTIONS[e.type];
     if (action !== undefined && e.actor !== RUNNER_SESSION) out.add(action);
   }

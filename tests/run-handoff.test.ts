@@ -9,17 +9,21 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { summaryExitCode } from '../src/cli/run.ts';
+import { attributeInterventions } from '../src/core/intervention.ts';
 import { installRoot } from '../src/core/paths.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import {
   handOff,
+  HANDOFF_ENV,
   type HandoffLaunch,
   HANDOFF_REFUSAL_MS,
   resumeSession,
+  RUNNER_SESSION,
   type RunSummary,
   startSession,
 } from '../src/ops/run.ts';
 import { requestStop, runnerSlots, writeSession } from '../src/ops/runner-state.ts';
+import { listEvents } from '../src/storage/events.ts';
 import { getJob } from '../src/storage/jobs.ts';
 import {
   type Act,
@@ -51,11 +55,11 @@ const rebuilt = (repo: string | null = null): Promise<RunSummary> =>
   );
 
 /** A fake child launcher: records each call and answers with `child`. */
-function child(run: (args: readonly string[]) => Promise<number | null>) {
+function child(run: (args: readonly string[], env: NodeJS.ProcessEnv) => Promise<number | null>) {
   const calls: { exe: string; args: readonly string[] }[] = [];
-  const launch: HandoffLaunch = (exe, args) => {
+  const launch: HandoffLaunch = (exe, args, env) => {
     calls.push({ exe, args });
-    return run(args);
+    return run(args, env);
   };
   return { calls, launch };
 }
@@ -65,18 +69,26 @@ function handoffOf(s: RunSummary): NonNullable<RunSummary['handoff']> {
   return s.handoff;
 }
 
-/** The new build's `orch resume`, in-process: the slot `--repo` names, else the only one. */
-const resumeAs = (args: readonly string[], opts: Parameters<typeof resumeSession>[2]) => {
+/**
+ * The new build's `orch resume`, in-process: the slot `--repo` names, else the only one; a
+ * hand-off when the child's environment carries the mark, as `cli/run.ts` reads it.
+ */
+const resumeAs = (
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  opts: Parameters<typeof resumeSession>[2],
+) => {
   const at = args.indexOf('--repo');
-  return resumeSession(store, at < 0 ? {} : { repo: args[at + 1] }, opts);
+  const handoff = env[HANDOFF_ENV] === '1';
+  return resumeSession(store, { ...(at < 0 ? {} : { repo: args[at + 1] }), handoff }, opts);
 };
 
 /** A fake child running `resumeAs`; `r` is its summary once it ran. */
 function resuming(opts: Parameters<typeof resumeSession>[2]) {
   const out: { r: RunSummary | null } & ReturnType<typeof child> = {
     r: null,
-    ...child(async (args) => {
-      out.r = await resumeAs(args, opts);
+    ...child(async (args, env) => {
+      out.r = await resumeAs(args, env, opts);
       return summaryExitCode(out.r);
     }),
   };
@@ -239,5 +251,66 @@ describe('only an orch-rebuilt halt hands off', () => {
     );
     expect(stopped).toMatchObject({ stopped: true });
     expect(stopped.handoff).toBeUndefined();
+  });
+});
+
+describe('the hand-off is recorded on the job by the child that drives (ticket 0415)', () => {
+  const eventsOf = (jobId: string) => listEvents(store.db, jobId, 1000);
+  const rebuiltCauses = (jobId: string) =>
+    attributeInterventions(getJob(store.db, jobId), eventsOf(jobId), RUNNER_SESSION).filter(
+      (iv) => iv.cause === 'orch-rebuilt',
+    );
+  const handoffs = (jobId: string) => eventsOf(jobId).filter((e) => e.type === 'runner.handoff');
+  const stops = (jobId: string) =>
+    eventsOf(jobId).filter(
+      (e) => e.type === 'runner.stopped' && e.payload['code'] === 'orch-rebuilt',
+    );
+
+  it('a child that resumes as a hand-off and drives names the stop; it is no intervention (AC5)', async () => {
+    const id = ticket('In flight');
+    const s = await rebuilt();
+    const jobId = jobsOf(id)[0]?.id ?? '';
+    expect(stops(jobId)).toHaveLength(1);
+    expect(rebuiltCauses(jobId)).toHaveLength(1);
+    const c = resuming({ launch: launcher(done).launch, ...quick });
+
+    expect(await handOff(handoffOf(s), { log: () => undefined, launch: c.launch })).toBe(0);
+
+    const [mark, ...more] = handoffs(jobId);
+    expect(more).toEqual([]);
+    expect(mark?.actor).toBe(RUNNER_SESSION);
+    expect(mark?.payload).toMatchObject({
+      stopped: stops(jobId)[0]?.id,
+      controllerSession: lastSession()?.id,
+    });
+    expect(rebuiltCauses(jobId)).toEqual([]);
+  });
+
+  it('a refused child, then a person’s orch resume, leave none: the stop counts (AC6)', async () => {
+    const id = ticket('In flight');
+    const s = await rebuilt();
+    const jobId = jobsOf(id)[0]?.id ?? '';
+    const refused = child(() => Promise.resolve(1));
+
+    expect(await handOff(handoffOf(s), { log: () => undefined, launch: refused.launch })).toBe(1);
+    expect(handoffs(jobId)).toEqual([]);
+
+    const r = await resumeSession(store, {}, { launch: launcher(done).launch, ...quick });
+    expect(r.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([[id, 'done']]);
+    expect(handoffs(jobId)).toEqual([]);
+    expect(rebuiltCauses(jobId)).toHaveLength(1);
+  });
+
+  it('a marked child that halts again before driving records none (AC6)', async () => {
+    const id = ticket('In flight');
+    const s = await rebuilt();
+    const jobId = jobsOf(id)[0]?.id ?? '';
+    const c = resuming({ launch: launcher(done).launch, ...quick, build: rebuiltAfter(1) });
+
+    expect(await handOff(handoffOf(s), { log: () => undefined, launch: c.launch })).toBe(1);
+
+    expect(c.r).toMatchObject({ interrupted: true });
+    expect(handoffs(jobId)).toEqual([]);
+    expect(rebuiltCauses(jobId)).toHaveLength(1);
   });
 });
