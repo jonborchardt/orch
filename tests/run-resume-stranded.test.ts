@@ -120,7 +120,7 @@ describe('the queue resumes stranded in-progress tickets first', () => {
       repo: 'x',
       jobId: job.id,
       outcome: 'blocked' as const,
-      code: 'no-progress',
+      code: 'no-progress' as const,
       reason: 'earlier',
       relands: 0,
       next: null,

@@ -31,6 +31,7 @@ import { processStartMs } from '../core/exec.ts';
 import { runnerPaths, type RuntimePaths } from '../core/paths.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { freshRecord } from './recover.ts';
+import type { StopCode } from './run.ts';
 import { inRepositoryAt, type RunnerScope, scopesOverlap } from './repo.ts';
 import { alive, sleep } from './verify-lock.ts';
 
@@ -62,7 +63,7 @@ export interface TicketResult {
   jobId: string | null;
   outcome: TicketOutcome;
   /** Which budget or refusal stopped it (the `runner.stopped` code); absent in older records. */
-  code?: string | undefined;
+  code?: StopCode | undefined;
   reason: string;
   /** Re-land jobs run for it in this session. */
   relands: number;

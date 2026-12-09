@@ -137,7 +137,7 @@ describe('the end-of-session report', () => {
       repo: 'github.com/acme/alpha',
       jobId: 'job-0000000a',
       outcome: 'blocked' as const,
-      code: 'base-failing',
+      code: 'base-failing' as const,
       reason: 'test also failed on main at ba5eba5',
       relands: 0,
       next: null,
