@@ -17,10 +17,9 @@ ticket's body says "this occurrence came after its fix" only when a correction i
 Otherwise the body says D "covered this cause and was closed without a recorded fix", and the
 Related tickets line reads `covered this cause, closed without a recorded fix`.
 
-**The unreliable-test rule follows the same rule (ticket 0418).** A ticket filed by
-`fileFlakyTickets` for a sighting after its `done` match D says "this sighting came after its
-fix" only when `fixRecorded` holds for D, the one function both rules call; otherwise it says D
-"covered this test and was closed without a recorded fix".
+**The unreliable-test rule follows the same rule (ticket 0418).** The sentence `fileFlakyTickets`
+(`src/ops/flaky-tickets.ts`) writes otherwise is D "covered this test and was closed without a
+recorded fix".
 
 **Why.** A corrective question a person closes as done, with no retype, merge, or link behind it,
 changed nothing. Calling the next occurrence "after its fix" reports a fix that failed when none
