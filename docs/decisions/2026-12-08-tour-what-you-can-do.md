@@ -13,9 +13,7 @@ relates to the reviews a factory job runs. This amends the "twelve slides" of
    repository link off the end.
 2. **No read, no link out.** The slide is static text in `web/src/tour/boundaries.tsx`; it adds no
    API read and no link, so the Tour's one read and its links out are unchanged.
-3. **Only what exists.** A test in `web/src/Tour.test.tsx` reads the CLI's help and the skills'
-   `SKILL.md` files as raw text and fails when the slide names a skill, an `orch` verb, or a flag
-   that is not there, or a dashboard button spelled other than the dashboard renders it. It catches
-   a removed or renamed command, not changed behaviour.
+3. **Only what exists.** `web/src/Tour.test.tsx` fails when the slide names a skill, `orch` verb,
+   flag, or dashboard button that does not exist; it catches a rename, not changed behaviour.
 4. **No overlap with `using-orch`.** That slide walks through delivering a ticket; this one lists
    commands in one line each and repeats no walk-through.

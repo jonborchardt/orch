@@ -219,8 +219,7 @@ the landscape analysis, and the repository on GitHub.
   `/review-local`, `orch do <ticket>`, `orch start`, `orch status`, `orch ui` with the dashboard
   buttons it offers, `orch init --check`, `orch doctor`), each with one line of what it gives, then
   how `/review-local` relates to a job's reviews: the same simplifier and reviewer agents, recorded
-  and gating in a job, recording and gating nothing in a session. No read and no link; a test
-  checks every skill and `orch` verb it names against the skills and the CLI's help.
+  and gating in a job, recording and gating nothing in a session.
 - **`what-changes`**: what changes when delivery is handed off, where orch is today, a question
   for the team, and the repository on GitHub, in a new tab.
 

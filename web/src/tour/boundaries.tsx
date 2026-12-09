@@ -1,7 +1,6 @@
 /**
  * The slides of this module (ticket 0395): where orch's guarantees end, what a person does to get
- * a ticket delivered, how the recorded draws changed the model pools, what a person can do with
- * orch in one line per command or skill (ticket 0424), and what changes when
+ * a ticket delivered, how the recorded draws changed the model pools, and what changes when
  * delivery is handed off; `REGISTRY` in `slides.ts` places and groups them. The model figures are the reference installation's, from `MODELS`,
  * labelled with their date; the dashboard links point at pages, never at one installation's items.
  */
@@ -386,6 +385,12 @@ const CAN_DO: [entry: string, icon: IconName, line: string][] = [
   ['orch doctor', 'shield', 'Checks the local environment: Node, Git, Claude Code and paths.'],
 ];
 
+const reviewLocal = (
+  <Box component="code" sx={{ whiteSpace: 'nowrap' }}>
+    /review-local
+  </Box>
+);
+
 function WhatYouCanDo() {
   return (
     <>
@@ -399,14 +404,8 @@ function WhatYouCanDo() {
       </Points>
       <Heading>Local reviews and a job&apos;s reviews</Heading>
       <Typography sx={{ maxWidth: measure }} data-line="review-local">
-        <Box component="code" sx={{ whiteSpace: 'nowrap' }}>
-          /review-local
-        </Box>{' '}
-        runs the same simplifier and reviewer agents a factory job runs. In a job, their verdicts
-        are recorded and gate the job, against the job&apos;s spec.{' '}
-        <Box component="code" sx={{ whiteSpace: 'nowrap' }}>
-          /review-local
-        </Box>{' '}
+        {reviewLocal} runs the same simplifier and reviewer agents a factory job runs. In a job,
+        their verdicts are recorded and gate the job, against the job&apos;s spec. {reviewLocal}{' '}
         runs in your session on uncommitted changes, records nothing, gates nothing, and never
         commits.
       </Typography>

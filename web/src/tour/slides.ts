@@ -1,8 +1,7 @@
 /**
  * The Tour's slides in order, by group (ticket 0390). Each slide has its own address,
  * `#/tour/<id>`. `REGISTRY` sets the order and the groups; the slides themselves live in one module
- * per topic (Why and How, ticket 0392; Landscape, ticket 0394; Boundaries and use, ticket 0395, with
- * what-you-can-do, ticket 0424), so
+ * per topic (Why and How, ticket 0392; Landscape, ticket 0394; Boundaries and use, ticket 0395), so
  * `SLIDES` and `REGISTRY` list the same ids. `docs/tour.md` holds the registry with its questions.
  */
 import type { ReactNode } from 'react';
