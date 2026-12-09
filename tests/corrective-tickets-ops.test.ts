@@ -6,10 +6,12 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { formatMetrics } from '../src/cli/metrics.ts';
 import { CORRECTIVE_JOBS, correctiveTitle, TEMPLATES } from '../src/core/corrective-tickets.ts';
 import { ticketKey } from '../src/core/tickets.ts';
 import { fileCorrectiveTickets } from '../src/ops/corrective-tickets.ts';
-import { showTicket } from '../src/ops/tickets.ts';
+import { metrics } from '../src/ops/metrics.ts';
+import { showTicket, ticketAction } from '../src/ops/tickets.ts';
 import { appendEvent, listEvents } from '../src/storage/events.ts';
 import { claimJob, createJob, releaseJob } from '../src/storage/jobs.ts';
 import { jobs } from '../src/storage/schema.ts';
@@ -364,5 +366,71 @@ describe('a job rebuilt again after a hand-off that did not happen (ticket 0415,
     expect(note).toContain(`Seen again: job ${next.id}`);
     expect(note).toContain(`(event ${String(next.first)})`);
     expect(note).not.toContain(`(event ${String(next.second)})`);
+  });
+});
+
+describe('a corrective question closed without a recorded fix is not a fix (ticket 0416)', () => {
+  ownStore();
+  /** A corrective question filed for the cause of stop `code`, then closed from the dashboard. */
+  function closedQuestion(code: string, cause: string): number {
+    const [, , third] = each(() => job(stopped(code)));
+    evaluate(third ?? '');
+    const [question] = titled(cause);
+    expect(question).toMatchObject({ type: 'question', status: 'open' });
+    ticketAction(store, question?.id, { action: 'done' });
+    return question?.id ?? 0;
+  }
+  /** The cause recurs after the close: the ticket filed for it. */
+  function recurs(code: string, cause: string, question: number) {
+    const [decision] = evaluate(job(stopped(code), T0 + HOUR), T0 + 2 * HOUR);
+    const [, fresh] = titled(cause);
+    expect(decision).toMatchObject({ kind: 'file', cause, ticket: fresh?.id });
+    expect(fresh).toMatchObject({ status: 'open', related: [question] });
+    return fresh?.body ?? '';
+  }
+
+  it('says the earlier ticket was closed without a recorded fix, and reports no failed fix', () => {
+    const question = closedQuestion('needs-human', 'unknown');
+    expect(getLinkedTicket(store.db, question).status).toBe('done');
+    const body = recurs('needs-human', 'unknown', question);
+    const key = ticketKey(question);
+    expect(body).toContain(
+      `Ticket ${key} covered this cause and was closed without a recorded fix.`,
+    );
+    expect(body).toContain(`- ${key}: covered this cause, closed without a recorded fix`);
+    expect(body).not.toContain('after its fix');
+    expect(body).not.toContain('covered this cause and is done');
+
+    // The corrective outcome: no fix merged, so nothing recurred after one.
+    const m = metrics(store);
+    expect(m.attribution.outcomes.find((o) => o.ticket === question)).toMatchObject({
+      cause: 'unknown',
+      fixedAt: null,
+      verdict: 'too early',
+    });
+    const line = formatMetrics(m)
+      .split('\n')
+      .find((l) => l.includes(`ticket ${String(question)},`));
+    expect(line).toContain('fixed not merged');
+    expect(line).toContain('too early');
+  });
+
+  it('keeps "after its fix" when a merged ticket is linked as correcting it', () => {
+    const question = closedQuestion('error', 'orch-defect');
+    const fix = createTicket(store, {
+      title: 'The fix',
+      repo: REPO,
+      repoPath: repo,
+      related: [question],
+    }).id;
+    const merge = { ok: true, verified: true, mergeCommit: gitIn(repo, 'rev-parse', 'HEAD') };
+    job([['pr.merged', { ...merge, ticketId: fix }, R]], T0, false);
+    const body = recurs('error', 'orch-defect', question);
+    const key = ticketKey(question);
+    expect(body).toContain(
+      `Ticket ${key} covered this cause and is done; this occurrence came after its fix.`,
+    );
+    expect(body).toContain(`- ${key}: covered this cause, done`);
+    expect(body).not.toContain('without a recorded fix');
   });
 });
