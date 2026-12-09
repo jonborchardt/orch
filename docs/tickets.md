@@ -100,6 +100,13 @@ When a recorded merge completes the ticket, orch deletes the seed branch on orig
 never fails the merge. A ticket closed any other way (`done`, `drop`, `duplicate`, a disposition)
 keeps its branch.
 
+Once any job of the ticket has a recorded merge (a `pr.merged` event with `ok: true`, verified or
+not), the seed's work is in the base: a later job on the ticket (after `orch ticket reopen`, or
+while an unticked box keeps it open) starts from the base, whether or not the seed branch still
+exists. The rule reads the recorded merge, never whether the branch is missing; with no recorded
+merge a missing seed still fails worktree creation (decision
+[2026-12-08-merged-seed-starts-from-base](decisions/2026-12-08-merged-seed-starts-from-base.md)).
+
 ## Origin
 
 Every ticket records who filed it, once, at creation; no command edits it. `origin` is one of:
