@@ -77,6 +77,7 @@ describe('openStore', () => {
         'integrations',
         'jobs',
         'regression_runs',
+        'repo_pauses',
         'reviews',
         'ticket_areas',
         'ticket_causes',

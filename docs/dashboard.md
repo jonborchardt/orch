@@ -232,7 +232,7 @@ and Enter, and follows every link of every slide expecting only GET requests. [t
 the final review and the walkthrough.
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
-job repos, and the user's `mergeRepos`, from `GET /api/repos/overview` (`reposOverview` in
+job repos, the user's `mergeRepos`, and paused repositories, from `GET /api/repos/overview` (`reposOverview` in
 `src/server/home.ts`). It runs Git for every repository, so it loads when the section opens and
 from its Refresh button, never on a poll; each row's controller comes from the shared runner
 poll. A row shows:
@@ -272,6 +272,16 @@ kept), after `setMergeForRepository` in `src/ops/merge.ts` checks that the check
 resolves to that identity; otherwise it refuses and writes nothing. With no checkout, disabling
 removes the identity from `mergeRepos` and enabling is refused, so the switch is disabled with
 the reason.
+
+**Pause** and **Resume**, in each row's Actions, post `{ repo: <identity>, paused }` to
+`POST /api/repos/pause` (`setRepositoryPause` in `src/ops/actions.ts`, the `orch repo pause|resume`
+operation by identity, never a path; a malformed body is 400, an identity nothing knows 404).
+Pause asks first and says that jobs in progress continue: it blocks the repository's open tickets
+(the Tickets page shows the reason "repository paused" with its other block reasons) and stops,
+cancels, and signals nothing (decision
+[2026-12-09-pause-stops-only-new-work](decisions/2026-12-09-pause-stops-only-new-work.md)). Resume
+posts at once. A paused row carries a "paused" chip, and a paused repository always has a row, so
+it can be resumed after its last ticket and job are gone.
 
 Below the table, a read-only **Models** table lists each role's pool as `orch factory config`
 resolves it (`poolFor`), with the config file's path; models are edited in that file.

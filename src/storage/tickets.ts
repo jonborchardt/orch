@@ -61,6 +61,7 @@ import {
   events,
   type Job,
   jobs,
+  repoPauses,
   type Ticket,
   ticketAreas,
   ticketCauses,
@@ -905,7 +906,30 @@ export function recordTicketEvent(
   return mutateTicket(store, id, w, () => ({ patch: {}, events: [event] }));
 }
 
-/** What the scheduler rules need about `id`'s dependencies and jobs; the repository is the caller's to judge. */
+/** The identities of every paused repository. */
+export function pausedRepos(db: Db): Set<string> {
+  return new Set(
+    db
+      .select({ repo: repoPauses.repo })
+      .from(repoPauses)
+      .all()
+      .map((r) => r.repo),
+  );
+}
+
+/** Pause or resume the repository `repo` (an identity); the only writer. Idempotent. */
+export function setRepoPaused(store: Store, repo: string, paused: boolean): void {
+  if (paused) {
+    store.db.insert(repoPauses).values({ repo, pausedAt: now() }).onConflictDoNothing().run();
+  } else {
+    store.db.delete(repoPauses).where(eq(repoPauses.repo, repo)).run();
+  }
+}
+
+/**
+ * What the scheduler rules need about `id`'s dependencies, jobs, and pause; the repository's
+ * checkout is the caller's to judge.
+ */
 export function blockFacts(db: Db, ticket: LinkedTicket | Ticket): Omit<BlockFacts, 'repoProblem'> {
   const deps = 'dependsOn' in ticket ? ticket.dependsOn : linksOf(db, ticket.id, 'depends_on');
   return {
@@ -914,6 +938,8 @@ export function blockFacts(db: Db, ticket: LinkedTicket | Ticket): Omit<BlockFac
       return { id: d, status: t.status, duplicateOf: t.duplicateOf };
     }),
     activeJob: activeJobOf(db, ticket.id),
+    // Only new work is held: an in-progress ticket's later job (a re-land) is still claimed.
+    paused: ticket.status === 'open' && pausedRepos(db).has(ticket.repo),
     ...(ticket.type === 'question'
       ? { question: questionState(ticket, ticketBrief(db, ticket)).detail }
       : {}),
@@ -921,8 +947,8 @@ export function blockFacts(db: Db, ticket: LinkedTicket | Ticket): Omit<BlockFac
 }
 
 /**
- * Throw when the scheduler rules block `ticket` for a reason that `counts`. The repository is
- * never judged here: it is the caller's (ops/tickets.ts).
+ * Throw when the scheduler rules block `ticket` for a reason that `counts`. The repository's
+ * checkout is never judged here: it is the caller's (ops/tickets.ts).
  */
 function refuseBlocked(
   tx: Db,

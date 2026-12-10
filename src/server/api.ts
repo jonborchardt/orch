@@ -104,6 +104,7 @@ import type {
   BulkArchiveBody,
   ClaudeSession,
   RepoMergeBody,
+  RepoPauseBody,
   StopRequestBody,
   JobDetailView,
   MergedTicketRow,
@@ -1324,6 +1325,23 @@ export function parseRepoMerge(body: unknown): RepoMergeBody {
   }
   if (typeof b['enabled'] !== 'boolean') throw new ValidationError('enabled must be a boolean');
   return { repo, enabled: b['enabled'] };
+}
+
+/** `POST /api/repos/pause`: `{ repo: <identity>, paused: boolean }`; anything else is a 400. */
+export function parseRepoPause(body: unknown): RepoPauseBody {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const { repo, paused } = b;
+  if (
+    Array.isArray(body) ||
+    Object.keys(b).length !== 2 ||
+    typeof repo !== 'string' ||
+    repo === '' ||
+    repo.length > 200 ||
+    typeof paused !== 'boolean'
+  ) {
+    throw new UsageError('Body must be { repo: <repository identity>, paused: <boolean> }');
+  }
+  return { repo, paused };
 }
 
 /** `POST /api/jobs/archive`: `{ days: <integer of at least 1> }`. */

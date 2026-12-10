@@ -14,6 +14,7 @@ import {
 import {
   agentFiling,
   blockReasons,
+  checkoutWait,
   DEFAULT_AREAS,
   dependencyPath,
   filingDepth,
@@ -297,6 +298,26 @@ describe('pure rules', () => {
     expect(() => ticketTransition('done', 'start')).toThrow(WorkflowError);
     expect(() => ticketTransition('done', 'drop')).toThrow(/Cannot drop a ticket that is done/);
     expect(() => ticketTransition('open', 'reopen')).toThrow(WorkflowError);
+  });
+
+  it('a paused repository blocks with one repository reason that is never a checkout wait (ticket 0447)', () => {
+    const facts = { dependencies: [], activeJob: null, repoProblem: null };
+    expect(blockReasons({ type: 'bug' }, { ...facts, paused: false })).toEqual([]);
+    const [paused, ...rest] = blockReasons({ type: 'bug' }, { ...facts, paused: true });
+    expect(rest).toEqual([]);
+    expect(paused?.kind).toBe('repository');
+    expect(paused).not.toHaveProperty('checkout');
+    expect(paused?.detail).toMatch(/^repository paused/);
+    expect(paused?.detail).toContain('orch repo resume');
+    // A slow checkout clears by itself; a pause beside it does not.
+    const both = blockReasons(
+      { type: 'bug' },
+      { ...facts, paused: true, repoProblem: 'did not answer Git in time', repoCheckout: '/c/x' },
+    );
+    expect(both.map((b) => b.checkout)).toEqual([undefined, '/c/x']);
+    expect(checkoutWait(both)).toBeNull();
+    expect(checkoutWait([...both].reverse())).toBeNull();
+    expect(checkoutWait(both.slice(1))).not.toBeNull();
   });
 
   it('only a done dependency is satisfied; questions, active jobs, and a missing repo block', () => {

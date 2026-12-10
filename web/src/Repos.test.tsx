@@ -47,6 +47,7 @@ const repo = (identity: string, over: Partial<RepoRow> = {}): RepoRow => ({
   prs: [],
   readiness: { status: 'ready', ready: true, detail: 'ok', next: null },
   autoMerge: false,
+  paused: false,
   flake: { flaky: 0, runs: 0 },
   ...over,
 });
@@ -94,6 +95,7 @@ const OVERVIEW: ReposOverview = {
       checkout: null,
       checkoutReason: 'no ticket or job records a checkout of it',
       autoMerge: true,
+      paused: true,
       readiness: null,
     }),
   ],
@@ -364,6 +366,44 @@ describe('Repos table', () => {
     const delta = screen.getByRole('switch', { name: 'Auto-merge for github.com/acme/delta' });
     expect(delta).toBeDisabled();
     expect(delta).toHaveAccessibleDescription('Cannot enable without a checkout.');
+  });
+
+  it('pause confirms that jobs in progress continue; a paused row is marked and resumes at once', async () => {
+    mount('#/repos');
+    await ready();
+    const alpha = await rowOf('github.com/acme/alpha');
+    expect(alpha.querySelector('[data-paused]')).toBeNull();
+    const reads = () =>
+      vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/repos/overview').length;
+    const before = reads();
+    fireEvent.click(
+      within(alpha).getByRole('button', { name: 'Pause development on github.com/acme/alpha' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Pause development on github.com/acme/alpha?');
+    expect(dialog).toHaveTextContent(/Jobs in progress continue/);
+    expect(posts).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pause' }));
+    await waitFor(() => {
+      expect(posts).toEqual([
+        { url: '/api/repos/pause', body: { repo: 'github.com/acme/alpha', paused: true } },
+      ]);
+    });
+    await waitFor(() => {
+      expect(reads()).toBe(before + 1);
+    });
+    const ghost = await rowOf('github.com/acme/ghost');
+    expect(within(ghost).getByText('paused')).toBeInTheDocument();
+    fireEvent.click(
+      within(ghost).getByRole('button', { name: 'Resume development on github.com/acme/ghost' }),
+    );
+    await waitFor(() => {
+      expect(posts.at(-1)).toEqual({
+        url: '/api/repos/pause',
+        body: { repo: 'github.com/acme/ghost', paused: false },
+      });
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

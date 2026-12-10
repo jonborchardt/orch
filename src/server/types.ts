@@ -830,7 +830,7 @@ export interface RepoPr {
   ci: CiView;
 }
 
-/** One row of the Repos tab: a repository identity known from tickets, jobs, or `mergeRepos`. */
+/** One row of the Repos tab: a repository identity known from tickets, jobs, `mergeRepos`, or a pause. */
 export interface RepoRow {
   identity: string;
   /** The row's checkout (`repoCheckout`); null with `checkoutReason` when there is none. */
@@ -846,6 +846,8 @@ export interface RepoRow {
   /** `checkReadiness` on the checkout; null without one. */
   readiness: { status: string; ready: boolean; detail: string; next: string | null } | null;
   autoMerge: boolean;
+  /** Paused (`orch repo pause`): its open tickets are blocked; work in progress continues. */
+  paused: boolean;
   /** `verification.flaky` events of its jobs and completed runs, over the last 7 days. */
   flake: { flaky: number; runs: number };
 }
@@ -869,6 +871,12 @@ export interface StopRequestBody {
 export interface RepoMergeBody {
   repo: string;
   enabled: boolean;
+}
+
+/** `POST /api/repos/pause`: pause or resume a repository, by identity (never a path). */
+export interface RepoPauseBody {
+  repo: string;
+  paused: boolean;
 }
 
 /** `POST /api/jobs/archive`: archive finished jobs older than `days` days. */

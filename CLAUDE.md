@@ -71,6 +71,11 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   with `skills/factory`. `orch do <ticket>` is the one autonomous way to run a ticket; the manual
   path is `/factory <job>` in a session, then `orch do <ticket>` or `orch job merge` (decision
   2026-11-23-manual-and-autonomous-ticket-runs).
+- A repository can be paused (`orch repo pause|resume`, the Repos tab's Pause; decision
+  [2026-12-09-pause-stops-only-new-work](docs/decisions/2026-12-09-pause-stops-only-new-work.md)):
+  a `repo_pauses` row per identity, written only by `setRepoPaused` in `storage/tickets.ts` and
+  read only as the `paused` fact of `blockReasons`. It blocks `open` tickets and never stops,
+  cancels, or signals a job, a session, or a controller.
 - A ticket can carry a person's code as a seed (`seedBranch`, `seedSha`; decision
   [2026-12-08-adopt-seeds-a-ticket](docs/decisions/2026-12-08-adopt-seeds-a-ticket.md)):
   `adoptTicket` in `ops/tickets.ts` is the only writer, and `startPoint` in `ops/worktree.ts`

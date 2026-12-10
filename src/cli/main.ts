@@ -24,12 +24,14 @@ import type { MergeResult } from '../ops/merge.ts';
 import {
   type AddedTicket,
   type AdoptPreview,
+  pauseMessage,
   questionLines,
   type TicketDetail,
   type TicketList,
 } from '../ops/tickets.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
 import { RECOVER_HELP, runRecover } from './recover.ts';
+import { REPO_HELP, runRepo } from './repo.ts';
 import { formatAdopt, formatTicketList, runTicket, TICKET_HELP } from './ticket.ts';
 import { RUN_COMMANDS, RUN_HELP, runRunner } from './run.ts';
 import { runUi, UI_HELP } from './ui.ts';
@@ -62,6 +64,9 @@ Commands:
                          jobs for the /factory skill (orch factory --help)
   ticket <subcommand>    The global ticket queue: add, list, ready, show, edit, start, done,
                          dependencies (orch ticket --help)
+  repo pause|resume [<repo>]
+                         Pause a repository: none of its open tickets is started until it is
+                         resumed; work in progress continues (orch repo --help)
   doctor                 Check the local environment (Node, Git, Claude Code, paths)
   init                   Write a repository's factory.json verification policy, or --check its
                          readiness (orch init --help)
@@ -116,6 +121,7 @@ const SUBCOMMAND_HELP: Record<string, string> = {
   recover: RECOVER_HELP,
   mail: MAIL_HELP,
   ticket: TICKET_HELP,
+  repo: REPO_HELP,
   backup: BACKUP_HELP,
   usage: USAGE_HELP,
   metrics: METRICS_HELP,
@@ -357,6 +363,11 @@ export async function main(argv: string[]): Promise<number> {
           json || !listed ? result : formatTicketList(result as TicketList, rest[0] === 'blocked'),
           json,
         );
+        return 0;
+      }
+      case 'repo': {
+        const result = await withStore(json, (store) => runRepo(store, rest, process.cwd()));
+        print(json ? result : pauseMessage(result), json);
         return 0;
       }
       case 'worktree':

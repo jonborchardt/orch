@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 import { ValidationError } from '../core/errors.ts';
-import { canonicalPath } from '../core/paths.ts';
+import { canonicalPath, findProjectRoot } from '../core/paths.ts';
 import type { Stage, Status } from '../core/workflow.ts';
 import {
   checkoutIdentity,
@@ -61,6 +61,17 @@ export function jobRepository(path: string, base?: string, commonDir?: string): 
     ? describeRepo(primaryCheckout(here.root))
     : here;
   return { repo, base: base ?? repo.currentBranch };
+}
+
+/**
+ * The repository a ticket filed from `path`, or a pause named by it, belongs to: the identity and
+ * root of its primary checkout (also from a linked worktree; a repository without `origin` is
+ * its directory name). Undefined when `path` does not exist or is not inside a Git repository.
+ */
+export function repositoryAt(path: string): { repo: string; repoPath: string } | undefined {
+  if (!existsSync(path) || findProjectRoot(path) === undefined) return undefined;
+  const { repo } = jobRepository(path);
+  return { repo: repo.identity, repoPath: repo.root };
 }
 
 /** Whether `root` is a linked worktree; one Git run instead of three when its common dir is known. */

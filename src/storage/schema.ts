@@ -459,6 +459,16 @@ export const verificationFailures = sqliteTable(
   (t) => [uniqueIndex('verification_failures_run_test_idx').on(t.runId, t.checkId, t.file, t.name)],
 );
 
+/**
+ * A paused repository, by the identity its tickets carry in `tickets.repo` (decision
+ * 2026-12-09-pause-stops-only-new-work). A row blocks that repository's `open` tickets; resuming
+ * deletes it. Written only by `setRepoPaused` in storage/tickets.ts.
+ */
+export const repoPauses = sqliteTable('repo_pauses', {
+  repo: text().primaryKey(),
+  pausedAt: text().notNull(),
+});
+
 export type VerificationRun = typeof verificationRuns.$inferSelect;
 export type VerificationFailure = typeof verificationFailures.$inferSelect;
 export type VerificationCheck = typeof verificationChecks.$inferSelect;
