@@ -834,6 +834,16 @@ export const resumeCommand = (repo: string): string =>
   `orch repo resume ${/\s/.test(repo) ? `"${repo}"` : repo}`;
 
 /**
+ * The `pausedRepo` block fact of `ticket`, given the paused identities. Only new work is held: an
+ * in-progress ticket's later job (a re-land) is still claimed.
+ */
+export const pausedRepoOf = (
+  paused: ReadonlySet<string>,
+  ticket: Pick<Schedulable, 'status'> & { repo: string },
+): string | undefined =>
+  ticket.status === 'open' && paused.has(ticket.repo) ? ticket.repo : undefined;
+
+/**
  * Why a ticket cannot be executed now; empty when nothing stands in the way. Only a `done`
  * dependency is satisfied: a dropped or duplicate one keeps blocking until the link is changed.
  */

@@ -25,6 +25,7 @@ import {
   orderTickets,
   type Origin,
   parseTicketId,
+  pausedRepoOf,
   planMove,
   type Schedulable,
   ticketKey,
@@ -325,6 +326,17 @@ describe('pure rules', () => {
     expect(checkoutWait(both)).toBeNull();
     expect(checkoutWait([...both].reverse())).toBeNull();
     expect(checkoutWait(both.slice(1))).not.toBeNull();
+  });
+
+  it('pausedRepoOf holds only an open ticket in a paused repository (ticket 0451)', () => {
+    const paused = new Set(['github.com/acme/alpha']);
+    expect(pausedRepoOf(paused, { status: 'open', repo: 'github.com/acme/alpha' })).toBe(
+      'github.com/acme/alpha',
+    );
+    expect(
+      pausedRepoOf(paused, { status: 'in-progress', repo: 'github.com/acme/alpha' }),
+    ).toBeUndefined();
+    expect(pausedRepoOf(paused, { status: 'open', repo: 'github.com/acme/beta' })).toBeUndefined();
   });
 
   it('only a done dependency is satisfied; questions, active jobs, and a missing repo block', () => {
