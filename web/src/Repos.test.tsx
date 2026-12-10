@@ -509,21 +509,25 @@ describe('Repos table', () => {
     expect(posts).toEqual(one);
   });
 
-  /** Hold the answer to `POST /api/repos/pause` open; the returned function sends it. */
+  /**
+   * Hold each answer to `POST /api/repos/pause` open, one per repository; the returned function
+   * sends a repository's.
+   */
   const holdPause = () => {
     const answer = vi.mocked(fetch).getMockImplementation();
-    let finish: (r: Response) => void = () => undefined;
+    const held = new Map<string, (r: Response) => void>();
     vi.mocked(fetch).mockImplementation((input, init) => {
       if (input !== '/api/repos/pause') {
         return answer?.(input, init) ?? Promise.reject(new Error('no mock'));
       }
-      posts.push({ url: input, body: JSON.parse(init?.body as string) });
+      const body = JSON.parse(init?.body as string) as { repo: string };
+      posts.push({ url: input, body });
       return new Promise<Response>((resolve) => {
-        finish = resolve;
+        held.set(body.repo, resolve);
       });
     });
-    return (status: number, body: unknown) => {
-      finish(
+    return (repo: string, status: number, body: unknown) => {
+      held.get(repo)?.(
         new Response(JSON.stringify(body), {
           status,
           headers: { 'Content-Type': 'application/json' },
@@ -560,7 +564,7 @@ describe('Repos table', () => {
     expect(other).toHaveTextContent(/^Pause$/);
     expect(other).toHaveAccessibleName('Pause development on github.com/acme/alpha');
     expect(other).not.toHaveAttribute('aria-busy');
-    finish(200, { message: 'Recorded.' });
+    finish('github.com/acme/ghost', 200, { message: 'Recorded.' });
     expect((await screen.findByText('Recorded.')).closest('[role="status"]')).not.toBeNull();
     expect(screen.queryByText(/Resuming development/)).toBeNull();
     expect(button).toHaveTextContent(/^Resume$/);
@@ -597,7 +601,9 @@ describe('Repos table', () => {
     expect(other).toHaveTextContent(/^Resume$/);
     expect(other).toHaveAccessibleName('Resume development on github.com/acme/ghost');
     expect(other).not.toHaveAttribute('aria-busy');
-    finish(500, { error: { type: 'Refused', message: 'The pause was refused.' } });
+    finish('github.com/acme/alpha', 500, {
+      error: { type: 'Refused', message: 'The pause was refused.' },
+    });
     expect(
       (await screen.findByText('The pause was refused.')).closest('[role="status"]'),
     ).not.toBeNull();
@@ -610,19 +616,7 @@ describe('Repos table', () => {
   it("two rows' requests in flight are held apart: answering the first leaves the second waiting", async () => {
     mount('#/repos');
     await ready();
-    const answer = vi.mocked(fetch).getMockImplementation();
-    /** One held answer per repository. */
-    const held = new Map<string, (r: Response) => void>();
-    vi.mocked(fetch).mockImplementation((input, init) => {
-      if (input !== '/api/repos/pause') {
-        return answer?.(input, init) ?? Promise.reject(new Error('no mock'));
-      }
-      const body = JSON.parse(init?.body as string) as { repo: string };
-      posts.push({ url: input, body });
-      return new Promise<Response>((resolve) => {
-        held.set(body.repo, resolve);
-      });
-    });
+    const finish = holdPause();
     const ghost = within(await rowOf('github.com/acme/ghost')).getByRole('button', {
       name: 'Resume development on github.com/acme/ghost',
     });
@@ -656,12 +650,7 @@ describe('Repos table', () => {
       expect(status).not.toBeNull();
       expect(status?.className).toMatch(/colorInfo/);
     }
-    held.get('github.com/acme/ghost')?.(
-      new Response(JSON.stringify({ message: 'Recorded.' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    finish('github.com/acme/ghost', 200, { message: 'Recorded.' });
     expect(await screen.findByText('Recorded.')).toBeInTheDocument();
     await waitFor(() => {
       expect(ghost).toHaveTextContent(/^Resume$/);
@@ -678,12 +667,7 @@ describe('Repos table', () => {
     fireEvent.click(alpha);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(posts).toEqual(two);
-    held.get('github.com/acme/alpha')?.(
-      new Response(JSON.stringify({ message: 'Recorded.' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    finish('github.com/acme/alpha', 200, { message: 'Recorded.' });
     await waitFor(() => {
       expect(alpha).toHaveTextContent(/^Pause$/);
     });

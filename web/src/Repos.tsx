@@ -262,9 +262,7 @@ function ReposTable({
 }) {
   const [pending, setPending] = useState<Pending>(null);
   /** The last request's result. */
-  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState<{ command: string; ok: boolean } | null>(null);
   /**
    * The repositories whose Pause or Resume request is in flight, each with the state it asked
@@ -276,11 +274,11 @@ function ReposTable({
   const run = (p: Promise<{ message: string }>, after?: () => void) => {
     p.then(
       (r) => {
-        setNotice({ severity: 'success', text: r.message });
+        setNotice({ ok: true, text: r.message });
         after?.();
       },
       (err: unknown) => {
-        setNotice({ severity: 'error', text: errorText(err) });
+        setNotice({ ok: false, text: errorText(err) });
       },
     );
   };
@@ -317,7 +315,7 @@ function ReposTable({
   return (
     <>
       {notice && (
-        <Alert severity={notice.severity} sx={{ mb: 1 }} role="status">
+        <Alert severity={notice.ok ? 'success' : 'error'} sx={{ mb: 1 }} role="status">
           {notice.text}
         </Alert>
       )}
