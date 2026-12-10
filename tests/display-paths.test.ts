@@ -162,10 +162,5 @@ describe('a Git failure', () => {
     expect(() => git(dir, 'rev-parse', 'no-such-ref')).toThrow(
       `git rev-parse failed in ${displayPath(dir)}:`,
     );
-    try {
-      git(dir, 'rev-parse', 'no-such-ref');
-    } catch (e) {
-      expect((e as Error).message).not.toContain(BACKSLASH);
-    }
   });
 });

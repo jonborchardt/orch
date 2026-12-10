@@ -201,11 +201,12 @@ export function adoptWorktree(
   const { job, root } = checked;
   auth = checked.auth;
   const path = resolve(dir);
+  const shown = displayPath(path);
   const info = inspectWorktree(root, path, job.baseBranch);
-  if (!info.exists) throw new ValidationError(`${displayPath(path)} does not exist.`);
+  if (!info.exists) throw new ValidationError(`${shown} does not exist.`);
   if (!info.isWorktree) {
     throw new ValidationError(
-      `${displayPath(path)} is not a worktree of ${job.repo}. Pass a worktree of that repository, or resume ` +
+      `${shown} is not a worktree of ${job.repo}. Pass a worktree of that repository, or resume ` +
         "without --adopt so orch creates the job's worktree.",
     );
   }
@@ -217,11 +218,10 @@ export function adoptWorktree(
       'The primary checkout (or a directory inside it) cannot be a job worktree.',
     );
   }
-  if (!info.branch)
-    throw new ValidationError(`${displayPath(path)} is detached; check out a branch first.`);
+  if (!info.branch) throw new ValidationError(`${shown} is detached; check out a branch first.`);
   if (info.branch === job.baseBranch) {
     throw new ValidationError(
-      `${displayPath(path)} is on the base branch ${job.baseBranch}; jobs never work on it.`,
+      `${shown} is on the base branch ${job.baseBranch}; jobs never work on it.`,
     );
   }
   // The storage index compares spellings; an alias of another job's worktree must not slip past.
@@ -230,7 +230,7 @@ export function adoptWorktree(
   );
   if (holder) {
     throw new ValidationError(
-      `Worktree ${displayPath(path)} is already assigned to job ${holder.id}. Resume that job there, or run job ` +
+      `Worktree ${shown} is already assigned to job ${holder.id}. Resume that job there, or run job ` +
         `${id} from another worktree.`,
     );
   }
