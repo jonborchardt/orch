@@ -26,6 +26,7 @@ import {
   mergedBefore,
   type MoveTo,
   type Origin,
+  pausedRepoOf,
   pickBoxes,
   planMove,
   type Priority,
@@ -925,16 +926,6 @@ export function setRepoPaused(store: Store, repo: string, paused: boolean): void
     store.db.delete(repoPauses).where(eq(repoPauses.repo, repo)).run();
   }
 }
-
-/**
- * The `pausedRepo` block fact of `ticket`, given the paused identities. Only new work is held: an
- * in-progress ticket's later job (a re-land) is still claimed.
- */
-export const pausedRepoOf = (
-  paused: ReadonlySet<string>,
-  ticket: Pick<Ticket, 'status' | 'repo'>,
-): string | undefined =>
-  ticket.status === 'open' && paused.has(ticket.repo) ? ticket.repo : undefined;
 
 /**
  * What the scheduler rules need about `id`'s dependencies, jobs, and pause; the repository's
