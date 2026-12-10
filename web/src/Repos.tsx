@@ -369,13 +369,8 @@ function ReposTable({
               const c = controllerOf(row, runner);
               // In flight the button stays enabled and focused; its label and name say it waits.
               const busy = pausing === row.identity;
-              const verb = busy
-                ? row.paused
-                  ? 'Resuming'
-                  : 'Pausing'
-                : row.paused
-                  ? 'Resume'
-                  : 'Pause';
+              const [idle, doing] = row.paused ? ['Resume', 'Resuming'] : ['Pause', 'Pausing'];
+              const verb = busy ? doing : idle;
               return (
                 <TableRow key={row.identity} data-repo={row.identity}>
                   <TableCell>
