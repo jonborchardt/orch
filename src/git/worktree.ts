@@ -272,10 +272,17 @@ export function addWorktree(
   return { ref: from, sha: git(path, 'rev-parse', 'HEAD') };
 }
 
-/** Remove a worktree directory and its registration. Callers check for uncommitted work first. */
+/**
+ * Remove a worktree directory and its registration. Callers check for uncommitted work first.
+ * Long paths are enabled for this one command: on Windows a deep ignored path (`node_modules`)
+ * otherwise stops Git after it has deleted the worktree's `.git` and dropped the registration.
+ */
 export function removeWorktree(repoRoot: string, path: string, force = false): void {
   const args = ['worktree', 'remove', ...(force ? ['--force'] : []), path];
-  git(repoRoot, ...args);
+  const r = spawnTool('git', ['-c', 'core.longpaths=true', ...args], { cwd: repoRoot });
+  if (r.status !== 0) {
+    throw new ToolError(`git worktree failed in ${repoRoot}: ${(r.stderr || r.stdout).trim()}`);
+  }
 }
 
 export function pruneWorktrees(repoRoot: string): void {
