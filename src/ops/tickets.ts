@@ -266,7 +266,7 @@ export interface RepoProblem {
  * polled ticket list; a timed-out or unchecked checkout blocks its tickets, never readies them.
  * `lookup` and `now` exist for tests.
  */
-function repoCheckOf(
+export function repoProblemOf(
   lookup: typeof commonGitDirWithin = commonGitDirWithin,
   now: () => number = Date.now,
 ): (t: Pick<Ticket, 'repoPath'>) => RepoProblem | null {
@@ -302,15 +302,6 @@ function repoCheckOf(
   };
 }
 
-/** `repoCheckOf`'s text only. */
-export function repoProblemOf(
-  lookup: typeof commonGitDirWithin = commonGitDirWithin,
-  now: () => number = Date.now,
-): (t: Pick<Ticket, 'repoPath'>) => string | null {
-  const check = repoCheckOf(lookup, now);
-  return (t) => check(t)?.detail ?? null;
-}
-
 /**
  * Every ticket as a view, by id. Only the open tickets `checked` selects get the repository check
  * (decision 2026-12-09-scoped-ticket-reads-check-their-own-checkouts): the others are still there
@@ -323,7 +314,7 @@ function views(
 ): TicketView[] {
   const byId = new Map(all.map((t) => [t.id, t]));
   const active = activeJobsByTicket(store.db);
-  const repoCheck = repoCheckOf();
+  const repoCheck = repoProblemOf();
   return all.map((t) => {
     const activeJob = active.get(t.id) ?? null;
     const asked = t.status === 'open' && t.type === 'question' ? ticketBrief(store.db, t) : null;

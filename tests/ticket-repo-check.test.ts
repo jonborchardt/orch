@@ -45,7 +45,7 @@ describe('repository check budget', () => {
     const git = fakeGit([slow]);
     const problem = repoProblemOf(git.lookup, git.now);
     const tickets = [slow, slow, b, b, c].map((repoPath) => ({ repoPath }));
-    const out = tickets.map((t) => problem(t));
+    const out = tickets.map((t) => problem(t)?.detail ?? null);
 
     // One lookup for the hung checkout (two tickets share it), with the whole budget; none for b, c.
     expect(git.calls).toEqual([{ path: slow, timeoutMs: REPO_CHECK_BUDGET_MS }]);
@@ -86,7 +86,7 @@ describe('timeout memo', () => {
     git.calls.length = 0;
     git.clock.t = timedOutAt + REPO_TIMEOUT_TTL_MS - 1;
     const second = repoProblemOf(git.lookup, git.now);
-    expect(second({ repoPath: slow })).toMatch(/did not answer Git in time/);
+    expect(second({ repoPath: slow })?.detail).toMatch(/did not answer Git in time/);
     expect(second({ repoPath: b })).toBeNull();
     expect(git.calls.map((c) => c.path)).toEqual([b]);
 
