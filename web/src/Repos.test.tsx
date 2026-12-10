@@ -457,6 +457,57 @@ describe('Repos table', () => {
       expect(posts).toHaveLength(2);
     });
   });
+
+  it('the Pause button activated again while its confirmed request is in flight opens no dialog and posts nothing', async () => {
+    mount('#/repos');
+    await ready();
+    const answer = vi.mocked(fetch).getMockImplementation();
+    let finish: (r: Response) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (input !== '/api/repos/pause') {
+        return answer?.(input, init) ?? Promise.reject(new Error('no mock'));
+      }
+      posts.push({ url: input, body: JSON.parse(init?.body as string) });
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const name = 'Pause development on github.com/acme/alpha';
+    const button = within(await rowOf('github.com/acme/alpha')).getByRole('button', { name });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pause' }),
+    );
+    const one = [
+      { url: '/api/repos/pause', body: { repo: 'github.com/acme/alpha', paused: true } },
+    ];
+    await waitFor(() => {
+      expect(posts).toEqual(one);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(posts).toEqual(one);
+    expect(button).toBeEnabled();
+    expect(button).toHaveFocus();
+    finish(
+      new Response(JSON.stringify({ message: 'Recorded.' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    expect(await screen.findByText('Recorded.')).toBeInTheDocument();
+    // Once it answered, the button asks again (the static fixture still reads Pause).
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Pause development on github.com/acme/alpha?',
+    );
+    expect(posts).toEqual(one);
+  });
 });
 
 describe('Repository detail', () => {
