@@ -2,8 +2,9 @@
  * The Repos tab (ticket 0258): one row per known repository, as `GET /api/repos/overview` read it
  * on open or Refresh, with its controller from the shared runner poll. Stop next and Stop file
  * the runner-state stop request; Start and Resume only copy the command to run in a terminal
- * (decision 2026-11-28-dashboard-files-controller-stops). A repository's detail lists its
- * tickets, jobs, and runs.
+ * (decision 2026-11-28-dashboard-files-controller-stops). Pause and Resume hold or release a
+ * repository's open tickets and stop nothing (decision 2026-12-09-pause-stops-only-new-work). A
+ * repository's detail lists its tickets, jobs, and runs.
  */
 import {
   Alert,
@@ -48,6 +49,7 @@ import {
   fetchRuns,
   fetchTickets,
   postRepoMerge,
+  postRepoPause,
   postStop,
 } from './api.ts';
 import { ticketHref } from './ticketState.ts';
@@ -216,10 +218,17 @@ function Confirm({
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open onClose={onCancel} aria-labelledby="repos-confirm-title" maxWidth="sm" fullWidth>
+    <Dialog
+      open
+      onClose={onCancel}
+      aria-labelledby="repos-confirm-title"
+      aria-describedby="repos-confirm-text"
+      maxWidth="sm"
+      fullWidth
+    >
       <DialogTitle id="repos-confirm-title">{title}</DialogTitle>
       <DialogContent>
-        <DialogContentText>{text}</DialogContentText>
+        <DialogContentText id="repos-confirm-text">{text}</DialogContentText>
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel} autoFocus>
@@ -233,7 +242,11 @@ function Confirm({
   );
 }
 
-type Pending = { kind: 'stop'; c: ControllerStatus } | { kind: 'merge'; row: RepoRow } | null;
+type Pending =
+  | { kind: 'stop'; c: ControllerStatus }
+  | { kind: 'merge'; row: RepoRow }
+  | { kind: 'pause'; row: RepoRow }
+  | null;
 
 function ReposTable({
   data,
@@ -247,6 +260,8 @@ function ReposTable({
   const [pending, setPending] = useState<Pending>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState<{ command: string; ok: boolean } | null>(null);
+  /** The repository whose Pause or Resume request is in flight: its button waits. */
+  const [pausing, setPausing] = useState<string | null>(null);
   const whole = runner?.controllers.find((c) => c.key === null) ?? null;
 
   const run = (p: Promise<{ message: string }>, after?: () => void) => {
@@ -265,6 +280,17 @@ function ReposTable({
   };
   const setMerge = (row: RepoRow, enabled: boolean) => {
     run(postRepoMerge({ repo: row.identity, enabled }), reload);
+  };
+  const setPaused = (row: RepoRow, paused: boolean) => {
+    // The button stays enabled, so it keeps keyboard focus; a second click posts nothing.
+    if (pausing === row.identity) return;
+    setPausing(row.identity);
+    run(
+      postRepoPause({ repo: row.identity, paused }).finally(() => {
+        setPausing(null);
+      }),
+      reload,
+    );
   };
   const onStop = (c: ControllerStatus, which: 'next' | 'now') => {
     if (which === 'now') setPending({ kind: 'stop', c });
@@ -336,6 +362,15 @@ function ReposTable({
                 <TableRow key={row.identity} data-repo={row.identity}>
                   <TableCell>
                     <Link href={repoHref(row.identity)}>{row.identity}</Link>
+                    {row.paused && (
+                      <Chip
+                        label="paused"
+                        color="warning"
+                        variant="outlined"
+                        data-paused
+                        sx={{ ml: 1, color: 'text.primary' }}
+                      />
+                    )}
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                       {row.checkout ??
                         (row.checkoutReason ? `No checkout: ${row.checkoutReason}` : 'No checkout')}
@@ -399,15 +434,26 @@ function ReposTable({
                       : `${String(row.flake.flaky)} of ${String(row.flake.runs)} runs`}
                   </TableCell>
                   <TableCell>
-                    <ControllerButtons
-                      c={c ?? (whole?.state === 'running' ? whole : null)}
-                      name={row.identity}
-                      checkout={row.checkout}
-                      reason={row.checkoutReason}
-                      canStart={c === null && whole === null && row.tickets.ready > 0}
-                      onStop={onStop}
-                      onCopy={onCopy}
-                    />
+                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                      <ControllerButtons
+                        c={c ?? (whole?.state === 'running' ? whole : null)}
+                        name={row.identity}
+                        checkout={row.checkout}
+                        reason={row.checkoutReason}
+                        canStart={c === null && whole === null && row.tickets.ready > 0}
+                        onStop={onStop}
+                        onCopy={onCopy}
+                      />
+                      <Button
+                        aria-label={`${row.paused ? 'Resume' : 'Pause'} development on ${row.identity}`}
+                        onClick={() => {
+                          if (row.paused) setPaused(row, false);
+                          else if (pausing !== row.identity) setPending({ kind: 'pause', row });
+                        }}
+                      >
+                        {row.paused ? 'Resume' : 'Pause'}
+                      </Button>
+                    </Stack>
                   </TableCell>
                 </TableRow>
               );
@@ -436,6 +482,24 @@ function ReposTable({
           }}
           onConfirm={() => {
             stopNow(pending.c, 'now');
+            setPending(null);
+          }}
+        />
+      )}
+      {pending?.kind === 'pause' && (
+        <Confirm
+          title={`Pause development on ${pending.row.identity}?`}
+          text={
+            'No open ticket of this repository is started until you resume it, including ' +
+            'tickets filed meanwhile. Jobs in progress continue: a job already started, and a ' +
+            "controller's current ticket, run to their outcome. Nothing is stopped or cancelled."
+          }
+          action="Pause"
+          onCancel={() => {
+            setPending(null);
+          }}
+          onConfirm={() => {
+            setPaused(pending.row, true);
             setPending(null);
           }}
         />

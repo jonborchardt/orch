@@ -12,6 +12,7 @@ import type {
   JobDetailView,
   ReadinessView,
   RepoMergeBody,
+  RepoPauseBody,
   ReposOverview,
   RunnerStatus,
   RunsView,
@@ -151,5 +152,8 @@ export const postStop = (body: StopRequestBody) =>
   post<{ message: string }>('/api/controllers/stop', body);
 export const postRepoMerge = (body: RepoMergeBody) =>
   post<{ repo: string; enabled: boolean; message: string }>('/api/repos/merge', body);
+/** Pause or resume a repository; pausing stops only new work from starting. */
+export const postRepoPause = (body: RepoPauseBody) =>
+  post<{ repo: string; paused: boolean; message: string }>('/api/repos/pause', body);
 export const postBulkArchive = (days: number) =>
   post<BulkArchiveResult>('/api/jobs/archive', { days });

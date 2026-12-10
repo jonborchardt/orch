@@ -39,6 +39,35 @@ Lists are global. `--repo` narrows them:
 a ticket refreshes a stale identity. When the recorded checkout is missing, the ticket is kept
 unchanged and reported as blocked by its repository.
 
+### Pausing a repository
+
+`orch repo pause [<repo>]` (and Pause on the dashboard's Repos tab) pauses a repository;
+`orch repo resume [<repo>]` lifts it (decision
+[2026-12-09-pause-stops-only-new-work](decisions/2026-12-09-pause-stops-only-new-work.md)). While
+it is paused, every `open` ticket of it is blocked with a `repository` reason that starts with
+`repository paused`: `orch ticket ready` and the controller leave it alone, and `orch do` and
+`orch ticket start` refuse it like any blocked ticket. A ticket filed while the repository is
+paused is held the same way, with no extra step, because the block rule reads the flag. Pause stops
+only new work: an `in-progress` ticket, its job, a later job for it (a re-land), and a controller's
+current ticket run to their outcome. Nothing is stopped, cancelled, or signalled, and a ticketless
+job (`orch job create`) or a `/factory <job>` session on an existing job is not held either; use
+`orch stop` to stop a controller. An open ticket whose job was cancelled is new work and is held.
+
+The pause is one row per repository identity, the value a ticket carries in `repo`, and it is
+matched exactly:
+
+- with no argument (the cwd), or a path (absolute, or with a separator or a leading dot) inside a
+  Git repository, the command pauses the identity `orch ticket add` would record there (a linked
+  worktree names its primary checkout; a repository without `origin` is its directory name). No
+  ticket or job needs to exist;
+- anything else must be an identity in full that is already known: the `repo` of a ticket or a
+  job, an entry of `mergeRepos`, or a paused repository. A last segment (`web`) is not accepted:
+  a pause is a write, so it names one repository in full. Anything else exits 3 and writes nothing.
+
+A ticket still recorded under a stale identity (its remote was added or re-pointed after it was
+filed) is not held until its identity is refreshed: `orch ticket edit <id> --repo <path>`. Both
+commands may be repeated and take `--json` (`{ repo, paused }`).
+
 ## Fields
 
 | field         | values                                                                                      |
@@ -335,7 +364,8 @@ message names the dependency. `--revision` guards the moved ticket. Rank is glob
 
 `orch ticket ready` is that order filtered to tickets that can be executed now. A ticket is ready
 when it is `open`, is not a `question`, every dependency is `done`, no unfinished job is linked to
-it, and its repository checkout exists and answers a Git check within the read's 2 s budget (a
+it, its repository is not paused (`orch repo pause`, above), and its repository checkout exists
+and answers a Git check within the read's 2 s budget (a
 checkout that timed out stays blocked and is asked again after 60 s). `orch ticket blocked` is the
 rest of the open tickets, each with `blockedBy`: a list of `{kind, detail}` where `kind` is
 `dependency`, `question`, `active-job`, or `repository`. `orch ticket next` is the first ready ticket. Reading never claims anything.

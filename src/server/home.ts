@@ -17,6 +17,7 @@ import { finishOptions, listTickets, ticketFinish } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsByJob, latestEventsByJob } from '../storage/events.ts';
 import { acceptanceEntries, listJobs } from '../storage/jobs.ts';
+import { pausedRepos } from '../storage/tickets.ts';
 import { listRuns } from '../storage/verification.ts';
 import { board } from './api.ts';
 import type { HomeView, NeedsItem, RepoRow, ReposOverview } from './types.ts';
@@ -143,7 +144,8 @@ function readCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: st
 }
 
 /**
- * The Repos tab: one row per repository identity among tickets, jobs, and `mergeRepos`. Runs Git
+ * The Repos tab: one row per repository identity among tickets, jobs, `mergeRepos`, and paused
+ * repositories (so a paused one can always be resumed). Runs Git
  * for each repository (checkout, scope, readiness), so it is read on demand, never polled.
  */
 export function reposOverview(store: Store, at = Date.now()): ReposOverview {
@@ -151,8 +153,14 @@ export function reposOverview(store: Store, at = Date.now()): ReposOverview {
   const tickets = listTickets(store).tickets;
   const jobs = listJobs(store.db);
   const recorded = [...tickets, ...jobs];
+  const paused = pausedRepos(store.db);
   const identities = [
-    ...new Set([...tickets.map((t) => t.repo), ...jobs.map((j) => j.repo), ...config.mergeRepos]),
+    ...new Set([
+      ...tickets.map((t) => t.repo),
+      ...jobs.map((j) => j.repo),
+      ...config.mergeRepos,
+      ...paused,
+    ]),
   ].sort();
   const boardRows = board(store);
   const slots = runnerSlots(store.paths).flatMap((s) =>
@@ -216,6 +224,7 @@ export function reposOverview(store: Store, at = Date.now()): ReposOverview {
               next: readiness.next,
             },
       autoMerge: mergeAuthorized(store, identity),
+      paused: paused.has(identity),
       flake: { flaky, runs },
     };
   });

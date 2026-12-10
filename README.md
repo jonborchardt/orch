@@ -295,7 +295,9 @@ the commit then goes to the draft PR and must pass CI before review and approval
 `.github/workflows/` is merged only by a human's click on the dashboard.
 
 The merge opt-in lives in your own `<config>/factory.json`, never in a repository. To keep `orch`
-off a repository's work, leave its tickets `blocked` or drop them. Model overrides, `maxRounds`,
+off a repository's work, pause it: `orch repo pause` (or Pause on the dashboard's Repos tab) blocks
+every open ticket of it, also ones filed later, until `orch repo resume`. Pause stops only new
+work; jobs in progress run to their outcome. Model overrides, `maxRounds`,
 `maxCiRepairs`, and the session permissions go in the same file (`orch factory config` prints
 it). `models.<role>` is a model (`opus`, `sonnet`, `haiku`, `fable`, `inherit`) or a pool, a
 non-empty array of distinct ones such as `{"builder": ["opus", "fable"]}`: orch draws one model per
@@ -321,6 +323,7 @@ orch ticket adopt "Finish CSV export" --body-file t.md   # or /adopt: lists the 
 orch ticket dep add 85 62             # 0085 waits until 0062 is done
 orch ticket ready                     # what can be worked on now, in order, every repository
 orch ticket blocked                   # what cannot, and why
+orch repo pause                       # start no new ticket of the cwd's repository; orch repo resume lifts it
 orch ticket show 85
 
 # the controller

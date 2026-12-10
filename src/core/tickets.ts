@@ -821,7 +821,16 @@ export interface BlockFacts {
   repoCheckout?: string | undefined;
   /** For a question: who or what it waits on (`questionState` in core/question.ts). */
   question?: string | undefined;
+  /**
+   * The ticket's repository identity, when the ticket is `open` and that repository is paused
+   * (decision 2026-12-09-pause-stops-only-new-work). Never set for an in-progress ticket.
+   */
+  pausedRepo?: string | undefined;
 }
+
+/** The command that lifts a pause, its identity one shell argument (quoted when it has a space). */
+export const resumeCommand = (repo: string): string =>
+  `orch repo resume ${/\s/.test(repo) ? `"${repo}"` : repo}`;
 
 /**
  * Why a ticket cannot be executed now; empty when nothing stands in the way. Only a `done`
@@ -856,6 +865,12 @@ export function blockReasons(ticket: Pick<Schedulable, 'type'>, facts: BlockFact
       kind: 'active-job',
       job: facts.activeJob,
       detail: `job ${facts.activeJob} is already working on it`,
+    });
+  }
+  if (facts.pausedRepo !== undefined) {
+    out.push({
+      kind: 'repository',
+      detail: `repository paused: no new work starts on it until ${resumeCommand(facts.pausedRepo)}`,
     });
   }
   if (facts.repoProblem !== null) {
