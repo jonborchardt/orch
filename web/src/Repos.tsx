@@ -242,6 +242,9 @@ function Confirm({
   );
 }
 
+/** The word for a Pause or Resume request in flight, on the button and in the status notice. */
+const doing = (toPaused: boolean) => (toPaused ? 'Pausing' : 'Resuming');
+
 type Pending =
   | { kind: 'stop'; c: ControllerStatus }
   | { kind: 'merge'; row: RepoRow }
@@ -264,8 +267,8 @@ function ReposTable({
     text: string;
   } | null>(null);
   const [copied, setCopied] = useState<{ command: string; ok: boolean } | null>(null);
-  /** The repository whose Pause or Resume request is in flight: its button waits. */
-  const [pausing, setPausing] = useState<string | null>(null);
+  /** The repositories whose Pause or Resume request is in flight: each one's button waits. */
+  const [pausing, setPausing] = useState<ReadonlySet<string>>(new Set());
   const whole = runner?.controllers.find((c) => c.key === null) ?? null;
 
   const run = (p: Promise<{ message: string }>, after?: () => void) => {
@@ -287,16 +290,17 @@ function ReposTable({
   };
   const setPaused = (row: RepoRow, paused: boolean) => {
     // The button stays enabled, so it keeps keyboard focus; a second click posts nothing.
-    if (pausing === row.identity) return;
-    setPausing(row.identity);
+    if (pausing.has(row.identity)) return;
+    setPausing((s) => new Set(s).add(row.identity));
     // Announced until the answer replaces it: the button's changed name alone may go unread.
     setNotice({
       severity: 'info',
-      text: `${paused ? 'Pausing' : 'Resuming'} development on ${row.identity}…`,
+      text: `${doing(paused)} development on ${row.identity}…`,
     });
     run(
       postRepoPause({ repo: row.identity, paused }).finally(() => {
-        setPausing(null);
+        // Only this repository's: another row's request may still be in flight.
+        setPausing((s) => new Set([...s].filter((id) => id !== row.identity)));
       }),
       reload,
     );
@@ -368,9 +372,8 @@ function ReposTable({
             {data.rows.map((row) => {
               const c = controllerOf(row, runner);
               // In flight the button stays enabled and focused; its label and name say it waits.
-              const busy = pausing === row.identity;
-              const [idle, doing] = row.paused ? ['Resume', 'Resuming'] : ['Pause', 'Pausing'];
-              const verb = busy ? doing : idle;
+              const busy = pausing.has(row.identity);
+              const verb = busy ? doing(!row.paused) : row.paused ? 'Resume' : 'Pause';
               return (
                 <TableRow key={row.identity} data-repo={row.identity}>
                   <TableCell>
