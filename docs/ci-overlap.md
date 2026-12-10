@@ -15,10 +15,9 @@ The mode is opt-in per repository, off by default (single-job operation), and no
 by the measurement so far: step 7 (0291) evaluated it on 2026-12-05, the throughput gain was not
 accepted, and no second Claude child is built ([report](ci-overlap-report.md), decision
 [2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). The
-question of a second child was reopened on 2026-12-10: tickets of one repository in flight, each
-with its own Claude child, is a goal, its design will be ticket 0458's, and nothing on this page
-changes until that build lands (decision
-[2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md)). Why you
+question of a second child was reopened on 2026-12-10 (decision
+[2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md);
+the design will be ticket 0458's); see "What would justify a second Claude child later" below. Why you
 would or would not turn it on, and how, is in
 [operations.md](operations.md#running-two-tickets-at-once-ci-overlap); the first use on a
 repository is the watched run under "Go or no-go". Names of functions are

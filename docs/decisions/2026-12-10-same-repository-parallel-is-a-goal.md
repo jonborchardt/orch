@@ -10,7 +10,10 @@ replaces, for this comparison, the judging rule of
 It is asked for under the fifth fit criterion
 ([2026-11-28-fifth-fit-criterion-throughput](2026-11-28-fifth-fit-criterion-throughput.md)).
 
-**This record changes direction and the judging rule. It changes no behaviour.**
+**This record changes direction and the judging rule. It changes no behaviour and permits
+nothing:** until a build ticket lands, behaviour is that of `README.md` and `CLAUDE.md` (one
+Claude child per controller, at most two tickets of a repository in flight at `maxJobsInFlight`
+2, default 1).
 
 ## Goal
 
@@ -118,12 +121,3 @@ The 2026-12-05 result does not show that concurrency cost assurance. From
 - **Waiting does not meet the reopening conditions.** They ask for at least 20 merged setting-2
   jobs finished after the cut-off. Read on 2026-12-10 for ticket 0453, only 5 had finished since
   (`orch metrics --max-in-flight 2 --since 2026-12-05T18:00:00Z`).
-
-## Direction and behaviour are separate
-
-This record changes what `orch` is to become and how the result will be judged. It changes
-nothing about what `orch` does today, and it permits nothing: the supported behaviour is the one
-in `README.md` and `CLAUDE.md` (one Claude child per controller, at most two tickets of a
-repository in flight at `maxJobsInFlight` 2, default 1), and the scenario invariant that asserts
-one child still holds. That changes only when a build ticket lands, with its own decision record,
-tests, and documentation.
