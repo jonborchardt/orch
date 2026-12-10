@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 
 import { UsageError } from '../core/errors.ts';
+import { displayPath } from '../core/paths.ts';
 import { ANSWER_TYPES, QUESTION_OPTIONS } from '../core/question.ts';
 import {
   CAUSE_CATEGORIES,
@@ -205,7 +206,7 @@ function bodyOf(o: TicketOptions): string | undefined {
       .replace(/\r\n/g, '\n')
       .trimEnd();
   } catch (err) {
-    throw new UsageError(`Cannot read --body-file ${file}: ${(err as Error).message}`);
+    throw new UsageError(`Cannot read --body-file ${displayPath(file)}: ${(err as Error).message}`);
   }
 }
 

@@ -7,7 +7,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 
 import { MergeConflictError, ValidationError } from '../core/errors.ts';
-import { canonicalPath, jobWorktreeDir } from '../core/paths.ts';
+import { displayPath, canonicalPath, jobWorktreeDir } from '../core/paths.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { approvalEvidence, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { baseRef, fetchBase, refExists, remoteExists } from '../git/repo.ts';
@@ -85,7 +85,7 @@ export function showWorktree(store: Store, id: string): WorktreeResult {
     : {
         ...inspectWorktree(path, path, job.baseBranch),
         isWorktree: false,
-        problem: `repository checkout ${job.repoPath} does not exist`,
+        problem: `repository checkout ${displayPath(job.repoPath)} does not exist`,
       };
   return { job, worktree };
 }
@@ -107,12 +107,12 @@ export function createWorktree(
   if (existing.exists) {
     if (!existing.isWorktree) {
       throw new ValidationError(
-        `${path} exists but is not a worktree of ${job.repo}. Move it aside or adopt a different path.`,
+        `${displayPath(path)} exists but is not a worktree of ${job.repo}. Move it aside or adopt a different path.`,
       );
     }
     if (existing.branch !== branch) {
       throw new ValidationError(
-        `${path} is on branch ${existing.branch ?? '(detached)'}, expected ${branch}.`,
+        `${displayPath(path)} is on branch ${existing.branch ?? '(detached)'}, expected ${branch}.`,
       );
     }
     if (job.worktreePath !== path || job.branch !== branch || root !== job.repoPath) {
@@ -202,10 +202,10 @@ export function adoptWorktree(
   auth = checked.auth;
   const path = resolve(dir);
   const info = inspectWorktree(root, path, job.baseBranch);
-  if (!info.exists) throw new ValidationError(`${path} does not exist.`);
+  if (!info.exists) throw new ValidationError(`${displayPath(path)} does not exist.`);
   if (!info.isWorktree) {
     throw new ValidationError(
-      `${path} is not a worktree of ${job.repo}. Pass a worktree of that repository, or resume ` +
+      `${displayPath(path)} is not a worktree of ${job.repo}. Pass a worktree of that repository, or resume ` +
         "without --adopt so orch creates the job's worktree.",
     );
   }
@@ -217,10 +217,11 @@ export function adoptWorktree(
       'The primary checkout (or a directory inside it) cannot be a job worktree.',
     );
   }
-  if (!info.branch) throw new ValidationError(`${path} is detached; check out a branch first.`);
+  if (!info.branch)
+    throw new ValidationError(`${displayPath(path)} is detached; check out a branch first.`);
   if (info.branch === job.baseBranch) {
     throw new ValidationError(
-      `${path} is on the base branch ${job.baseBranch}; jobs never work on it.`,
+      `${displayPath(path)} is on the base branch ${job.baseBranch}; jobs never work on it.`,
     );
   }
   // The storage index compares spellings; an alias of another job's worktree must not slip past.
@@ -229,7 +230,7 @@ export function adoptWorktree(
   );
   if (holder) {
     throw new ValidationError(
-      `Worktree ${path} is already assigned to job ${holder.id}. Resume that job there, or run job ` +
+      `Worktree ${displayPath(path)} is already assigned to job ${holder.id}. Resume that job there, or run job ` +
         `${id} from another worktree.`,
     );
   }
@@ -271,7 +272,9 @@ export function dropWorktree(
     !existsSync(join(path, '.git'));
   if (!info.isWorktree) {
     if (!leftover()) {
-      throw new ValidationError(`${path} is not a worktree of ${job.repo}; not removing.`);
+      throw new ValidationError(
+        `${displayPath(path)} is not a worktree of ${job.repo}; not removing.`,
+      );
     }
   } else {
     requireClean(info, 'commit or stash them first; orch never deletes uncommitted work.');

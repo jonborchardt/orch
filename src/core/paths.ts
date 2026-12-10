@@ -76,6 +76,39 @@ export function canonicalPath(p: string): string {
   return process.platform === 'win32' ? real.toLowerCase() : real;
 }
 
+/**
+ * A path as a person sees it: `/` separators on Windows, so a printed path or command pasted
+ * into Git Bash keeps its separators (Windows accepts `/` too). Elsewhere unchanged, since `\` is
+ * a legal file-name character there. Display only: never store, compare, or hand on the result
+ * (decision 2026-12-10-display-paths-with-forward-slashes).
+ */
+export function displayPath(p: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? p.replaceAll('\\', '/') : p;
+}
+
+/** A whole string that is an absolute Windows path: `C:\...`, `C:/...`, or `\\host\...`. */
+const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\)[^\r\n]*$/;
+
+/**
+ * Output data with each string that is, as a whole, an absolute Windows path in display form
+ * (`displayPath`); text that merely contains a path is left as it is. A copy: the input is never
+ * changed. Identity elsewhere than on Windows.
+ */
+export function displayPaths<T>(value: T, platform: NodeJS.Platform = process.platform): T {
+  if (platform !== 'win32') return value;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return WINDOWS_PATH.test(v) ? displayPath(v, platform) : v;
+    if (Array.isArray(v)) return v.map(walk);
+    if (typeof v !== 'object' || v === null) return v;
+    const proto: unknown = Object.getPrototypeOf(v);
+    if (proto === Object.prototype || proto === null) {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    }
+    return v;
+  };
+  return walk(value) as T;
+}
+
 /** Root of this package checkout/installation (parent of `src/` or `dist/`). */
 export function installRoot(): string {
   return fileURLToPath(new URL('../..', import.meta.url));

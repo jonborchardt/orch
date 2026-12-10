@@ -6,6 +6,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { displayPath } from '../src/core/paths.ts';
 import { OwnershipError } from '../src/core/errors.ts';
 import { resumeFactoryJob, startJob } from '../src/ops/factory.ts';
 import { addArtifact } from '../src/ops/gates.ts';
@@ -74,7 +75,7 @@ function claim(c: Ctx) {
 }
 
 function expectSteps(reason: string, c: Ctx, key: string) {
-  expect(reason).toContain(join(c.dir, 'spec.md'));
+  expect(reason).toContain(displayPath(join(c.dir, 'spec.md')));
   expect(reason).toContain('Resume at spec');
   expect(reason).toContain(`orch factory resume ${c.id} --to spec --release`);
   expect(reason).toContain(`orch do ${key}`);

@@ -17,7 +17,7 @@ import {
   integrateFirstAdvice,
 } from '../core/flake.ts';
 import { leaseExpired } from '../core/ownership.ts';
-import { jobArtifactDir } from '../core/paths.ts';
+import { displayPath, jobArtifactDir } from '../core/paths.ts';
 import { COVERAGE_HEADING, coverageLine, type SensitiveReport } from '../core/sensitive.ts';
 import { CHECKLIST_DELIMITER, openChecklist, ticketKey, waitToIntegrate } from '../core/tickets.ts';
 import {
@@ -101,7 +101,7 @@ export function loadConfigFile(file: string): FactoryConfig {
   try {
     raw = JSON.parse(readFileSync(file, 'utf8'));
   } catch (err) {
-    throw new ValidationError(`${file} is not valid JSON: ${(err as Error).message}`);
+    throw new ValidationError(`${displayPath(file)} is not valid JSON: ${(err as Error).message}`);
   }
   return parseConfig(raw);
 }
@@ -394,7 +394,7 @@ const CHANGED_SINCE_REGISTRATION = 'content changed since registration';
 export function specResumeSteps(id: string, artifactDir: string, ticketId: number | null): string {
   const run = ticketId === null ? `/factory ${id}` : `orch do ${ticketKey(ticketId)}`;
   return (
-    `1. edit ${join(artifactDir, 'spec.md')}; 2. choose Resume at spec on the dashboard (orch ui), ` +
+    `1. edit ${displayPath(join(artifactDir, 'spec.md'))}; 2. choose Resume at spec on the dashboard (orch ui), ` +
     `or run orch factory resume ${id} --to spec --release; 3. run ${run}`
   );
 }
@@ -979,7 +979,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
           : []),
         ...(behind > 0 ? [verify] : verifyIfStale),
         `orch gh push ${id}${tok}`,
-        `orch gh pr create ${id} --body-file "${join(detail.artifactDir, 'pr.md')}"${tok}`,
+        `orch gh pr create ${id} --body-file "${displayPath(join(detail.artifactDir, 'pr.md'))}"${tok}`,
         add('pr.md', has('pr.md')),
         ...produce,
         complete,
@@ -1260,7 +1260,9 @@ export function checkReadonly(
     const why = worktree.exists
       ? (worktree.problem ?? 'no detail')
       : 'the directory does not exist';
-    throw new ValidationError(`Worktree is missing or unreadable at ${worktree.path}: ${why}`);
+    throw new ValidationError(
+      `Worktree is missing or unreadable at ${displayPath(worktree.path)}: ${why}`,
+    );
   }
   const actual = fingerprint(worktree);
   if (actual !== expected) {

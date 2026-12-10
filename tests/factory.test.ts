@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { displayPath } from '../src/core/paths.ts';
 import { OwnershipError } from '../src/core/errors.ts';
 import { addArtifact, recordVerdict } from '../src/ops/gates.ts';
 import { checkReadonly, type Plan, resumeFactoryJob } from '../src/ops/factory.ts';
@@ -395,7 +396,7 @@ describe('orch factory CLI', () => {
     const cfg = json<{ file: string; maxRounds: number }>(
       orch(home, tmpdir(), ['--json', 'factory', 'config']),
     );
-    expect(cfg.file).toBe(join(home, 'factory.json'));
+    expect(cfg.file).toBe(displayPath(join(home, 'factory.json')));
     expect(cfg).toMatchObject({ maxRounds: 3, extraAllowedTools: [], repoAllowedTools: {} });
 
     // No --session: a generated one meets cli-session's live lease.

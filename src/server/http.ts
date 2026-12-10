@@ -17,7 +17,7 @@ import {
   ValidationError,
   WorkflowError,
 } from '../core/errors.ts';
-import { DEFAULT_PORT, webDistDir } from '../core/paths.ts';
+import { DEFAULT_PORT, displayPath, displayPaths, webDistDir } from '../core/paths.ts';
 import { isAcceptancePath } from '../core/acceptance.ts';
 import { acceptanceBytes, acceptanceDiff } from '../ops/acceptance.ts';
 import {
@@ -125,7 +125,7 @@ function send(
   body: unknown,
   headers: Record<string, string> = {},
 ) {
-  const json = JSON.stringify(body);
+  const json = JSON.stringify(displayPaths(body));
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -211,7 +211,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       send(res, 503, {
         error: {
           type: 'NotBuilt',
-          message: `Dashboard assets not found at ${webRoot}. Run: npm run build`,
+          message: `Dashboard assets not found at ${displayPath(webRoot)}. Run: npm run build`,
         },
       });
       return;

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { displayPath } from '../src/core/paths.ts';
 
 import { mergeAssurance, mergedTreeVerdict } from '../src/core/workflow.ts';
 import type { GradedReadiness } from '../src/ops/init.ts';
@@ -65,7 +66,7 @@ describe('orch init --check --run: baseline', () => {
     ]);
     for (const c of out.baseline ?? []) {
       expect(c.durationMs).toBeGreaterThanOrEqual(0);
-      expect(c.log.startsWith(join(home, 'logs'))).toBe(true);
+      expect(c.log.startsWith(displayPath(join(home, 'logs')))).toBe(true);
       expect(existsSync(c.log)).toBe(true);
     }
     expect(readFileSync(out.baseline?.[0]?.log ?? '', 'utf8')).toContain('baseline-ok');

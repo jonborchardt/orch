@@ -16,6 +16,7 @@ import {
   USAGE_LIMITS,
   type UsageLimits,
 } from './transcript.ts';
+import { displayPath } from '../core/paths.ts';
 import type { TokenCounts, UsageBucket, UsageJobRow, UsageRange, UsageView } from './types.ts';
 
 export const USAGE_RANGES: readonly UsageRange[] = [24, 168, 720];
@@ -119,7 +120,7 @@ export function readSessionUsage(
     return {
       recs,
       sub: '',
-      problem: `No Claude Code projects directory under ${claudeDir}.`,
+      problem: `No Claude Code projects directory under ${displayPath(claudeDir)}.`,
       bytes,
     };
   }

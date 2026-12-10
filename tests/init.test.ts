@@ -10,7 +10,7 @@ import { delimiter, join, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { UsageError, ValidationError } from '../src/core/errors.ts';
-import { canonicalPath, runtimePaths } from '../src/core/paths.ts';
+import { canonicalPath, displayPath, runtimePaths } from '../src/core/paths.ts';
 import { DEFAULT_RUNNER_CLAUDE_ARGS } from '../src/core/roles.ts';
 import { parsePolicyText, policyFingerprint } from '../src/core/verification.ts';
 import { describeRepo } from '../src/git/repo.ts';
@@ -153,7 +153,7 @@ describe('orch init: writing factory.json', () => {
         'Proposal to review',
         '--from-package-json',
         setting,
-        configFile(),
+        displayPath(configFile()),
         'extraAllowedTools',
       ]) {
         expect(message).toContain(part);
@@ -167,7 +167,8 @@ describe('orch init: writing factory.json', () => {
         ['build', 'pnpm', ['run', 'build']],
       ]);
       const next = r.next.join('\n');
-      for (const part of [setting, configFile(), 'extraAllowedTools']) expect(next).toContain(part);
+      for (const part of [setting, displayPath(configFile()), 'extraAllowedTools'])
+        expect(next).toContain(part);
     });
 
     it.each([
@@ -190,7 +191,7 @@ describe('orch init: writing factory.json', () => {
             'Proposal to review',
             'Nothing was written',
             JSON.stringify({ repoAllowedTools: { [identity]: [`Bash(${exe} *)`] } }),
-            configFile(),
+            displayPath(configFile()),
             'extraAllowedTools',
           ]) {
             expect(message).toContain(part);
@@ -546,7 +547,7 @@ describe('orch init --check: agent permissions (ticket 0200)', () => {
       '"Bash(pnpm *)"',
       'repoAllowedTools',
       identity,
-      join(home, 'factory.json'),
+      displayPath(join(home, 'factory.json')),
     ]) {
       expect(advice).toContain(part);
     }

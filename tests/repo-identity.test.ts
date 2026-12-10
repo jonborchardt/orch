@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { displayPath } from '../src/core/paths.ts';
 
 import { OwnershipError, ValidationError } from '../src/core/errors.ts';
 import { resumeFactoryJob } from '../src/ops/factory.ts';
@@ -244,7 +245,7 @@ describe('existing jobs with older stored identities', () => {
     }
     expect(message).toContain('github.com/acme/proj'); // resolved identity
     expect(message).toContain('belongs to proj'); // stored identity
-    expect(message).toContain(gone); // recorded checkout
+    expect(message).toContain(displayPath(gone)); // recorded checkout
     expect(message).toContain('missing');
     expect(message).toContain('directory name'); // why no remote can prove a match
     expect(getJob(store.db, job.id)).toMatchObject({ repo: 'proj', repoPath: gone });

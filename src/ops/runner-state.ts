@@ -28,7 +28,7 @@ import { dirname, join } from 'node:path';
 import type { OutOfOrder } from '../core/admission.ts';
 import { ValidationError } from '../core/errors.ts';
 import { processStartMs } from '../core/exec.ts';
-import { runnerPaths, type RuntimePaths } from '../core/paths.ts';
+import { displayPath, runnerPaths, type RuntimePaths } from '../core/paths.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { freshRecord } from './recover.ts';
 import type { StopCode } from './run.ts';
@@ -308,9 +308,9 @@ export function runnerSlots(paths: RuntimePaths): RunnerSlot[] {
 export const slotOpen = (s: RunnerSlot): boolean =>
   s.pid !== null || (s.session !== null && s.session.finished === null);
 
-/** How a slot is shown; a legacy record (no `scope`) reads as its queue filter. */
+/** How a slot is shown (display form); a legacy record (no `scope`) reads as its queue filter. */
 export const slotName = (s: Pick<RunnerSlot, 'key' | 'session'>): string =>
-  s.session?.scope ?? s.session?.repo ?? s.key ?? 'every repository';
+  displayPath(s.session?.scope ?? s.session?.repo ?? s.key ?? 'every repository');
 
 /** The PID of a live controller of any slot, or null. */
 export function controllerPid(paths: RuntimePaths): number | null {

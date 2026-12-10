@@ -6,6 +6,7 @@
 import { tmpdir } from 'node:os';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { displayPath } from '../src/core/paths.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import type { RunnerStatus } from '../src/ops/run.ts';
 import {
@@ -130,7 +131,7 @@ describe('a legacy root record', () => {
     const home = tempDir();
     writeSession(homePaths(home), record({ pid: 2 ** 31 - 1, repo: alpha }));
 
-    expect(cli(home, 'status').out).toContain(`controller  interrupted, ${alpha}`);
+    expect(cli(home, 'status').out).toContain(`controller  interrupted, ${displayPath(alpha)}`);
     const start = cli(home, 'start', '--repo', beta);
     expect(start.code).toBe(1);
     expect(start.err).toContain('was interrupted');

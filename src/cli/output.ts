@@ -1,11 +1,13 @@
 /** Human vs JSON rendering. Handlers return plain data; this decides how it is printed. */
 import { OrchError } from '../core/errors.ts';
 import { flakeLabel } from '../core/flake.ts';
+import { displayPaths } from '../core/paths.ts';
 import { ticketKey } from '../core/tickets.ts';
 import type { FactoryRow } from '../ops/dispatch.ts';
 import type { Plan, Step } from '../ops/factory.ts';
 
-export function print(data: unknown, json: boolean): void {
+export function print(raw: unknown, json: boolean): void {
+  const data = displayPaths(raw);
   console.log(json ? JSON.stringify(data, null, 2) : human(data));
 }
 

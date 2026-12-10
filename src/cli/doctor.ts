@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { runTool } from '../core/exec.ts';
 import {
   claudeHome,
+  displayPath,
   databasePath,
   findProjectRoot,
   installRoot,
@@ -53,7 +54,7 @@ function installCheck(claudeDir: string): Check {
     return {
       name: 'Skills and agents',
       status: 'ok',
-      detail: `${String(entries.length)} linked into ${claudeDir}`,
+      detail: `${String(entries.length)} linked into ${displayPath(claudeDir)}`,
     };
   }
   return {
@@ -91,7 +92,7 @@ export function runDoctor(cwd: string = process.cwd(), claudeDir: string = claud
     {
       name: 'Project repository',
       status: project ? 'ok' : 'warn',
-      detail: project ?? `${cwd} is not inside a Git repository.`,
+      detail: project ?? `${displayPath(cwd)} is not inside a Git repository.`,
     },
     policyCheck(cwd),
     { name: 'Install root', status: 'ok', detail: installRoot() },
@@ -100,7 +101,7 @@ export function runDoctor(cwd: string = process.cwd(), claudeDir: string = claud
     {
       name: 'Database',
       status: 'ok',
-      detail: `${db} (${existsSync(db) ? 'exists' : 'will be created on first use'})`,
+      detail: `${displayPath(db)} (${existsSync(db) ? 'exists' : 'will be created on first use'})`,
     },
     installCheck(claudeDir),
   ];

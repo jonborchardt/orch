@@ -3,6 +3,7 @@
  * from four facts orch can read. Advice only: nothing decides, gates, or exits on it (decision
  * 2026-11-25-readiness-grade-is-advice).
  */
+import { displayPath } from './paths.ts';
 
 /**
  * Each fact is true, false, or null when orch could not find out (GitHub not asked or no answer,
@@ -81,7 +82,7 @@ export function gapAdvice(gap: PermissionGap): string {
   const setting = JSON.stringify({
     repoAllowedTools: { [gap.repo]: gap.uncovered.map((e) => `Bash(${e} *)`) },
   });
-  return `Agent sessions may not run ${gap.uncovered.join(', ')}, which the checks run: add ${setting} to ${gap.file} (or the rules to "extraAllowedTools" for every repository).`;
+  return `Agent sessions may not run ${gap.uncovered.join(', ')}, which the checks run: add ${setting} to ${displayPath(gap.file)} (or the rules to "extraAllowedTools" for every repository).`;
 }
 
 /**

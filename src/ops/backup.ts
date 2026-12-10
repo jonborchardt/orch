@@ -41,6 +41,7 @@ import {
   canonicalPath,
   claudeHome,
   databasePath,
+  displayPath,
   findProjectRoot,
   installRoot,
   migrationsDir,
@@ -133,7 +134,9 @@ function refuseOutput(out: string, paths: RuntimePaths): void {
   ];
   for (const [what, dir] of places) {
     if (dir !== undefined && inside(target, dir)) {
-      throw new ValidationError(`Refusing to write a backup inside ${what} (${dir}): ${out}`);
+      throw new ValidationError(
+        `Refusing to write a backup inside ${what} (${displayPath(dir)}): ${out}`,
+      );
     }
   }
 }
@@ -217,7 +220,9 @@ export function readArchive(file: string): CheckedArchive {
   try {
     raw = gunzipSync(readFileSync(file), { maxOutputLength: MAX_ARCHIVE_BYTES });
   } catch (err) {
-    throw new ValidationError(`Not a readable backup (gzip): ${file}: ${(err as Error).message}`);
+    throw new ValidationError(
+      `Not a readable backup (gzip): ${displayPath(file)}: ${(err as Error).message}`,
+    );
   }
   return checkArchive(decodeTar(raw));
 }
@@ -349,7 +354,7 @@ export function openStoreWithBackup(
       createBackup(paths, target, { internal: true, hooks });
     } catch (err) {
       throw new ValidationError(
-        `The database at ${file} needs a schema upgrade, and the backup taken first (${target}) ` +
+        `The database at ${displayPath(file)} needs a schema upgrade, and the backup taken first (${displayPath(target)}) ` +
           `failed: ${(err as Error).message} No migration was applied and the database is ` +
           'unchanged. Fix the cause and run the command again. If a registered artifact is ' +
           'missing or changed, put the file back, or run orch job artifact resync with the ' +
@@ -383,17 +388,17 @@ function refuseActive(paths: RuntimePaths): void {
   const pid = controllerPid(paths);
   if (pid !== null)
     throw new ValidationError(
-      `Refusing to restore: a factory controller runs for ${paths.data} (PID ${String(pid)}).`,
+      `Refusing to restore: a factory controller runs for ${displayPath(paths.data)} (PID ${String(pid)}).`,
     );
   const worker = workerStatus(paths);
   if (worker.running)
     throw new ValidationError(
-      `Refusing to restore: a recovery worker runs for ${paths.data} (PID ${String(worker.pid)}).`,
+      `Refusing to restore: a recovery worker runs for ${displayPath(paths.data)} (PID ${String(worker.pid)}).`,
     );
   const holder = verifyLockHolder(verifyLockPath(paths));
   if (holder)
     throw new ValidationError(
-      `Refusing to restore: orch verify runs for ${paths.data} (PID ${String(holder.pid)}).`,
+      `Refusing to restore: orch verify runs for ${displayPath(paths.data)} (PID ${String(holder.pid)}).`,
     );
 }
 
@@ -403,7 +408,8 @@ export function restoreBackup(
   hooks: BackupHooks = {},
 ): RestoreResult {
   const archiveFile = resolve(file);
-  if (!existsSync(archiveFile)) throw new NotFoundError(`No backup file at ${archiveFile}.`);
+  if (!existsSync(archiveFile))
+    throw new NotFoundError(`No backup file at ${displayPath(archiveFile)}.`);
   const dest = paths.data;
   refuseActive(paths);
   const archive = readArchive(archiveFile);
@@ -460,7 +466,7 @@ export function restoreBackup(
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
       throw new ValidationError(
-        `Refusing to restore: ${databasePath(paths)} appeared during the restore; nothing was installed.`,
+        `Refusing to restore: ${displayPath(databasePath(paths))} appeared during the restore; nothing was installed.`,
       );
     }
     moved.length = 0;

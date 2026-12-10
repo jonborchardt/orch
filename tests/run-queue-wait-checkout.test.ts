@@ -5,6 +5,7 @@
  * dispatch keeps its real one. Uses tests/run-fixture.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { displayPath } from '../src/core/paths.ts';
 
 import { ticketKey } from '../src/core/tickets.ts';
 import { QUEUE_WAITS, type RunOptions, startSession } from '../src/ops/run.ts';
@@ -72,7 +73,7 @@ const clocked = () => {
 };
 const filed = (title: string) => {
   const id = ticket(title);
-  const wait = `checkout ${showTicket(store, id).ticket.repoPath} to answer Git for ticket ${ticketKey(id)}`;
+  const wait = `checkout ${displayPath(showTicket(store, id).ticket.repoPath)} to answer Git for ticket ${ticketKey(id)}`;
   return { id, wait };
 };
 

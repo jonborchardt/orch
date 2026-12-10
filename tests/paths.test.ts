@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  displayPath,
+  displayPaths,
   findProjectRoot,
   installRoot,
   packageInfo,
@@ -73,5 +75,54 @@ describe('findProjectRoot', () => {
 
   it('returns undefined outside a repository', () => {
     expect(findProjectRoot(tmpdir())).toBeUndefined();
+  });
+});
+
+describe('displayPath', () => {
+  it('prints Windows paths with forward slashes', () => {
+    expect(displayPath('E:\\github2\\resume', 'win32')).toBe('E:/github2/resume');
+    expect(displayPath('\\\\host\\share\\x', 'win32')).toBe('//host/share/x');
+    expect(displayPath('E:/github2/resume', 'win32')).toBe('E:/github2/resume');
+  });
+
+  it('leaves a path unchanged elsewhere, where a backslash is a file-name character', () => {
+    expect(displayPath('/home/a\\b', 'linux')).toBe('/home/a\\b');
+    expect(displayPath('/Users/a\\b', 'darwin')).toBe('/Users/a\\b');
+  });
+});
+
+describe('displayPaths', () => {
+  const input = {
+    repoPath: 'E:\\github2\\resume',
+    'C:\\key': 'C:\\x',
+    unc: '\\\\host\\share\\x',
+    list: ['D:\\a\\b', 'plain', { worktree: 'D:\\wt\\job' }],
+    prose: 'see E:\\x\\y for details',
+    multiLine: 'E:\\x\\y\nsecond line',
+    relative: 'a\\b',
+    n: 3,
+    ok: true,
+    none: null,
+  };
+
+  it('converts whole-path strings in nested data on Windows and nothing else', () => {
+    const before = structuredClone(input);
+    expect(displayPaths(input, 'win32')).toEqual({
+      repoPath: 'E:/github2/resume',
+      'C:\\key': 'C:/x',
+      unc: '//host/share/x',
+      list: ['D:/a/b', 'plain', { worktree: 'D:/wt/job' }],
+      prose: 'see E:\\x\\y for details',
+      multiLine: 'E:\\x\\y\nsecond line',
+      relative: 'a\\b',
+      n: 3,
+      ok: true,
+      none: null,
+    });
+    expect(input).toEqual(before);
+  });
+
+  it('is the identity elsewhere', () => {
+    expect(displayPaths(input, 'linux')).toEqual(input);
   });
 });

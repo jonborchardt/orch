@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { UsageError, ValidationError } from '../core/errors.ts';
 import { whichSync } from '../core/exec.ts';
-import { findProjectRoot, runtimePaths } from '../core/paths.ts';
+import { displayPath, findProjectRoot, runtimePaths } from '../core/paths.ts';
 import {
   PROPOSAL_FILES,
   type Proposal,
@@ -236,7 +236,7 @@ export function checkReadiness(
     baseRef: null,
     checks: [],
     missingTools: [],
-    detail: `${where} is not inside a Git repository.`,
+    detail: `${displayPath(where)} is not inside a Git repository.`,
     next: 'Run orch init inside a Git repository, or pass --repo <path>.',
   };
   if (!root) return base;
@@ -248,7 +248,11 @@ export function checkReadiness(
     next,
   });
   if (!existsSync(file)) {
-    return at('missing', `${file} does not exist.`, 'Run orch init --command ... to create it.');
+    return at(
+      'missing',
+      `${displayPath(file)} does not exist.`,
+      'Run orch init --command ... to create it.',
+    );
   }
   let policy: VerificationPolicy;
   try {
@@ -450,7 +454,7 @@ export function gradedReadiness(
     out.status = 'baseline-failed';
     out.ready = false;
     out.detail = `The policy at ${r.baseRef} fails on the base branch itself: ${failed
-      .map((c) => `${c.id} ${c.status}, log ${c.log}`)
+      .map((c) => `${c.id} ${c.status}, log ${displayPath(c.log)}`)
       .join('; ')}.`;
     out.next =
       'Read the log, fix the base branch or the policy (commit and push), and run orch init --check --run again.';

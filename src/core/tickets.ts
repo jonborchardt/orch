@@ -5,6 +5,7 @@
  */
 import { parseAcceptanceItems } from './acceptance.ts';
 import { ValidationError, WorkflowError } from './errors.ts';
+import { displayPath } from './paths.ts';
 
 export const TICKET_STATUSES = ['open', 'in-progress', 'done', 'dropped', 'duplicate'] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
@@ -892,7 +893,7 @@ export function checkoutWait(blockedBy: readonly BlockReason[]): string | null {
   const [first] = blockedBy;
   if (first?.checkout === undefined) return null;
   return blockedBy.every((b) => b.kind === 'repository' && b.checkout !== undefined)
-    ? `checkout ${first.checkout} to answer Git`
+    ? `checkout ${displayPath(first.checkout)} to answer Git`
     : null;
 }
 

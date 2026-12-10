@@ -4,7 +4,7 @@ import { basename, dirname, resolve } from 'node:path';
 
 import { ToolError, ValidationError } from '../core/errors.ts';
 import { spawnTool, type ToolResult } from '../core/exec.ts';
-import { canonicalPath, findProjectRoot } from '../core/paths.ts';
+import { displayPath, canonicalPath, findProjectRoot } from '../core/paths.ts';
 import { git, tryGit } from './run.ts';
 
 export interface RepoInfo {
@@ -30,7 +30,9 @@ export function normalizeRemote(url: string): string {
 export function describeRepo(cwd: string): RepoInfo {
   const root = findProjectRoot(cwd);
   if (!root)
-    throw new ValidationError(`${cwd} is not inside a Git repository (use --repo <path>).`);
+    throw new ValidationError(
+      `${displayPath(cwd)} is not inside a Git repository (use --repo <path>).`,
+    );
   // The configured URL, not `remote get-url`, which applies url.<base>.insteadOf rewrites.
   const url = tryGit(root, 'config', '--get', 'remote.origin.url');
   const remote = url ? normalizeRemote(url) : undefined;
@@ -117,7 +119,7 @@ export function primaryCheckout(cwd: string): string {
   const path = lines[0]?.startsWith('worktree ') ? lines[0].slice('worktree '.length) : undefined;
   if (path === undefined || lines.includes('bare')) {
     throw new ValidationError(
-      `${cwd} belongs to a bare repository, which has no primary checkout; pass --repo <a checkout>.`,
+      `${displayPath(cwd)} belongs to a bare repository, which has no primary checkout; pass --repo <a checkout>.`,
     );
   }
   return resolve(path);

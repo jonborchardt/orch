@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
+import { displayPath } from '../src/core/paths.ts';
 import { ToolError } from '../src/core/errors.ts';
 import { git } from '../src/git/run.ts';
 import { mergeJob } from '../src/ops/merge.ts';
@@ -64,7 +65,7 @@ describe('a worktree removal that fails partway after a verified merge', () => {
     expect(events(c, 'worktree.removed')).toHaveLength(1);
     expect(existsSync(c.wt)).toBe(false);
     expect(job(c).worktreePath).toBeNull();
-    expect(r.reason.endsWith(` Removed the worktree ${c.wt}.`)).toBe(true);
+    expect(r.reason.endsWith(` Removed the worktree ${displayPath(c.wt)}.`)).toBe(true);
   });
 
   it('keeps a worktree whose .git is still there, with the error Git gave', () => {
@@ -78,6 +79,6 @@ describe('a worktree removal that fails partway after a verified merge', () => {
     expect(tracked.length).toBeGreaterThan(0);
     expect(tracked.every((f) => existsSync(join(c.wt, f)))).toBe(true);
     expect(job(c).worktreePath).toBe(c.wt);
-    expect(r.reason).toContain(`Kept the worktree ${c.wt}: `);
+    expect(r.reason).toContain(`Kept the worktree ${displayPath(c.wt)}: `);
   });
 });

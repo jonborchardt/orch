@@ -7,6 +7,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { displayPath } from '../src/core/paths.ts';
 
 import { UsageError, ValidationError } from '../src/core/errors.ts';
 import { runnerScope } from '../src/ops/repo.ts';
@@ -257,7 +258,7 @@ describe('a record an older orch left at the data root (AC6)', () => {
     writeSession(store.paths, record({ repo: clone }));
 
     expect(runnerStatus(store).controllers).toMatchObject([
-      { scope: clone, state: 'interrupted', mode: 'queue', repo: clone },
+      { scope: displayPath(clone), state: 'interrupted', mode: 'queue', repo: clone },
     ]);
     for (const start of [() => queue(launcher(done), beta.clone), () => one(launcher(done), id)]) {
       await expect(start()).rejects.toThrow(/was interrupted.*orch resume/s);
