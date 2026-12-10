@@ -31,8 +31,8 @@ export const WORKTREE_HELP = `Usage: orch worktree <command> <job-id> [options]
   integrate <id>                      Merge the base branch into the job branch (aborts on conflict)
 
 Mutating commands need --token (or $ORCH_TOKEN); --revision <n> rejects stale state.
-remove without a token works on a finished job whose PR is merged, in a short episode of its own
-(exit 4 while another session holds a live lease).
+remove without a token works on a cancelled job, or a finished job whose PR is merged, in a short
+episode of its own (exit 4 while another session holds a live lease).
 Worktrees live under <data>/worktrees/<repo>/<job-id>, never inside a project checkout.
 `;
 
@@ -54,7 +54,7 @@ export function runWorktree(
     case 'adopt':
       return adoptWorktree(store, id, auth, need(o.path, '--path <dir>'), { repo: o.repo });
     case 'remove':
-      // Without a token, a finished job whose PR merged is cleaned up in a short episode of its own.
+      // Tokenless: the short episode for a removable job, rule in cannotRemoveWorktree.
       if (!auth.token && TERMINAL_STATUSES.includes(getJob(store.db, id).status)) {
         return removeMergedWorktree(store, id, { session: newSessionId(), repo: o.repo });
       }
