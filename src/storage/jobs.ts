@@ -43,7 +43,7 @@ import {
 import { stripControl } from '../core/flake.ts';
 import type { Cause } from '../core/intervention.ts';
 import type { FindingAnswer } from '../core/findings.ts';
-import { jobArtifactDir } from '../core/paths.ts';
+import { displayPath, jobArtifactDir } from '../core/paths.ts';
 import {
   DEFAULT_CONFIG,
   drawModels,
@@ -1108,7 +1108,9 @@ export function setWorktree(store: Store, id: string, input: WorktreeInput): Job
       .where(and(eq(jobs.worktreePath, input.path), eq(jobs.repo, job.repo)))
       .get();
     if (other && other.id !== id) {
-      throw new ValidationError(`Worktree ${input.path} is already assigned to job ${other.id}.`);
+      throw new ValidationError(
+        `Worktree ${displayPath(input.path)} is already assigned to job ${other.id}.`,
+      );
     }
     const branchOwner = tx
       .select({ id: jobs.id })

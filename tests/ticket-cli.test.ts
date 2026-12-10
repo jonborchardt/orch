@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { displayPath } from '../src/core/paths.ts';
 import type { CauseList, TicketDetail, TicketList, TicketView } from '../src/ops/tickets.ts';
 import { openStore } from '../src/storage/client.ts';
 import { appendEvent } from '../src/storage/events.ts';
@@ -318,7 +319,7 @@ describe('orch ticket', () => {
     const d = json<{ job: { id: string; ticketId: number; repoPath: string } }>(
       orch(home, outside, ['factory', 'dispatch', '--ticket', '7', '--json']),
     );
-    expect(d.job).toMatchObject({ ticketId: 7, repoPath: alpha });
+    expect(d.job).toMatchObject({ ticketId: 7, repoPath: displayPath(alpha) });
     expect(ok<{ id: string }[]>(outside, 'jobs', '7')).toMatchObject([{ id: d.job.id }]);
     expect(ok<TicketDetail>(outside, 'show', '7').ticket).toMatchObject({
       status: 'in-progress',

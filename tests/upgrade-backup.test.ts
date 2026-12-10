@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 
 import { OrchError } from '../src/core/errors.ts';
-import { databasePath, migrationsDir, shippedMigrations } from '../src/core/paths.ts';
+import { displayPath, databasePath, migrationsDir, shippedMigrations } from '../src/core/paths.ts';
 import { openStoreWithBackup, readArchive, restoreBackup } from '../src/ops/backup.ts';
 import { openStore } from '../src/storage/client.ts';
 import { homePaths, orch, orchAsync, tempDir } from './helpers.ts';
@@ -132,8 +132,8 @@ describe('opening a database that needs a schema upgrade', () => {
     const err = thrown as OrchError;
     expect(err.exitCode).toBe(1);
     expect(err.message).toContain('disk on fire');
-    expect(err.message).toContain(databasePath(paths));
-    expect(err.message).toContain(join(home, 'backups', 'pre-migration-'));
+    expect(err.message).toContain(displayPath(databasePath(paths)));
+    expect(err.message).toContain(displayPath(join(home, 'backups', 'pre-migration-')));
     expect(err.message).toContain('No migration was applied');
     expect(err.message).toContain('previous orch build');
     expect(recorded(home)).toEqual([FIRST]);

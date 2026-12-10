@@ -6,6 +6,7 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { OwnershipError, WorkflowError } from '../src/core/errors.ts';
+import { displayPath } from '../src/core/paths.ts';
 import { ROLES } from '../src/core/roles.ts';
 import { addArtifact } from '../src/ops/gates.ts';
 import { ensureDraftPr, pushBranch } from '../src/ops/github.ts';
@@ -81,11 +82,13 @@ describe('approval, rejection, delivery', () => {
     expect(plan.commands).toEqual([
       `orch job transition ${c.id} start --token <token>`,
       `orch gh push ${c.id} --token <token>`,
-      `orch gh pr create ${c.id} --body-file "${join(c.dir, 'pr.md')}" --token <token>`,
+      `orch gh pr create ${c.id} --body-file "${displayPath(join(c.dir, 'pr.md'))}" --token <token>`,
       `orch job artifact add ${c.id} pr.md --token <token>`,
       `orch job transition ${c.id} complete --token <token>`,
       `orch factory next ${c.id}`,
     ]);
+    // Ticket 0449: the suggested command copies into Git Bash, so no backslash on Windows.
+    expect(plan.commands.join('\n')).not.toContain('\\');
     go(c, 'start');
     pushBranch(store, c.id, { token: c.token });
     writeArtifact(c.dir, 'pr.md');

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { OwnershipError, ToolError, ValidationError } from '../src/core/errors.ts';
-import { jobWorktreeDir } from '../src/core/paths.ts';
+import { displayPath, jobWorktreeDir } from '../src/core/paths.ts';
 import { describeRepo } from '../src/git/repo.ts';
 import { inspectWorktree } from '../src/git/worktree.ts';
 import {
@@ -463,7 +463,7 @@ describe('orch worktree CLI', () => {
       orch(home, tmpdir(), ['--json', 'worktree', 'create', created.jobId], env),
     );
     expect(r.created).toBe(true);
-    expect(r.job.worktreePath.startsWith(home)).toBe(true);
+    expect(r.job.worktreePath.startsWith(displayPath(home))).toBe(true);
     const shown = orch(home, tmpdir(), ['worktree', 'show', created.jobId]);
     expect(shown.code).toBe(0);
     expect(shown.out).toContain(r.job.branch);

@@ -8,7 +8,13 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { basename, isAbsolute, join } from 'node:path';
 
 import { CheckoutTimeoutError, NotFoundError, ValidationError } from '../core/errors.ts';
-import { DEFAULT_PORT, findProjectRoot, jobArtifactDir, ticketAssetDir } from '../core/paths.ts';
+import {
+  displayPath,
+  DEFAULT_PORT,
+  findProjectRoot,
+  jobArtifactDir,
+  ticketAssetDir,
+} from '../core/paths.ts';
 import {
   agentFiling,
   type Area,
@@ -234,7 +240,7 @@ function ticketRepository(path: string): { repo: string; repoPath: string } {
   const found = repositoryAt(path);
   if (found === undefined) {
     throw new ValidationError(
-      `${path} is not inside a Git repository. A ticket belongs to a repository: pass --repo <path>.`,
+      `${displayPath(path)} is not inside a Git repository. A ticket belongs to a repository: pass --repo <path>.`,
     );
   }
   return found;
@@ -254,7 +260,7 @@ export const REPO_TIMEOUT_TTL_MS = 60_000;
 // processes, and successful or missing results are recomputed on every call.
 const timedOutUntil = new Map<string, number>();
 const missingCheckout = (p: string): string =>
-  `its repository checkout ${p} is not available here (restore it, or orch ticket edit <id> --repo <path>)`;
+  `its repository checkout ${displayPath(p)} is not available here (restore it, or orch ticket edit <id> --repo <path>)`;
 
 /** Why a ticket's recorded checkout cannot be used here; `checkout` when it clears by itself. */
 export interface RepoProblem {
@@ -276,7 +282,7 @@ export function repoProblemOf(
   const seen = new Map<string, RepoProblem | null>();
   const start = now();
   const timedOut = (p: string): RepoProblem => ({
-    detail: `its repository checkout ${p} did not answer Git in time (checked again ${String(REPO_TIMEOUT_TTL_MS / 1000)} s after the timeout)`,
+    detail: `its repository checkout ${displayPath(p)} did not answer Git in time (checked again ${String(REPO_TIMEOUT_TTL_MS / 1000)} s after the timeout)`,
     checkout: p,
   });
   const check = (p: string): RepoProblem | null => {
@@ -288,7 +294,7 @@ export function repoProblemOf(
     const remaining = REPO_CHECK_BUDGET_MS - (now() - start);
     if (remaining <= 0) {
       return {
-        detail: `its repository checkout ${p} was not checked: this read ran out of time on other checkouts`,
+        detail: `its repository checkout ${displayPath(p)} was not checked: this read ran out of time on other checkouts`,
         checkout: p,
       };
     }
@@ -474,7 +480,7 @@ export function pauseRepositoryAt(
 ): RepoPause {
   const notInGit = (path: string) =>
     new NotFoundError(
-      `${path} does not exist or is not inside a Git repository; nothing was changed. ` +
+      `${displayPath(path)} does not exist or is not inside a Git repository; nothing was changed. ` +
         'Pass a path inside a checkout or an identity in full.',
     );
   const pauseIdentity = (repo: string): RepoPause => {
@@ -1096,14 +1102,14 @@ export function adoptTicket(
   const root = findProjectRoot(cwd) ?? cwd;
   if (!remoteExists(root)) {
     throw new ValidationError(
-      `${root} has no origin remote: a seed branch is pushed there. Nothing was changed.`,
+      `${displayPath(root)} has no origin remote: a seed branch is pushed there. Nothing was changed.`,
     );
   }
   // A rebase detaches HEAD, so the operation is named first.
   const busy = operationInProgress(root);
   if (busy !== undefined) {
     throw new ValidationError(
-      `A ${busy} is in progress in ${root}: finish or abort it first. Nothing was changed.`,
+      `A ${busy} is in progress in ${displayPath(root)}: finish or abort it first. Nothing was changed.`,
     );
   }
   const branch = currentBranch(root);
@@ -1379,7 +1385,7 @@ export function addTicketAsset(
   const n = parseTicketId(id);
   getTicket(store.db, n);
   if (!existsSync(file) || !statSync(file).isFile()) {
-    throw new ValidationError(`${file} is not a file.`);
+    throw new ValidationError(`${displayPath(file)} is not a file.`);
   }
   const name = basename(file).replace(/[^\w.-]+/g, '-');
   const dir = ticketAssetDir(n, store.paths);
@@ -1425,7 +1431,7 @@ export function ticketJobRequest(
     // The ticket decides the repository; a caller standing anywhere else is told where to go.
     if (!ticketIsAt(ticket, target)) {
       throw new ValidationError(
-        `Ticket ${key} belongs to ${ticket.repo} (${ticket.repoPath}); ${target} is ` +
+        `Ticket ${key} belongs to ${ticket.repo} (${displayPath(ticket.repoPath)}); ${displayPath(target)} is ` +
           `${findProjectRoot(target) === undefined ? 'not inside a Git repository' : 'another repository'}. ` +
           'Run from that repository or pass --repo <path> inside it. Nothing was created.',
       );
@@ -1435,7 +1441,7 @@ export function ticketJobRequest(
     const found = existsSync(path) ? lookup(path, DISPATCH_REPO_CHECK_BUDGET_MS) : undefined;
     if (typeof found === 'object') {
       throw new CheckoutTimeoutError(
-        `Ticket ${key} cannot be started yet: its repository checkout ${path} did not answer Git ` +
+        `Ticket ${key} cannot be started yet: its repository checkout ${displayPath(path)} did not answer Git ` +
           `within ${String(DISPATCH_REPO_CHECK_BUDGET_MS / 1000)} s. Nothing was created.`,
       );
     }

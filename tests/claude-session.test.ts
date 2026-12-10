@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { displayPath } from '../src/core/paths.ts';
 import { DEFAULT_RUNNER_CLAUDE_ARGS } from '../src/core/roles.ts';
 import {
   CLAUDE_SHIM_ENV,
@@ -234,7 +235,7 @@ describe('controller commands through the CLI', () => {
     const job = json<{ job: { worktreePath: string; status: string; ownerSession: null } }>(
       orch(home, outside, ['job', 'show', jobId, '--json']),
     ).job;
-    expect(started[0]?.cwd.toLowerCase()).toBe(job.worktreePath.toLowerCase());
+    expect(displayPath(started[0]?.cwd ?? '').toLowerCase()).toBe(job.worktreePath.toLowerCase());
     expect(started[0]?.session).toBe('orch-runner');
     expect(started[0]?.token).toBeNull();
     expect(started[0]?.args.at(-1)).toContain(`/factory ${jobId}`);

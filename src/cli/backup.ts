@@ -2,7 +2,7 @@
 import { resolve } from 'node:path';
 
 import { UsageError } from '../core/errors.ts';
-import { HOME_ENV, runtimePaths } from '../core/paths.ts';
+import { displayPath, HOME_ENV, runtimePaths } from '../core/paths.ts';
 import {
   type BackupResult,
   createBackup,
@@ -38,11 +38,14 @@ export interface BackupOutcome {
 
 function formatCreate(r: BackupResult): string {
   return [
-    `Backup written and validated: ${r.path}`,
+    `Backup written and validated: ${displayPath(r.path)}`,
     `Database: ${String(r.rows)} rows in ${String(Object.keys(r.tables).length)} tables`,
     `Files: ${String(r.files)} (${String(r.artifacts)} artifact, ${String(r.assets)} asset)`,
     ...(r.skipped.length
-      ? ['Skipped (not regular files):', ...r.skipped.map((s) => `  ${s.path}: ${s.reason}`)]
+      ? [
+          'Skipped (not regular files):',
+          ...r.skipped.map((s) => `  ${displayPath(s.path)}: ${s.reason}`),
+        ]
       : []),
     'Excluded:',
     ...r.excluded.map((e) => `  ${e}`),
@@ -51,7 +54,7 @@ function formatCreate(r: BackupResult): string {
 
 function formatRestore(r: RestoreResult): string {
   return [
-    `Restored into ${r.destination}`,
+    `Restored into ${displayPath(r.destination)}`,
     `Database: ${String(r.rows)} rows in ${String(Object.keys(r.tables).length)} tables` +
       (r.migrationsApplied ? `, ${String(r.migrationsApplied)} migrations applied` : ''),
     `Files: ${String(r.files)}`,

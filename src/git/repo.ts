@@ -4,7 +4,7 @@ import { basename, dirname, resolve } from 'node:path';
 
 import { ToolError, ValidationError } from '../core/errors.ts';
 import { spawnTool, type ToolResult } from '../core/exec.ts';
-import { canonicalPath, findProjectRoot } from '../core/paths.ts';
+import { displayPath, canonicalPath, findProjectRoot } from '../core/paths.ts';
 import { git, tryGit } from './run.ts';
 
 export interface RepoInfo {
@@ -30,7 +30,9 @@ export function normalizeRemote(url: string): string {
 export function describeRepo(cwd: string): RepoInfo {
   const root = findProjectRoot(cwd);
   if (!root)
-    throw new ValidationError(`${cwd} is not inside a Git repository (use --repo <path>).`);
+    throw new ValidationError(
+      `${displayPath(cwd)} is not inside a Git repository (use --repo <path>).`,
+    );
   // The configured URL, not `remote get-url`, which applies url.<base>.insteadOf rewrites.
   const url = tryGit(root, 'config', '--get', 'remote.origin.url');
   const remote = url ? normalizeRemote(url) : undefined;
@@ -46,7 +48,9 @@ export function describeRepo(cwd: string): RepoInfo {
 export function commonGitDir(cwd: string): string {
   const r = revParseCommonDir(cwd);
   if (r.path === undefined)
-    throw new ToolError(`git rev-parse failed in ${cwd}: ${(r.stderr || r.stdout).trim()}`);
+    throw new ToolError(
+      `git rev-parse failed in ${displayPath(cwd)}: ${(r.stderr || r.stdout).trim()}`,
+    );
   return r.path;
 }
 
@@ -117,7 +121,7 @@ export function primaryCheckout(cwd: string): string {
   const path = lines[0]?.startsWith('worktree ') ? lines[0].slice('worktree '.length) : undefined;
   if (path === undefined || lines.includes('bare')) {
     throw new ValidationError(
-      `${cwd} belongs to a bare repository, which has no primary checkout; pass --repo <a checkout>.`,
+      `${displayPath(cwd)} belongs to a bare repository, which has no primary checkout; pass --repo <a checkout>.`,
     );
   }
   return resolve(path);
@@ -128,7 +132,8 @@ export function statusLines(cwd: string): string[] {
   // Raw stdout, not `git()`: that trims, so a first line like " M path" would lose its leading
   // space and then the first character of the path.
   const r = spawnTool('git', ['status', '--porcelain', '--untracked-files=all'], { cwd });
-  if (r.status !== 0) throw new ToolError(`git status failed in ${cwd}: ${r.stderr.trim()}`);
+  if (r.status !== 0)
+    throw new ToolError(`git status failed in ${displayPath(cwd)}: ${r.stderr.trim()}`);
   return r.stdout.split(/\r?\n/).filter((l) => l.length > 3);
 }
 

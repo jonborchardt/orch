@@ -1,5 +1,6 @@
 /** `orch usage backfill`: record finished jobs' token usage from their transcripts (ops/token-usage.ts). */
 import { UsageError } from '../core/errors.ts';
+import { displayPath } from '../core/paths.ts';
 import { backfillUsage, type BackfillReport } from '../ops/token-usage.ts';
 import type { Store } from '../storage/client.ts';
 
@@ -25,7 +26,7 @@ export function formatBackfill(r: BackfillReport): string {
     ),
     ...section(
       'Jobs with no matching transcript',
-      r.unmatchedJobs.map((j) => `${j.jobId}: ${j.worktreePath}`),
+      r.unmatchedJobs.map((j) => `${j.jobId}: ${displayPath(j.worktreePath)}`),
     ),
     ...section(
       'Not recorded, job unfinished',
@@ -33,11 +34,11 @@ export function formatBackfill(r: BackfillReport): string {
     ),
     ...section(
       'Transcripts under the worktrees root matching no job',
-      r.orphans.map((o) => `${o.ref}: ${o.cwd}`),
+      r.orphans.map((o) => `${o.ref}: ${displayPath(o.cwd)}`),
     ),
     ...section(
       'Skipped files',
-      r.skipped.map((s) => `${s.file}: ${s.reason}`),
+      r.skipped.map((s) => `${displayPath(s.file)}: ${s.reason}`),
     ),
   ].join('\n');
 }

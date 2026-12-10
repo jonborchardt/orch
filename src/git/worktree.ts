@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 
 import { MergeConflictError, ToolError } from '../core/errors.ts';
 import { spawnTool } from '../core/exec.ts';
-import { canonicalPath } from '../core/paths.ts';
+import { displayPath, canonicalPath } from '../core/paths.ts';
 import { baseRef, commonGitDir, dirtyFiles, refExists } from './repo.ts';
 import { git, tryGit } from './run.ts';
 
@@ -160,7 +160,7 @@ export function inspectWorktree(repoRoot: string, path: string, baseBranch: stri
   const top = ids?.[0];
   if (!top) return info;
   if (canonicalPath(top) !== canonicalPath(path)) {
-    info.problem = `rev-parse --show-toplevel: git reports ${canonicalPath(top)}, expected ${canonicalPath(path)}`;
+    info.problem = `rev-parse --show-toplevel: git reports ${displayPath(canonicalPath(top))}, expected ${displayPath(canonicalPath(path))}`;
     return info;
   }
   // The repository's common dir and its origin/<base> commit in one call when origin has the
@@ -266,7 +266,9 @@ export function addWorktree(
   // A new branch starts at `start` when the caller names one, else at the base.
   const from = start ?? baseRef(repoRoot, baseBranch);
   if (!from) {
-    throw new ToolError(`Base branch ${baseBranch} not found in ${repoRoot} (local or origin).`);
+    throw new ToolError(
+      `Base branch ${baseBranch} not found in ${displayPath(repoRoot)} (local or origin).`,
+    );
   }
   git(repoRoot, 'worktree', 'add', '-b', branch, path, from);
   return { ref: from, sha: git(path, 'rev-parse', 'HEAD') };
@@ -281,7 +283,9 @@ export function removeWorktree(repoRoot: string, path: string, force = false): v
   const args = ['worktree', 'remove', ...(force ? ['--force'] : []), path];
   const r = spawnTool('git', ['-c', 'core.longpaths=true', ...args], { cwd: repoRoot });
   if (r.status !== 0) {
-    throw new ToolError(`git worktree failed in ${repoRoot}: ${(r.stderr || r.stdout).trim()}`);
+    throw new ToolError(
+      `git worktree failed in ${displayPath(repoRoot)}: ${(r.stderr || r.stdout).trim()}`,
+    );
   }
 }
 
@@ -325,7 +329,9 @@ export function mergeConflicts(path: string, ref: string): string[] {
   const r = spawnTool('git', args, { cwd: path, timeout: 10_000 });
   if (r.status === 0) return [];
   if (r.status !== 1) {
-    throw new ToolError(`git merge-tree failed in ${path}: ${(r.stderr || r.stdout).trim()}`);
+    throw new ToolError(
+      `git merge-tree failed in ${displayPath(path)}: ${(r.stderr || r.stdout).trim()}`,
+    );
   }
   // First line is the tree id; the conflicted paths follow.
   return [...new Set(r.stdout.split(/\r?\n/).slice(1).filter(Boolean))];

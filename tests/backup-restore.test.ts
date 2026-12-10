@@ -15,7 +15,13 @@ import { gzipSync } from 'node:zlib';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { databasePath, migrationsDir, ticketAssetDir, verifyLockPath } from '../src/core/paths.ts';
+import {
+  displayPath,
+  databasePath,
+  migrationsDir,
+  ticketAssetDir,
+  verifyLockPath,
+} from '../src/core/paths.ts';
 import { encodeTar } from '../src/core/tar.ts';
 import { createBackup, restoreBackup } from '../src/ops/backup.ts';
 import { holdPidFile } from '../src/ops/recover.ts';
@@ -115,7 +121,7 @@ describe('restore round trip', () => {
     const dest = join(tempDir(), 'restored', 'deeper');
     const r = orch(store.home, tempDir(), ['backup', 'restore', file, '--data-dir', dest]);
     expect(r.code, r.err).toBe(0);
-    expect(r.out).toContain(`Restored into ${dest}`);
+    expect(r.out).toContain(`Restored into ${displayPath(dest)}`);
     expect(r.out).toMatch(/worktrees, Git repositories, and branches/);
     expect(r.out).toMatch(/user configuration/);
     expect(listing(dest)).toEqual(['jobs', 'orch.sqlite', 'tickets']);

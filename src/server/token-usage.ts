@@ -8,6 +8,7 @@
  */
 import { join } from 'node:path';
 
+import { displayPath } from '../core/paths.ts';
 import {
   confined,
   discoverSession,
@@ -119,7 +120,7 @@ export function readSessionUsage(
     return {
       recs,
       sub: '',
-      problem: `No Claude Code projects directory under ${claudeDir}.`,
+      problem: `No Claude Code projects directory under ${displayPath(claudeDir)}.`,
       bytes,
     };
   }

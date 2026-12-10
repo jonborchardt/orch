@@ -1,5 +1,6 @@
 /** `orch init`: write a reviewed factory.json, or report repository readiness with --check. */
 import { UsageError } from '../core/errors.ts';
+import { displayPath } from '../core/paths.ts';
 import { type GradedReadiness, gradedReadiness, initRepo, type InitResult } from '../ops/init.ts';
 
 export interface InitOptions {
@@ -89,14 +90,16 @@ ${INIT_HELP}`);
 export function formatInit(r: InitResult | GradedReadiness): string {
   if ('status' in r) {
     const lines = [`${r.ready ? 'READY' : r.status.toUpperCase()}  ${r.detail}`];
-    if (r.path) lines.push(`policy    ${r.path}`);
+    if (r.path) lines.push(`policy    ${displayPath(r.path)}`);
     if (r.baseRef) lines.push(`baseline  ${r.baseRef}`);
     if (r.checks.length) lines.push(`checks    ${r.checks.join(', ')}`);
     if (r.next) lines.push(`next      ${r.next}`);
     if (r.allowedTools) lines.push(`allowed   ${r.allowedTools.join(', ')}`);
     for (const c of r.baseline ?? []) {
       const opt = c.required ? '' : ' (optional)';
-      lines.push(`run       ${c.id}${opt} ${c.status} ${String(c.durationMs)}ms  ${c.log}`);
+      lines.push(
+        `run       ${c.id}${opt} ${c.status} ${String(c.durationMs)}ms  ${displayPath(c.log)}`,
+      );
     }
     if (r.regression) lines.push(`regression ${r.regression}`);
     if (r.assurance) lines.push(`assurance ${r.assurance}`);
@@ -110,7 +113,7 @@ export function formatInit(r: InitResult | GradedReadiness): string {
     return lines.join('\n');
   }
   return [
-    `${r.replaced ? 'Replaced' : 'Wrote'} ${r.path} for ${r.repo}`,
+    `${r.replaced ? 'Replaced' : 'Wrote'} ${displayPath(r.path)} for ${r.repo}`,
     ...r.checks.map((c) => `  ${c}`),
     '',
     'Next:',

@@ -21,6 +21,7 @@ import {
 } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 
+import { displayPath } from '../core/paths.ts';
 import { UUID } from '../core/session.ts';
 import type {
   SessionAgent,
@@ -395,7 +396,7 @@ export function readSessionLog(
   if (found === 'no-projects') {
     return {
       ...view,
-      reason: `${recorded(ref)} no Claude Code projects directory exists at ${projectsDir(claudeDir)}. ${ELSEWHERE}`,
+      reason: `${recorded(ref)} no Claude Code projects directory exists at ${displayPath(projectsDir(claudeDir))}. ${ELSEWHERE}`,
     };
   }
   if (found === 'not-found') {
@@ -403,7 +404,7 @@ export function readSessionLog(
       ...view,
       reason:
         `${recorded(ref)} its transcript ${ref}.jsonl was not found in any project directory ` +
-        `under ${projectsDir(claudeDir)}. ${ELSEWHERE}`,
+        `under ${displayPath(projectsDir(claudeDir))}. ${ELSEWHERE}`,
     };
   }
   const { projects, main, matches, sub } = found;

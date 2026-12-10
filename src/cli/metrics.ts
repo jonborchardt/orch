@@ -1,6 +1,7 @@
 /** `orch metrics`: parse the filters, call the read model (ops/metrics.ts), print it. */
 import { UsageError } from '../core/errors.ts';
 import type { OutcomeSide } from '../core/corrective-tickets.ts';
+import { displayPath } from '../core/paths.ts';
 import { INTERRUPTION_KINDS } from '../core/interruption.ts';
 import { INTERVENTION_CLASSES } from '../core/intervention.ts';
 import { TICKET_TYPES } from '../core/tickets.ts';
@@ -131,7 +132,7 @@ function formatSessions(m: Metrics): string[] {
     `  child time: ${dur(s.child.ms)}, no child ${dur(s.child.noChildMs)}, of active ${dur(s.child.activeMs)} (${n(s.child.runs.n)} of ${n(s.child.runs.of)} runs, ${n(s.child.events.n)} of ${n(s.child.events.of)} events)`,
     ...s.rows.map(
       (r) =>
-        `  run ${r.startedAt} to ${r.endedAt ?? 'open'}: session ${r.session ?? 'none'}, build ${r.build ?? 'none'}, ${r.mode}, ${r.scope ?? 'every repository'}, active ${dur(r.activeMs)}, child ${dur(r.childMs)}, no child ${dur(r.noChildMs)}, ended ${r.code ?? 'n/a'}`,
+        `  run ${r.startedAt} to ${r.endedAt ?? 'open'}: session ${r.session ?? 'none'}, build ${r.build ?? 'none'}, ${r.mode}, ${displayPath(r.scope ?? 'every repository')}, active ${dur(r.activeMs)}, child ${dur(r.childMs)}, no child ${dur(r.noChildMs)}, ended ${r.code ?? 'n/a'}`,
     ),
   ];
 }
@@ -142,7 +143,7 @@ const knownDur = (ms: number | null) => (ms === null ? UNKNOWN : dur(ms));
 const knownNum = (x: number | null) => (x === null ? UNKNOWN : n(x));
 const UNTAKEN_SHOWN = 10;
 const slot = (r: { slot: string | null; session: string | null }) =>
-  `slot ${r.slot ?? 'every repository'}, session ${r.session ?? 'none'}`;
+  `slot ${displayPath(r.slot ?? 'every repository')}, session ${r.session ?? 'none'}`;
 const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'none' : xs.join(', '));
 
 function formatLiveness(m: Metrics): string[] {
