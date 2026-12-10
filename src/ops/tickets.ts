@@ -43,7 +43,7 @@ import { parseBoxes, QUESTION_BOX_STATUSES, TERMINAL_STATUSES } from '../core/wo
 import type { Brief } from '../server/types.ts';
 import { findArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
-import { getJob } from '../storage/jobs.ts';
+import { getJob, listJobs } from '../storage/jobs.ts';
 import type { Job, Ticket, TicketEvent } from '../storage/schema.ts';
 import {
   activeJobsByTicket,
@@ -63,7 +63,10 @@ import {
   listTicketEvents,
   mergedJobs,
   moveTicket,
+  pausedRepoOf,
+  pausedRepos,
   recordTicketEvent,
+  setRepoPaused,
   setTicketBrief,
   setTicketCauseStatus,
   setTicketLink,
@@ -87,7 +90,7 @@ import {
 } from '../git/seed.ts';
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
-import { inRepositoryAt, jobRepository } from './repo.ts';
+import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
 
 export interface TicketView extends LinkedTicket {
   /** Zero-padded id, as shown to people (`0085`). */
@@ -228,13 +231,13 @@ function write(raw: Raw) {
 
 /** The repository a ticket filed from `path` belongs to: its primary checkout, also from a worktree. */
 function ticketRepository(path: string): { repo: string; repoPath: string } {
-  if (!existsSync(path) || findProjectRoot(path) === undefined) {
+  const found = repositoryAt(path);
+  if (found === undefined) {
     throw new ValidationError(
       `${path} is not inside a Git repository. A ticket belongs to a repository: pass --repo <path>.`,
     );
   }
-  const { repo } = jobRepository(path);
-  return { repo: repo.identity, repoPath: repo.root };
+  return found;
 }
 
 /** Total time one ticket read may spend asking Git about recorded checkouts. */
@@ -315,6 +318,7 @@ function views(
   const byId = new Map(all.map((t) => [t.id, t]));
   const active = activeJobsByTicket(store.db);
   const repoCheck = repoProblemOf();
+  const paused = pausedRepos(store.db);
   return all.map((t) => {
     const activeJob = active.get(t.id) ?? null;
     const asked = t.status === 'open' && t.type === 'question' ? ticketBrief(store.db, t) : null;
@@ -330,6 +334,7 @@ function views(
               return dep ? [{ id: d, status: dep.status, duplicateOf: dep.duplicateOf }] : [];
             }),
             activeJob,
+            pausedRepo: pausedRepoOf(paused, t),
             repoProblem: repoProblem?.detail ?? null,
             repoCheckout: repoProblem?.checkout,
           })
@@ -384,6 +389,10 @@ function viewOf(store: Store, id: number): TicketView {
   return found;
 }
 
+/** A bare word is a name even when a directory of that name happens to sit in the cwd. */
+const isPathLike = (value: string): boolean =>
+  isAbsolute(value) || value.startsWith('.') || /[\\/]/.test(value);
+
 /**
  * `--repo`: a path (absolute, or with a separator or a leading dot) selects that repository
  * (and clones of its remote); anything else is an
@@ -393,9 +402,7 @@ export function repoFilter<T extends { repo: string; repoPath: string }>(
   all: readonly T[],
   value: string,
 ): (t: T) => boolean {
-  // A bare word is a name even when a directory of that name happens to sit in the cwd.
-  const pathLike = isAbsolute(value) || value.startsWith('.') || /[\\/]/.test(value);
-  if (pathLike && existsSync(value) && findProjectRoot(value) !== undefined) {
+  if (isPathLike(value) && existsSync(value) && findProjectRoot(value) !== undefined) {
     return inRepositoryAt(value);
   }
   const name = value.toLowerCase();
@@ -408,6 +415,92 @@ export function repoFilter<T extends { repo: string; repoPath: string }>(
     );
   }
   return (t) => matches.has(t.repo);
+}
+
+/** A repository's pause state after `orch repo pause|resume` or the Repos tab's button. */
+export interface RepoPause {
+  /** The identity the pause is keyed by: what a ticket carries in `repo`. */
+  repo: string;
+  paused: boolean;
+}
+
+/** One line saying what `r` means, for the CLI and the dashboard; the CLI adds its resume command. */
+export function pauseMessage(r: RepoPause): string {
+  return r.paused
+    ? `${r.repo} is paused: no open ticket of it is started. Jobs already in progress, and a controller's current ticket, continue to their outcome.`
+    : `${r.repo} is not paused: its open tickets can be started again.`;
+}
+
+/**
+ * Pause or resume the repository with exactly the identity `identity`, which must be known: the
+ * `repo` of a ticket or a job, an entry of the user's `mergeRepos` (the caller reads it), or a
+ * paused one. Idempotent. Stops, cancels, and signals nothing: only the block rule reads the flag
+ * (decision 2026-12-09-pause-stops-only-new-work).
+ */
+export function setRepositoryPaused(
+  store: Store,
+  identity: string,
+  paused: boolean,
+  mergeRepos: readonly string[],
+): RepoPause {
+  const known = new Set([
+    ...allTickets(store.db).map((t) => t.repo),
+    ...listJobs(store.db).map((j) => j.repo),
+    ...mergeRepos,
+    ...pausedRepos(store.db),
+  ]);
+  if (!known.has(identity)) {
+    throw new NotFoundError(
+      `No repository ${identity} is known here; nothing was changed. Name one in full ` +
+        `(${[...known].sort().join(', ') || 'none is known yet'}) or pass a path inside its checkout.`,
+    );
+  }
+  setRepoPaused(store, identity, paused);
+  return { repo: identity, paused };
+}
+
+/**
+ * `orch repo pause|resume [<repo>]`: no `value` is the repository containing `cwd`; a path
+ * (`repoFilter`'s test) inside a Git repository is that repository, whether or not a ticket or a
+ * job exists for it; anything else is a known identity in full (`setRepositoryPaused`), and only
+ * then is the user's `mergeRepos` read.
+ */
+export function pauseRepositoryAt(
+  store: Store,
+  value: string | undefined,
+  paused: boolean,
+  cwd: string,
+  mergeRepos: () => readonly string[],
+): RepoPause {
+  const notInGit = (path: string) =>
+    new NotFoundError(
+      `${path} does not exist or is not inside a Git repository; nothing was changed. ` +
+        'Pass a path inside a checkout or an identity in full.',
+    );
+  const pauseIdentity = (repo: string): RepoPause => {
+    setRepoPaused(store, repo, paused);
+    return { repo, paused };
+  };
+  if (value === undefined) {
+    const here = repositoryAt(cwd);
+    if (here === undefined) throw notInGit(cwd);
+    return pauseIdentity(here.repo);
+  }
+  const at = isPathLike(value) ? repositoryAt(value) : undefined;
+  if (at !== undefined) return pauseIdentity(at.repo);
+  try {
+    return setRepositoryPaused(store, value, paused, mergeRepos());
+  } catch (err) {
+    // An identity has separators too, so only an unknown one that is plainly a path says so.
+    if (
+      err instanceof NotFoundError &&
+      isPathLike(value) &&
+      (isAbsolute(value) || existsSync(value))
+    ) {
+      throw notInGit(value);
+    }
+    throw err;
+  }
 }
 
 export interface TicketList {

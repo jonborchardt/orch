@@ -477,6 +477,17 @@ ends the wait. A ticket of a repository without the merge
 opt-in runs to a ready PR and ends `needs-human` / `not-authorized`, which passes it over like any
 person-merge. `orch do` reports its one ticket's outcome and exits either way.
 
+### A paused repository
+
+`orch repo pause [<repo>]`, or Pause on the dashboard's Repos tab, shelves a repository: its open
+tickets are blocked with "repository paused" (`orch ticket blocked` lists them), so a queue
+controller skips them like any other blocked ticket and ends as for an empty queue when nothing
+else is ready, and `orch do <ticket>` on one ends `refused` with that reason. Pause is not a stop:
+the ticket a controller is working on, and every job already started, run to their outcome (PR,
+CI, merge), and nothing is cancelled or signalled. To stop a running controller use
+`orch stop next` or `orch stop`. `orch repo resume [<repo>]` lifts the pause; the tickets are ready
+again on the next read. Details and the identity rule: [tickets.md](tickets.md#pausing-a-repository).
+
 ### Waiting before the queue ends
 
 When no ticket is ready, a queue session (`orch start`, `orch resume` of one; never `orch do`)

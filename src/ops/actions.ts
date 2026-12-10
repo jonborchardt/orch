@@ -54,6 +54,7 @@ import { allTickets, getTicket } from '../storage/tickets.ts';
 import type { Event, Job, Ticket } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
 import { repoCheckout } from './repo.ts';
+import { pauseMessage, setRepositoryPaused } from './tickets.ts';
 import { terminalAt } from './stats.ts';
 import { ghCwd, observePr, retriggerCi } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
@@ -70,7 +71,7 @@ import {
 } from './merge.ts';
 import { worktreeOf } from './tree.ts';
 import { candidatePolicy } from './verify.ts';
-import { planJob } from './factory.ts';
+import { loadConfig, planJob } from './factory.ts';
 import { controllerContinues, requestStop, runnerSlots } from './runner-state.ts';
 import {
   type BaseConflicts,
@@ -1161,6 +1162,20 @@ export function setRepositoryMerge(
       ? `Auto-merge enabled for ${r.repo} in ${r.file}.`
       : `Auto-merge disabled for ${r.repo} in ${r.file}.`,
   };
+}
+
+/**
+ * The Repos tab's Pause and Resume: `orch repo pause|resume <identity>`, by a known identity in
+ * full, never a path. Only the block rule reads the flag; no job, session, or controller is
+ * stopped (decision 2026-12-09-pause-stops-only-new-work).
+ */
+export function setRepositoryPause(
+  store: Store,
+  identity: string,
+  paused: boolean,
+): { repo: string; paused: boolean; message: string } {
+  const r = setRepositoryPaused(store, identity, paused, loadConfig(store).mergeRepos);
+  return { ...r, message: pauseMessage(r) };
 }
 
 export interface BulkArchiveResult {

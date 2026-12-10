@@ -24,6 +24,7 @@ import {
   archiveFinished,
   DASHBOARD_SESSION,
   setRepositoryMerge,
+  setRepositoryPause,
   stopController,
 } from '../ops/actions.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
@@ -47,6 +48,7 @@ import {
   detail,
   parseBulkArchive,
   parseRepoMerge,
+  parseRepoPause,
   parseStop,
   readiness,
   repos,
@@ -416,6 +418,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (root === 'repos' && id === 'merge' && !sub) {
         const b = parseRepoMerge(await readBody(req));
         send(res, 200, setRepositoryMerge(store, b.repo, b.enabled));
+        return;
+      }
+      if (root === 'repos' && id === 'pause' && !sub) {
+        const b = parseRepoPause(await readBody(req));
+        send(res, 200, setRepositoryPause(store, b.repo, b.paused));
         return;
       }
       if (root === 'jobs' && id === 'archive' && !sub) {

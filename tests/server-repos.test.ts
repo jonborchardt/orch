@@ -1,7 +1,7 @@
 /**
  * Home and the Repos tab (ticket 0258): `GET /api/home`, `GET /api/repos/overview`, the runs
- * filter, and the three POST routes (controller stop request, auto-merge switch, bulk archive),
- * all behind the dashboard's mutation guards.
+ * filter, and the four POST routes (controller stop request, auto-merge switch, pause, bulk
+ * archive), all behind the dashboard's mutation guards.
  */
 import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,12 +20,13 @@ import {
   stopRequests,
   writeSession,
 } from '../src/ops/runner-state.ts';
-import { addTicket } from '../src/ops/tickets.ts';
+import { addTicket, type TicketList } from '../src/ops/tickets.ts';
 import { type RunningServer, startServer } from '../src/server/http.ts';
 import type { HomeView, ReposOverview, RunsView } from '../src/server/types.ts';
 import { appendEvent, eventsOfTypes } from '../src/storage/events.ts';
 import { claimJob, createJob, transitionJob } from '../src/storage/jobs.ts';
 import { jobs, tickets } from '../src/storage/schema.ts';
+import { pausedRepos, setRepoPaused } from '../src/storage/tickets.ts';
 import { cleanupTempDirs, gitIn, makeRepo, tempDir, type TempStore, tempStore } from './helpers.ts';
 
 let store: TempStore;
@@ -291,6 +292,75 @@ describe('auto-merge switch', () => {
     const r = await post('/api/repos/merge', { repo: 'github.com/acme/ghost', enabled: true });
     expect(r.status).toBe(422);
     expect(merged()).toEqual({ maxRounds: 4, mergeRepos: [] });
+  });
+});
+
+describe('pause and resume (ticket 0447)', () => {
+  const row = async (identity: string) =>
+    (await get<ReposOverview>('/api/repos/overview')).rows.find((r) => r.identity === identity);
+  const reasons = async (id: number) =>
+    (await get<TicketList>('/api/tickets?view=all')).tickets
+      .find((t) => t.id === id)
+      ?.blockedBy.map((b) => b.detail);
+
+  it('pauses and resumes by identity; the row and the open tickets say so', async () => {
+    const t = addTicket(store, { title: 'Held while paused', repo: alpha });
+    expect((await row(ALPHA))?.paused).toBe(false);
+    const jobsBefore = store.db.select().from(jobs).all();
+
+    for (let i = 0; i < 2; i++) {
+      const r = await post('/api/repos/pause', { repo: ALPHA, paused: true });
+      expect(r.status).toBe(200);
+      const body = (await r.json()) as { message: string };
+      expect(body).toMatchObject({
+        repo: ALPHA,
+        paused: true,
+        message: expect.stringMatching(/in progress.* continue/) as string,
+      });
+      // The row has a Resume button: the notice names no CLI command.
+      expect(body.message).not.toContain('orch repo');
+    }
+    expect((await row(ALPHA))?.paused).toBe(true);
+    expect(await reasons(t.id)).toEqual([expect.stringMatching(/^repository paused/)]);
+    // Only the flag was written: every job row is as it was.
+    expect(store.db.select().from(jobs).all()).toEqual(jobsBefore);
+
+    expect((await post('/api/repos/pause', { repo: ALPHA, paused: false })).status).toBe(200);
+    expect((await row(ALPHA))?.paused).toBe(false);
+    expect(await reasons(t.id)).toEqual([]);
+  });
+
+  it('refuses a malformed body with 400, an unknown identity or a path with 404, and a bad token', async () => {
+    for (const body of [
+      { repo: ALPHA, paused: 'yes' },
+      { repo: ALPHA },
+      { repo: '', paused: true },
+      { repo: ALPHA, paused: true, extra: 1 },
+      { path: alpha, paused: true },
+      [ALPHA, true],
+    ]) {
+      expect([body, (await post('/api/repos/pause', body)).status]).toEqual([body, 400]);
+    }
+    for (const repo of ['github.com/acme/nobody', 'alpha', alpha]) {
+      const r = await post('/api/repos/pause', { repo, paused: true });
+      expect([repo, r.status]).toEqual([repo, 404]);
+    }
+    const body = { repo: ALPHA, paused: true };
+    expect((await post('/api/repos/pause', body, { 'X-Orch-Csrf': 'x' })).status).toBe(403);
+    expect((await post('/api/repos/pause', body, { Origin: 'http://evil.test' })).status).toBe(403);
+    expect([...pausedRepos(store.db)]).toEqual([]);
+  });
+
+  it('a paused repository with no ticket or job still has a row, so it can be resumed', async () => {
+    const solo = 'github.com/acme/solo';
+    setRepoPaused(store, solo, true);
+    expect(await row(solo)).toMatchObject({
+      paused: true,
+      checkout: null,
+      tickets: { ready: 0, inProgress: 0, blocked: 0 },
+    });
+    expect((await post('/api/repos/pause', { repo: solo, paused: false })).status).toBe(200);
+    expect(await row(solo)).toBeUndefined();
   });
 });
 
