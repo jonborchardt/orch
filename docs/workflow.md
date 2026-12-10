@@ -1209,6 +1209,13 @@ naming the path and the reason; the merge result is the same either way, and its
 "Removed the worktree <path>." or "Kept the worktree <path>: <why>.". An unverified merge, or a
 repeat call that records nothing, leaves the worktree alone.
 
+Git removes the worktree with long paths enabled (`git -c core.longpaths=true worktree remove`), so
+a deep `node_modules` path on Windows does not stop it. A job worktree directory
+(`<data>/worktrees/<repo>/<job>`) that Git left without its `.git` is finished by the same call or
+a later one, which records `worktree.removed`; any other path that is not a worktree is kept
+(decision
+[2026-12-09-finish-a-half-removed-job-worktree](decisions/2026-12-09-finish-a-half-removed-job-worktree.md)).
+
 **The ticket.** In the transaction that records the merge, the job's ticket is closed when the
 merge is verified, the job is not superseded, no other job is working on the ticket, and its body
 has no unchecked Markdown task item (`- [ ]`). Otherwise its status stays as it is and the reason
