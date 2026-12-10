@@ -24,14 +24,13 @@ import type { MergeResult } from '../ops/merge.ts';
 import {
   type AddedTicket,
   type AdoptPreview,
-  pauseMessage,
   questionLines,
   type TicketDetail,
   type TicketList,
 } from '../ops/tickets.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
 import { RECOVER_HELP, runRecover } from './recover.ts';
-import { REPO_HELP, runRepo } from './repo.ts';
+import { formatRepoPause, REPO_HELP, runRepo } from './repo.ts';
 import { formatAdopt, formatTicketList, runTicket, TICKET_HELP } from './ticket.ts';
 import { RUN_COMMANDS, RUN_HELP, runRunner } from './run.ts';
 import { runUi, UI_HELP } from './ui.ts';
@@ -367,7 +366,7 @@ export async function main(argv: string[]): Promise<number> {
       }
       case 'repo': {
         const result = await withStore(json, (store) => runRepo(store, rest, process.cwd()));
-        print(json ? result : pauseMessage(result), json);
+        print(json ? result : formatRepoPause(result), json);
         return 0;
       }
       case 'worktree':

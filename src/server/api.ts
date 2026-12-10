@@ -1329,17 +1329,16 @@ export function parseRepoMerge(body: unknown): RepoMergeBody {
 
 /** `POST /api/repos/pause`: `{ repo: <identity>, paused: boolean }`; anything else is a 400. */
 export function parseRepoPause(body: unknown): RepoPauseBody {
-  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const bad = new UsageError('Body must be { repo: <repository identity>, paused: <boolean> }');
+  let b: Record<string, unknown>;
+  try {
+    b = exactly(body, ['repo', 'paused']);
+  } catch {
+    throw bad;
+  }
   const { repo, paused } = b;
-  if (
-    Array.isArray(body) ||
-    Object.keys(b).length !== 2 ||
-    typeof repo !== 'string' ||
-    repo === '' ||
-    repo.length > 200 ||
-    typeof paused !== 'boolean'
-  ) {
-    throw new UsageError('Body must be { repo: <repository identity>, paused: <boolean> }');
+  if (typeof repo !== 'string' || repo === '' || repo.length > 200 || typeof paused !== 'boolean') {
+    throw bad;
   }
   return { repo, paused };
 }

@@ -25,7 +25,7 @@ import {
   ticket,
 } from './run-fixture.ts';
 
-const pause = (path = clone, paused = true) => pauseRepository(store, path, paused, path);
+const pause = (path = clone, paused = true) => pauseRepository(store, path, paused, path, []);
 const reasons = (id: number) => showTicket(store, id).ticket.blockedBy.map((b) => b.detail);
 
 describe('a paused repository', () => {

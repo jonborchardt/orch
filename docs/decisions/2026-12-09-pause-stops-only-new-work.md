@@ -3,10 +3,11 @@
 **Decision.** A repository can be paused and resumed in one action: `orch repo pause|resume [<repo>]`, or Pause
 and Resume on the dashboard's Repos tab (`POST /api/repos/pause`, through `setRepositoryPause` in
 `src/ops/actions.ts`). The pause is one row per repository identity in `repo_pauses`, written only by
-`setRepoPaused` in `src/storage/tickets.ts`. The only thing that reads it is the block rule: `blockFacts` (the
-claim transaction and `orch ticket start`) and `views` in `src/ops/tickets.ts` (every list) pass a `paused` fact
-to `blockReasons` in `src/core/tickets.ts`, which adds one reason of the existing kind `repository`, without a
-`checkout`, whose detail starts with `repository paused`.
+`setRepoPaused` in `src/storage/tickets.ts`. The only rule that reads it is the block rule: `blockFacts` (the
+claim transaction and `orch ticket start`) and `views` in `src/ops/tickets.ts` (every list) pass a `pausedRepo`
+fact, the ticket's identity, to `blockReasons` in `src/core/tickets.ts`, which adds one reason of the existing
+kind `repository`, without a `checkout`, whose detail starts with `repository paused` and ends with the resume
+command for that identity. `reposOverview` reads it too, only to show the row and its state.
 
 - Pause stops only new work from starting. Only `open` tickets are blocked: no controller dispatches one, and
   `orch do` and `orch ticket start` refuse it, as for any blocked ticket.

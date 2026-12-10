@@ -71,7 +71,7 @@ import {
 } from './merge.ts';
 import { worktreeOf } from './tree.ts';
 import { candidatePolicy } from './verify.ts';
-import { planJob } from './factory.ts';
+import { loadConfig, planJob } from './factory.ts';
 import { controllerContinues, requestStop, runnerSlots } from './runner-state.ts';
 import {
   type BaseConflicts,
@@ -1174,7 +1174,7 @@ export function setRepositoryPause(
   identity: string,
   paused: boolean,
 ): { repo: string; paused: boolean; message: string } {
-  const r = setRepositoryPaused(store, identity, paused);
+  const r = setRepositoryPaused(store, identity, paused, loadConfig(store).mergeRepos);
   return { ...r, message: pauseMessage(r) };
 }
 

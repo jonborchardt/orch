@@ -311,11 +311,14 @@ describe('pause and resume (ticket 0447)', () => {
     for (let i = 0; i < 2; i++) {
       const r = await post('/api/repos/pause', { repo: ALPHA, paused: true });
       expect(r.status).toBe(200);
-      expect(await r.json()).toMatchObject({
+      const body = (await r.json()) as { message: string };
+      expect(body).toMatchObject({
         repo: ALPHA,
         paused: true,
         message: expect.stringMatching(/in progress.* continue/) as string,
       });
+      // The row has a Resume button: the notice names no CLI command.
+      expect(body.message).not.toContain('orch repo');
     }
     expect((await row(ALPHA))?.paused).toBe(true);
     expect(await reasons(t.id)).toEqual([expect.stringMatching(/^repository paused/)]);

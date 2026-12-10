@@ -302,17 +302,20 @@ describe('pure rules', () => {
 
   it('a paused repository blocks with one repository reason that is never a checkout wait (ticket 0447)', () => {
     const facts = { dependencies: [], activeJob: null, repoProblem: null };
-    expect(blockReasons({ type: 'bug' }, { ...facts, paused: false })).toEqual([]);
-    const [paused, ...rest] = blockReasons({ type: 'bug' }, { ...facts, paused: true });
+    const pausedRepo = 'github.com/acme/alpha';
+    expect(blockReasons({ type: 'bug' }, { ...facts, pausedRepo: undefined })).toEqual([]);
+    const [paused, ...rest] = blockReasons({ type: 'bug' }, { ...facts, pausedRepo });
     expect(rest).toEqual([]);
     expect(paused?.kind).toBe('repository');
     expect(paused).not.toHaveProperty('checkout');
     expect(paused?.detail).toMatch(/^repository paused/);
-    expect(paused?.detail).toContain('orch repo resume');
+    // The command can be copied as it is: it names the repository, never a placeholder.
+    expect(paused?.detail).toMatch(/orch repo resume github\.com\/acme\/alpha$/);
+    expect(paused?.detail).not.toContain('<');
     // A slow checkout clears by itself; a pause beside it does not.
     const both = blockReasons(
       { type: 'bug' },
-      { ...facts, paused: true, repoProblem: 'did not answer Git in time', repoCheckout: '/c/x' },
+      { ...facts, pausedRepo, repoProblem: 'did not answer Git in time', repoCheckout: '/c/x' },
     );
     expect(both.map((b) => b.checkout)).toEqual([undefined, '/c/x']);
     expect(checkoutWait(both)).toBeNull();

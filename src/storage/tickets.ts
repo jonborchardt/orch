@@ -939,7 +939,8 @@ export function blockFacts(db: Db, ticket: LinkedTicket | Ticket): Omit<BlockFac
     }),
     activeJob: activeJobOf(db, ticket.id),
     // Only new work is held: an in-progress ticket's later job (a re-land) is still claimed.
-    paused: ticket.status === 'open' && pausedRepos(db).has(ticket.repo),
+    pausedRepo:
+      ticket.status === 'open' && pausedRepos(db).has(ticket.repo) ? ticket.repo : undefined,
     ...(ticket.type === 'question'
       ? { question: questionState(ticket, ticketBrief(db, ticket)).detail }
       : {}),

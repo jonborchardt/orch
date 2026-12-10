@@ -822,10 +822,10 @@ export interface BlockFacts {
   /** For a question: who or what it waits on (`questionState` in core/question.ts). */
   question?: string | undefined;
   /**
-   * The ticket is `open` and its repository is paused (decision
-   * 2026-12-09-pause-stops-only-new-work). Never true for an in-progress ticket.
+   * The ticket's repository identity, when the ticket is `open` and that repository is paused
+   * (decision 2026-12-09-pause-stops-only-new-work). Never set for an in-progress ticket.
    */
-  paused?: boolean | undefined;
+  pausedRepo?: string | undefined;
 }
 
 /**
@@ -863,10 +863,10 @@ export function blockReasons(ticket: Pick<Schedulable, 'type'>, facts: BlockFact
       detail: `job ${facts.activeJob} is already working on it`,
     });
   }
-  if (facts.paused) {
+  if (facts.pausedRepo !== undefined) {
     out.push({
       kind: 'repository',
-      detail: 'repository paused: no new work starts on it until orch repo resume <repo>',
+      detail: `repository paused: no new work starts on it until orch repo resume ${facts.pausedRepo}`,
     });
   }
   if (facts.repoProblem !== null) {

@@ -64,6 +64,7 @@ describe('orch repo pause|resume', () => {
       expect(t.blockedBy).toHaveLength(1);
       expect(t.blockedBy[0]?.kind).toBe('repository');
       expect(t.blockedBy[0]?.detail).toMatch(/^repository paused/);
+      expect(t.blockedBy[0]?.detail).toContain(`orch repo resume ${ALPHA}`);
     }
     const text = orch(home, outside, ['ticket', 'blocked']);
     expect(text.out.match(/repository paused/g)).toHaveLength(3);
@@ -92,6 +93,7 @@ describe('orch repo pause|resume', () => {
     expect(p.code).toBe(0);
     expect(p.out).toContain(`${ALPHA} is paused`);
     expect(p.out).toMatch(/in progress.* continue/);
+    expect(p.out).toContain(`orch repo resume ${ALPHA}`);
     const r = orch(home, alpha, ['repo', 'resume']);
     expect(r.code).toBe(0);
     expect(r.out).toContain(`${ALPHA} is not paused`);

@@ -382,6 +382,7 @@ describe('Repos table', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Pause development on github.com/acme/alpha?');
     expect(dialog).toHaveTextContent(/Jobs in progress continue/);
+    expect(dialog).toHaveAccessibleDescription(/Jobs in progress continue/);
     expect(posts).toEqual([]);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pause' }));
     await waitFor(() => {

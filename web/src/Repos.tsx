@@ -218,10 +218,17 @@ function Confirm({
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open onClose={onCancel} aria-labelledby="repos-confirm-title" maxWidth="sm" fullWidth>
+    <Dialog
+      open
+      onClose={onCancel}
+      aria-labelledby="repos-confirm-title"
+      aria-describedby="repos-confirm-text"
+      maxWidth="sm"
+      fullWidth
+    >
       <DialogTitle id="repos-confirm-title">{title}</DialogTitle>
       <DialogContent>
-        <DialogContentText>{text}</DialogContentText>
+        <DialogContentText id="repos-confirm-text">{text}</DialogContentText>
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel} autoFocus>
@@ -253,6 +260,8 @@ function ReposTable({
   const [pending, setPending] = useState<Pending>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState<{ command: string; ok: boolean } | null>(null);
+  /** The repository whose Pause or Resume request is in flight: its button waits. */
+  const [pausing, setPausing] = useState<string | null>(null);
   const whole = runner?.controllers.find((c) => c.key === null) ?? null;
 
   const run = (p: Promise<{ message: string }>, after?: () => void) => {
@@ -273,7 +282,13 @@ function ReposTable({
     run(postRepoMerge({ repo: row.identity, enabled }), reload);
   };
   const setPaused = (row: RepoRow, paused: boolean) => {
-    run(postRepoPause({ repo: row.identity, paused }), reload);
+    setPausing(row.identity);
+    run(
+      postRepoPause({ repo: row.identity, paused }).finally(() => {
+        setPausing(null);
+      }),
+      reload,
+    );
   };
   const onStop = (c: ControllerStatus, which: 'next' | 'now') => {
     if (which === 'now') setPending({ kind: 'stop', c });
@@ -346,7 +361,13 @@ function ReposTable({
                   <TableCell>
                     <Link href={repoHref(row.identity)}>{row.identity}</Link>
                     {row.paused && (
-                      <Chip label="paused" color="warning" data-paused sx={{ ml: 1 }} />
+                      <Chip
+                        label="paused"
+                        color="warning"
+                        variant="outlined"
+                        data-paused
+                        sx={{ ml: 1, color: 'text.primary' }}
+                      />
                     )}
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                       {row.checkout ??
@@ -411,24 +432,27 @@ function ReposTable({
                       : `${String(row.flake.flaky)} of ${String(row.flake.runs)} runs`}
                   </TableCell>
                   <TableCell>
-                    <ControllerButtons
-                      c={c ?? (whole?.state === 'running' ? whole : null)}
-                      name={row.identity}
-                      checkout={row.checkout}
-                      reason={row.checkoutReason}
-                      canStart={c === null && whole === null && row.tickets.ready > 0}
-                      onStop={onStop}
-                      onCopy={onCopy}
-                    />
-                    <Button
-                      aria-label={`${row.paused ? 'Resume' : 'Pause'} development on ${row.identity}`}
-                      onClick={() => {
-                        if (row.paused) setPaused(row, false);
-                        else setPending({ kind: 'pause', row });
-                      }}
-                    >
-                      {row.paused ? 'Resume' : 'Pause'}
-                    </Button>
+                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                      <ControllerButtons
+                        c={c ?? (whole?.state === 'running' ? whole : null)}
+                        name={row.identity}
+                        checkout={row.checkout}
+                        reason={row.checkoutReason}
+                        canStart={c === null && whole === null && row.tickets.ready > 0}
+                        onStop={onStop}
+                        onCopy={onCopy}
+                      />
+                      <Button
+                        aria-label={`${row.paused ? 'Resume' : 'Pause'} development on ${row.identity}`}
+                        disabled={pausing === row.identity}
+                        onClick={() => {
+                          if (row.paused) setPaused(row, false);
+                          else setPending({ kind: 'pause', row });
+                        }}
+                      >
+                        {row.paused ? 'Resume' : 'Pause'}
+                      </Button>
+                    </Stack>
                   </TableCell>
                 </TableRow>
               );

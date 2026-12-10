@@ -89,7 +89,6 @@ import {
 } from '../git/seed.ts';
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
 import { buildReceipt, receiptMarkdown } from './receipt.ts';
-import { loadConfig } from './factory.ts';
 import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
 
 export interface TicketView extends LinkedTicket {
@@ -334,7 +333,7 @@ function views(
               return dep ? [{ id: d, status: dep.status, duplicateOf: dep.duplicateOf }] : [];
             }),
             activeJob,
-            paused: paused.has(t.repo),
+            pausedRepo: paused.has(t.repo) ? t.repo : undefined,
             repoProblem: repoProblem?.detail ?? null,
             repoCheckout: repoProblem?.checkout,
           })
@@ -424,24 +423,29 @@ export interface RepoPause {
   paused: boolean;
 }
 
-/** One line saying what `r` means, for the CLI and the dashboard. */
+/** One line saying what `r` means, for the CLI and the dashboard; the CLI adds its resume command. */
 export function pauseMessage(r: RepoPause): string {
   return r.paused
-    ? `${r.repo} is paused: no open ticket of it is started. Jobs already in progress, and a controller's current ticket, continue to their outcome. Resume with orch repo resume ${r.repo}.`
+    ? `${r.repo} is paused: no open ticket of it is started. Jobs already in progress, and a controller's current ticket, continue to their outcome.`
     : `${r.repo} is not paused: its open tickets can be started again.`;
 }
 
 /**
  * Pause or resume the repository with exactly the identity `identity`, which must be known: the
- * `repo` of a ticket or a job, an entry of `mergeRepos`, or a paused one. Idempotent. Stops,
- * cancels, and signals nothing: only the block rule reads the flag (decision
- * 2026-12-09-pause-stops-only-new-work).
+ * `repo` of a ticket or a job, an entry of the user's `mergeRepos` (the caller reads it), or a
+ * paused one. Idempotent. Stops, cancels, and signals nothing: only the block rule reads the flag
+ * (decision 2026-12-09-pause-stops-only-new-work).
  */
-export function setRepositoryPaused(store: Store, identity: string, paused: boolean): RepoPause {
+export function setRepositoryPaused(
+  store: Store,
+  identity: string,
+  paused: boolean,
+  mergeRepos: readonly string[],
+): RepoPause {
   const known = new Set([
     ...allTickets(store.db).map((t) => t.repo),
     ...listJobs(store.db).map((j) => j.repo),
-    ...loadConfig(store).mergeRepos,
+    ...mergeRepos,
     ...pausedRepos(store.db),
   ]);
   if (!known.has(identity)) {
@@ -464,18 +468,24 @@ export function pauseRepository(
   value: string | undefined,
   paused: boolean,
   cwd: string,
+  mergeRepos: readonly string[],
 ): RepoPause {
-  const at = value === undefined || isPathLike(value) ? repositoryAt(value ?? cwd) : undefined;
-  if (at !== undefined) {
-    setRepoPaused(store, at.repo, paused);
-    return { repo: at.repo, paused };
-  }
+  const set = (repo: string): RepoPause => {
+    setRepoPaused(store, repo, paused);
+    return { repo, paused };
+  };
   if (value === undefined) {
-    throw new NotFoundError(
-      `${cwd} is not inside a Git repository; nothing was changed. Pass a path or an identity.`,
-    );
+    const here = repositoryAt(cwd);
+    if (here === undefined) {
+      throw new NotFoundError(
+        `${cwd} is not inside a Git repository; nothing was changed. Pass a path or an identity.`,
+      );
+    }
+    return set(here.repo);
   }
-  return setRepositoryPaused(store, value, paused);
+  const at = isPathLike(value) ? repositoryAt(value) : undefined;
+  if (at !== undefined) return set(at.repo);
+  return setRepositoryPaused(store, value, paused, mergeRepos);
 }
 
 export interface TicketList {
