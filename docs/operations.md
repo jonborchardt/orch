@@ -501,6 +501,13 @@ finished with `...; waited 60 min for CI checks for ticket 0085`. `orch status` 
 (`wait        CI checks for ticket 0085, until <time>`), and `orch stop`, `orch stop next`,
 and Ctrl+C end it. A queue whose passed-over tickets all wait for a person ends at once.
 
+It waits the same way, within the same bound, for an open ticket in its scope that is blocked only
+because its checkout did not answer the list's Git check in time or was not checked
+(`checkoutWait` in `src/core/tickets.ts`, decision
+2026-12-09-scoped-ticket-reads-check-their-own-checkouts): the wait reads
+`checkout <path> to answer Git for ticket <id>`. A missing checkout needs a person and is never
+waited for.
+
 ### Taking a passed-over ticket again
 
 Before each pick the queue asks `retake` in `src/core/retake.ts` about every ticket it passed

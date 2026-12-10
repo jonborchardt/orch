@@ -309,7 +309,7 @@ export function repoProblemOf(
  */
 function views(
   store: Store,
-  checked: (t: LinkedTicket) => boolean = () => true,
+  checked: (t: LinkedTicket) => boolean,
   all: LinkedTicket[] = allTickets(store.db),
 ): TicketView[] {
   const byId = new Map(all.map((t) => [t.id, t]));

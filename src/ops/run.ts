@@ -1860,7 +1860,7 @@ function observeCi(run: Run): number | null {
  * with how many more; null when every one waits for a person or will not change by itself.
  */
 function queueWait(store: Store, session: RunnerSession): string | null {
-  const passed = passedOver(store, session).flatMap(({ ticketId, jobId, facts }) => {
+  const passedWaits = passedOver(store, session).flatMap(({ ticketId, jobId, facts }) => {
     // The newest observation of the head that says what CI did: a PR status read records none.
     const head = facts.job?.ciHead ?? null;
     const last = (jobId === null ? [] : listEvents(store.db, jobId, 1000))
@@ -1870,13 +1870,13 @@ function queueWait(store: Store, session: RunnerSession): string | null {
     return what === null ? [] : [`${what} for ticket ${ticketKey(ticketId)}`];
   });
   const { open, scope } = takeable(session);
-  const blocked = listTickets(store, { view: 'blocked', status: 'open', ...scope })
+  const checkoutWaits = listTickets(store, { view: 'blocked', status: 'open', ...scope })
     .tickets.filter(open)
     .flatMap((t) => {
       const what = checkoutWait(t.blockedBy);
       return what === null ? [] : [`${what} for ticket ${t.key}`];
     });
-  const waits = [...passed, ...blocked];
+  const waits = [...passedWaits, ...checkoutWaits];
   const [first] = waits;
   if (first === undefined) return null;
   return waits.length > 1 ? `${first} (and ${String(waits.length - 1)} more)` : first;

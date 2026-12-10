@@ -8,7 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ticketKey } from '../src/core/tickets.ts';
 import { QUEUE_WAITS, type RunOptions, startSession } from '../src/ops/run.ts';
-import { REPO_TIMEOUT_TTL_MS, showTicket } from '../src/ops/tickets.ts';
+import {
+  DISPATCH_REPO_CHECK_BUDGET_MS,
+  REPO_TIMEOUT_TTL_MS,
+  showTicket,
+} from '../src/ops/tickets.ts';
 import {
   clone,
   done,
@@ -31,7 +35,8 @@ vi.mock('../src/git/repo.ts', async (original) => {
   return {
     ...real,
     commonGitDirWithin: (cwd: string, timeoutMs: number) => {
-      if (timeoutMs === 30_000) return real.commonGitDirWithin(cwd, timeoutMs);
+      if (timeoutMs === DISPATCH_REPO_CHECK_BUDGET_MS)
+        return real.commonGitDirWithin(cwd, timeoutMs);
       if (git.missing) return undefined;
       if (git.timeouts <= 0) return real.commonGitDirWithin(cwd, timeoutMs);
       git.timeouts -= 1;

@@ -159,9 +159,11 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   2026-11-25-one-controller-per-repository). Its only waits are the bounded GitHub backoff, the
   bounded limit and outage wait, the bounded wait for a checkout that did not answer Git at
   dispatch, and the bounded empty-queue wait for passed-over tickets that become workable
-  without a person, inside that command (decisions 2026-11-26-controller-waits-for-limits,
+  without a person or for a ticket in scope whose checkout did not answer Git, inside that
+  command (decisions 2026-11-26-controller-waits-for-limits,
   2026-11-27-controller-waits-for-slow-git,
-  [2026-12-01-controller-waits-for-self-clearing-work](docs/decisions/2026-12-01-controller-waits-for-self-clearing-work.md)).
+  [2026-12-01-controller-waits-for-self-clearing-work](docs/decisions/2026-12-01-controller-waits-for-self-clearing-work.md),
+  [2026-12-09-scoped-ticket-reads-check-their-own-checkouts](docs/decisions/2026-12-09-scoped-ticket-reads-check-their-own-checkouts.md)).
 - Only the factory controller starts a Claude process, and only through `launchClaude` in
   `src/integrations/claude-session.ts`: one headless `/factory <job>` child at a time, for a
   ticket it is working on (decision 2026-11-21-foreground-factory-runner). A repository-scoped
