@@ -1,16 +1,17 @@
 /**
  * CLI side of a PR merged by a human: `orch job transition complete` still refuses a ci job with a
- * stored merge, and `orch worktree remove` without a token cleans up a finished, merged job in a
- * short episode, under the same rule as the dashboard's Remove worktree.
+ * stored merge, and `orch worktree remove` without a token cleans up a finished, merged job (or a
+ * cancelled one) in a short episode, under the same rule as the dashboard's Remove worktree.
  */
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { cancelJob } from '../src/ops/actions.ts';
 import { claimJob, recordCi, releaseJob } from '../src/storage/jobs.ts';
-import { type Ctx, head, start, toCi } from './drive.ts';
-import { orch } from './helpers.ts';
+import { type Ctx, head, SESSION, start, toCi } from './drive.ts';
+import { gitIn, orch } from './helpers.ts';
 import { checks, clone, job, reconcile, run, shim, store } from './ci-fixture.ts';
 
 const remove = (c: Ctx) => orch(store.home, tmpdir(), ['worktree', 'remove', c.id]);
@@ -92,5 +93,36 @@ describe('CLI: a PR merged by a human', () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain('the PR is ready, not merged');
     expect(existsSync(c.wt)).toBe(true);
+  });
+
+  it('orch worktree remove without a token removes a cancelled job worktree with no PR', () => {
+    const c = start(store, clone);
+    cancelJob(store, c.id, { source: 'cli', session: SESSION, reason: 'not needed' });
+    const branch = job(c).branch ?? '';
+    expect(job(c)).toMatchObject({ status: 'cancelled', prState: null, worktreePath: c.wt });
+    // Dirty: refused, nothing removed.
+    writeFileSync(join(c.wt, 'stray.txt'), 'x\n');
+    const dirty = remove(c);
+    expect(dirty.code).toBe(1);
+    expect(dirty.err).toContain('uncommitted changes');
+    expect(existsSync(c.wt)).toBe(true);
+    // Clean: removed, branch kept, job left cancelled and unowned.
+    rmSync(join(c.wt, 'stray.txt'));
+    const ok = remove(c);
+    expect(ok.code, ok.err).toBe(0);
+    expect(existsSync(c.wt)).toBe(false);
+    expect(job(c)).toMatchObject({
+      worktreePath: null,
+      branch,
+      status: 'cancelled',
+      ownerSession: null,
+      ownerToken: null,
+    });
+    expect(gitIn(clone, 'branch', '--list', branch)).toContain(branch);
+    // The help states the same rule.
+    const help = orch(store.home, tmpdir(), ['worktree']);
+    expect(help.out + help.err).toContain(
+      'remove without a token works on a cancelled job, or a finished job whose PR is merged',
+    );
   });
 });

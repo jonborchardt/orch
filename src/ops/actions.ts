@@ -406,8 +406,8 @@ export function allowedActions(
     (conflicts.files.length > 0 || conflicts.github) &&
     fixConflictsRoute(job) !== null;
   // A finished job can only be hidden from (or brought back to) the board's default views, have
-  // its PR merged or re-read, a conflicting open PR re-landed, and, once that PR is merged, have
-  // its worktree removed.
+  // its PR merged or re-read, a conflicting open PR re-landed, and, once that PR is merged or
+  // when the job is cancelled, have its worktree removed.
   if (TERMINAL_STATUSES.includes(job.status)) {
     if (fix) pr.push('fix-conflicts');
     if (cannotRemoveWorktree(job) === null) pr.push('remove-worktree');
@@ -489,15 +489,17 @@ function editSpec(store: Store, before: Job, input: ActionInput): ActionResult {
 
 /**
  * Why a worktree may not be removed without the owner token (dashboard, tokenless
- * `orch worktree remove`), or null: only on a finished job after its PR merged.
+ * `orch worktree remove`), or null: only on a cancelled job, whatever its PR, or a finished job
+ * after its PR merged. A completed job with an unmerged PR keeps its worktree: Merge integrates a
+ * moved base there (decision 2026-12-09-cancelled-worktrees-remove-without-token).
  */
 export function cannotRemoveWorktree(
   job: Pick<Job, 'status' | 'prState' | 'worktreePath'>,
 ): string | null {
   if (!TERMINAL_STATUSES.includes(job.status)) return `the job is still ${job.status}`;
   if (job.worktreePath === null) return 'the job has no worktree';
-  if (job.prState !== 'merged') return `the PR is ${job.prState ?? 'not recorded'}, not merged`;
-  return null;
+  if (job.status === 'cancelled' || job.prState === 'merged') return null;
+  return `the PR is ${job.prState ?? 'not recorded'}, not merged`;
 }
 
 export interface ActionResult {
@@ -585,7 +587,8 @@ export interface RemoveWorktreeInput {
 }
 
 /**
- * Remove a finished job's worktree once its PR merged, in one short episode as `session`. The
+ * Remove the worktree of a cancelled job, or of a finished job once its PR merged
+ * (`cannotRemoveWorktree`), in one short episode as `session`. The
  * dashboard's Remove worktree and a tokenless `orch worktree remove` both come here. dropWorktree
  * refuses uncommitted changes and keeps the branch.
  */

@@ -391,8 +391,9 @@ runs the same checked merge without a click, only for a repository you opted in,
 result with GitHub, records the merge commit, and closes the job's ticket when no checklist item is
 left unchecked ([workflow.md](workflow.md#merging)). A PR a human merges while CI is still running
 completes the job when it is the verified, approved head. Nothing removes a job's worktree on its
-own: once the PR is merged, the dashboard offers Remove worktree (or run `orch worktree remove`, no
-token needed for a finished job); the branch is kept.
+own: once the PR is merged, or the job is cancelled, the dashboard offers Remove worktree (or run
+`orch worktree remove`, no token needed for such a job); a worktree with uncommitted changes is
+refused, and the branch is kept.
 
 ## Stop, stop next, and resume
 
