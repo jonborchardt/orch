@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { runnerSlots, stopRequests } from '../src/ops/runner-state.ts';
-import { addTicket, pauseRepository, showTicket, ticketAction } from '../src/ops/tickets.ts';
+import { addTicket, pauseRepositoryAt, showTicket, ticketAction } from '../src/ops/tickets.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { createJob, getJob } from '../src/storage/jobs.ts';
 import {
@@ -25,7 +25,11 @@ import {
   ticket,
 } from './run-fixture.ts';
 
-const pause = (path = clone, paused = true) => pauseRepository(store, path, paused, path, []);
+const pause = (path = clone, paused = true) =>
+  // A path never needs the user's config: reading it here would fail the test.
+  pauseRepositoryAt(store, path, paused, path, () => {
+    throw new Error('mergeRepos was read for a path');
+  });
 const reasons = (id: number) => showTicket(store, id).ticket.blockedBy.map((b) => b.detail);
 
 describe('a paused repository', () => {

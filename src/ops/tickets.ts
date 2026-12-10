@@ -63,6 +63,7 @@ import {
   listTicketEvents,
   mergedJobs,
   moveTicket,
+  pausedRepoOf,
   pausedRepos,
   recordTicketEvent,
   setRepoPaused,
@@ -333,7 +334,7 @@ function views(
               return dep ? [{ id: d, status: dep.status, duplicateOf: dep.duplicateOf }] : [];
             }),
             activeJob,
-            pausedRepo: paused.has(t.repo) ? t.repo : undefined,
+            pausedRepo: pausedRepoOf(paused, t),
             repoProblem: repoProblem?.detail ?? null,
             repoCheckout: repoProblem?.checkout,
           })
@@ -461,31 +462,45 @@ export function setRepositoryPaused(
 /**
  * `orch repo pause|resume [<repo>]`: no `value` is the repository containing `cwd`; a path
  * (`repoFilter`'s test) inside a Git repository is that repository, whether or not a ticket or a
- * job exists for it; anything else is a known identity in full (`setRepositoryPaused`).
+ * job exists for it; anything else is a known identity in full (`setRepositoryPaused`), and only
+ * then is the user's `mergeRepos` read.
  */
-export function pauseRepository(
+export function pauseRepositoryAt(
   store: Store,
   value: string | undefined,
   paused: boolean,
   cwd: string,
-  mergeRepos: readonly string[],
+  mergeRepos: () => readonly string[],
 ): RepoPause {
-  const set = (repo: string): RepoPause => {
+  const notInGit = (path: string) =>
+    new NotFoundError(
+      `${path} does not exist or is not inside a Git repository; nothing was changed. ` +
+        'Pass a path inside a checkout or an identity in full.',
+    );
+  const pauseIdentity = (repo: string): RepoPause => {
     setRepoPaused(store, repo, paused);
     return { repo, paused };
   };
   if (value === undefined) {
     const here = repositoryAt(cwd);
-    if (here === undefined) {
-      throw new NotFoundError(
-        `${cwd} is not inside a Git repository; nothing was changed. Pass a path or an identity.`,
-      );
-    }
-    return set(here.repo);
+    if (here === undefined) throw notInGit(cwd);
+    return pauseIdentity(here.repo);
   }
   const at = isPathLike(value) ? repositoryAt(value) : undefined;
-  if (at !== undefined) return set(at.repo);
-  return setRepositoryPaused(store, value, paused, mergeRepos);
+  if (at !== undefined) return pauseIdentity(at.repo);
+  try {
+    return setRepositoryPaused(store, value, paused, mergeRepos());
+  } catch (err) {
+    // An identity has separators too, so only an unknown one that is plainly a path says so.
+    if (
+      err instanceof NotFoundError &&
+      isPathLike(value) &&
+      (isAbsolute(value) || existsSync(value))
+    ) {
+      throw notInGit(value);
+    }
+    throw err;
+  }
 }
 
 export interface TicketList {

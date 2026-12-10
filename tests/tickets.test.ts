@@ -312,6 +312,10 @@ describe('pure rules', () => {
     // The command can be copied as it is: it names the repository, never a placeholder.
     expect(paused?.detail).toMatch(/orch repo resume github\.com\/acme\/alpha$/);
     expect(paused?.detail).not.toContain('<');
+    // An identity with a space (a directory name, without origin) stays one shell argument.
+    expect(blockReasons({ type: 'bug' }, { ...facts, pausedRepo: 'my repo' })[0]?.detail).toMatch(
+      /orch repo resume "my repo"$/,
+    );
     // A slow checkout clears by itself; a pause beside it does not.
     const both = blockReasons(
       { type: 'bug' },

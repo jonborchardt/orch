@@ -114,6 +114,13 @@ describe('orch repo pause|resume', () => {
       }
     }
     expect(cli(outside, 'repo', 'pause', 'alpha').err).toContain(ALPHA);
+    // A path says it is not inside a Git repository, never "pass a path inside its checkout".
+    for (const path of [outside, join(outside, 'missing')]) {
+      const { err } = cli(outside, 'repo', 'pause', path);
+      expect(err).toMatch(/not inside a Git repository/);
+      expect(err).not.toMatch(/is known here/);
+    }
+    expect(cli(outside, 'repo', 'pause', 'github.com/acme/nope').err).toMatch(/is known here/);
     expect(paused()).toEqual([]);
   });
 

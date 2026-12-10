@@ -406,6 +406,57 @@ describe('Repos table', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('while a pause request is in flight the button keeps focus and a second click posts nothing', async () => {
+    mount('#/repos');
+    await ready();
+    const answer = vi.mocked(fetch).getMockImplementation();
+    let finish: (r: Response) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (input !== '/api/repos/pause') {
+        return answer?.(input, init) ?? Promise.reject(new Error('no mock'));
+      }
+      posts.push({ url: input, body: JSON.parse(init?.body as string) });
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const button = within(await rowOf('github.com/acme/ghost')).getByRole('button', {
+      name: 'Resume development on github.com/acme/ghost',
+    });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(posts).toHaveLength(1);
+    });
+    // Enabled, so the keyboard focus is not dropped to the page body.
+    expect(button).toBeEnabled();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    // Another row is not held by this one's request.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Pause development on github.com/acme/alpha' }),
+    );
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/github\.com\/acme\/alpha/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(posts).toEqual([
+      { url: '/api/repos/pause', body: { repo: 'github.com/acme/ghost', paused: false } },
+    ]);
+    finish(
+      new Response(JSON.stringify({ message: 'Recorded.' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    expect(await screen.findByText('Recorded.')).toBeInTheDocument();
+    expect(button).toHaveFocus();
+    // Once it answered, the button works again.
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(posts).toHaveLength(2);
+    });
+  });
 });
 
 describe('Repository detail', () => {

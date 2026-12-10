@@ -282,6 +282,8 @@ function ReposTable({
     run(postRepoMerge({ repo: row.identity, enabled }), reload);
   };
   const setPaused = (row: RepoRow, paused: boolean) => {
+    // The button stays enabled, so it keeps keyboard focus; a second click posts nothing.
+    if (pausing === row.identity) return;
     setPausing(row.identity);
     run(
       postRepoPause({ repo: row.identity, paused }).finally(() => {
@@ -444,10 +446,9 @@ function ReposTable({
                       />
                       <Button
                         aria-label={`${row.paused ? 'Resume' : 'Pause'} development on ${row.identity}`}
-                        disabled={pausing === row.identity}
                         onClick={() => {
                           if (row.paused) setPaused(row, false);
-                          else setPending({ kind: 'pause', row });
+                          else if (pausing !== row.identity) setPending({ kind: 'pause', row });
                         }}
                       >
                         {row.paused ? 'Resume' : 'Pause'}

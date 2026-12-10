@@ -1,7 +1,8 @@
 /** `orch repo pause|resume`: hold or release a repository's open tickets (ops/tickets.ts). */
 import { UsageError } from '../core/errors.ts';
+import { resumeCommand } from '../core/tickets.ts';
 import { loadConfig } from '../ops/factory.ts';
-import { pauseMessage, pauseRepository, type RepoPause } from '../ops/tickets.ts';
+import { pauseMessage, pauseRepositoryAt, type RepoPause } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
 
 export const REPO_HELP = `Usage: orch repo pause [<repo>] [--json]
@@ -27,9 +28,9 @@ export function runRepo(store: Store, args: string[], cwd: string): RepoPause {
   if ((sub !== 'pause' && sub !== 'resume') || extra.length > 0) {
     throw new UsageError(`Unknown or missing repo command\n\n${REPO_HELP}`);
   }
-  return pauseRepository(store, repo, sub === 'pause', cwd, loadConfig(store).mergeRepos);
+  return pauseRepositoryAt(store, repo, sub === 'pause', cwd, () => loadConfig(store).mergeRepos);
 }
 
 /** The text output: what the state means, and for a pause the command that lifts it. */
 export const formatRepoPause = (r: RepoPause): string =>
-  pauseMessage(r) + (r.paused ? ` Resume with orch repo resume ${r.repo}.` : '');
+  pauseMessage(r) + (r.paused ? ` Resume with ${resumeCommand(r.repo)}.` : '');

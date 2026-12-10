@@ -828,6 +828,10 @@ export interface BlockFacts {
   pausedRepo?: string | undefined;
 }
 
+/** The command that lifts a pause, its identity one shell argument (quoted when it has a space). */
+export const resumeCommand = (repo: string): string =>
+  `orch repo resume ${/\s/.test(repo) ? `"${repo}"` : repo}`;
+
 /**
  * Why a ticket cannot be executed now; empty when nothing stands in the way. Only a `done`
  * dependency is satisfied: a dropped or duplicate one keeps blocking until the link is changed.
@@ -866,7 +870,7 @@ export function blockReasons(ticket: Pick<Schedulable, 'type'>, facts: BlockFact
   if (facts.pausedRepo !== undefined) {
     out.push({
       kind: 'repository',
-      detail: `repository paused: no new work starts on it until orch repo resume ${facts.pausedRepo}`,
+      detail: `repository paused: no new work starts on it until ${resumeCommand(facts.pausedRepo)}`,
     });
   }
   if (facts.repoProblem !== null) {
