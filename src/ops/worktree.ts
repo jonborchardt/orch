@@ -1,9 +1,10 @@
 /**
  * Job worktree operations: Git actions plus the matching database record, with ownership
- * checked before anything touches disk. Nothing here deletes uncommitted work.
+ * checked before anything touches disk. Nothing here deletes uncommitted work: the one directory
+ * deleted without Git is a job's own worktree directory that Git already left without its `.git`.
  */
-import { existsSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
+import { existsSync, rmSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 
 import { MergeConflictError, ValidationError } from '../core/errors.ts';
 import { canonicalPath, jobWorktreeDir } from '../core/paths.ts';
@@ -245,6 +246,10 @@ export function adoptWorktree(
 /**
  * Remove the job's worktree directory. Refused while it has uncommitted changes; the branch and
  * its commits are always kept. A worktree already gone from disk is simply forgotten.
+ * A `git worktree remove` that failed partway (Windows "Filename too long") leaves the directory
+ * without its `.git` and unregistered: when that directory is orch's own `jobWorktreeDir`, this
+ * call or a later one deletes the rest; anywhere else, or with a `.git` still there, nothing is
+ * deleted (decision 2026-12-09-finish-a-half-removed-job-worktree).
  */
 export function dropWorktree(
   store: Store,
@@ -255,19 +260,33 @@ export function dropWorktree(
   const checked = jobCheckout(store, authorize(store, id, auth), auth, opts.repo);
   const { job, root } = checked;
   auth = checked.auth;
-  if (!job.worktreePath) throw new ValidationError(`Job ${id} has no worktree.`);
-  const info = inspectWorktree(root, job.worktreePath, job.baseBranch);
+  const path = job.worktreePath;
+  if (!path) throw new ValidationError(`Job ${id} has no worktree.`);
+  const info = inspectWorktree(root, path, job.baseBranch);
   if (!info.exists) {
     pruneWorktrees(root);
     return { job: clearWorktree(store, id, auth, 'missing'), worktree: info };
   }
+  const leftover = (): boolean =>
+    canonicalPath(path) === canonicalPath(jobWorktreeDir(job.id, job.repo, store.paths)) &&
+    existsSync(path) &&
+    !existsSync(join(path, '.git'));
+  const finish = (): WorktreeResult => {
+    rmSync(path, { recursive: true, force: true });
+    pruneWorktrees(root);
+    return { job: clearWorktree(store, id, auth, 'removed'), worktree: { ...info, exists: false } };
+  };
   if (!info.isWorktree) {
-    throw new ValidationError(
-      `${job.worktreePath} is not a worktree of ${job.repo}; not removing.`,
-    );
+    if (leftover()) return finish();
+    throw new ValidationError(`${path} is not a worktree of ${job.repo}; not removing.`);
   }
   requireClean(info, 'commit or stash them first; orch never deletes uncommitted work.');
-  removeWorktree(root, job.worktreePath);
+  try {
+    removeWorktree(root, path);
+  } catch (err) {
+    if (!leftover()) throw err;
+    return finish();
+  }
   return { job: clearWorktree(store, id, auth, 'removed'), worktree: { ...info, exists: false } };
 }
 

@@ -228,6 +228,40 @@ describe('worktree show, adopt, remove', () => {
     expect(listEvents(store.db, id).at(-1)?.payload).toMatchObject({ reason: 'missing' });
   });
 
+  it('finishes its own job worktree directory left without a .git; refuses that state anywhere else', () => {
+    // What a `git worktree remove` that failed partway leaves: no registration, no .git, files.
+    const halfRemoved = (wt: string) => {
+      gitIn(clone, 'worktree', 'remove', '--force', wt);
+      mkdirSync(join(wt, 'node_modules'), { recursive: true });
+      writeFileSync(join(wt, 'node_modules', 'left.js'), '// left behind\n');
+    };
+    const { id, token } = newJob();
+    const wt = createWorktree(store, id, { token }).job.worktreePath ?? '';
+    expect(wt).toBe(jobWorktreeDir(id, getJob(store.db, id).repo, store.paths));
+    halfRemoved(wt);
+    const dropped = dropWorktree(store, id, { token });
+    expect(dropped.job.worktreePath).toBeNull();
+    expect(dropped.worktree.exists).toBe(false);
+    expect(existsSync(wt)).toBe(false);
+    expect(listEvents(store.db, id).at(-1)).toMatchObject({
+      type: 'worktree.removed',
+      payload: { path: wt, reason: 'removed' },
+    });
+
+    // An adopted worktree outside orch's worktree directory in the same state is never deleted.
+    const other = newJob(store, clone, 'Adopted elsewhere');
+    const outside = join(tempDir('orch-outside-'), 'wt');
+    extra.push(outside);
+    gitIn(clone, 'worktree', 'add', '-q', '-b', 'feature/outside', outside, 'main');
+    adoptWorktree(store, other.id, { token: other.token }, outside);
+    halfRemoved(outside);
+    expect(() => dropWorktree(store, other.id, { token: other.token })).toThrow(
+      /is not a worktree of .*; not removing/,
+    );
+    expect(existsSync(join(outside, 'node_modules', 'left.js'))).toBe(true);
+    expect(getJob(store.db, other.id).worktreePath).toBe(outside);
+  });
+
   it('removes through --repo when the recorded checkout no longer exists', () => {
     // A job recorded from a session's linked worktree that was deleted afterwards.
     const linked = join(tempDir('orch-linked-'), 'session');

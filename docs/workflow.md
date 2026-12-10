@@ -1209,6 +1209,16 @@ naming the path and the reason; the merge result is the same either way, and its
 "Removed the worktree <path>." or "Kept the worktree <path>: <why>.". An unverified merge, or a
 repeat call that records nothing, leaves the worktree alone.
 
+Git removes the worktree with long paths enabled (`git -c core.longpaths=true worktree remove`), so
+a deep `node_modules` path on Windows does not stop it. When Git still fails partway, having
+deleted the worktree's `.git` and dropped its registration, and the directory is orch's own job
+worktree directory (`<data>/worktrees/<repo>/<job>`), the same call deletes the rest and records
+`worktree.removed`; a later `orch worktree remove` (or Remove worktree, or the cleanup after a
+merge) that finds such a directory does the same. A directory anywhere else (an adopted worktree),
+or one that still has a `.git`, is never deleted this way: the error stands and the worktree is kept
+(decision
+[2026-12-09-finish-a-half-removed-job-worktree](decisions/2026-12-09-finish-a-half-removed-job-worktree.md)).
+
 **The ticket.** In the transaction that records the merge, the job's ticket is closed when the
 merge is verified, the job is not superseded, no other job is working on the ticket, and its body
 has no unchecked Markdown task item (`- [ ]`). Otherwise its status stays as it is and the reason
