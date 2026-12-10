@@ -280,7 +280,11 @@ Pause asks first and says that jobs in progress continue: it blocks the reposito
 (the Tickets page shows the reason "repository paused" with its other block reasons) and stops,
 cancels, and signals nothing (decision
 [2026-12-09-pause-stops-only-new-work](decisions/2026-12-09-pause-stops-only-new-work.md)). Resume
-posts at once. A paused row carries a "paused" chip, and a paused repository always has a row, so
+posts at once. While its request is in flight the button stays enabled and focused, reads
+"Pausing…" or "Resuming…" (its accessible name follows: "Pausing development on `<identity>`"),
+carries `aria-busy="true"`, and ignores a second activation; the status notice above the table
+says the same with the repository's identity until the result or the error replaces it. A paused
+row carries a "paused" chip, and a paused repository always has a row, so
 it can be resumed after its last ticket and job are gone.
 
 Below the table, a read-only **Models** table lists each role's pool as `orch factory config`

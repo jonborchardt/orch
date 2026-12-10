@@ -258,7 +258,11 @@ function ReposTable({
   reload: () => void;
 }) {
   const [pending, setPending] = useState<Pending>(null);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** The last request's result, or `info` while a Pause or Resume request is in flight. */
+  const [notice, setNotice] = useState<{
+    severity: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
   const [copied, setCopied] = useState<{ command: string; ok: boolean } | null>(null);
   /** The repository whose Pause or Resume request is in flight: its button waits. */
   const [pausing, setPausing] = useState<string | null>(null);
@@ -267,11 +271,11 @@ function ReposTable({
   const run = (p: Promise<{ message: string }>, after?: () => void) => {
     p.then(
       (r) => {
-        setNotice({ ok: true, text: r.message });
+        setNotice({ severity: 'success', text: r.message });
         after?.();
       },
       (err: unknown) => {
-        setNotice({ ok: false, text: errorText(err) });
+        setNotice({ severity: 'error', text: errorText(err) });
       },
     );
   };
@@ -285,6 +289,11 @@ function ReposTable({
     // The button stays enabled, so it keeps keyboard focus; a second click posts nothing.
     if (pausing === row.identity) return;
     setPausing(row.identity);
+    // Announced until the answer replaces it: the button's changed name alone may go unread.
+    setNotice({
+      severity: 'info',
+      text: `${paused ? 'Pausing' : 'Resuming'} development on ${row.identity}…`,
+    });
     run(
       postRepoPause({ repo: row.identity, paused }).finally(() => {
         setPausing(null);
@@ -305,7 +314,7 @@ function ReposTable({
   return (
     <>
       {notice && (
-        <Alert severity={notice.ok ? 'success' : 'error'} sx={{ mb: 1 }} role="status">
+        <Alert severity={notice.severity} sx={{ mb: 1 }} role="status">
           {notice.text}
         </Alert>
       )}
@@ -358,6 +367,15 @@ function ReposTable({
             )}
             {data.rows.map((row) => {
               const c = controllerOf(row, runner);
+              // In flight the button stays enabled and focused; its label and name say it waits.
+              const busy = pausing === row.identity;
+              const verb = busy
+                ? row.paused
+                  ? 'Resuming'
+                  : 'Pausing'
+                : row.paused
+                  ? 'Resume'
+                  : 'Pause';
               return (
                 <TableRow key={row.identity} data-repo={row.identity}>
                   <TableCell>
@@ -445,13 +463,14 @@ function ReposTable({
                         onCopy={onCopy}
                       />
                       <Button
-                        aria-label={`${row.paused ? 'Resume' : 'Pause'} development on ${row.identity}`}
+                        aria-label={`${verb} development on ${row.identity}`}
+                        aria-busy={busy || undefined}
                         onClick={() => {
                           if (row.paused) setPaused(row, false);
-                          else if (pausing !== row.identity) setPending({ kind: 'pause', row });
+                          else if (!busy) setPending({ kind: 'pause', row });
                         }}
                       >
-                        {row.paused ? 'Resume' : 'Pause'}
+                        {busy ? `${verb}…` : verb}
                       </Button>
                     </Stack>
                   </TableCell>

@@ -508,6 +508,102 @@ describe('Repos table', () => {
     );
     expect(posts).toEqual(one);
   });
+
+  /** Hold the answer to `POST /api/repos/pause` open; the returned function sends it. */
+  const holdPause = () => {
+    const answer = vi.mocked(fetch).getMockImplementation();
+    let finish: (r: Response) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (input !== '/api/repos/pause') {
+        return answer?.(input, init) ?? Promise.reject(new Error('no mock'));
+      }
+      posts.push({ url: input, body: JSON.parse(init?.body as string) });
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    return (status: number, body: unknown) => {
+      finish(
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    };
+  };
+
+  it('a Resume request in flight shows on its button and as a status, and only on its row', async () => {
+    mount('#/repos');
+    await ready();
+    const finish = holdPause();
+    const name = 'Resume development on github.com/acme/ghost';
+    const button = within(await rowOf('github.com/acme/ghost')).getByRole('button', { name });
+    const other = screen.getByRole('button', {
+      name: 'Pause development on github.com/acme/alpha',
+    });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(button).toHaveTextContent('Resuming…');
+    });
+    expect(button).toHaveAccessibleName('Resuming development on github.com/acme/ghost');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toBeEnabled();
+    expect(button).toHaveFocus();
+    const status = screen
+      .getByText('Resuming development on github.com/acme/ghost…')
+      .closest('[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status?.className).not.toMatch(/success|error/i);
+    // Another row's button is unchanged.
+    expect(other).toHaveTextContent(/^Pause$/);
+    expect(other).toHaveAccessibleName('Pause development on github.com/acme/alpha');
+    expect(other).not.toHaveAttribute('aria-busy');
+    finish(200, { message: 'Recorded.' });
+    expect((await screen.findByText('Recorded.')).closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByText(/Resuming development/)).toBeNull();
+    expect(button).toHaveTextContent(/^Resume$/);
+    expect(button).toHaveAccessibleName(name);
+    expect(button).not.toHaveAttribute('aria-busy');
+    expect(button).toHaveFocus();
+  });
+
+  it('a confirmed Pause request in flight shows on its button and as a status until it is refused', async () => {
+    mount('#/repos');
+    await ready();
+    const finish = holdPause();
+    const name = 'Pause development on github.com/acme/alpha';
+    const button = within(await rowOf('github.com/acme/alpha')).getByRole('button', { name });
+    const other = screen.getByRole('button', {
+      name: 'Resume development on github.com/acme/ghost',
+    });
+    fireEvent.click(button);
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pause' }),
+    );
+    await waitFor(() => {
+      expect(button).toHaveTextContent('Pausing…');
+    });
+    expect(button).toHaveAccessibleName('Pausing development on github.com/acme/alpha');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toBeEnabled();
+    const status = screen
+      .getByText('Pausing development on github.com/acme/alpha…')
+      .closest('[role="status"]');
+    expect(status).not.toBeNull();
+    expect(status?.className).not.toMatch(/success|error/i);
+    expect(other).toHaveTextContent(/^Resume$/);
+    expect(other).toHaveAccessibleName('Resume development on github.com/acme/ghost');
+    expect(other).not.toHaveAttribute('aria-busy');
+    finish(500, { error: { type: 'Refused', message: 'The pause was refused.' } });
+    expect(
+      (await screen.findByText('The pause was refused.')).closest('[role="status"]'),
+    ).not.toBeNull();
+    expect(screen.queryByText(/Pausing development/)).toBeNull();
+    expect(button).toHaveTextContent(/^Pause$/);
+    expect(button).toHaveAccessibleName(name);
+    expect(button).not.toHaveAttribute('aria-busy');
+  });
 });
 
 describe('Repository detail', () => {
