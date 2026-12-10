@@ -1,7 +1,7 @@
 /**
  * Job worktree operations: Git actions plus the matching database record, with ownership
- * checked before anything touches disk. Nothing here deletes uncommitted work: the one directory
- * deleted without Git is a job's own worktree directory that Git already left without its `.git`.
+ * checked before anything touches disk. Nothing here deletes uncommitted work (the one deletion
+ * without Git: decision 2026-12-09-finish-a-half-removed-job-worktree).
  */
 import { existsSync, rmSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
@@ -246,10 +246,8 @@ export function adoptWorktree(
 /**
  * Remove the job's worktree directory. Refused while it has uncommitted changes; the branch and
  * its commits are always kept. A worktree already gone from disk is simply forgotten.
- * A `git worktree remove` that failed partway (Windows "Filename too long") leaves the directory
- * without its `.git` and unregistered: when that directory is orch's own `jobWorktreeDir`, this
- * call or a later one deletes the rest; anywhere else, or with a `.git` still there, nothing is
- * deleted (decision 2026-12-09-finish-a-half-removed-job-worktree).
+ * A job's own worktree directory that Git left without its `.git` is deleted by this call or a
+ * later one (decision 2026-12-09-finish-a-half-removed-job-worktree).
  */
 export function dropWorktree(
   store: Store,
@@ -271,22 +269,20 @@ export function dropWorktree(
     canonicalPath(path) === canonicalPath(jobWorktreeDir(job.id, job.repo, store.paths)) &&
     existsSync(path) &&
     !existsSync(join(path, '.git'));
-  const finish = (): WorktreeResult => {
-    rmSync(path, { recursive: true, force: true });
-    pruneWorktrees(root);
-    return { job: clearWorktree(store, id, auth, 'removed'), worktree: { ...info, exists: false } };
-  };
   if (!info.isWorktree) {
-    if (leftover()) return finish();
-    throw new ValidationError(`${path} is not a worktree of ${job.repo}; not removing.`);
+    if (!leftover()) {
+      throw new ValidationError(`${path} is not a worktree of ${job.repo}; not removing.`);
+    }
+  } else {
+    requireClean(info, 'commit or stash them first; orch never deletes uncommitted work.');
+    try {
+      removeWorktree(root, path);
+    } catch (err) {
+      if (!leftover()) throw err;
+    }
   }
-  requireClean(info, 'commit or stash them first; orch never deletes uncommitted work.');
-  try {
-    removeWorktree(root, path);
-  } catch (err) {
-    if (!leftover()) throw err;
-    return finish();
-  }
+  if (leftover()) rmSync(path, { recursive: true, force: true });
+  pruneWorktrees(root);
   return { job: clearWorktree(store, id, auth, 'removed'), worktree: { ...info, exists: false } };
 }
 

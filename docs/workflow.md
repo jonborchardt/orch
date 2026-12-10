@@ -1210,12 +1210,9 @@ naming the path and the reason; the merge result is the same either way, and its
 repeat call that records nothing, leaves the worktree alone.
 
 Git removes the worktree with long paths enabled (`git -c core.longpaths=true worktree remove`), so
-a deep `node_modules` path on Windows does not stop it. When Git still fails partway, having
-deleted the worktree's `.git` and dropped its registration, and the directory is orch's own job
-worktree directory (`<data>/worktrees/<repo>/<job>`), the same call deletes the rest and records
-`worktree.removed`; a later `orch worktree remove` (or Remove worktree, or the cleanup after a
-merge) that finds such a directory does the same. A directory anywhere else (an adopted worktree),
-or one that still has a `.git`, is never deleted this way: the error stands and the worktree is kept
+a deep `node_modules` path on Windows does not stop it. A job worktree directory
+(`<data>/worktrees/<repo>/<job>`) that Git left without its `.git` is finished by the same call or
+a later one, which records `worktree.removed`; any other path that is not a worktree is kept
 (decision
 [2026-12-09-finish-a-half-removed-job-worktree](decisions/2026-12-09-finish-a-half-removed-job-worktree.md)).
 
