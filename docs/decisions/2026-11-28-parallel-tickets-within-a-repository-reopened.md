@@ -66,3 +66,5 @@ expected base movement from failure.
 **Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).
 
 **Note, 2026-12-05.** Step 3 was run: CI overlap stays opt-in with 1 as the default, and a mode with two Claude builders is declined for now, with the evidence that would reopen it: [2026-12-05-ci-overlap-stays-opt-in](2026-12-05-ci-overlap-stays-opt-in.md), from [ci-overlap-report.md](../ci-overlap-report.md) (ticket 0291).
+
+**Note, 2026-12-10.** Where this record and its notes say one Claude child at a time and that a mode with two Claude builders is declined, that holds until the design ticket's build lands (ticket 0458); N tickets of one repository in flight, each with its own Claude child, is now a goal, judged against the same number of children over separate repositories, and no behaviour changes yet: [2026-12-10-same-repository-parallel-is-a-goal](2026-12-10-same-repository-parallel-is-a-goal.md) (ticket 0453).
