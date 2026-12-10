@@ -156,9 +156,14 @@ describe('allowedActions', () => {
     supersededBy: null as string | null,
   };
 
-  it('offers remove-worktree only for a finished job with a worktree and a merged PR', () => {
+  it('offers remove-worktree only for a cancelled job, or a finished one with a merged PR, that has a worktree', () => {
     const wt = { ...base, status: 'completed' as const, worktreePath: '/wt' };
     expect(allowedActions({ ...wt, prState: 'merged' }, false)).toContain('remove-worktree');
+    for (const prState of [null, 'ready'] as const) {
+      expect(allowedActions({ ...wt, status: 'cancelled', prState }, false)).toContain(
+        'remove-worktree',
+      );
+    }
     expect(allowedActions({ ...wt, prState: 'ready' }, false)).not.toContain('remove-worktree');
     expect(allowedActions({ ...wt, prState: 'merged', worktreePath: null }, false)).not.toContain(
       'remove-worktree',
