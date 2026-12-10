@@ -282,8 +282,9 @@ cancels, and signals nothing (decision
 [2026-12-09-pause-stops-only-new-work](decisions/2026-12-09-pause-stops-only-new-work.md)). Resume
 posts at once. While its request is in flight the button stays enabled and focused, reads
 "Pausing…" or "Resuming…" (its accessible name follows: "Pausing development on `<identity>`"),
-carries `aria-busy="true"`, and ignores a second activation; the status notice above the table
-says the same with the repository's identity until the result or the error replaces it. A paused
+carries `aria-busy="true"`, and ignores a second activation; a status line above the table, one
+per request in flight, says the same with the repository's identity until that request's result
+or error takes its place. A paused
 row carries a "paused" chip, and a paused repository always has a row, so
 it can be resumed after its last ticket and job are gone.
 

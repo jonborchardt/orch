@@ -648,6 +648,14 @@ describe('Repos table', () => {
       { url: '/api/repos/pause', body: { repo: 'github.com/acme/alpha', paused: true } },
     ];
     expect(posts).toEqual(two);
+    // While both are pending, each has its own status text.
+    const ghostText = 'Resuming development on github.com/acme/ghost…';
+    const alphaText = 'Pausing development on github.com/acme/alpha…';
+    for (const text of [ghostText, alphaText]) {
+      const status = screen.getByText(text).closest('[role="status"]');
+      expect(status).not.toBeNull();
+      expect(status?.className).toMatch(/colorInfo/);
+    }
     held.get('github.com/acme/ghost')?.(
       new Response(JSON.stringify({ message: 'Recorded.' }), {
         status: 200,
@@ -659,6 +667,9 @@ describe('Repos table', () => {
       expect(ghost).toHaveTextContent(/^Resume$/);
     });
     expect(ghost).not.toHaveAttribute('aria-busy');
+    // The first row's result did not hide the second row's status text; its own is gone.
+    expect(screen.getByText(alphaText).closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByText(ghostText)).toBeNull();
     // The first answer did not end the second row's wait.
     expect(alpha).toHaveTextContent('Pausing…');
     expect(alpha).toHaveAccessibleName('Pausing development on github.com/acme/alpha');
@@ -677,6 +688,8 @@ describe('Repos table', () => {
       expect(alpha).toHaveTextContent(/^Pause$/);
     });
     expect(alpha).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByText(/(Pausing|Resuming) development on/)).toBeNull();
+    expect(screen.getByText('Recorded.').closest('[role="status"]')).not.toBeNull();
   });
 });
 

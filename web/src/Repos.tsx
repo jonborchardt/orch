@@ -261,14 +261,16 @@ function ReposTable({
   reload: () => void;
 }) {
   const [pending, setPending] = useState<Pending>(null);
-  /** The last request's result, or `info` while a Pause or Resume request is in flight. */
-  const [notice, setNotice] = useState<{
-    severity: 'success' | 'error' | 'info';
-    text: string;
-  } | null>(null);
+  /** The last request's result. */
+  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(
+    null,
+  );
   const [copied, setCopied] = useState<{ command: string; ok: boolean } | null>(null);
-  /** The repositories whose Pause or Resume request is in flight: each one's button waits. */
-  const [pausing, setPausing] = useState<ReadonlySet<string>>(new Set());
+  /**
+   * The repositories whose Pause or Resume request is in flight, each with the state it asked
+   * for: each one's button waits, and each has its own status line until its own answer.
+   */
+  const [pausing, setPausing] = useState<ReadonlyMap<string, boolean>>(new Map());
   const whole = runner?.controllers.find((c) => c.key === null) ?? null;
 
   const run = (p: Promise<{ message: string }>, after?: () => void) => {
@@ -291,16 +293,13 @@ function ReposTable({
   const setPaused = (row: RepoRow, paused: boolean) => {
     // The button stays enabled, so it keeps keyboard focus; a second click posts nothing.
     if (pausing.has(row.identity)) return;
-    setPausing((s) => new Set(s).add(row.identity));
-    // Announced until the answer replaces it: the button's changed name alone may go unread.
-    setNotice({
-      severity: 'info',
-      text: `${doing(paused)} development on ${row.identity}…`,
-    });
+    setPausing((m) => new Map(m).set(row.identity, paused));
+    // An earlier result has been shown; this request's own answer is the next one.
+    setNotice(null);
     run(
       postRepoPause({ repo: row.identity, paused }).finally(() => {
         // Only this repository's: another row's request may still be in flight.
-        setPausing((s) => new Set([...s].filter((id) => id !== row.identity)));
+        setPausing((m) => new Map([...m].filter(([id]) => id !== row.identity)));
       }),
       reload,
     );
@@ -322,6 +321,12 @@ function ReposTable({
           {notice.text}
         </Alert>
       )}
+      {/* Announced until its own answer: the button's changed name alone may go unread. */}
+      {[...pausing].map(([identity, toPaused]) => (
+        <Alert key={identity} severity="info" sx={{ mb: 1 }} role="status">
+          {`${doing(toPaused)} development on ${identity}…`}
+        </Alert>
+      ))}
       {copied && (
         <Alert severity={copied.ok ? 'info' : 'warning'} sx={{ mb: 1 }} role="status" data-copied>
           {copied.ok
