@@ -6,8 +6,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 
+import { displayPath } from '../src/core/paths.ts';
 import { DEFAULT_RUNNER_CLAUDE_ARGS } from '../src/core/roles.ts';
 import {
   CLAUDE_SHIM_ENV,

@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 import { OwnershipError } from '../src/core/errors.ts';
+import { displayPath } from '../src/core/paths.ts';
 import { addArtifact, recordVerdict } from '../src/ops/gates.ts';
 import { checkReadonly, type Plan, resumeFactoryJob } from '../src/ops/factory.ts';
 import {

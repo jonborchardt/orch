@@ -7,8 +7,8 @@ import { join } from 'node:path';
 
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 
+import { displayPath } from '../src/core/paths.ts';
 import type { BackfillReport } from '../src/ops/token-usage.ts';
 import { tokenUsage } from '../src/server/api.ts';
 import { createJob } from '../src/storage/jobs.ts';

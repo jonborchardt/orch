@@ -8,9 +8,9 @@ import { existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 
 import { OwnershipError, ValidationError } from '../src/core/errors.ts';
+import { displayPath } from '../src/core/paths.ts';
 import { resumeFactoryJob } from '../src/ops/factory.ts';
 import { findJobs, jobCheckout, sameLocalRepo } from '../src/ops/repo.ts';
 import { showVerification } from '../src/ops/verify.ts';

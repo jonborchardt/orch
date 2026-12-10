@@ -5,8 +5,8 @@
  * dispatch keeps its real one. Uses tests/run-fixture.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 
+import { displayPath } from '../src/core/paths.ts';
 import { ticketKey } from '../src/core/tickets.ts';
 import { QUEUE_WAITS, type RunOptions, startSession } from '../src/ops/run.ts';
 import {

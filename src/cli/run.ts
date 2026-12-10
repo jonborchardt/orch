@@ -92,7 +92,7 @@ export interface RunCliOptions {
 
 function controllerLines(s: ControllerStatus): string[] {
   const lines = [
-    `controller  ${s.state}${s.pid === null ? '' : ` (PID ${String(s.pid)})`}, ${displayPath(s.scope)}`,
+    `controller  ${s.state}${s.pid === null ? '' : ` (PID ${String(s.pid)})`}, ${s.scope}`,
   ];
   if (s.mode !== null) {
     lines.push(
@@ -135,7 +135,7 @@ export function formatStatus(s: RunnerStatus): string {
   if (s.last !== null) {
     lines.push(
       `last ended  ${s.last.at}: ${s.last.reason} ` +
-        `(${String(s.last.completed)} of ${String(s.last.attempted)} completed, ${displayPath(s.last.scope)})`,
+        `(${String(s.last.completed)} of ${String(s.last.attempted)} completed, ${s.last.scope})`,
     );
   }
   if (s.build?.stale) lines.push(`build       ${s.build.message}`);

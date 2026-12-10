@@ -7,9 +7,9 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 
 import { UsageError, ValidationError } from '../src/core/errors.ts';
+import { displayPath } from '../src/core/paths.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import { resumeSession, runnerStatus, stopSession } from '../src/ops/run.ts';
 import {

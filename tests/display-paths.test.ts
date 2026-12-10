@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { displayPath, findProjectRoot } from '../src/core/paths.ts';
+import { git } from '../src/git/run.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import { acquireRunnerLock, type RunnerSession, writeSession } from '../src/ops/runner-state.ts';
 import { addTicket } from '../src/ops/tickets.ts';
@@ -151,6 +152,20 @@ describe('a path printed by orch, given back to it', () => {
       expect(list(displayPath(repo, 'win32'))).toEqual(native);
     } finally {
       store.cleanup();
+    }
+  });
+});
+
+describe('a Git failure', () => {
+  it('names the directory it ran in with forward slashes', () => {
+    const dir = makeRepo();
+    expect(() => git(dir, 'rev-parse', 'no-such-ref')).toThrow(
+      `git rev-parse failed in ${displayPath(dir)}:`,
+    );
+    try {
+      git(dir, 'rev-parse', 'no-such-ref');
+    } catch (e) {
+      expect((e as Error).message).not.toContain(BACKSLASH);
     }
   });
 });

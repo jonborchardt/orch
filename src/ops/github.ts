@@ -91,7 +91,7 @@ export function resolveRepo(job: Pick<Job, 'repo' | 'repoPath'>, cwd = job.repoP
   const gh = viewRepo(cwd);
   if (gh.identity !== job.repo) {
     throw new ValidationError(
-      `GitHub reports ${gh.identity} for ${cwd}; job belongs to ${job.repo}.`,
+      `GitHub reports ${gh.identity} for ${displayPath(cwd)}; job belongs to ${job.repo}.`,
     );
   }
   return gh;
@@ -577,7 +577,7 @@ function collectDiagnostics(
         const file = `${c.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'check'}.log`;
         mkdirSync(abs, { recursive: true });
         writeFileSync(join(abs, file), cap(scrub(text)).text);
-        log = `${dir.split('\\').join('/')}/${file}`;
+        log = `${displayPath(dir)}/${file}`;
       }
     }
     return { name: c.name, conclusion: c.conclusion, url: c.url, log };

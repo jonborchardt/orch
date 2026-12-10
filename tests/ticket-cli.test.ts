@@ -4,8 +4,8 @@ import { join } from 'node:path';
 
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 
+import { displayPath } from '../src/core/paths.ts';
 import type { CauseList, TicketDetail, TicketList, TicketView } from '../src/ops/tickets.ts';
 import { openStore } from '../src/storage/client.ts';
 import { appendEvent } from '../src/storage/events.ts';

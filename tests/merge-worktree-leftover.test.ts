@@ -9,8 +9,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 import { ToolError } from '../src/core/errors.ts';
+import { displayPath } from '../src/core/paths.ts';
 import { git } from '../src/git/run.ts';
 import { mergeJob } from '../src/ops/merge.ts';
 import { listEvents } from '../src/storage/events.ts';

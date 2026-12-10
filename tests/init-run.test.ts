@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { displayPath } from '../src/core/paths.ts';
 
+import { displayPath } from '../src/core/paths.ts';
 import { mergeAssurance, mergedTreeVerdict } from '../src/core/workflow.ts';
 import type { GradedReadiness } from '../src/ops/init.ts';
 import {

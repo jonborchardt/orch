@@ -419,7 +419,7 @@ export function integrateBase(store: Store, id: string, auth: Auth): IntegrateRe
   const open = listIntegrations(store.db, id).find((i) => i.status === 'started');
   if (open) reconcile(store, id, auth, wt, open);
   const tree = worktreeOf(job);
-  if (!tree) throw new ValidationError(`${wt} is not a valid worktree.`);
+  if (!tree) throw new ValidationError(`${displayPath(wt)} is not a valid worktree.`);
   requireClean(tree, 'commit them before integrating.');
   const fetched = remoteExists(root);
   if (fetched) git(wt, 'fetch', 'origin', job.baseBranch);
