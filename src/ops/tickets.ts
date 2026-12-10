@@ -253,6 +253,13 @@ const timedOutUntil = new Map<string, number>();
 const missingCheckout = (p: string): string =>
   `its repository checkout ${p} is not available here (restore it, or orch ticket edit <id> --repo <path>)`;
 
+/** Why a ticket's recorded checkout cannot be used here; `checkout` when it clears by itself. */
+export interface RepoProblem {
+  detail: string;
+  /** The checkout path, for a lookup that timed out or was not checked: no person is needed. */
+  checkout?: string;
+}
+
 /**
  * Why a ticket's recorded checkout cannot be used here, memoized per distinct `repoPath` for one
  * call. The call's Git lookups share `REPO_CHECK_BUDGET_MS`, so one hung checkout cannot stall a
@@ -262,20 +269,25 @@ const missingCheckout = (p: string): string =>
 export function repoProblemOf(
   lookup: typeof commonGitDirWithin = commonGitDirWithin,
   now: () => number = Date.now,
-): (t: Pick<Ticket, 'repoPath'>) => string | null {
-  const seen = new Map<string, string | null>();
+): (t: Pick<Ticket, 'repoPath'>) => RepoProblem | null {
+  const seen = new Map<string, RepoProblem | null>();
   const start = now();
-  const timedOut = (p: string): string =>
-    `its repository checkout ${p} did not answer Git in time (checked again ${String(REPO_TIMEOUT_TTL_MS / 1000)} s after the timeout)`;
-  const check = (p: string): string | null => {
+  const timedOut = (p: string): RepoProblem => ({
+    detail: `its repository checkout ${p} did not answer Git in time (checked again ${String(REPO_TIMEOUT_TTL_MS / 1000)} s after the timeout)`,
+    checkout: p,
+  });
+  const check = (p: string): RepoProblem | null => {
     const until = timedOutUntil.get(p);
     if (until !== undefined && now() < until) return timedOut(p);
     timedOutUntil.delete(p);
-    const missing = missingCheckout(p);
+    const missing = { detail: missingCheckout(p) };
     if (!existsSync(p)) return missing;
     const remaining = REPO_CHECK_BUDGET_MS - (now() - start);
     if (remaining <= 0) {
-      return `its repository checkout ${p} was not checked: this read ran out of time on other checkouts`;
+      return {
+        detail: `its repository checkout ${p} was not checked: this read ran out of time on other checkouts`,
+        checkout: p,
+      };
     }
     const key = lookup(p, remaining);
     if (typeof key === 'object') {
@@ -290,17 +302,25 @@ export function repoProblemOf(
   };
 }
 
-/** Every ticket as a view, by id. */
-function views(store: Store): TicketView[] {
-  const all = allTickets(store.db);
+/**
+ * Every ticket as a view, by id. Only the open tickets `checked` selects get the repository check
+ * (decision 2026-12-09-scoped-ticket-reads-check-their-own-checkouts): the others are still there
+ * for `orderTickets`, but their `ready` is meaningless and a caller never returns them.
+ */
+function views(
+  store: Store,
+  checked: (t: LinkedTicket) => boolean,
+  all: LinkedTicket[] = allTickets(store.db),
+): TicketView[] {
   const byId = new Map(all.map((t) => [t.id, t]));
   const active = activeJobsByTicket(store.db);
-  const repoProblem = repoProblemOf();
+  const repoCheck = repoProblemOf();
   return all.map((t) => {
     const activeJob = active.get(t.id) ?? null;
     const asked = t.status === 'open' && t.type === 'question' ? ticketBrief(store.db, t) : null;
     const question = t.status === 'open' && t.type === 'question' ? questionState(t, asked) : null;
     const key = ticketKey(t.id);
+    const repoProblem = t.status === 'open' && checked(t) ? repoCheck(t) : null;
     const blockedBy =
       t.status === 'open'
         ? blockReasons(t, {
@@ -310,7 +330,8 @@ function views(store: Store): TicketView[] {
               return dep ? [{ id: d, status: dep.status, duplicateOf: dep.duplicateOf }] : [];
             }),
             activeJob,
-            repoProblem: repoProblem(t),
+            repoProblem: repoProblem?.detail ?? null,
+            repoCheckout: repoProblem?.checkout,
           })
         : [];
     const deps = t.dependsOn.flatMap((d) => {
@@ -358,7 +379,7 @@ function views(store: Store): TicketView[] {
 }
 
 function viewOf(store: Store, id: number): TicketView {
-  const found = views(store).find((t) => t.id === id);
+  const found = views(store, (t) => t.id === id).find((t) => t.id === id);
   if (!found) throw new NotFoundError(`No ticket ${ticketKey(id)}`);
   return found;
 }
@@ -419,21 +440,22 @@ export function listTickets(store: Store, raw: Raw = {}): TicketList {
   const limit = count(raw, 'limit', 1);
   const offset = count(raw, 'offset', 0) ?? 0;
 
-  const all = views(store);
+  const tickets = allTickets(store.db);
+  const inRepo = repo === undefined ? undefined : repoFilter(tickets, repo);
+  const matches = (t: LinkedTicket): boolean =>
+    (status === undefined || t.status === status) &&
+    (priority === undefined || t.priority === priority) &&
+    (type === undefined || t.type === type) &&
+    (area === undefined || t.area === area) &&
+    // A ticket older than the column has no origin and matches no value.
+    (origin === undefined || t.origin === origin) &&
+    (inRepo === undefined || inRepo(t));
+  // Only the tickets this read returns spend its Git budget.
+  const all = views(store, matches, tickets);
   let rows = view === 'all' ? all : orderTickets(all);
   if (view === 'ready') rows = rows.filter((t) => t.ready);
   if (view === 'blocked') rows = rows.filter((t) => !t.ready);
-  const inRepo = repo === undefined ? undefined : repoFilter(all, repo);
-  rows = rows.filter(
-    (t) =>
-      (status === undefined || t.status === status) &&
-      (priority === undefined || t.priority === priority) &&
-      (type === undefined || t.type === type) &&
-      (area === undefined || t.area === area) &&
-      // A ticket older than the column has no origin and matches no value.
-      (origin === undefined || t.origin === origin) &&
-      (inRepo === undefined || inRepo(t)),
-  );
+  rows = rows.filter(matches);
   return {
     total: rows.length,
     tickets: rows.slice(offset, limit === undefined ? undefined : offset + limit).map((t) => {

@@ -215,7 +215,8 @@ What the code guarantees (`drive` and `runLoop` in `src/ops/run.ts`):
   status is 1); `orch stop next` ends the run before the next ticket, and so does an empty ready
   queue;
 - before an empty queue ends the session, it waits for passed-over tickets that clear without a
-  person (CI still running, or a job another session holds), reading CI once per tick, at most 60
+  person (CI still running, or a job another session holds) and for a ticket in scope whose
+  checkout did not answer Git in time, reading CI once per tick, at most 60
   minutes in a row; tickets that wait for a person never hold it (`docs/operations.md`);
 - `orch do <ticket>` runs that one ticket and exits, whatever its outcome;
 - it is not a daemon: nothing keeps running after the command exits.
