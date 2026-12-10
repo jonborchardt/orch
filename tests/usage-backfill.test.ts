@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { displayPath } from '../src/core/paths.ts';
 import type { BackfillReport } from '../src/ops/token-usage.ts';
 import { tokenUsage } from '../src/server/api.ts';
 import { createJob } from '../src/storage/jobs.ts';
@@ -88,9 +89,9 @@ describe('orch usage backfill', () => {
 
     const first = JSON.parse(backfill(true)) as BackfillReport;
     expect(first.recorded).toEqual([{ jobId: a.id, refs: [U] }]);
-    expect(first.unmatchedJobs).toEqual([{ jobId: b.id, worktreePath: b.path }]);
+    expect(first.unmatchedJobs).toEqual([{ jobId: b.id, worktreePath: displayPath(b.path) }]);
     expect(first.unfinished).toEqual([{ jobId: c.id, ref: U2, status: 'pending' }]);
-    expect(first.orphans).toEqual([{ ref: U3, cwd: orphan }]);
+    expect(first.orphans).toEqual([{ ref: U3, cwd: displayPath(orphan) }]);
     expect(first.skipped).toEqual([]);
     expect(recordedRefs(store.db)).toEqual(new Set([U]));
     // Ticket 0083: a session newly recorded by backfill carries its per-agent split.
@@ -104,9 +105,9 @@ describe('orch usage backfill', () => {
 
     const text = backfill(false);
     expect(text).toContain('Recorded 0 session(s) on 0 job(s).');
-    expect(text).toContain(`${b.id}: ${b.path}`);
+    expect(text).toContain(`${b.id}: ${displayPath(b.path)}`);
     expect(text).toContain(`${c.id}: ${U2} (pending)`);
-    expect(text).toContain(`${U3}: ${orphan}`);
+    expect(text).toContain(`${U3}: ${displayPath(orphan)}`);
     expect(recordedRefs(store.db)).toEqual(new Set([U]));
 
     complete(c.id);

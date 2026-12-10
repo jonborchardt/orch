@@ -4,7 +4,7 @@ import { constants, fstatSync } from 'node:fs';
 import { isatty } from 'node:tty';
 
 import { UsageError } from '../core/errors.ts';
-import { DEFAULT_PORT, webDistDir } from '../core/paths.ts';
+import { DEFAULT_PORT, displayPath, webDistDir } from '../core/paths.ts';
 import { openStoreWithBackup } from '../ops/backup.ts';
 import { startServer } from '../server/http.ts';
 
@@ -62,8 +62,8 @@ export async function runUi(o: UiOptions): Promise<number> {
   const store = openStoreWithBackup();
   const running = await startServer({ store, port });
   console.log(`orch dashboard: ${running.url}`);
-  console.log(`database: ${store.file}`);
-  console.log(`assets: ${webDistDir()}`);
+  console.log(`database: ${displayPath(store.file)}`);
+  console.log(`assets: ${displayPath(webDistDir())}`);
   console.log('Press Ctrl+C to stop.');
   if (o.open) openBrowser(running.url);
   await new Promise<void>((done) => {

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { jobWorktreeDir } from '../src/core/paths.ts';
+import { displayPath, jobWorktreeDir } from '../src/core/paths.ts';
 import { git } from '../src/git/run.ts';
 import { mergeJob } from '../src/ops/merge.ts';
 import { listEvents } from '../src/storage/events.ts';
@@ -43,7 +43,7 @@ describe('worktree after a verified merge', () => {
     const { c } = completed();
     const branch = job(c).branch ?? '';
     const r = mergedOnce(c);
-    expect(r.reason.endsWith(` Removed the worktree ${c.wt}.`)).toBe(true);
+    expect(r.reason.endsWith(` Removed the worktree ${displayPath(c.wt)}.`)).toBe(true);
     expect(existsSync(c.wt)).toBe(false);
     expect(job(c)).toMatchObject({ worktreePath: null, branch });
     expect(git(clone, 'rev-parse', '--verify', `refs/heads/${branch}`)).toMatch(/^[0-9a-f]{40}/);
@@ -77,7 +77,7 @@ describe('worktree after a verified merge', () => {
     writeFileSync(join(deep, 'index.js'), '// deep\n');
     const r = mergedOnce(c);
     expect(kept(c)).toEqual([]);
-    expect(r.reason.endsWith(` Removed the worktree ${c.wt}.`)).toBe(true);
+    expect(r.reason.endsWith(` Removed the worktree ${displayPath(c.wt)}.`)).toBe(true);
     expect(existsSync(c.wt)).toBe(false);
     expect(git(clone, 'rev-parse', '--verify', `refs/heads/${branch}`)).toMatch(/^[0-9a-f]{40}/);
     const t = types(c);
@@ -92,7 +92,7 @@ describe('worktree after a verified merge', () => {
     writeFileSync(join(c.wt, 'node_modules', 'left.js'), '// left behind\n');
     const r = mergedOnce(c);
     expect(kept(c)).toEqual([]);
-    expect(r.reason.endsWith(` Removed the worktree ${c.wt}.`)).toBe(true);
+    expect(r.reason.endsWith(` Removed the worktree ${displayPath(c.wt)}.`)).toBe(true);
     expect(existsSync(c.wt)).toBe(false);
     expect(job(c).worktreePath).toBeNull();
     expect(types(c)).toContain('worktree.removed');
@@ -110,7 +110,7 @@ describe('worktree after a verified merge', () => {
     expect(kept(c)).toEqual([
       { path: c.wt, reason: expect.stringMatching(/not a worktree/) as string },
     ]);
-    expect(r.reason).toContain(`Kept the worktree ${c.wt}: `);
+    expect(r.reason).toContain(`Kept the worktree ${displayPath(c.wt)}: `);
     expect(existsSync(file)).toBe(true);
     expect(existsSync(join(c.wt, '.git'))).toBe(true);
     expect(job(c).worktreePath).toBe(c.wt);

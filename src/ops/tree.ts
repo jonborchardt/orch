@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 
 import { ValidationError } from '../core/errors.ts';
+import { displayPath } from '../core/paths.ts';
 import { inspectWorktree, type WorktreeInfo } from '../git/worktree.ts';
 import type { Job } from '../storage/schema.ts';
 
@@ -13,10 +14,14 @@ export function worktreeOf(job: Job): Tree | null {
   const root = existsSync(job.repoPath) ? job.repoPath : job.worktreePath;
   const info = inspectWorktree(root, job.worktreePath, job.baseBranch);
   if (!info.exists) {
-    throw new ValidationError(`Worktree ${job.worktreePath} is missing; run orch worktree create.`);
+    throw new ValidationError(
+      `Worktree ${displayPath(job.worktreePath)} is missing; run orch worktree create.`,
+    );
   }
   if (!info.isWorktree || !info.head) {
-    throw new ValidationError(`${job.worktreePath} is not a usable worktree of ${job.repo}.`);
+    throw new ValidationError(
+      `${displayPath(job.worktreePath)} is not a usable worktree of ${job.repo}.`,
+    );
   }
   if (job.branch && info.branch !== job.branch) {
     throw new ValidationError(

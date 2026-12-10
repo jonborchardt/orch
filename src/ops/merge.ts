@@ -15,6 +15,7 @@ import { dirname } from 'node:path';
 
 import { unaccepted } from '../core/acceptance.ts';
 import { MergeConflictError, ToolError, ValidationError, WorkflowError } from '../core/errors.ts';
+import { displayPath } from '../core/paths.ts';
 import {
   baseMoveKind,
   type BaseMoveKind,
@@ -182,7 +183,7 @@ function identityAt(path: string): string {
   const { repo } = jobRepository(path);
   if (repo.remote === undefined) {
     throw new ValidationError(
-      `${repo.root} has no origin remote, so it has no pull requests to merge.`,
+      `${displayPath(repo.root)} has no origin remote, so it has no pull requests to merge.`,
     );
   }
   return repo.identity;
@@ -486,11 +487,11 @@ function cleanUp(store: Store, job: Job, token: string): string {
   if (!path) return '';
   try {
     dropWorktree(store, job.id, { token });
-    return ` Removed the worktree ${path}.`;
+    return ` Removed the worktree ${displayPath(path)}.`;
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     recordEvent(store, job.id, { token }, 'worktree.kept', { path, reason: why });
-    return ` Kept the worktree ${path}: ${why.replace(/\.$/, '')}.`;
+    return ` Kept the worktree ${displayPath(path)}: ${why.replace(/\.$/, '')}.`;
   }
 }
 

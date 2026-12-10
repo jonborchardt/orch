@@ -7,6 +7,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { acceptanceFile, isAcceptancePath, MAX_ACCEPTANCE_BYTES } from '../core/acceptance.ts';
 import { checkArtifact } from '../core/artifact-rules.ts';
 import { ValidationError } from '../core/errors.ts';
+import { displayPath } from '../core/paths.ts';
 import type { Db } from './client.ts';
 import { artifacts, type Artifact } from './schema.ts';
 
@@ -26,12 +27,14 @@ export interface CheckedArtifact {
  */
 export function validateArtifact(artifactDir: string, relPath: string): CheckedArtifact {
   if (path.isAbsolute(relPath) || /^[a-zA-Z]:/.test(relPath)) {
-    throw new ValidationError(`Artifact path must be relative to ${artifactDir}: ${relPath}`);
+    throw new ValidationError(
+      `Artifact path must be relative to ${displayPath(artifactDir)}: ${relPath}`,
+    );
   }
   const abs = path.resolve(artifactDir, relPath);
   const rel = path.relative(artifactDir, abs);
   if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new ValidationError(`Artifact must be inside ${artifactDir}: ${relPath}`);
+    throw new ValidationError(`Artifact must be inside ${displayPath(artifactDir)}: ${relPath}`);
   }
   const normalized = rel.split(path.sep).join('/');
   const acceptance = isAcceptancePath(normalized);
@@ -55,7 +58,9 @@ export function validateArtifact(artifactDir: string, relPath: string): CheckedA
   const realDir = realpathSync.native(artifactDir);
   const realRel = path.relative(realDir, realpathSync.native(abs));
   if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
-    throw new ValidationError(`Artifact must be inside ${artifactDir} (not a link out): ${rel}`);
+    throw new ValidationError(
+      `Artifact must be inside ${displayPath(artifactDir)} (not a link out): ${rel}`,
+    );
   }
   if (acceptance) {
     if (st.size > MAX_ACCEPTANCE_BYTES) {

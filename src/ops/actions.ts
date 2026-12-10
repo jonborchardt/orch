@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkArtifact } from '../core/artifact-rules.ts';
 import { ValidationError } from '../core/errors.ts';
-import { DEFAULT_PORT, jobArtifactDir } from '../core/paths.ts';
+import { displayPath, DEFAULT_PORT, jobArtifactDir } from '../core/paths.ts';
 import {
   type ActionSource,
   type BoxNote,
@@ -612,7 +612,7 @@ export function removeMergedWorktree(
   );
   return {
     job: withoutToken(getJob(store.db, id)),
-    message: `Removed the worktree ${path}. The branch ${before.branch ?? ''} is kept.`,
+    message: `Removed the worktree ${displayPath(path)}. The branch ${before.branch ?? ''} is kept.`,
   };
 }
 
@@ -1159,8 +1159,8 @@ export function setRepositoryMerge(
     repo: r.repo,
     enabled: r.enabled,
     message: enabled
-      ? `Auto-merge enabled for ${r.repo} in ${r.file}.`
-      : `Auto-merge disabled for ${r.repo} in ${r.file}.`,
+      ? `Auto-merge enabled for ${r.repo} in ${displayPath(r.file)}.`
+      : `Auto-merge disabled for ${r.repo} in ${displayPath(r.file)}.`,
   };
 }
 

@@ -11,7 +11,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { OwnershipError, UsageError, ValidationError } from '../src/core/errors.ts';
-import { canonicalPath } from '../src/core/paths.ts';
+import { displayPath, canonicalPath } from '../src/core/paths.ts';
 import { SESSION_EVENT, sessionLinks, validateSessionRef } from '../src/core/session.ts';
 import { dispatchJob, listFactory, normalizeIssue } from '../src/ops/dispatch.ts';
 import { planJob, resumeFactoryJob, startJob } from '../src/ops/factory.ts';
@@ -561,7 +561,7 @@ describe('CLI', () => {
     expect(resumed.code, resumed.err).toBe(0);
     const res = json<{ adopted: string; job: { worktreePath: string; branch: string } }>(resumed);
     expect(res.adopted).toBe('adopted');
-    expect(res.job.worktreePath).toBe(wt);
+    expect(res.job.worktreePath).toBe(displayPath(wt));
     expect(res.job.branch).toBe('agents/cli');
     const listed = json<
       { id: string; session: { ref: string } | null; owner: { live: boolean } }[]

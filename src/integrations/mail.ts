@@ -11,7 +11,7 @@ import { connect, type TLSSocket } from 'node:tls';
 import { parseEnv } from 'node:util';
 
 import { MailError, ValidationError } from '../core/errors.ts';
-import { runtimePaths } from '../core/paths.ts';
+import { displayPath, runtimePaths } from '../core/paths.ts';
 import { scrub } from '../core/scrub.ts';
 
 export interface MailConfig {
@@ -68,7 +68,7 @@ export function mailConfig(
     file = parseEnv(readFileSync(path, 'utf8'));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw new ValidationError(`Cannot read ${path}: ${(err as Error).message}`);
+      throw new ValidationError(`Cannot read ${displayPath(path)}: ${(err as Error).message}`);
     }
   }
   const values: Env = {};
@@ -83,7 +83,7 @@ export function mailConfig(
   if (missing.length === REQUIRED.length) return null;
   if (missing.length) {
     throw new ValidationError(
-      `Mail is partly configured; missing ${missing.join(', ')} (set them in ${path} or the environment).`,
+      `Mail is partly configured; missing ${missing.join(', ')} (set them in ${displayPath(path)} or the environment).`,
     );
   }
   const port = Number(values['MAIL_SMTP_PORT'] ?? 465);

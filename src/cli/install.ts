@@ -1,4 +1,4 @@
-import { claudeHome, installRoot } from '../core/paths.ts';
+import { claudeHome, displayPath, installRoot } from '../core/paths.ts';
 import {
   type AgentMethod,
   applyInstall,
@@ -24,12 +24,14 @@ export interface InstallReport {
 }
 
 export function formatInstall(r: InstallReport): string {
-  const lines = [`${r.dryRun ? 'Would link' : 'Linking'} ${r.source} -> ${r.claudeDir}`];
+  const lines = [
+    `${r.dryRun ? 'Would link' : 'Linking'} ${displayPath(r.source)} -> ${displayPath(r.claudeDir)}`,
+  ];
   if (r.entries.length === 0) lines.push('(no skills/ or agents/ found in source)');
   for (const e of r.entries) {
     const how = e.method ? ` [${e.method}]` : '';
     lines.push(
-      `${e.state.toUpperCase().padEnd(8)} ${e.kind} ${e.name}${how} -> ${e.target}${e.detail ? `: ${e.detail}` : ''}`,
+      `${e.state.toUpperCase().padEnd(8)} ${e.kind} ${e.name}${how} -> ${displayPath(e.target)}${e.detail ? `: ${e.detail}` : ''}`,
     );
   }
   return lines.join('\n');

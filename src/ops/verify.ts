@@ -34,7 +34,13 @@ import {
   type FailureFact,
   HISTORY_DAYS,
 } from '../core/flake-history.ts';
-import { canonicalPath, jobArtifactDir, verifyLockPath, verifyQueueDir } from '../core/paths.ts';
+import {
+  displayPath,
+  canonicalPath,
+  jobArtifactDir,
+  verifyLockPath,
+  verifyQueueDir,
+} from '../core/paths.ts';
 import { scrub } from '../core/scrub.ts';
 import {
   buildReport,
@@ -624,7 +630,7 @@ function runPolicy(
     policy: status.policy,
     checks,
     hint: first
-      ? `Required check ${first.checkId} ${first.status} (exit ${String(first.exitCode)}); see ${first.outputPath ?? ''}. ${next}`
+      ? `Required check ${first.checkId} ${first.status} (exit ${String(first.exitCode)}); see ${displayPath(first.outputPath ?? '')}. ${next}`
       : refused
         ? `The checks passed, but ${refused.reason}` +
           (refused.logs.length ? `; see ${refused.logs.join(', ')}` : '') +
@@ -718,7 +724,7 @@ function runRegression(
   const dirty = dirtyFiles(wt.path);
   if (dirty.length > 0 || git(wt.path, 'rev-parse', 'HEAD') !== wt.head) {
     throw new ValidationError(
-      `The regression run did not leave ${wt.path} clean at ${wt.head.slice(0, 7)} ` +
+      `The regression run did not leave ${displayPath(wt.path)} clean at ${wt.head.slice(0, 7)} ` +
         `(${dirty.slice(0, 5).join(', ')}); restore it with git checkout HEAD -- . and remove ` +
         'the files the job deleted, then run orch verify again.',
     );

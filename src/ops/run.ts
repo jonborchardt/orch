@@ -33,7 +33,7 @@ import { nextChild, type SlotEntry } from '../core/child-slot.ts';
 import { apiUnreachable, claudeLimit, claudeSignedOut, limitUntil } from '../core/claude-limit.ts';
 import { runForeground } from '../core/exec.ts';
 import { HANDOFF_EVENT } from '../core/intervention.ts';
-import { installRoot, jobArtifactDir } from '../core/paths.ts';
+import { displayPath, installRoot, jobArtifactDir } from '../core/paths.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import {
   acceptedUnmerged,
@@ -745,7 +745,7 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
     }
     throw err;
   }
-  run.log(`  claude: started (pid ${String(child.pid)}) in ${cwd}`);
+  run.log(`  claude: started (pid ${String(child.pid)}) in ${displayPath(cwd)}`);
   // Only the process ending ends the wait: a quiet session is a working one. A lost lock ends
   // the child the way a stop request does, and the error goes up once it has exited.
   while (exit === undefined) {
@@ -2720,7 +2720,7 @@ function namedSlot(open: RunnerSlot[], repo: string): RunnerSlot {
   );
   if (found !== undefined) return found;
   throw new ValidationError(
-    `No factory session is running or interrupted for ${scope.name}` +
+    `No factory session is running or interrupted for ${displayPath(scope.name)}` +
       (open.length === 0 ? '.' : `; there is one for: ${open.map(slotName).join(', ')}.`),
   );
 }

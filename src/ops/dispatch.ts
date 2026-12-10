@@ -10,7 +10,7 @@ import { ValidationError } from '../core/errors.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import type { SessionRef } from '../core/session.ts';
 import { type JobMode, now, type Stage, type Status, TERMINAL_STATUSES } from '../core/workflow.ts';
-import { findProjectRoot } from '../core/paths.ts';
+import { displayPath, findProjectRoot } from '../core/paths.ts';
 import { baseRef } from '../git/repo.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
@@ -79,7 +79,7 @@ export function dispatchJob(store: Store, input: DispatchInput): DispatchResult 
   const { repo, base } = resolved;
   if (!baseRef(repo.root, base)) {
     throw new ValidationError(
-      `Base branch ${base} not found in ${repo.root} (local or origin). Nothing was created.`,
+      `Base branch ${base} not found in ${displayPath(repo.root)} (local or origin). Nothing was created.`,
     );
   }
   const issue = input.issue === undefined ? undefined : normalizeIssue(input.issue);

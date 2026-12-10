@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 import { ValidationError } from '../core/errors.ts';
-import { canonicalPath, findProjectRoot } from '../core/paths.ts';
+import { displayPath, canonicalPath, findProjectRoot } from '../core/paths.ts';
 import type { Stage, Status } from '../core/workflow.ts';
 import {
   checkoutIdentity,
@@ -132,14 +132,14 @@ export function jobCheckout(
  * checkout must share it. Without a worktree, only an operator can vouch (`orch job repo`).
  */
 function requireContinuity(job: Job, info: RepoInfo, explicit: boolean): void {
-  const found = `Repository at ${info.root} is ${info.identity}; job ${job.id} belongs to ${job.repo}`;
+  const found = `Repository at ${displayPath(info.root)} is ${info.identity}; job ${job.id} belongs to ${job.repo}`;
   if (job.worktreePath !== null && existsSync(job.worktreePath)) {
     const key = localRepoKey(job.worktreePath);
     if (key !== undefined && key === localRepoKey(info.root)) return;
     throw new ValidationError(
-      `${found}, and its worktree ${job.worktreePath} ${
+      `${found}, and its worktree ${displayPath(job.worktreePath)} ${
         key === undefined ? 'no longer resolves to any repository' : 'belongs to another repository'
-      }. The recorded checkout ${job.repoPath} was replaced, not re-pointed; restore it.`,
+      }. The recorded checkout ${displayPath(job.repoPath)} was replaced, not re-pointed; restore it.`,
     );
   }
   if (explicit) return;
@@ -156,8 +156,8 @@ function mismatch(job: Job, info: RepoInfo): string {
       ? `${job.repo} is a directory name (no remote when the job was created), so only that checkout or one of its worktrees can prove it is the same repository`
       : `another clone is accepted only when its origin is ${job.repo}`;
   return (
-    `Repository at ${info.root} is ${info.identity}; job ${job.id} belongs to ${job.repo}, ` +
-    `recorded at ${job.repoPath} (${recorded}). A job follows its own checkout and linked ` +
+    `Repository at ${displayPath(info.root)} is ${info.identity}; job ${job.id} belongs to ${job.repo}, ` +
+    `recorded at ${displayPath(job.repoPath)} (${recorded}). A job follows its own checkout and linked ` +
     `worktrees through remote changes; ${why}. Restore the recorded checkout, or pass --repo ` +
     `<path> inside it.`
   );
@@ -193,7 +193,7 @@ const scopeOf = (name: string, commonDir: string | null): RunnerScope => ({
 export function runnerScope(path: string): RunnerScope {
   const commonDir = localRepoKey(path);
   if (commonDir === undefined) {
-    throw new ValidationError(`${path} is not inside a Git repository.`);
+    throw new ValidationError(`${displayPath(path)} is not inside a Git repository.`);
   }
   return scopeOf(describeRepo(path).remote ?? commonDir, commonDir);
 }
@@ -211,7 +211,7 @@ export function ticketRunnerScope(ticket: {
   if (localRepoKey(ticket.repoPath) !== undefined) return runnerScope(ticket.repoPath);
   if (ticket.repo.includes('/')) return scopeOf(ticket.repo, null);
   throw new ValidationError(
-    `Ticket ${ticket.key} belongs to ${ticket.repo}, whose checkout ${ticket.repoPath} is ` +
+    `Ticket ${ticket.key} belongs to ${ticket.repo}, whose checkout ${displayPath(ticket.repoPath)} is ` +
       'missing or no longer a repository, and it has no remote identity to find another clone ' +
       'by. Restore the checkout, then run orch do again.',
   );
@@ -334,7 +334,7 @@ export function requireIdentityAt(path: string, identity: string): void {
   const now = jobRepository(path).repo.identity;
   if (now !== identity) {
     throw new ValidationError(
-      `The checkout ${path} is now ${now}, not ${identity}; nothing was changed.`,
+      `The checkout ${displayPath(path)} is now ${now}, not ${identity}; nothing was changed.`,
     );
   }
 }

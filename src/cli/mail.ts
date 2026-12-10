@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 
 import { UsageError, ValidationError } from '../core/errors.ts';
+import { displayPath } from '../core/paths.ts';
 import { MAIL_ENV_FILE, mailConfig, type MailReceipt, sendReport } from '../integrations/mail.ts';
 import { need } from './args.ts';
 
@@ -46,7 +47,9 @@ export async function runMail(rest: string[], o: MailOptions): Promise<MailRecei
     try {
       text = readFileSync(file, 'utf8');
     } catch (err) {
-      throw new ValidationError(`Cannot read --text-file ${file}: ${(err as Error).message}`);
+      throw new ValidationError(
+        `Cannot read --text-file ${displayPath(file)}: ${(err as Error).message}`,
+      );
     }
   }
   const cfg = mailConfig();

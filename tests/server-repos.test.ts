@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { runnerPaths } from '../src/core/paths.ts';
+import { displayPath, runnerPaths } from '../src/core/paths.ts';
 import { ROLES } from '../src/core/roles.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import {
@@ -153,7 +153,7 @@ describe('Repos overview and runs filter', () => {
     expect(ghost).toMatchObject({ checkout: null, autoMerge: true, readiness: null });
     expect(ghost?.checkoutReason).toMatch(/no ticket or job/);
     expect(o.models.map((m) => m.role)).toEqual(ROLES.map((r) => r.name));
-    expect(o.configFile).toBe(configFile());
+    expect(o.configFile).toBe(displayPath(configFile()));
     // The existing route keeps its shape.
     expect(await get<string[]>('/api/repos')).toEqual([ALPHA]);
   });

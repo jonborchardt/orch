@@ -7,7 +7,7 @@
  * not stopped by it.
  */
 import { OwnershipError, ValidationError } from '../core/errors.ts';
-import type { RuntimePaths } from '../core/paths.ts';
+import { displayPath, type RuntimePaths } from '../core/paths.ts';
 import { now } from '../core/workflow.ts';
 import { type CheckoutIdentity, checkoutIdentity } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
@@ -67,7 +67,7 @@ export function claimCheckoutAt(
   opts: ClaimCheckoutOptions = {},
 ): ClaimResult {
   const checkout = checkoutIdentity(path);
-  if (!checkout) throw new ValidationError(`${path} is not inside a Git repository.`);
+  if (!checkout) throw new ValidationError(`${displayPath(path)} is not inside a Git repository.`);
   const r = claimCheckout(paths, checkout, session, opts);
   return { checkout, ...r };
 }
@@ -78,7 +78,7 @@ export function releaseCheckoutAt(
   session: string,
 ): { released: boolean; checkout: CheckoutIdentity } {
   const checkout = checkoutIdentity(path);
-  if (!checkout) throw new ValidationError(`${path} is not inside a Git repository.`);
+  if (!checkout) throw new ValidationError(`${displayPath(path)} is not inside a Git repository.`);
   return { released: releaseCheckout(paths, checkout.key, session), checkout };
 }
 
@@ -122,7 +122,7 @@ export function parseHookInput(text: string): HookInput {
 }
 
 function describe(owner: LiveClaim): string {
-  return `session ${owner.session} (${owner.kind} checkout ${owner.root}, live until ${owner.expiresAt})`;
+  return `session ${owner.session} (${owner.kind} checkout ${displayPath(owner.root)}, live until ${owner.expiresAt})`;
 }
 
 /**
@@ -149,7 +149,7 @@ export function hookCheckout(paths: RuntimePaths, input: HookInput): HookOutcome
     return {
       exitCode: 0,
       stdout:
-        `orch checkout guard: ${s.checkout.root} is being edited by another live Claude session, ` +
+        `orch checkout guard: ${displayPath(s.checkout.root)} is being edited by another live Claude session, ` +
         `${describe(s.owner)}. Edits here will be refused until that lease lapses or is released; ` +
         'work in your own worktree, or take it over deliberately with `orch checkout claim --force`.',
       stderr: '',
@@ -176,10 +176,10 @@ export function hookCheckout(paths: RuntimePaths, input: HookInput): HookOutcome
       exitCode: 2,
       stdout: '',
       stderr:
-        `orch checkout guard refused the write: ${checkout.root} is held by ` +
+        `orch checkout guard refused the write: ${displayPath(checkout.root)} is held by ` +
         `${owner ? describe(owner) : 'another session'}. Two sessions editing one checkout corrupt ` +
         'each other’s test runs and commits. Use a worktree of your own, wait for the lease to ' +
-        `lapse, or if that session is gone run: orch checkout claim --path "${checkout.root}" ` +
+        `lapse, or if that session is gone run: orch checkout claim --path "${displayPath(checkout.root)}" ` +
         `--session ${session} --force`,
       action: 'refused',
     };

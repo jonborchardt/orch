@@ -6,7 +6,7 @@
 import { resolve } from 'node:path';
 
 import { UsageError } from '../core/errors.ts';
-import { findProjectRoot } from '../core/paths.ts';
+import { displayPath, displayPaths, findProjectRoot } from '../core/paths.ts';
 import { parseTicketId, ticketKey } from '../core/tickets.ts';
 import {
   type ControllerStatus,
@@ -96,7 +96,7 @@ function controllerLines(s: ControllerStatus): string[] {
   ];
   if (s.mode !== null) {
     lines.push(
-      `session     ${s.mode === 'ticket' ? 'one ticket' : `queue, ${s.repo ?? 'every repository'}`}, ` +
+      `session     ${s.mode === 'ticket' ? 'one ticket' : `queue, ${displayPath(s.repo ?? 'every repository')}`}, ` +
         `started ${s.startedAt ?? '?'}`,
     );
   }
@@ -186,7 +186,7 @@ export async function runRunner(
   const r = await runOnce(command, args, o);
   const handoff = r.handoff;
   if (handoff === undefined) return r;
-  if (o.json) console.error(JSON.stringify(r.data, null, 2));
+  if (o.json) console.error(JSON.stringify(displayPaths(r.data), null, 2));
   else console.log(r.text);
   const exitCode = await handOff(handoff, { json: o.json, log: progress(o), launch });
   return { text: '', data: null, exitCode, printed: true };

@@ -15,7 +15,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { entryPathProblem, type Manifest, sha256 } from '../src/core/backup.ts';
-import { databasePath, installRoot, ticketAssetDir } from '../src/core/paths.ts';
+import { displayPath, databasePath, installRoot, ticketAssetDir } from '../src/core/paths.ts';
 import { decodeTar, encodeTar } from '../src/core/tar.ts';
 import { createBackup } from '../src/ops/backup.ts';
 import { addTicket } from '../src/ops/tickets.ts';
@@ -280,7 +280,7 @@ describe('orch backup create (CLI)', () => {
       files: number;
       excluded: string[];
     }>(forced);
-    expect(r).toMatchObject({ path: file, validated: true, files: 0 });
+    expect(r).toMatchObject({ path: displayPath(file), validated: true, files: 0 });
     expect(r.excluded.length).toBeGreaterThan(0);
     expect(manifestOf(file).format).toBe('orch-backup');
   });

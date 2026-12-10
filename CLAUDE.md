@@ -214,6 +214,9 @@ existing database. CI fails if the schema and committed migrations disagree.
 - Cross-platform always: `path.join`, no hard-coded separators or drive letters, no Unix-only shell
   assumptions. Spawn tools with argument arrays via `execFileSync` or `runTool` in
   `src/core/exec.ts`; never build a shell string from user input.
+- Print a path with `displayPath` from `src/core/paths.ts` wherever it goes into text a person
+  reads (forward slashes on Windows); stored, compared, and subprocess paths stay native (decision
+  [2026-12-10-display-paths-with-forward-slashes](docs/decisions/2026-12-10-display-paths-with-forward-slashes.md)).
 - Small modules, explicit types, no generalized abstractions before a second real use.
 - Exit codes: 0 success, 1 failed check / validation / illegal transition, 2 usage error, 3 not
   found, 4 ownership (another owner, bad token, stale revision). Throw an `OrchError` subclass from
