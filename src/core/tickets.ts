@@ -802,6 +802,11 @@ export interface BlockReason {
   ticket?: number;
   /** The unfinished job, for `active-job`. */
   job?: string;
+  /**
+   * The checkout, for a `repository` reason that clears without a person: its Git lookup timed out
+   * or this read did not get to it. Never set for a missing checkout.
+   */
+  checkout?: string;
   detail: string;
 }
 
@@ -812,6 +817,8 @@ export interface BlockFacts {
   activeJob: string | null;
   /** Why the ticket's repository cannot be used here, or null when it can. */
   repoProblem: string | null;
+  /** The checkout path when `repoProblem` is a timeout or an unchecked lookup. */
+  repoCheckout?: string | undefined;
   /** For a question: who or what it waits on (`questionState` in core/question.ts). */
   question?: string | undefined;
 }
@@ -851,8 +858,27 @@ export function blockReasons(ticket: Pick<Schedulable, 'type'>, facts: BlockFact
       detail: `job ${facts.activeJob} is already working on it`,
     });
   }
-  if (facts.repoProblem !== null) out.push({ kind: 'repository', detail: facts.repoProblem });
+  if (facts.repoProblem !== null) {
+    out.push({
+      kind: 'repository',
+      ...(facts.repoCheckout === undefined ? {} : { checkout: facts.repoCheckout }),
+      detail: facts.repoProblem,
+    });
+  }
   return out;
+}
+
+/**
+ * What an open ticket waits for when only a checkout that did not answer Git stands in the way,
+ * or null: any other blocker, or a missing checkout, needs a person or will not change by itself
+ * (decision 2026-12-09-scoped-ticket-reads-check-their-own-checkouts).
+ */
+export function checkoutWait(blockedBy: readonly BlockReason[]): string | null {
+  const [first] = blockedBy;
+  if (first?.checkout === undefined) return null;
+  return blockedBy.every((b) => b.kind === 'repository' && b.checkout !== undefined)
+    ? `checkout ${first.checkout} to answer Git`
+    : null;
 }
 
 /** How many causes one fix's blame may record. */

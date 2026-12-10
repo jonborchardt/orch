@@ -47,7 +47,7 @@ import {
 } from '../core/retake.ts';
 import { OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
 import { scrub } from '../core/scrub.ts';
-import { orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
+import { checkoutWait, orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import {
   endsRun,
   MERGE_BLOCKS,
@@ -1855,11 +1855,12 @@ function observeCi(run: Run): number | null {
 }
 
 /**
- * What the empty queue waits for: the first passed-over ticket `waitsFor` names, with how many
- * more; null when every one waits for a person or will not change by itself.
+ * What the empty queue waits for: the first passed-over ticket `waitsFor` names, then the first
+ * blocked ticket in scope the queue could take whose checkout did not answer Git (`checkoutWait`),
+ * with how many more; null when every one waits for a person or will not change by itself.
  */
 function queueWait(store: Store, session: RunnerSession): string | null {
-  const waits = passedOver(store, session).flatMap(({ ticketId, jobId, facts }) => {
+  const passed = passedOver(store, session).flatMap(({ ticketId, jobId, facts }) => {
     // The newest observation of the head that says what CI did: a PR status read records none.
     const head = facts.job?.ciHead ?? null;
     const last = (jobId === null ? [] : listEvents(store.db, jobId, 1000))
@@ -1868,19 +1869,24 @@ function queueWait(store: Store, session: RunnerSession): string | null {
     const what = waitsFor({ ...facts, ciOutcome: typeof last === 'string' ? last : null });
     return what === null ? [] : [`${what} for ticket ${ticketKey(ticketId)}`];
   });
+  const { open, scope } = takeable(session);
+  const blocked = listTickets(store, { view: 'blocked', status: 'open', ...scope })
+    .tickets.filter(open)
+    .flatMap((t) => {
+      const what = checkoutWait(t.blockedBy);
+      return what === null ? [] : [`${what} for ticket ${t.key}`];
+    });
+  const waits = [...passed, ...blocked];
   const [first] = waits;
   if (first === undefined) return null;
   return waits.length > 1 ? `${first} (and ${String(waits.length - 1)} more)` : first;
 }
 
 /**
- * The queue's next ticket after the retake rule: the best in-progress one it continues (`resume`,
- * with its job `resumeJob` from `resumeJobOf`), else the best ready one, both undefined when none.
- * Passed-over tickets (`passed`) stay passed over for the session, across `orch resume` too, until
- * the retake rule takes them again; a suspended repository's tickets and the tickets in flight are
- * never returned.
+ * Which tickets the queue may take: not passed over, not in flight, not of a suspended repository,
+ * and in the session's scope (the `listTickets` filter).
  */
-export function queueNext(store: Store, session: RunnerSession) {
+function takeable(session: RunnerSession) {
   // Results hold one entry per ticket.
   const passed = new Set([
     ...session.skipped.map((s) => s.ticketId),
@@ -1891,6 +1897,18 @@ export function queueNext(store: Store, session: RunnerSession) {
   const open = (t: { id: number; repo: string }): boolean =>
     !passed.has(t.id) && !suspended.has(t.repo) && inFlightOf(session, t.id) === undefined;
   const scope = session.repo === null ? {} : { repo: session.repo };
+  return { passed, open, scope };
+}
+
+/**
+ * The queue's next ticket after the retake rule: the best in-progress one it continues (`resume`,
+ * with its job `resumeJob` from `resumeJobOf`), else the best ready one, both undefined when none.
+ * Passed-over tickets (`passed`) stay passed over for the session, across `orch resume` too, until
+ * the retake rule takes them again; a suspended repository's tickets and the tickets in flight are
+ * never returned.
+ */
+export function queueNext(store: Store, session: RunnerSession) {
+  const { passed, open, scope } = takeable(session);
   // `orderTickets` ranks open tickets only, so the in-progress ones are ranked as if open.
   const inProgress = listTickets(store, { view: 'all', status: 'in-progress', ...scope }).tickets;
   for (const t of orderTickets(inProgress.map((x) => ({ ...x, status: 'open' as const })))) {
