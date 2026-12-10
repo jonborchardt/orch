@@ -96,7 +96,7 @@ function controllerLines(s: ControllerStatus): string[] {
   ];
   if (s.mode !== null) {
     lines.push(
-      `session     ${s.mode === 'ticket' ? 'one ticket' : `queue, ${s.repo === null ? 'every repository' : displayPath(s.repo)}`}, ` +
+      `session     ${s.mode === 'ticket' ? 'one ticket' : `queue, ${displayPath(s.repo ?? 'every repository')}`}, ` +
         `started ${s.startedAt ?? '?'}`,
     );
   }
