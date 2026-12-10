@@ -54,8 +54,7 @@ export function runWorktree(
     case 'adopt':
       return adoptWorktree(store, id, auth, need(o.path, '--path <dir>'), { repo: o.repo });
     case 'remove':
-      // Without a token, a cancelled job, or a finished one whose PR merged, is cleaned up in a
-      // short episode of its own.
+      // Tokenless: the short episode for a removable job, rule in cannotRemoveWorktree.
       if (!auth.token && TERMINAL_STATUSES.includes(getJob(store.db, id).status)) {
         return removeMergedWorktree(store, id, { session: newSessionId(), repo: o.repo });
       }

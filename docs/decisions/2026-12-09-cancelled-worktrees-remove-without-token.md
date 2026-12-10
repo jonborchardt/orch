@@ -11,10 +11,8 @@ commits are kept, and a live lease held by another session is exit 4.
 **Why.** A job cancelled before it recorded a PR was refused ("the PR is not recorded, not merged"), and nothing
 else removes a worktree after a cancel, so it stayed registered and on disk forever. On 2026-12-09 three of four
 stale worktrees across two repositories belonged to such jobs and were removed with plain `git worktree remove`,
-bypassing orch (ticket 0446). Nothing in orch acts on a cancelled job's worktree: `cannotMerge` requires stage
-`completed`, `fixConflictsRoute` returns null for a finished job that is not `completed`, Refresh PR falls back to
-the repository path when the worktree is gone, and a later job on the ticket starts from a predecessor's branch
-(`startPoint`), never its worktree. Committed work stays reachable through the kept branch.
+bypassing orch (ticket 0446). Nothing else in orch acts on a cancelled job's worktree, and the kept branch keeps
+its commits.
 
 **Limits.** Not every finished job. A `completed` job with an open PR still uses its worktree: when the base has
 moved, `mergeJob` integrates it there (`integrateBase`) before reopening the job, and `baseConflicts` reads it for
