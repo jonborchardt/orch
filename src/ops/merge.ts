@@ -41,7 +41,7 @@ import {
   mergePr,
   prRepo,
   readCommit,
-  requiredChecksFor,
+  requiredChecksOf,
   viewPr,
 } from '../integrations/github.ts';
 import type { ReadinessGrade } from '../core/readiness.ts';
@@ -256,13 +256,7 @@ export function baseMergeCiOptIn(
         `the verification policy at ${ref ?? base} has authority "local", not "ci" (factory.json)`,
       );
     }
-    const nameWithOwner = /^github\.com\/([^/]+\/[^/]+)$/.exec(identity)?.[1];
-    let required: string[] | null = null;
-    try {
-      if (nameWithOwner) required = requiredChecksFor(nameWithOwner, base, repo.root);
-    } catch (err) {
-      if (!(err instanceof ToolError)) throw err;
-    }
+    const required = requiredChecksOf(identity, base, repo.root);
     if (required === null) {
       return refuse(`GitHub's required checks on ${base} could not be read`);
     }

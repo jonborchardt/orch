@@ -376,12 +376,13 @@ export function runInvalidReason(run: RunEvidence, now: Snapshot): string | null
   return null;
 }
 
-/** The fields of an integration row the base-merge rule reads; matches the storage row. */
+/** The fields of an integration row the base-merge rule and its reader use; matches the storage row. */
 export interface IntegrationFact {
   id: number;
   status: IntegrationStatus;
   fromHead: string;
   baseSha: string;
+  mergeBase: string | null;
   resultHead: string | null;
   material: string[] | null;
   verificationRunId: number | null;
@@ -392,10 +393,10 @@ export interface IntegrationFact {
  * `up-to-date`, `merged`, and without an edit inside the merge commit; null otherwise (a conflict,
  * an interrupted or later merge, a material merge, or another head).
  */
-export function latestCleanMerge<T extends IntegrationFact>(
-  rows: readonly T[],
+export function latestCleanMerge(
+  rows: readonly IntegrationFact[],
   head: string,
-): T | null {
+): IntegrationFact | null {
   const last = rows.filter((i) => i.status !== 'up-to-date').sort((a, b) => b.id - a.id)[0];
   return last?.status === 'merged' && last.material?.length === 0 && last.resultHead === head
     ? last

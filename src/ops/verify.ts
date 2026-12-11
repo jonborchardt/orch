@@ -80,7 +80,7 @@ import { baseMoveKind, now, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { dirtyFiles } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
 import { changesBetween, containsRef, restoreHead, revertToBase } from '../git/worktree.ts';
-import { requiredChecksFor } from '../integrations/github.ts';
+import { requiredChecksOf } from '../integrations/github.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
 import {
@@ -255,7 +255,6 @@ export function baseMergeDecision(
       ? lines(tryGit(wt.path, 'diff', '--name-only', '--no-renames', i.mergeBase, to))
       : null;
   const run = i?.verificationRunId == null ? undefined : runDetail(store.db, i.verificationRunId);
-  const nameWithOwner = /^github\.com\/([^/]+\/[^/]+)$/.exec(job.repo)?.[1];
   return baseMergeSkip({
     enabled,
     authority,
@@ -275,13 +274,7 @@ export function baseMergeDecision(
     run: run?.run.jobId === job.id ? run.run : null,
     fromTree: (i && tryGit(wt.path, 'rev-parse', `${i.fromHead}^{tree}`)) ?? '',
     fingerprint: eff.fingerprint,
-    requiredChecks: () => {
-      try {
-        return nameWithOwner ? requiredChecksFor(nameWithOwner, job.baseBranch, wt.path) : null;
-      } catch {
-        return null; // no `gh`, or it failed: unread
-      }
-    },
+    requiredChecks: () => requiredChecksOf(job.repo, job.baseBranch, wt.path),
   });
 }
 

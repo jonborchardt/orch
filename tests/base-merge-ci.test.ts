@@ -21,6 +21,7 @@ const merged: IntegrationFact = {
   status: 'merged',
   fromHead: FROM,
   baseSha: BASE,
+  mergeBase: FROM,
   resultHead: HEAD,
   material: [],
   verificationRunId: 7,
