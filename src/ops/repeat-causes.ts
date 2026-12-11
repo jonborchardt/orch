@@ -1,11 +1,9 @@
 /**
  * What sent a job back, for each of its repeat visits (docs/metrics.md "Repeat visits by cause").
- * Pure, from one job's events (in id order), the repeat flags `metrics()` computed for its visits,
- * and its `integrations` rows. Send-backs open a chain that later repeats inherit; restarts (the
+ * Pure, from one job's events (in id order), its `integrations` rows, and the flagged flake runs. Send-backs open a chain that later repeats inherit; restarts (the
  * same stage started again after its visit failed or was interrupted) claim only the visit they
  * restart, unless a send-back also came before it, which they then replace as the chain's opener.
  */
-import { FLAKY_EVENT } from '../core/flake.ts';
 import { isLimitCode } from '../core/interruption.ts';
 import type { Event, Integration } from '../storage/schema.ts';
 import { RUNNER_SESSION } from './run.ts';
@@ -89,16 +87,16 @@ function restart(
   return flaky.has(Number(run.payload['runId'])) ? 'verification:flaky' : 'verification:failed';
 }
 
-/** One entry per `stage.started` (as `visits()`): the cause of a repeat, null for any other visit. */
+/**
+ * One entry per `stage.started` (as `visits()`): the cause the visit would carry were it a repeat;
+ * the caller reads only the repeats'. `flaky` holds the run ids flagged as flakes.
+ */
 export function repeatCauses(
   events: readonly Event[],
-  repeat: readonly boolean[],
   rows: readonly Integration[],
-): (string | null)[] {
+  flaky: ReadonlySet<number>,
+): string[] {
   const starts = events.flatMap((e, i) => (e.type === 'stage.started' ? [i] : []));
-  const flaky = new Set(
-    events.filter((e) => e.type === FLAKY_EVENT).map((e) => Number(e.payload['runId'])),
-  );
   let opener: string | null = null;
   return starts.map((s, k) => {
     const named = events[s]?.payload['stage'];
@@ -121,6 +119,6 @@ export function repeatCauses(
     } else {
       cause = restarted === null ? UNKNOWN_CAUSE : (opener ?? UNKNOWN_CAUSE);
     }
-    return repeat[k] === true ? cause : null;
+    return cause;
   });
 }

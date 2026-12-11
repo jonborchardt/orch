@@ -1566,20 +1566,22 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   let discardedJobs = 0;
   const integrations = allIntegrations(db).filter((r) => ids.has(r.jobId));
   const integrationsOf = Map.groupBy(integrations, (r) => r.jobId);
+  const flagged = new Set(eventsOfType(db, FLAKY_EVENT).map((e) => Number(e.payload['runId'])));
   for (const j of cohort) {
     for (const e of eventsOf(j))
       if (e.type === FLAKY_EVENT) bump(byRule, String(e.payload['rule']));
     const vs = visits(eventsOf(j));
     const repeat = repeatFlags(vs);
-    const causes = repeatCauses(eventsOf(j), repeat, integrationsOf.get(j.id) ?? []);
+    const causes = repeatCauses(eventsOf(j), integrationsOf.get(j.id) ?? [], flagged);
     const discarded = j.status === 'cancelled' || j.supersededBy !== null;
     if (discarded) discardedJobs += 1;
     const total = new Map<Stage, number | null>();
     vs.forEach((v, i) => {
-      if (repeat[i]) repeatMs.push(v.durationMs);
       const cause = causes[i];
-      if (typeof cause === 'string')
-        byCause.set(cause, [...(byCause.get(cause) ?? []), v.durationMs]);
+      if (repeat[i]) {
+        repeatMs.push(v.durationMs);
+        if (cause !== undefined) byCause.set(cause, [...(byCause.get(cause) ?? []), v.durationMs]);
+      }
       if (discarded) discardedMs.push(v.durationMs);
       perVisit.set(v.stage, [...(perVisit.get(v.stage) ?? []), v.durationMs]);
       const c = counts.get(v.stage) ?? { visits: 0, repeats: 0 };
@@ -1594,7 +1596,6 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   for (const r of integrations) bump(byStatus, r.status);
 
   const runs = allRuns(db).filter((r) => ids.has(r.jobId));
-  const flagged = new Set(eventsOfType(db, FLAKY_EVENT).map((e) => Number(e.payload['runId'])));
   const firstFlagged = Math.min(...flagged); // Infinity when nothing was ever flagged
   const cohortEvents = cohort.flatMap(eventsOf);
   const ofType = (type: string) => cohortEvents.filter((e) => e.type === type);
