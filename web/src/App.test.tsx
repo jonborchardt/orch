@@ -36,6 +36,7 @@ import { Markdown } from './Markdown.tsx';
 import { RUNNING_WINDOW_MS, subagentState } from './SessionLog.tsx';
 import { RESUME_NOTE } from './Status.tsx';
 import { TABS, detailTabs, resolveTab } from './tabs.ts';
+import { emptyRegions, expectSaidIn } from './testNotice.ts';
 import { theme } from './theme.ts';
 
 // The full suite runs ~20 process-heavy files in parallel; the 1 s default flakes under that load.
@@ -364,6 +365,16 @@ function mount(refreshMs = 50) {
       <App refreshMs={refreshMs} />
     </ThemeProvider>,
   );
+}
+
+/** Status regions stay mounted, empty, between notices: the ones that say something now. */
+const said = () => screen.queryAllByRole('status').filter((r) => r.textContent !== '');
+
+/** The one notice on screen. */
+function notice(): HTMLElement {
+  const [one, ...more] = said();
+  if (one === undefined || more.length > 0) throw new Error('expected exactly one notice');
+  return one;
 }
 
 beforeEach(() => {
@@ -1160,12 +1171,10 @@ describe('Job detail', () => {
     expect(dialog).toHaveAccessibleName('Resume at review');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('No session is running it');
+      expect(notice()).toHaveTextContent('No session is running it');
     });
     expect(
-      within(screen.getByRole('status')).getByText(
-        'orch factory resume job-00000003 --session <name>',
-      ),
+      within(notice()).getByText('orch factory resume job-00000003 --session <name>'),
     ).toBeInTheDocument();
     const calls = f.mock.calls as [RequestInfo | URL, RequestInit | undefined][];
     const posted = calls.find(([, init]) => init?.method === 'POST');
@@ -1244,7 +1253,7 @@ describe('Job detail', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toBeInTheDocument();
+      expect(notice()).toBeInTheDocument();
     });
     const calls = f.mock.calls as [RequestInfo | URL, RequestInit | undefined][];
     const posted = calls.find(([, init]) => init?.method === 'POST');
@@ -1288,7 +1297,7 @@ describe('Job detail', () => {
     );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toBeInTheDocument();
+      expect(notice()).toBeInTheDocument();
     });
     const calls = f.mock.calls as [RequestInfo | URL, RequestInit | undefined][];
     const posted = calls.find(([, init]) => init?.method === 'POST');
@@ -1356,7 +1365,7 @@ describe('Job detail', () => {
     expect(dialog).not.toHaveTextContent('Ends the job as cancelled');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toBeInTheDocument();
+      expect(notice()).toBeInTheDocument();
     });
     const calls = f.mock.calls as [RequestInfo | URL, RequestInit | undefined][];
     const posted = calls.find(([, init]) => init?.method === 'POST');
@@ -1487,7 +1496,7 @@ describe('Job detail', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Resume at CI' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('No session is running it');
+      expect(notice()).toHaveTextContent('No session is running it');
     });
     const calls = f.mock.calls as [RequestInfo | URL, RequestInit | undefined][];
     const posted = calls.find(([, init]) => init?.method === 'POST');
@@ -1761,7 +1770,7 @@ describe('Job detail', () => {
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Delivery accepted by a human');
+      expect(notice()).toHaveTextContent('Delivery accepted by a human');
     });
     const calls = f.mock.calls as [RequestInfo | URL, RequestInit | undefined][];
     const posted = calls.find(([, init]) => init?.method === 'POST');
@@ -2534,6 +2543,7 @@ describe('Archive', () => {
     mount();
     await screen.findByRole('heading', { name: 'Gamma blocked' });
     expect(screen.queryByRole('button', { name: 'Unarchive' })).not.toBeInTheDocument();
+    const before = emptyRegions();
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
     const dialog = await screen.findByRole('dialog');
     // A plain confirm: no reason field and no takeover checkbox.
@@ -2542,8 +2552,9 @@ describe('Archive', () => {
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Job archived');
+      expect(notice()).toHaveTextContent('Job archived');
     });
+    expectSaidIn(before, /^Job archived/);
     const posts = () =>
       (f.mock.calls as [RequestInfo | URL, RequestInit | undefined][])
         .filter(([, i]) => i?.method === 'POST')
@@ -2611,10 +2622,14 @@ describe('Bulk archive (ticket 0258)', () => {
     expect(within(dialog).getByRole('button', { name: 'Archive' })).toBeDisabled();
     fireEvent.change(days, { target: { value: '30' } });
     expect(sent).toEqual([]);
+    const before = emptyRegions().filter((r) => dialog.contains(r));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
-    expect(await within(dialog).findByRole('status')).toHaveTextContent(
-      'Archived 1 job(s). Skipped: job-0000000f (finish unknown).',
-    );
+    await waitFor(() => {
+      expect(within(dialog).getByRole('status')).toHaveTextContent(
+        'Archived 1 job(s). Skipped: job-0000000f (finish unknown).',
+      );
+    });
+    expectSaidIn(before, /^Archived 1 job/);
     expect(sent).toEqual([{ days: 30 }]);
   });
 });
@@ -3649,7 +3664,7 @@ describe('PR phase, Merge, and Refresh PR', () => {
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Merged');
+      expect(notice()).toHaveTextContent('Merged');
     });
     expect(posts(f)).toEqual([{ action: 'merge', force: true }]);
   });
@@ -3758,7 +3773,7 @@ describe('PR phase, Merge, and Refresh PR', () => {
     expect(text).toHaveTextContent('b1');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove worktree' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Removed the worktree');
+      expect(notice()).toHaveTextContent('Removed the worktree');
     });
     expect(posts(f)).toEqual([{ action: 'remove-worktree', force: true }]);
   });
@@ -3800,7 +3815,7 @@ describe('PR phase, Merge, and Refresh PR', () => {
     expect(effect).not.toHaveTextContent('README.md');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('returned to build');
+      expect(notice()).toHaveTextContent('returned to build');
     });
     expect(posts(f)).toEqual([{ action: 'fix-conflicts' }]);
   });
@@ -3831,7 +3846,7 @@ describe('PR phase, Merge, and Refresh PR', () => {
     fireEvent.change(box, { target: { value: spec + 'new\n' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('spec.md replaced');
+      expect(notice()).toHaveTextContent('spec.md replaced');
     });
     expect(posts(f)).toEqual([{ action: 'edit-spec', content: spec + 'new\n' }]);
     const post = (f.mock.calls as [RequestInfo | URL, RequestInit | undefined][]).find(
@@ -3912,7 +3927,7 @@ describe('PR phase, Merge, and Refresh PR', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Refresh PR' }));
     await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('as merged');
+      expect(notice()).toHaveTextContent('as merged');
     });
     expect(posts(f)).toEqual([{ action: 'refresh-pr', force: true }]);
 
@@ -3925,7 +3940,7 @@ describe('PR phase, Merge, and Refresh PR', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }));
     expect(await within(dialog).findByText(/not mergeable/)).toBeInTheDocument();
     // The earlier refresh's success does not sit beside the new error.
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(said()).toEqual([]);
   });
 });
 

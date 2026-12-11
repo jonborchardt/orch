@@ -21,6 +21,7 @@ import type { DashboardAction } from '../../src/ops/actions.ts';
 import type { ActionResponse, JobDetailView } from '../../src/server/types.ts';
 import { ApiFailure, fetchReadiness, postAction } from './api.ts';
 import { PrLink } from './Links.tsx';
+import { Notice, StatusRegion } from './Notice.tsx';
 import { resumeAt } from './Status.tsx';
 import { fonts, weight } from './theme.ts';
 
@@ -473,23 +474,24 @@ export function Actions({
           )}
         </>
       )}
-      {result && (
-        <Alert
-          severity="success"
-          onClose={() => {
-            setResult(null);
-          }}
-          role="status"
-        >
-          {result.message}
-          {result.resumeCommand && (
-            <>
-              {' '}
-              <code>{result.resumeCommand}</code>
-            </>
-          )}
-        </Alert>
-      )}
+      <StatusRegion>
+        {result && (
+          <Notice
+            severity="success"
+            onClose={() => {
+              setResult(null);
+            }}
+          >
+            {result.message}
+            {result.resumeCommand && (
+              <>
+                {' '}
+                <code>{result.resumeCommand}</code>
+              </>
+            )}
+          </Notice>
+        )}
+      </StatusRegion>
       <Dialog
         open={open !== null}
         onClose={() => {
