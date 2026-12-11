@@ -133,6 +133,7 @@ export function formatPlan(plan: Plan): string {
     ['Reason', plan.reason],
   ];
   if (plan.blockedReason) next.push(['Blocked', plan.blockedReason]);
+  if (plan.previousHead) next.push(["Previous round's head", plan.previousHead]);
   if (plan.flake) {
     const tracked = plan.flake.tests.flatMap((t) =>
       t.ticket === null ? [] : [ticketKey(t.ticket)],
