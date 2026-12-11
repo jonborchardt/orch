@@ -120,8 +120,12 @@ describe('a merge receipt that fails to write', () => {
     const merged = (receipt.merge?.mergeCommit ?? '').slice(0, 7);
     expect(merged).toMatch(/^[0-9a-f]{7}$/);
     const pr = readFileSync(join(c.dir, 'pr.md'), 'utf8').trimEnd();
+    // Ticket 0466 AC9: after the recorded merge (tryReceipt), What needs you says it is merged.
+    // No ticket: the header has no ticket part.
     expect(shim.read().prs[0]?.['body']).toBe(
-      `${pr}\n\n<details>\n<summary>Merge receipt: verified <code>${sha.slice(0, 7)}</code>, ` +
+      `job \`${c.id}\` · verified at \`${sha.slice(0, 7)}\` · 1 file, +1/−0\n\n` +
+        `## What needs you\n\nNothing: merged.\n\n` +
+        `${pr}\n\n<details>\n<summary>Merge receipt: verified <code>${sha.slice(0, 7)}</code>, ` +
         `1 check passed, 1 review round, merged as <code>${merged}</code></summary>\n\n` +
         `${receiptMarkdown(receipt)}\n</details>\n`,
     );

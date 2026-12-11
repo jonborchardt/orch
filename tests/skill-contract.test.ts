@@ -326,11 +326,36 @@ describe('skill', () => {
     );
     expect(checkArtifact('round-1/consolidated.md', template('round-N/consolidated.md'))).toBe('1');
     expect(checkArtifact('decision.md', template('decision.md'))).toBe('approve');
-    expect(checkArtifact('pr.md', template('pr.md (also used as the PR body)'))).toBeNull();
+    const fullPr = template('pr.md (also used as the PR body)');
+    expect(checkArtifact('pr.md', fullPr)).toBeNull();
+    // Ticket 0466: what the change does, then how to read it; one line per criterion.
+    for (const h of [
+      '## What this PR does',
+      '## Read it in this order',
+      '## Validation',
+      '## Known limitations',
+      'Not in this PR:',
+      'Tested:',
+      'Skippable:',
+      'never a range',
+      '- [x] AC1',
+      '- [x] AC2',
+      '- [ ] AC3',
+    ]) {
+      expect(fullPr, h).toContain(h);
+    }
+    expect(fullPr).not.toContain('## Summary');
+    expect(fullPr.indexOf('## Read it in this order')).toBeGreaterThan(
+      fullPr.indexOf('## What this PR does'),
+    );
     const fastPr = template('pr.md (fast job)');
     expect(checkArtifact('pr.md', fastPr)).toBeNull();
     for (const h of ['## Summary', '## Changed files', '## Validation', '## Known limitations']) {
       expect(fastPr, h).toContain(h);
+    }
+    for (const t of [fullPr, fastPr]) {
+      expect(t).not.toMatch(/^# /m);
+      expect(t).not.toMatch(/Factory job|artifact directory/);
     }
     // build.md's Validation lists each targeted check as run with its result, or as not run.
     expect(template('build.md')).toContain('not run');
