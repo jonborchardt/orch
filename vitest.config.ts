@@ -34,8 +34,11 @@ export default defineConfig({
     // CLI tests spawn many Node processes; Git and verification tests create real repositories
     // and run real subprocesses, and 19 such files run in parallel on Windows. A test that drives
     // three jobs to the ci stage takes 190-240s on a loaded machine, so 180s failed every run.
+    // Hooks get the same budget: the Git fixture hooks (useJobRepo, makePolicyRepo) are
+    // synchronous, so Vitest cannot interrupt them, and they stall with the tests on a loaded
+    // Windows runner; at 60s a stall that a test survives failed the whole file (ticket 0474).
     testTimeout: 360_000,
-    hookTimeout: 60_000,
+    hookTimeout: 360_000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts', 'web/src/**/*.tsx'],
