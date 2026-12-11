@@ -332,6 +332,8 @@ describe('delivered tickets, costs, interventions, build split, wait, and load (
       integration: { count: 2, ms: 4 * MIN, n: 2, of: 2 },
       reverification: { count: 1, ms: 10 * MIN, n: 1, of: 1 },
       repeats: { count: 1, ms: 10 * MIN, n: 1, of: 1 },
+      // A second build with no send-back before it.
+      repeatsByCause: { unknown: { count: 1, ms: 10 * MIN, n: 1, of: 1 } },
       discarded: { count: 1, ms: 20 * MIN, n: 1, of: 1 },
       failedRuns: { failed: 2, flaky: 0, of: 4 },
       interventions: { count: 3, covered: 2 },

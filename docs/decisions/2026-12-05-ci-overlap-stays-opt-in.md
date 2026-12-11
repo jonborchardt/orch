@@ -42,3 +42,5 @@ setting-2 jobs finished after 2026-12-05T18:00Z (`--since 2026-12-05T18:00:00Z
 Meeting them reopens the question; it does not decide it. Two children would also need the
 scenario harness and crash tests to cover them before any code runs one, and changes to
 `CLAUDE.md`, which says one Claude child per controller.
+
+**Note, 2026-12-10.** "Two-builder mode: do not proceed" and one Claude child per controller hold until the design ticket's build lands (ticket 0458); N tickets of one repository in flight, each with its own Claude child, is now a goal, the conditions above no longer gate its design, and no behaviour changes yet: [2026-12-10-same-repository-parallel-is-a-goal](2026-12-10-same-repository-parallel-is-a-goal.md) (ticket 0453).

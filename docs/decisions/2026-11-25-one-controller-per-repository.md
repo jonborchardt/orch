@@ -66,3 +66,5 @@ process. The verification queue stays machine-wide and serial
 - Lock generations are still never pruned, and the root files are not moved.
 
 **Note, 2026-12-03.** Where this record says one ticket at a time, a repository whose user setting `maxJobsInFlight` is 2 now has up to two in flight in its `orch start --repo`, still with one Claude child: [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md) (ticket 0289).
+
+**Note, 2026-12-10.** Where this record and its note say one Claude child per controller, that holds until the design ticket's build lands (ticket 0458); N tickets of one repository in flight, each with its own Claude child, is now a goal, and no behaviour changes yet: [2026-12-10-same-repository-parallel-is-a-goal](2026-12-10-same-repository-parallel-is-a-goal.md) (ticket 0453).
