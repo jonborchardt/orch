@@ -32,7 +32,11 @@ export const VERIFY_HELP = `Usage: orch verify <job-id> [--token <t>]
                   the policy fingerprint. Exit 1 when a required check fails or no policy exists.
                   When the latest run passed and is still valid for this clean HEAD and policy,
                   it is returned as is (reused: true) and nothing runs. A failed run also records
-                  the failing tests its logs name (Vitest, Playwright).
+                  the failing tests its logs name (Vitest, Playwright). A run that fails on a
+                  busy machine (CPUs 80% busy at its start, another Claude session beside it, or
+                  a check timed out at 50%) is rerun once before the command returns, if the
+                  worktree is still clean at the same commit: both runs are recorded, the result
+                  is the second one's, and "rerun" names the first run and the reason.
   show <job-id>   The latest run and whether it is still valid for HEAD (read-only).
   history         The tests that failed in verification runs over the last --days (default
                   ${String(HISTORY_DAYS)}), across jobs, most failures first, with a class: baseline

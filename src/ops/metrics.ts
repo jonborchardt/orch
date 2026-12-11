@@ -397,6 +397,11 @@ export interface Metrics {
     flaky: { byRule: Record<string, number>; covered: number; of: number };
     /** Not recorded: a reused run writes no row and no event. */
     reused: { count: null; covered: 0 };
+    /**
+     * Runs `orch verify` reran once because they failed on a busy machine (`rerunOf` on the
+     * rerun's `verification.started`), and how many of those reruns passed.
+     */
+    rerunUnderLoad: { runs: number; passed: number };
   };
   dependencyWait: { ticket: Dist; job: Dist };
   /** A point-in-time count: `since` does not apply. Derived from events when `filters.until` is set. */
@@ -532,6 +537,9 @@ function cost(count: number, samples: readonly (number | null)[], of = samples.l
   const xs = samples.filter((x) => x !== null);
   return { count, ms: xs.length === 0 ? null : sum(xs), n: xs.length, of };
 }
+
+/** A `verification.started` of a rerun under load: it held the lock already, so it waited for nothing. */
+const isRerun = (e: Event): boolean => typeof e.payload['rerunOf'] === 'number';
 
 /** A `verification.started` event's wait for the machine-wide lock; null when not recorded. */
 const waited = (e: Event): number | null =>
@@ -1603,6 +1611,8 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   // Re-verification: the first run of a job that started after each of its merged integrations.
   const mergedIntegrations = integrations.filter((r) => r.status === 'merged');
   const reruns = rerunsAfter(mergedIntegrations, runs);
+  const underLoad = ofType('verification.started').filter(isRerun);
+  const passedRuns = new Set(runs.filter((r) => r.status === 'passed').map((r) => r.id));
 
   // Interventions by recorded source.
   const sourced = cohortEvents.filter((e) => SOURCED.has(e.type));
@@ -1812,6 +1822,10 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
         of: runs.length,
       },
       reused: { count: null, covered: 0 },
+      rerunUnderLoad: {
+        runs: underLoad.length,
+        passed: underLoad.filter((e) => passedRuns.has(Number(e.payload['runId']))).length,
+      },
     },
     dependencyWait: dependencyWaits(cohort, events, ticketEvents),
     unfinished: {
@@ -1876,7 +1890,11 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
       n: split.n,
       of: split.of,
     },
-    verificationWait: dist(ofType('verification.started').map(waited)),
+    verificationWait: dist(
+      ofType('verification.started')
+        .filter((e) => !isRerun(e))
+        .map(waited),
+    ),
     failureByLoad: { buckets, n: loaded, of: runs.length },
     overlap: overlaps(completed, eventsOf),
     failureByCompany: failureByCompany(

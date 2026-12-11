@@ -22,7 +22,10 @@ describe('verification load', () => {
     commitFile(c.wt, 'marker.txt', 'BREAK\n');
     expect(verifyJob(store, c.id, { token: c.token }, { loadSampleMs: 10 }).status).toBe('failed');
     const all = completed(c.id);
-    expect(all.map((p) => p['status'])).toEqual(['passed', 'failed']);
+    // The machine's own load is recorded here, so on a busy one the failed run is rerun once
+    // (ticket 0455) and fails again: every run carries a load either way.
+    expect(all.map((p) => p['status']).slice(0, 2)).toEqual(['passed', 'failed']);
+    expect(all.length).toBeLessThanOrEqual(3);
     for (const p of all) {
       const load = p['load'] as {
         cpus: number;

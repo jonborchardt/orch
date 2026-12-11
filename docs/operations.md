@@ -784,7 +784,7 @@ flowchart TD
 | review rejects a round                  | `maxRounds`, default 3 (1–10 in `factory.json`, `--max-rounds` per job); base-integration rework, CI repair, a human resume to build/simplify/review, and a scope rework raise the limit instead of spending it; then `needs-human` when the last round still counts a blocking finding, else approve | job row (`round`, `maxRounds`)              | yes, durable                              |
 | scope gap (`REWORK-BUILD`/`-SPEC`)      | one automatic rework, then `needs-human`                                                                                                                                                                                                                                                              | job row (`scopeReworks`)                    | yes, durable                              |
 | spec challenge says CHANGES             | two revisions; a third CHANGES escalates (a bound set by the plan, not a code cap)                                                                                                                                                                                                                    | the registered `spec-review-N.md` files     | yes, durable                              |
-| `orch verify` fails                     | the builder gets the failing log once, then the skill fails the stage and escalates; the gate never opens without a passing run                                                                                                                                                                       | the factory session (skill rule)            | not counted                               |
+| `orch verify` fails                     | a run that failed on a busy machine is first rerun once by `orch verify` itself, inside the same command (below); the builder then gets the failing log once, then the skill fails the stage and escalates; the gate never opens without a passing run                                                | the factory session (skill rule)            | not counted                               |
 | CI fails                                | one re-run per head, then `maxCiRepairs`, default 2 (0–10), then `needs-human`                                                                                                                                                                                                                        | job row (`ciRepairs`) and `ci.rerun` events | yes, durable                              |
 | PR conflicts at merge                   | one re-land job; a second conflict blocks with `second-conflict`                                                                                                                                                                                                                                      | job rows (`supersededBy`)                   | yes, durable                              |
 | Claude exits without progress           | `MAX_IDLE_LAUNCHES` = 2 consecutive exits that change none of stage, round, CI repairs, artifact count (`no-progress`)                                                                                                                                                                                | the running controller                      | no: reset by `orch do`, `resume`, `start` |
@@ -803,6 +803,18 @@ flowchart TD
 The runner-local counters start again with each `orch do`, `orch resume`, or `orch start`, and
 each of those takes a person, so a retry loop always has someone in it. Nothing waits between two
 sessions, and nothing ends a Claude session for running long.
+
+**A verification run that fails on a busy machine.** `orch verify` reruns it once before it
+returns, in the same hold of the verify lock, when the failed run's recorded load is busy: the
+CPUs were at least 80% busy when it started, another Claude session ran beside it, or a check was
+killed by its timeout with the CPUs at least 50% busy. Both runs are recorded; the result, exit
+code, and hint are the second run's, and `rerun` in the output names the first run and the
+reason. The first run stays `failed` and is flagged as a likely flake when the rerun passes, so
+`orch verify history` and the unreliable-test tickets still count it. Nothing is rerun on a quiet
+machine, after a second failure, for a bug job's regression refusal, or when the checks left the
+worktree changed (the first failure is returned as it is). A job queued for the lock waits for
+both runs. `orch metrics` prints how many runs were rerun and how many of those passed (decision
+[2026-12-10-verify-reruns-once-under-load](decisions/2026-12-10-verify-reruns-once-under-load.md)).
 
 **Recovery worker.** Separate from the controller and opt-in: `orch recover start` (or
 `orch recover run` in the foreground) continues only `ci`-stage jobs with a PR that no live

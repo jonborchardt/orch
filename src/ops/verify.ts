@@ -55,6 +55,7 @@ import { ticketKey } from '../core/tickets.ts';
 import {
   type Authority,
   authorityOf,
+  busyReason,
   diffPolicy,
   OUTPUT_CAP,
   parsePolicyText,
@@ -106,7 +107,7 @@ import {
   startRun,
 } from '../storage/verification.ts';
 import { fileFlakyTickets } from './flaky-tickets.ts';
-import { startLoad } from './load.ts';
+import { type RunLoad, startLoad } from './load.ts';
 import { repoFilter } from './tickets.ts';
 import { requireClean, type Tree, worktreeOf } from './tree.ts';
 import {
@@ -322,6 +323,11 @@ export interface VerifyResult {
    * a passed policy run into `failed` (`regressionRefusal`).
    */
   regression: RegressionView | null;
+  /**
+   * The failed run this one reran, in the same hold of the verify lock, because it ran on a busy
+   * machine (`busyReason`); null when nothing was rerun. The result is this run's alone.
+   */
+  rerun: { runId: number; reason: string } | null;
 }
 
 export interface RegressionView {
@@ -466,6 +472,8 @@ export interface VerifyOptions {
   pollMs?: number | undefined;
   /** The machine-load sample taken under the lock before the checks; default 1000 ms. */
   loadSampleMs?: number | undefined;
+  /** Tests: the load recorded for every run of this call, instead of the machine's. */
+  load?: RunLoad | undefined;
 }
 
 /** Renew a waiting verify's lease this often: well inside the default 30-minute lease. */
@@ -510,6 +518,7 @@ export function verifyJob(
             'review, commit, push), or propose one in the worktree for a human to accept.',
       reused: false,
       regression: null,
+      rerun: null,
     };
   }
   // Nothing changed since a passed run (same clean HEAD, tree, and policy): it is still the
@@ -526,6 +535,7 @@ export function verifyJob(
       hint: null,
       reused: true,
       regression: r ? regressionView(r) : null,
+      rerun: null,
     };
   }
   // A renewal bumps the revision; a caller pinning one follows it.
@@ -552,28 +562,70 @@ export function verifyJob(
     },
   });
   try {
-    return runPolicy(store, owner, follow(owner), eff.fingerprint, release, opts.loadSampleMs);
+    // The worktree may have moved while waiting.
+    const prep = prepare(store, owner);
+    if (prep.eff.fingerprint !== eff.fingerprint) {
+      throw new ValidationError(
+        'The verification policy changed while waiting for the lock; run orch verify again.',
+      );
+    }
+    const first = runPolicy(store, owner, follow(owner), prep, release, opts);
+    const failed = first.result.checks.find(
+      (c) => c.required && c.status !== 'passed' && c.status !== 'pending',
+    );
+    // One rerun at most, of a run a required check failed on a busy machine (decision
+    // 2026-12-10-verify-reruns-once-under-load); a regression refusal passed its checks.
+    const reason = failed ? busyReason(first.load, failed.status) : null;
+    const again = reason === null ? null : unchanged(store, id, prep, first.tree);
+    if (reason === null || first.result.runId === null || !again) return first.result;
+    owner = renewLease(store, id, follow(getJob(store.db, id)));
+    const rerun = { runId: first.result.runId, reason };
+    // It already holds the lock: no wait of its own.
+    const wait = { requestedAt: now(), waitedMs: 0, waiters: release.waiters };
+    return {
+      ...runPolicy(store, owner, follow(owner), again, wait, opts, rerun).result,
+      rerun,
+    };
   } finally {
     release();
   }
 }
 
-/** Under the lock: recheck the worktree (it may have moved while waiting), run, and record. */
+/**
+ * The job's worktree and policy re-read after a failed run, when they are still what that run
+ * ran on (clean, same HEAD, tree, and policy); null otherwise. Never throws: a rerun that cannot
+ * start must not replace the recorded failure with an error.
+ */
+function unchanged(
+  store: Store,
+  id: string,
+  first: ReturnType<typeof prepare>,
+  tree: string,
+): ReturnType<typeof prepare> | null {
+  try {
+    const job = getJob(store.db, id);
+    const wt = worktreeOf(job);
+    if (!wt || wt.dirty.length > 0 || wt.head !== first.wt.head) return null;
+    if (tryGit(wt.path, 'rev-parse', 'HEAD^{tree}') !== tree) return null;
+    const eff = effectivePolicy(job, wt);
+    if (eff.fingerprint !== first.eff.fingerprint) return null;
+    return { wt, eff, status: verificationStatus(store, job, wt, eff) };
+  } catch {
+    return null;
+  }
+}
+
+/** Under the lock: run the policy in the prepared worktree and record every step. */
 function runPolicy(
   store: Store,
   job: Job,
   auth: Auth,
-  fingerprint: string,
-  lock: VerifyLock,
-  loadSampleMs = 1000,
-): VerifyResult {
+  { wt, eff, status }: ReturnType<typeof prepare>,
+  lock: Pick<VerifyLock, 'requestedAt' | 'waitedMs' | 'waiters'>,
+  opts: VerifyOptions,
+  rerun?: { runId: number; reason: string },
+): { result: VerifyResult; load: RunLoad; tree: string } {
   const id = job.id;
-  const { wt, eff, status } = prepare(store, job);
-  if (eff.fingerprint !== fingerprint) {
-    throw new ValidationError(
-      'The verification policy changed while waiting for the lock; run orch verify again.',
-    );
-  }
   const tree = git(wt.path, 'rev-parse', 'HEAD^{tree}');
   const run = startRun(store, id, {
     ...auth,
@@ -585,8 +637,10 @@ function runPolicy(
     policyHead: eff.head,
     checks: eff.policy.commands,
     wait: { requestedAt: lock.requestedAt, waitedMs: lock.waitedMs, waiters: lock.waiters },
+    rerun,
   });
-  const load = startLoad(store, id, loadSampleMs);
+  const forced = opts.load;
+  const sample = forced ? { end: () => forced } : startLoad(store, id, opts.loadSampleMs ?? 1000);
   const artifactDir = jobArtifactDir(id, store.paths);
   const checks: VerificationCheck[] = [];
   let failed = false;
@@ -603,12 +657,13 @@ function runPolicy(
     checks.push(recordCheck(store, id, auth, row.id, result));
     if (spec.required && result.status !== 'passed') failed = true;
   }
-  const finished = finishRun(store, id, auth, run.run.id, failed ? 'failed' : 'passed', load.end());
+  const load = sample.end();
+  const finished = finishRun(store, id, auth, run.run.id, failed ? 'failed' : 'passed', load);
   if (finished.status === 'failed') {
     const changed = wt.changes.map((c) => c.path);
     recordFailures(store.db, failuresOf(store, id, finished.id, checks, changed).rows);
   }
-  const unchanged = flagFlakes(store, id, auth, wt, finished, checks);
+  const flaky = flagFlakes(store, id, auth, wt, finished, checks);
   const regression =
     finished.status === 'passed'
       ? runRegression(store, job, auth, wt, eff, run.run.id, tree)
@@ -619,10 +674,10 @@ function runPolicy(
   const first = checks.find((c) => c.required && c.status !== 'passed' && c.status !== 'pending');
   const behind = wt.behind ?? 0;
   const next =
-    unchanged && behind > 0
+    flaky && behind > 0
       ? integrateFirstAdvice(id, behind)
       : 'Fix, commit, and run orch verify again.';
-  return {
+  const result: VerifyResult = {
     jobId: id,
     status: finished.status === 'passed' && !refused ? 'passed' : 'failed',
     runId: run.run.id,
@@ -639,7 +694,9 @@ function runPolicy(
         : null,
     reused: false,
     regression,
+    rerun: null,
   };
+  return { result, load, tree };
 }
 
 /**

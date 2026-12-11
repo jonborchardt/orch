@@ -408,3 +408,32 @@ export function regressionPlan(
     .map((c) => c.path.split('\\').join('/'));
   return files.length > 0 ? { status: 'run', files } : { status: 'no-tests', files: [] };
 }
+
+/** At or above this `load.start.busy` a failed run counts as run on a busy machine. */
+export const BUSY_CPU = 0.8;
+/** A check killed by its timeout counts from this `load.start.busy`. */
+export const BUSY_CPU_TIMED_OUT = 0.5;
+
+/**
+ * Why a failed run counts as run on a busy machine, or null for a quiet one (decision
+ * 2026-12-10-verify-reruns-once-under-load). `load` is the run's recorded
+ * `{ start, end }` as on `verification.completed`; `failedStatus` is the status of its first
+ * failed required check, null when there is none. A missing or malformed load is never busy.
+ * `orch verify` reruns such a run once; nothing else may decide from the load.
+ */
+export function busyReason(load: unknown, failedStatus: string | null): string | null {
+  if (failedStatus === null || failedStatus === 'passed') return null;
+  const l = (load ?? {}) as { start?: Record<string, unknown>; end?: Record<string, unknown> };
+  const busy = l.start?.['busy'];
+  const before = l.start?.['otherChildRepos'];
+  const after = l.end?.['otherChildRepos'];
+  if (typeof busy !== 'number' || !Number.isFinite(busy)) return null;
+  if (!Array.isArray(before) || !Array.isArray(after)) return null;
+  const pct = (x: number) => `${String(Math.round(x * 100))}%`;
+  if (busy >= BUSY_CPU) return `the CPUs were ${pct(busy)} busy when the run started`;
+  const others = Math.max(before.length, after.length);
+  if (others >= 1) return `${String(others)} other Claude session(s) ran beside the run`;
+  if (failedStatus === 'timed-out' && busy >= BUSY_CPU_TIMED_OUT)
+    return `the check timed out with the CPUs ${pct(busy)} busy when the run started`;
+  return null;
+}

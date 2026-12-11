@@ -11,6 +11,7 @@ import { dispatchJob } from '../src/ops/dispatch.ts';
 import { type Plan, planJob, resumeFactoryJob, startJob } from '../src/ops/factory.ts';
 import { addArtifact, recordVerdict, transitionGuarded } from '../src/ops/gates.ts';
 import { ensureDraftPr, pushBranch } from '../src/ops/github.ts';
+import type { RunLoad } from '../src/ops/load.ts';
 import { verifyJob } from '../src/ops/verify.ts';
 import type { Store } from '../src/storage/client.ts';
 import { getJob, transitionJob } from '../src/storage/jobs.ts';
@@ -118,8 +119,22 @@ export const verdict = (store: Store, c: Ctx, reviewer: string, v: 'PASS' | 'CHA
   });
 };
 
+/** A load `busyReason` calls quiet, in the recorded shape. */
+export const QUIET_LOAD: RunLoad = (() => {
+  const point = { busy: 0.1, freeMem: 1, claudeChildren: 0, otherControllers: 0 };
+  return {
+    cpus: 8,
+    start: { ...point, otherChildRepos: [] },
+    end: { ...point, otherChildRepos: [] },
+  };
+})();
+
+/**
+ * One run, whatever the machine is doing: the load is forced quiet, so a failing check is never
+ * rerun because the test machine is busy (decision 2026-12-10-verify-reruns-once-under-load).
+ */
 export const verify = (store: Store, c: Ctx) =>
-  verifyJob(store, c.id, { token: c.token }, { loadSampleMs: 10 });
+  verifyJob(store, c.id, { token: c.token }, { load: QUIET_LOAD });
 
 export const head = (dir: string) => gitIn(dir, 'rev-parse', 'HEAD');
 
