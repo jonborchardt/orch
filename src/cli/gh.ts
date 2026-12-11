@@ -29,7 +29,9 @@ export const GH_HELP = `Usage: orch gh <command> [options]
 
   repo [--repo <path>]                GitHub repository for a checkout (identity, default branch)
   issue <ref> [--repo <path>]         Show an issue (#N, N, or URL) of the checkout's repository
-  push <job-id>                       Push the job branch to origin (sets upstream; never force)
+  push <job-id>                       Push the job branch to origin (sets upstream; never force).
+                                      "skipped" in the output names the run that stands when the
+                                      head is pushed without a local run of its own (base-merge-ci)
   pr create <job-id> --body-file <md> [--title <t>]
                                       Create a draft PR, or reuse the existing one (pr stage only)
   pr status <job-id> [--record [--session <name>] [--force]]

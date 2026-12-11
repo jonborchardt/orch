@@ -110,6 +110,12 @@ describe('baseMergeSkip', () => {
     expect(refused({ shared: null })).toBe('files');
   });
 
+  it('needs the tree of the head before the integration to be readable, and says so', () => {
+    const d = baseMergeSkip({ ...holds, fromTree: null });
+    expect(d).toMatchObject({ skip: null, condition: 'run' });
+    expect(d.skip === null && d.reason).toMatch(/the tree of aaaaaaa.* could not be read$/);
+  });
+
   it('needs the run recorded before the integration to be valid for fromHead under the policy now', () => {
     const run = (over: Partial<NonNullable<BaseMergeFacts['run']>>) =>
       refused({ run: holds.run && { ...holds.run, ...over } });

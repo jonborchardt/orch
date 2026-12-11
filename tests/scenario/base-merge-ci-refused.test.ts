@@ -23,9 +23,11 @@ import {
   store,
 } from '../base-merge-ci-fixture.ts';
 import { type Ctx, verify } from '../drive.ts';
-import { gitIn } from '../helpers.ts';
+import { commitFile, gitIn } from '../helpers.ts';
 
 const NO_RUN = /No valid verification run for HEAD/;
+/** After the rework the job is in build, where nothing is pushed at all. */
+const NOT_IN_PR = /Pushing is allowed in the pr stage only \(job is in build\)/;
 
 /** The condition the rule names for the job's HEAD. */
 function condition(c: Ctx): string {
@@ -89,7 +91,7 @@ describe('base-merge-ci on: base moves that still need a local run', () => {
     expect(job(c)).toMatchObject({ stage: 'build', status: 'pending' });
     expect(condition(c)).toBe('integration');
     expect(showVerification(store, c.id)).toMatchObject({ valid: false, skip: null });
-    expect(() => pushBranch(store, c.id, { token: c.token })).toThrow();
+    expect(() => pushBranch(store, c.id, { token: c.token })).toThrow(NOT_IN_PR);
     expect(skips(c)).toEqual([]);
   });
 
@@ -102,7 +104,21 @@ describe('base-merge-ci on: base moves that still need a local run', () => {
     expect(job(c)).toMatchObject({ stage: 'build', status: 'pending' });
     expect(condition(c)).toBe('integration');
     expect(showVerification(store, c.id)?.skip).toBeNull();
-    expect(() => pushBranch(store, c.id, { token: c.token })).toThrow();
+    expect(() => pushBranch(store, c.id, { token: c.token })).toThrow(NOT_IN_PR);
     expect(skips(c)).toEqual([]);
+  });
+
+  it('a head the base was never merged into: the refusal says nothing of base-merge-ci', () => {
+    const c = approvedInPr();
+    enable();
+    commitFile(c.wt, 'src/late.ts', '// late\n', 'late change');
+    expect(condition(c)).toBe('integration');
+    // The rule was not in play, so its reason would answer a question nobody asked.
+    expect(showVerification(store, c.id)).toMatchObject({
+      valid: false,
+      skip: null,
+      skipRefused: null,
+    });
+    expect(() => pushBranch(store, c.id, { token: c.token })).toThrow(/Run orch verify \S+\.$/);
   });
 });

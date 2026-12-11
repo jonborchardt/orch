@@ -712,10 +712,16 @@ function ReviewsLine({ detail }: { detail: JobDetailView }) {
  * What to say of a latest run that is not valid for HEAD: stale, unless the head is delivered
  * without a run of its own (`verificationSkip`, shown in the Verification tab).
  */
-const validity = (detail: JobDetailView, v: { reason: string | null }): string =>
-  detail.verificationSkip
+const validity = (detail: JobDetailView, v: { reason: string | null; run: RunRef }): string =>
+  stands(detail, v.run)
     ? 'for the commit before the base merge; it stands for HEAD'
     : `stale: ${v.reason ?? ''}`;
+
+type RunRef = { id: number } | null;
+
+/** Whether `run` is the one the skip names: only that run stands for a head it did not run at. */
+const stands = (detail: JobDetailView, run: RunRef): boolean =>
+  !!detail.verificationSkip && run !== null && run.id === detail.verificationSkipRun;
 
 /** The latest run's status and tested HEAD, and its validity, from `plan.verification` only. */
 function VerificationLine({ detail }: { detail: JobDetailView }) {
@@ -730,8 +736,9 @@ function VerificationLine({ detail }: { detail: JobDetailView }) {
   }
   return (
     <Typography component="div" data-testid="summary-verification">
-      <b>Verification:</b> <Chip label={v.run.status} color={v.valid ? 'success' : 'default'} /> at{' '}
-      {commitRef(detail)(v.run.head, 10)}, {v.valid ? 'valid for HEAD' : validity(detail, v)}
+      <b>Verification:</b>{' '}
+      <Chip label={v.run.status} color={v.valid || stands(detail, v.run) ? 'success' : 'default'} />{' '}
+      at {commitRef(detail)(v.run.head, 10)}, {v.valid ? 'valid for HEAD' : validity(detail, v)}
     </Typography>
   );
 }
@@ -1334,8 +1341,11 @@ function Verification({ detail }: { detail: JobDetailView }) {
     <>
       <Typography variant="body2" sx={{ mt: 1 }}>
         Latest run: #{latest.id}{' '}
-        <Chip label={latest.status} color={v?.valid ? 'success' : 'default'} /> at{' '}
-        {commit(latest.head, 10)}
+        <Chip
+          label={latest.status}
+          color={v?.valid || stands(detail, latest) ? 'success' : 'default'}
+        />{' '}
+        at {commit(latest.head, 10)}
         {v ? `, ${v.valid ? 'valid for HEAD' : validity(detail, v)}` : ''}
       </Typography>
       <ChecksTable

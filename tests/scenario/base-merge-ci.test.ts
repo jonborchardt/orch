@@ -63,11 +63,19 @@ describe('base-merge-ci: a clean, expected, disjoint base merge in pr', () => {
     expect(detail(store, c.id).verificationSkip).toBe(
       `Local verification run #${String(run)} at ${h1.slice(0, 7)}, before a clean merge of the ` +
         `base (${tip.slice(0, 7)}) that touched none of the job's files; no local run at the ` +
-        `integrated head ${h2.slice(0, 7)}, where GitHub CI has not passed (not observed).`,
+        `integrated head ${h2.slice(0, 7)}, where GitHub CI has no result yet.`,
     );
 
     // orch verify starts nothing and names the run that stands.
-    expect(verify(store, c)).toMatchObject({ status: 'passed', runId: run, skipped: skip });
+    // Not a reuse: no run is valid for HEAD (decision record: no run is reused for another
+    // tree), so `reused` stays false and the hint says no run was made for it.
+    const told = verify(store, c);
+    expect(told).toMatchObject({ status: 'passed', runId: run, reused: false, skipped: skip });
+    expect(told.hint).toBe(
+      `No run was made for HEAD ${h2.slice(0, 7)}: run #${String(run)} is for ${h1.slice(0, 7)}, ` +
+        'the commit before a clean base merge, and stands for delivery (base-merge-ci); GitHub CI ' +
+        'on HEAD is the proof.',
+    );
     expect(runCount(c)).toBe(runs);
 
     expect(pushBranch(store, c.id, { token: c.token })).toMatchObject({
@@ -77,7 +85,10 @@ describe('base-merge-ci: a clean, expected, disjoint base merge in pr', () => {
     });
     // Once per head, whatever is called again.
     expect(pushBranch(store, c.id, { token: c.token }).pushed).toBe(false);
-    expect(skips(c).map((e) => e.payload)).toEqual([{ ...status?.skip }]);
+    expect(status?.skip?.integration).toEqual(expect.any(Number));
+    expect(skips(c).map((e) => e.payload)).toEqual([
+      { ...skip, integration: status?.skip?.integration },
+    ]);
     expect(runCount(c)).toBe(runs);
   });
 

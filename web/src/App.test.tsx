@@ -5728,15 +5728,20 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     const skip =
       'Local verification run #12 at 3333333, before a clean merge of the base (bbbbbbb) that ' +
       "touched none of the job's files; no local run at the integrated head 4444444, where " +
-      'GitHub CI has not passed (not observed).';
+      'GitHub CI has no result yet.';
     const moved = { ...verification, run: latestRun, valid: false, reason: 'HEAD moved' };
-    await view({ ...history(moved), verificationSkip: skip });
+    const covered = { verificationSkip: skip, verificationSkipRun: latestRun.id };
+    await view({ ...history(moved), ...covered });
     const stands = 'for the commit before the base merge; it stands for HEAD';
-    expect(screen.getByTestId('summary-verification')).toHaveTextContent(stands);
+    const summary = screen.getByTestId('summary-verification');
+    expect(summary).toHaveTextContent(stands);
+    // The run that stands is not shown as a grey, stale one.
+    expect(summary.querySelector('.MuiChip-colorSuccess')).not.toBeNull();
     await tab(/^Verification/);
     const panel = screen.getByRole('tabpanel');
     expect(panel).toHaveTextContent(stands);
     expect(panel).not.toHaveTextContent('stale:');
+    expect(panel.querySelector('.MuiChip-colorSuccess')).not.toBeNull();
     // Plain text: no Markdown backticks reach the page.
     expect(screen.getByTestId('verification-skip').textContent).toBe(skip);
     cleanup();
@@ -5746,6 +5751,13 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     await tab(/^Verification/);
     expect(screen.getByRole('tabpanel')).toHaveTextContent('stale: HEAD moved');
     expect(screen.queryByTestId('verification-skip')).toBeNull();
+    cleanup();
+
+    // A later run than the one the skip names does not stand: it is stale, and grey.
+    await view({ ...history(moved), ...covered, verificationSkipRun: latestRun.id - 1 });
+    const other = screen.getByTestId('summary-verification');
+    expect(other).toHaveTextContent('stale: HEAD moved');
+    expect(other.querySelector('.MuiChip-colorSuccess')).toBeNull();
     cleanup();
 
     // The skip does not depend on the plan.

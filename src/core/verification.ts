@@ -403,6 +403,12 @@ export function latestCleanMerge(
     : null;
 }
 
+/**
+ * The stages whose gate (`requireDeliverable`) accepts a `baseMergeSkip`: the one place that names
+ * them, for `orch verify` and the job page.
+ */
+export const acceptsSkip = (stage: string): boolean => stage === 'pr' || stage === 'ci';
+
 /** What `verification.skipped` records: the local run that stands, and the head delivered without one. */
 export interface SkippedRun {
   integration: number;
@@ -418,14 +424,17 @@ export interface BaseMergeFacts {
   authority: Authority;
   head: string;
   integrations: readonly IntegrationFact[];
-  /** `baseMoveKind` of the first-parent commits `fromHead..baseSha` of `latestCleanMerge`. */
+  /**
+   * `baseMoveKind` of the base's first-parent commits in `fromHead..baseSha`, the two ends being
+   * those of the integration row `latestCleanMerge` returns.
+   */
   move: 'expected' | 'external';
   /** Files both the base (`mergeBase..baseSha`) and the job (`mergeBase..fromHead`) changed; null when unread. */
   shared: readonly string[] | null;
   /** The run that integration row names, when it is this job's. */
   run: (RunEvidence & { id: number }) | null;
-  /** The tree of that integration's `fromHead`. */
-  fromTree: string;
+  /** The tree of that integration's `fromHead`; null when Git could not read it. */
+  fromTree: string | null;
   /** The effective policy's fingerprint now. */
   fingerprint: string;
   /** GitHub's required checks on the base branch (null: unread). Asked last, only when all else holds. */
@@ -472,6 +481,7 @@ export function baseMergeSkip(f: BaseMergeFacts): BaseMergeDecision {
   }
   const before = `${i.fromHead.slice(0, 7)}, the head before the integration`;
   if (f.run === null) return no('run', `no verification run was recorded for ${before}`);
+  if (f.fromTree === null) return no('run', `the tree of ${before} could not be read`);
   const invalid = runInvalidReason(f.run, {
     head: i.fromHead,
     tree: f.fromTree,

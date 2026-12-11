@@ -29,6 +29,7 @@ import {
 } from '../core/roles.ts';
 import { SESSION_EVENT, sessionLinks, UUID } from '../core/session.ts';
 import { ticketKey } from '../core/tickets.ts';
+import { acceptsSkip } from '../core/verification.ts';
 import {
   cannotRefreshPr,
   type JobMode,
@@ -1115,7 +1116,7 @@ export function detail(store: Store, id: string): JobDetailView {
   const pushes = eventsOfTypes(store.db, id, ['branch.pushed']);
   // Before the push there is no event yet: the plan's skip, where the delivery gate accepts it.
   const skipped =
-    (job.stage === 'pr' || job.stage === 'ci' ? plan?.verification?.skip : null) ??
+    (acceptsSkip(job.stage) ? plan?.verification?.skip : null) ??
     skippedRunFor(store, id, plan?.worktree?.head ?? job.ciHead);
   return {
     job: safeJob(job),
@@ -1131,6 +1132,7 @@ export function detail(store: Store, id: string): JobDetailView {
     planError,
     verificationRuns,
     verificationSkip: skipped && skipLine(job, skipped, false),
+    verificationSkipRun: skipped?.run ?? null,
     blocker: blockerOf(job, state, evidence),
     ci,
     progress: progressOf(job, evidence.events, artifacts),

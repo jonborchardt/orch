@@ -135,17 +135,16 @@ function decisions(store: Store, id: string): string[] {
  * without a local run of its own (`baseMergeSkip`), on the run for `fromHead`. Null otherwise.
  */
 export function skippedRunFor(store: Store, jobId: string, head: string | null): SkippedRun | null {
+  if (head === null) return null;
   const p = eventsOfTypes(store.db, jobId, ['verification.skipped']).find(
-    (e) => head !== null && e.payload['head'] === head,
+    (e) => e.payload['head'] === head,
   )?.payload;
-  const { integration, run } = p ?? {};
-  const fromHead = str(p?.['fromHead']);
-  const baseSha = str(p?.['baseSha']);
-  return typeof integration === 'number' &&
-    typeof run === 'number' &&
-    head !== null &&
-    fromHead &&
-    baseSha
+  if (!p) return null;
+  const integration = p['integration'];
+  const run = p['run'];
+  const fromHead = str(p['fromHead']);
+  const baseSha = str(p['baseSha']);
+  return typeof integration === 'number' && typeof run === 'number' && fromHead && baseSha
     ? { integration, run, fromHead, head, baseSha }
     : null;
 }
@@ -160,7 +159,13 @@ export function skipLine(
   markdown = true,
 ): string {
   const status = job.ciHead === s.head ? job.ciStatus : null;
-  const ci = status === 'passing' ? 'passed' : `has not passed (${ciWord(status)})`;
+  // Null: no verdict was read for this head (before the push, or before the first CI read).
+  const ci =
+    status === 'passing'
+      ? 'passed'
+      : status === null
+        ? 'has no result yet'
+        : `has not passed (${status === 'none' ? 'no checks reported' : status})`;
   const sha = (h: string): string => (markdown ? `\`${h.slice(0, 7)}\`` : h.slice(0, 7));
   return (
     `Local verification run #${String(s.run)} at ${sha(s.fromHead)}, before a clean ` +
@@ -168,9 +173,6 @@ export function skipLine(
     `local run at the integrated head ${sha(s.head)}, where GitHub CI ${ci}.`
   );
 }
-
-const ciWord = (s: Job['ciStatus']): string =>
-  s === null ? 'not observed' : s === 'none' ? 'no checks reported' : s;
 
 export function buildReceipt(store: Store, job: Job): Receipt {
   const runs = listRuns(store.db, job.id); // newest first

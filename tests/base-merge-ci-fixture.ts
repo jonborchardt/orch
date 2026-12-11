@@ -25,7 +25,7 @@ import {
 } from './drive.ts';
 import { commitFile, gitIn } from './helpers.ts';
 
-export { checks, clone, job, reconcile, run, shim, store } from './ci-fixture.ts';
+export { job, store } from './ci-fixture.ts';
 
 /** A ci-authority job whose pre-review pr/ci pass and review passed: in approve, pending. */
 export function reviewed(): Ctx {

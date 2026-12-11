@@ -31,6 +31,10 @@ import {
   refreshDecision,
   touchesWorkflows,
 } from '../core/workflow.ts';
+import { authorityOf } from '../core/verification.ts';
+import { baseRef } from '../git/repo.ts';
+import { tryGit } from '../git/run.ts';
+import { deleteRemoteBranch } from '../git/seed.ts';
 import {
   baseContains,
   baseGain,
@@ -66,10 +70,6 @@ import {
   verifiedMergeCommits,
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
-import { authorityOf } from '../core/verification.ts';
-import { baseRef } from '../git/repo.ts';
-import { tryGit } from '../git/run.ts';
-import { deleteRemoteBranch } from '../git/seed.ts';
 import { getTicket, type MergeSource, type TicketMergeOutcome } from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
 import { ticketKey } from '../core/tickets.ts';

@@ -285,6 +285,8 @@ export interface JobDetailView {
    * it is optional only so a view built before the field existed (a test fixture) still types.
    */
   verificationSkip?: string | null;
+  /** The id of the run that line names (the run that stands for the head); null without one. */
+  verificationSkipRun?: number | null;
   blocker: Blocker | null;
   ci: CiView;
   progress: Progress;

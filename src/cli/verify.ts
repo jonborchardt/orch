@@ -36,7 +36,8 @@ export const VERIFY_HELP = `Usage: orch verify <job-id> [--token <t>]
                   head the opted-in base-merge-ci rule asks no run for (a clean base merge that
                   touched none of the job's files), nothing runs either: "skipped" names the run
                   that stands, and status and run id are that run's, for the commit before the
-                  merge (skipped.fromHead), not for HEAD. A failed run also records
+                  merge (skipped.fromHead), not for HEAD: reused stays false, since no run
+                  is valid for HEAD, and "hint" says so in a sentence. A failed run also records
                   the failing tests its logs name (Vitest, Playwright). A run that fails on a
                   busy machine (CPUs ${pct(BUSY_CPU)} busy at its start, another Claude session beside it, or
                   a check timed out at ${pct(BUSY_CPU_TIMED_OUT)}) is rerun once before the command returns, if the
