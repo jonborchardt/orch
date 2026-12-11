@@ -71,6 +71,10 @@ describe('a merge receipt that fails to write', () => {
     expect(ok.code).toBe(0);
     expect(ghCalls('edit')).toHaveLength(edits + 1);
     expect(shim.read().prs[0]?.['body']).toContain('## Merge receipt');
+    // The retry writes the collapsed shape, under the merged summary (ticket 0464).
+    expect(shim.read().prs[0]?.['body']).toMatch(
+      /\n\n<details>\n<summary>Merge receipt: verified <code>[0-9a-f]{7}<\/code>, 1 check passed, 1 review round, merged as <code>[0-9a-f]{7}<\/code><\/summary>\n\n## Merge receipt\n[\s\S]*\n<\/details>\n$/,
+    );
     expect(receipts(c).at(-1)).toEqual({ type: 'receipt.written' });
     expect(json(cli('--json', 'job', 'show', c.id))).not.toHaveProperty('receiptFailed');
     expect(detail(store, c.id).merge?.receiptError).toBeNull();
