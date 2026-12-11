@@ -1135,7 +1135,8 @@ from `git blame` of the non-test lines the fix deleted or modified, at most thre
 `cause.inference-failed` event.
 Merge receipt (only once a job of the ticket completed) renders `receipt.markdown` from
 `GET /api/tickets/<id>`: the newest completed job's evidence summary (`src/ops/receipt.ts`),
-including the merge evidence once merged. History is the ticket's events, oldest first.
+including the merge evidence once merged. The read model carries the receipt's one-line summary
+beside it as `receipt.summary` (`receiptSummary`); the page does not use it yet. History is the ticket's events, oldest first.
 
 A write based on an outdated revision is refused by the server (409) and never applied over the
 other change. An action then shows the refusal and the current ticket. An edit keeps the draft,

@@ -73,7 +73,7 @@ import { completeCi, deliverableRefusal, type DeliveryPass, deliveryGate } from 
 // A cycle with merge.ts (which imports this module): both sides use the other only inside
 // function bodies, and `prStatus`'s completed-job branch must record as Refresh PR does.
 import { refreshAs, type RefreshResult } from './merge.ts';
-import { buildReceipt, receiptMarkdown, skippedRunFor } from './receipt.ts';
+import { buildReceipt, receiptMarkdown, receiptSummary, skippedRunFor } from './receipt.ts';
 import { type Tree, worktreeOf } from './tree.ts';
 import { cap, effectivePolicy } from './verify.ts';
 
@@ -971,7 +971,8 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
 }
 
 /**
- * Rewrite the PR body of a completed job as its registered pr.md followed by the merge receipt.
+ * Rewrite the PR body of a completed job as its registered pr.md followed by the merge receipt,
+ * collapsed in a `<details>` block under its one-line summary (`receiptSummary`).
  * A pr.md that is unregistered or differs from its registered row is never published.
  * Runs after the completion committed: an error is returned, never thrown, and changes no state.
  */
@@ -987,7 +988,11 @@ export function writeReceipt(store: Store, job: Job, cwd: string): string | null
       );
     }
     const pr = readFileSync(join(dir, 'pr.md'), 'utf8').trimEnd();
-    const body = `${pr}\n\n${receiptMarkdown(buildReceipt(store, job))}`;
+    const receipt = buildReceipt(store, job);
+    // GitHub renders no Markdown inside <summary>, so the line's code spans become <code>; the
+    // blank lines around the receipt make GitHub render it as Markdown.
+    const summary = receiptSummary(receipt).replace(/`([^`]*)`/g, '<code>$1</code>');
+    const body = `${pr}\n\n<details>\n<summary>${summary}</summary>\n\n${receiptMarkdown(receipt)}\n</details>\n`;
     mkdirSync(join(dir, 'ci'), { recursive: true });
     const file = join(dir, 'ci', 'pr-body.md');
     writeFileSync(file, body);

@@ -13,7 +13,7 @@ import {
   decisionsOf,
 } from '../core/acceptance.ts';
 import { jobArtifactDir } from '../core/paths.ts';
-import { type DrawnModels, drawnModelsOf } from '../core/roles.ts';
+import { type DrawnModels, drawnModelsOf, ROLES } from '../core/roles.ts';
 import {
   classifyChanges,
   COVERAGE_HEADING,
@@ -25,6 +25,7 @@ import {
 import type { SkippedRun } from '../core/verification.ts';
 import type { MergeAssurance } from '../core/workflow.ts';
 import { changesBetween } from '../git/worktree.ts';
+import { listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
 import { acceptanceEntries, listReviews, mergeEvidence, recordedMerge } from '../storage/jobs.ts';
@@ -43,7 +44,10 @@ export interface Receipt {
    */
   skipped: string | null;
   checks: { id: string; status: string; durationMs: number | null }[];
-  /** The job's `models.drawn` event: each role's model and `sameAsAuthor`; null if not recorded. */
+  /**
+   * The job's `models.drawn` event, only the roles that ran on the job (`ranRoles`): each role's
+   * model and `sameAsAuthor`; null if not recorded.
+   */
   models: DrawnModels | null;
   /** `model` and `sameAsAuthor` are null when the row did not record them (legacy jobs). */
   reviews: {
@@ -174,6 +178,41 @@ export function skipLine(
   );
 }
 
+/**
+ * The drawn roles with evidence of work on the job, in the draw's order: a registered artifact, a
+ * review row, or (the fast builder) the job's mode. A role drawn but never run is left out.
+ */
+function ranRoles(
+  drawn: DrawnModels,
+  job: Pick<Job, 'mode'>,
+  artifacts: readonly string[],
+  reviewers: ReadonlySet<string>,
+): DrawnModels {
+  const has = (re: RegExp): boolean => artifacts.some((p) => re.test(p));
+  const fast = job.mode === 'fast';
+  const ran = (name: string): boolean => {
+    switch (ROLES.find((r) => r.name === name)?.kind) {
+      case 'spec':
+        return has(/^spec\.md$/);
+      case 'spec-challenge':
+        return has(/^spec-review-\d+\.md$/);
+      case 'build':
+        return !fast && has(/^build\.md$/);
+      case 'fast-build':
+        return fast;
+      case 'simplify':
+        return has(/^round-\d+\/simplify-review\.md$/);
+      case 'review':
+        return reviewers.has(name);
+      case 'approve':
+        return has(/^decision\.md$/);
+      default:
+        return false;
+    }
+  };
+  return Object.fromEntries(Object.entries(drawn).filter(([name]) => ran(name)));
+}
+
 export function buildReceipt(store: Store, job: Job): Receipt {
   const runs = listRuns(store.db, job.id); // newest first
   const verifiedHead = job.ciHead ?? runs.find((r) => r.status === 'passed')?.head ?? null;
@@ -214,6 +253,8 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   const rec = mergeCommit ? recordedMerge(store.db, job.id, mergeCommit) : null;
   const merged = job.prState === 'merged' ? mergedHead(store, job.id) : null;
   const items = acceptanceEntries(store.db, job, merged ?? verifiedHead);
+  const reviews = listReviews(store.db, job.id);
+  const drawn = drawnModelsOf(eventsOfTypes(store.db, job.id, ['models.drawn']));
   return {
     jobId: job.id,
     verifiedHead,
@@ -225,8 +266,15 @@ export function buildReceipt(store: Store, job: Job): Receipt {
           durationMs: c.durationMs,
         }))
       : [],
-    models: drawnModelsOf(eventsOfTypes(store.db, job.id, ['models.drawn'])),
-    reviews: listReviews(store.db, job.id)
+    models:
+      drawn &&
+      ranRoles(
+        drawn,
+        job,
+        listArtifacts(store.db, job.id).map((a) => a.path),
+        new Set(reviews.map((r) => r.reviewer)),
+      ),
+    reviews: reviews
       .map((r) => ({
         round: r.round,
         reviewer: r.reviewer,
@@ -292,6 +340,24 @@ const modelText = (model: string | null, same: boolean | null | undefined) =>
     ? ''
     : `, same as author: ${same === null ? 'not recorded' : same ? 'yes' : 'no'}`);
 
+/**
+ * The receipt in one line, from the same recorded facts (never parsed from the Markdown):
+ * "Merge receipt: verified `602e1ef`, 4 checks passed, 3 review rounds, merged as `75ef908`".
+ */
+export function receiptSummary(r: Receipt): string {
+  const sha = (v: string): string => `\`${v.slice(0, 7)}\``;
+  const count = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? '' : 's'}`;
+  const passed = r.checks.filter((c) => c.status === 'passed').length;
+  const total = r.checks.length;
+  return [
+    `Merge receipt: ${r.verifiedHead ? `verified ${sha(r.verifiedHead)}` : 'no verified commit'}`,
+    (passed === total ? count(total, 'check') : `${String(passed)} of ${count(total, 'check')}`) +
+      ' passed',
+    count(new Set(r.reviews.map((x) => x.round)).size, 'review round'),
+    ...(r.merge ? [r.merge.mergeCommit ? `merged as ${sha(r.merge.mergeCommit)}` : 'merged'] : []),
+  ].join(', ');
+}
+
 export function receiptMarkdown(r: Receipt): string {
   const rounds = [...new Set(r.reviews.map((x) => x.round))];
   const m = r.merge;
@@ -354,11 +420,13 @@ export function receiptMarkdown(r: Receipt): string {
     '',
     '### Models',
     '',
-    ...(r.models
-      ? Object.entries(r.models).map(
-          ([role, m]) => `- ${role}: ${modelText(m.model, m.sameAsAuthor)}`,
-        )
-      : ['Not recorded.']),
+    ...(r.models === null
+      ? ['Not recorded.']
+      : Object.keys(r.models).length === 0
+        ? ['None.']
+        : Object.entries(r.models).map(
+            ([role, m]) => `- ${role}: ${modelText(m.model, m.sameAsAuthor)}`,
+          )),
     '',
     '### Human decisions',
     '',

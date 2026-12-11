@@ -9,17 +9,23 @@ import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { dispatchJob } from '../src/ops/dispatch.ts';
 import { resumeFactoryJob } from '../src/ops/factory.ts';
-import { buildReceipt, receiptMarkdown } from '../src/ops/receipt.ts';
-import { addTicket, showTicket } from '../src/ops/tickets.ts';
+import { buildReceipt, receiptMarkdown, receiptSummary } from '../src/ops/receipt.ts';
+import { addTicket, showTicket, type TicketDetail } from '../src/ops/tickets.ts';
+import { startServer } from '../src/server/http.ts';
 import { appendEvent } from '../src/storage/events.ts';
 import { claimJob, getJob, recordMerge } from '../src/storage/jobs.ts';
 import { events } from '../src/storage/schema.ts';
 import { checks, clone, job, reconcile, run, shim, store } from './ci-fixture.ts';
 import { type Ctx, go, head, SESSION, start, toCi, toReview, verdict } from './drive.ts';
-import { gitIn, SHIM_TREE, TREE_MATCHES } from './helpers.ts';
+import { gitIn, json, orch, SHIM_TREE, tempDir, TREE_MATCHES } from './helpers.ts';
 
 const markdown = (id: string) => receiptMarkdown(buildReceipt(store, getJob(store.db, id)));
 const prBodyOnGitHub = () => (shim.read().prs[0] as { body: string }).body;
+/** The role names the receipt's Models section lists, in order. */
+const modelRoles = (md: string) =>
+  (md.split('### Models\n\n')[1]?.split('\n\n')[0] ?? '')
+    .split('\n')
+    .map((l) => /^- ([a-z-]+): /.exec(l)?.[1] ?? l);
 
 /** A full job for a new ticket, claimed, driven to ci with passing checks for its head. */
 function ticketJobAtCi(): { c: Ctx; ticket: number; sha: string } {
@@ -34,9 +40,10 @@ function ticketJobAtCi(): { c: Ctx; ticket: number; sha: string } {
 }
 
 describe('merge receipt', () => {
-  it('completing ci writes pr.md plus the receipt into the PR body, and the ticket shows it (AC1, AC3, AC4, AC6)', () => {
+  it('completing ci writes pr.md plus the collapsed receipt into the PR body, and the ticket shows it (AC1, AC3, AC4, AC6; ticket 0464)', async () => {
     const { c, ticket, sha } = ticketJobAtCi();
     expect(showTicket(store, ticket).receipt).toBeNull();
+    const prMdBefore = readFileSync(join(c.dir, 'pr.md'), 'utf8');
 
     const r = reconcile(c);
     expect(r).toMatchObject({ action: 'complete', receipt: 'updated', receiptError: null });
@@ -45,6 +52,16 @@ describe('merge receipt', () => {
     const body = prBodyOnGitHub();
     expect(body.startsWith(prMd)).toBe(true);
     expect(body).toContain('## Merge receipt');
+    // Ticket 0464: the receipt is collapsed under its one-line summary, SHAs as <code>.
+    const line = `Merge receipt: verified \`${sha.slice(0, 7)}\`, 1 check passed, 1 review round`;
+    expect(receiptSummary(buildReceipt(store, job(c)))).toBe(line);
+    expect(body).toBe(
+      `${prMd}\n\n<details>\n<summary>Merge receipt: verified <code>${sha.slice(0, 7)}</code>, ` +
+        `1 check passed, 1 review round</summary>\n\n${markdown(c.id)}\n</details>\n`,
+    );
+    expect(body.match(/<\/?details>/g)).toEqual(['<details>', '</details>']);
+    expect(readFileSync(join(c.dir, 'ci', 'pr-body.md'), 'utf8')).toBe(body);
+    expect(readFileSync(join(c.dir, 'pr.md'), 'utf8')).toBe(prMdBefore);
     expect(body).toContain(`Verified commit: \`${sha}\``);
 
     const md = markdown(c.id);
@@ -61,7 +78,31 @@ describe('merge receipt', () => {
     // The job changed src/export.ts only: nothing sensitive.
     expect(md).toContain('- Sensitive changes: none');
     expect(md).toContain('Not merged.');
-    expect(showTicket(store, ticket).receipt).toEqual({ jobId: c.id, markdown: md });
+    expect(md).not.toMatch(/<details>|<summary>/);
+    // Only the roles that ran: no UI reviewer, no fast builder.
+    expect(modelRoles(md)).toEqual([
+      'spec-writer',
+      'spec-challenger',
+      'builder',
+      'simplifier',
+      'security',
+      'correctness',
+      'code-quality',
+      'approver',
+    ]);
+    const shown = { jobId: c.id, markdown: md, summary: line };
+    expect(showTicket(store, ticket).receipt).toEqual(shown);
+    const cli = orch(store.home, tempDir(), ['--json', 'ticket', 'show', String(ticket)]);
+    expect(json<TicketDetail>(cli).receipt).toEqual(shown);
+    const server = await startServer({ store, port: 0, webRoot: tempDir('orch-web-') });
+    try {
+      const res = await fetch(new URL(`/api/tickets/${String(ticket)}`, server.url), {
+        headers: { Connection: 'close' },
+      });
+      expect(((await res.json()) as TicketDetail).receipt).toEqual(shown);
+    } finally {
+      await server.close();
+    }
 
     // Once merged, the receipt carries the merge evidence.
     const { token } = claimJob(store, c.id, { session: SESSION });
@@ -78,6 +119,9 @@ describe('merge receipt', () => {
         ...TREE_MATCHES,
         baseSha: 'b'.repeat(40),
       },
+    );
+    expect(showTicket(store, ticket).receipt?.summary).toBe(
+      `${line}, merged as \`${mergeCommit.slice(0, 7)}\``,
     );
     const merged = showTicket(store, ticket).receipt?.markdown ?? '';
     expect(merged).toContain(
@@ -146,6 +190,53 @@ describe('merge receipt', () => {
     ]);
   });
 
+  it('the summary line is a pure function of the receipt (ticket 0464 AC4)', () => {
+    const base = buildReceipt(store, getJob(store.db, start(store, clone).id));
+    // A job that only started: nothing verified, no role ran yet.
+    expect(receiptSummary(base)).toBe(
+      'Merge receipt: no verified commit, 0 checks passed, 0 review rounds',
+    );
+    expect(receiptMarkdown(base)).toContain('### Models\n\nNone.\n');
+    const check = (status: string) => ({ id: 'check', status, durationMs: 1 });
+    const review = (round: number, reviewer: string) => ({
+      round,
+      reviewer,
+      verdict: 'pass',
+      model: null,
+      sameAsAuthor: null,
+    });
+    const merge = {
+      head: null,
+      mergeCommit: null,
+      verified: null,
+      verifiedHead: null,
+      verifiedTree: null,
+      baseSha: null,
+      mergedTree: null,
+      treeMatches: null,
+      assurance: null,
+    };
+    expect(
+      receiptSummary({
+        ...base,
+        verifiedHead: 'a'.repeat(40),
+        checks: [check('passed'), check('failed'), check('passed')],
+        reviews: [review(1, 'security'), review(1, 'correctness'), review(2, 'security')],
+        merge,
+      }),
+    ).toBe('Merge receipt: verified `aaaaaaa`, 2 of 3 checks passed, 2 review rounds, merged');
+    expect(
+      receiptSummary({
+        ...base,
+        verifiedHead: 'a'.repeat(40),
+        checks: [check('passed'), check('passed')],
+        merge: { ...merge, mergeCommit: 'c'.repeat(40) },
+      }),
+    ).toBe(
+      'Merge receipt: verified `aaaaaaa`, 2 checks passed, 0 review rounds, merged as `ccccccc`',
+    );
+  });
+
   it('a failed PR body write leaves the completed job as it is and reports the error (AC5)', () => {
     const { c, sha } = ticketJobAtCi();
     shim.write({ fail: 'pr edit' });
@@ -189,7 +280,7 @@ describe('merge receipt', () => {
     expect(md).toContain('Not merged.');
   });
 
-  it('shows the drawn model of every role and each review, or "not recorded" (ticket 0168 AC8)', () => {
+  it('shows the drawn model of each role that ran and each review, or "not recorded" (tickets 0168 AC8, 0464)', () => {
     writeFileSync(
       join(store.paths.config, 'factory.json'),
       JSON.stringify({ models: { builder: 'opus', security: 'opus', correctness: 'sonnet' } }),
@@ -211,6 +302,26 @@ describe('merge receipt', () => {
     expect(md).toContain('- spec-challenger: sonnet, same as author: no');
     expect(md).toContain('security pass (opus, same as author: yes)');
     expect(md).toContain('correctness pass (sonnet, same as author: no)');
+    // In review, before a decision: the roles with evidence so far, in the draw's order.
+    expect(modelRoles(md)).toEqual([
+      'spec-writer',
+      'spec-challenger',
+      'builder',
+      'simplifier',
+      'security',
+      'correctness',
+    ]);
+    // A UI reviewer is listed once it has a review row.
+    verdict(store, c, 'ux');
+    expect(modelRoles(markdown(c.id))).toEqual([
+      'spec-writer',
+      'spec-challenger',
+      'builder',
+      'simplifier',
+      'security',
+      'correctness',
+      'ux',
+    ]);
 
     // A job from before pools: no event, null review columns.
     const legacy = start(store, clone, 'Legacy job');
