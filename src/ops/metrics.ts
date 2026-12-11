@@ -422,6 +422,11 @@ export interface Metrics {
     activeHours: number | null;
     perActiveHour: number | null;
   };
+  /**
+   * `verification.skipped` events of the cohort: heads pushed without a new local run after a
+   * clean base merge (`baseMergeSkip`). Printed beside `costs.reverification`, which they avoid.
+   */
+  skippedRuns: number;
   costs: {
     integration: Cost;
     /** The first verification run of a job after each of its `merged` integrations. */
@@ -515,6 +520,7 @@ const JOB_EVENTS = [
   HANDOFF_EVENT,
   'verification.started',
   'verification.completed',
+  'verification.skipped',
   FLAKY_EVENT,
 ];
 /** The events an intervention by recorded source is counted from. */
@@ -1848,6 +1854,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
           ? null
           : deliveredCovered / activeHours,
     },
+    skippedRuns: ofType('verification.skipped').length,
     costs: {
       integration: cost(
         integrations.length,

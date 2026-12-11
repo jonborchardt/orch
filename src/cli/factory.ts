@@ -12,7 +12,7 @@ import {
   resumeFactoryJob,
   startJob,
 } from '../ops/factory.ts';
-import { mergeOptIn } from '../ops/merge.ts';
+import { baseMergeCiOptIn, mergeOptIn } from '../ops/merge.ts';
 import type { Store } from '../storage/client.ts';
 import { int, need, oneOf } from './args.ts';
 
@@ -79,6 +79,15 @@ export const FACTORY_HELP = `Usage: orch factory <command> [options]
                               run tickets to a ready PR and stop there for a person's Merge on
                               the dashboard. Also shows
                               the repository's readiness grade (orch init --check), as advice
+  config base-merge-ci enable|disable|status [--repo <path>]
+                              Whether a job of that repository (default: this one) is pushed
+                              without a new orch verify run after a clean base merge that brought
+                              in only orch's own verified merges and touched none of the job's
+                              files: the run for the head before the merge stands, and GitHub CI
+                              on the merged head is the proof. Off until enabled; stored per
+                              repository identity in your own factory.json. enable exits 1 unless
+                              the policy at the base branch has authority "ci" and GitHub requires
+                              checks on that branch; every condition is checked again at each push
 
 --session defaults to $ORCH_SESSION, else to a newly generated unique id. start, dispatch, resume,
 and cancel print the session they ran as; pass it back as --session on later commands.
@@ -185,12 +194,19 @@ export function runFactory(
     case 'config': {
       if (id === undefined) return { file: configPath(store), ...loadConfig(store) };
       const action = args[2];
-      if (id !== 'merge' || !['enable', 'disable', 'status'].includes(action ?? '')) {
+      if (
+        (id !== 'merge' && id !== 'base-merge-ci') ||
+        !['enable', 'disable', 'status'].includes(action ?? '')
+      ) {
         throw new UsageError(
-          'Usage: orch factory config [merge enable|disable|status [--repo <path>]]',
+          'Usage: orch factory config [merge|base-merge-ci enable|disable|status [--repo <path>]]',
         );
       }
-      return mergeOptIn(store, o.repo ?? process.cwd(), action as 'enable' | 'disable' | 'status');
+      return (id === 'merge' ? mergeOptIn : baseMergeCiOptIn)(
+        store,
+        o.repo ?? process.cwd(),
+        action as 'enable' | 'disable' | 'status',
+      );
     }
     case undefined:
       throw new UsageError(FACTORY_HELP);

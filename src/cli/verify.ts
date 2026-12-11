@@ -32,7 +32,12 @@ export const VERIFY_HELP = `Usage: orch verify <job-id> [--token <t>]
                   check (command, cwd, exit code, duration, output log and hash), the commit, and
                   the policy fingerprint. Exit 1 when a required check fails or no policy exists.
                   When the latest run passed and is still valid for this clean HEAD and policy,
-                  it is returned as is (reused: true) and nothing runs. A failed run also records
+                  it is returned as is (reused: true) and nothing runs. In pr and ci, on a
+                  head the opted-in base-merge-ci rule asks no run for (a clean base merge that
+                  touched none of the job's files), nothing runs either: "skipped" names the run
+                  that stands, and status and run id are that run's, for the commit before the
+                  merge (skipped.fromHead), not for HEAD: reused stays false, since no run
+                  is valid for HEAD, and "hint" says so in a sentence. A failed run also records
                   the failing tests its logs name (Vitest, Playwright). A run that fails on a
                   busy machine (CPUs ${pct(BUSY_CPU)} busy at its start, another Claude session beside it, or
                   a check timed out at ${pct(BUSY_CPU_TIMED_OUT)}) is rerun once before the command returns, if the

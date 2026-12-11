@@ -506,6 +506,21 @@ export function requiredChecksFor(
   return [...names];
 }
 
+/**
+ * `requiredChecksFor` for a repository identity (`github.com/owner/name`): null also when the
+ * identity is not GitHub's or `gh` is missing or failed. Never throws a ToolError.
+ */
+export function requiredChecksOf(identity: string, base: string, cwd: string): string[] | null {
+  const nameWithOwner = /^github\.com\/([^/]+\/[^/]+)$/.exec(identity)?.[1];
+  if (!nameWithOwner) return null;
+  try {
+    return requiredChecksFor(nameWithOwner, base, cwd);
+  } catch (err) {
+    if (err instanceof ToolError) return null;
+    throw err;
+  }
+}
+
 export interface BranchRuleFacts {
   requiredChecks: boolean | null;
   upToDate: boolean | null;

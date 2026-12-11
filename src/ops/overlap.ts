@@ -6,6 +6,7 @@
 import { mergedUnder, type OverlapRecord, overlapRecord } from '../core/overlap.ts';
 import { baseRef } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
+import { namesBetween } from '../git/worktree.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
 import { type ConfirmedMerge, verifiedMerges } from '../storage/jobs.ts';
@@ -32,9 +33,7 @@ export function overlapOf(store: Store, job: Job, m: ConfirmedMerge): OverlapRec
     if (under.length === 0) return null;
     const cwd = job.worktreePath ?? job.repoPath;
     const names = (from: string | undefined, to: string): string[] | null =>
-      (from === undefined ? undefined : tryGit(cwd, 'diff', '--name-only', from, to))
-        ?.split('\n')
-        .filter((f) => f !== '') ?? null;
+      from === undefined ? null : namesBetween(cwd, from, to);
     // The base's tip as GitHub merged onto it, which a later fetch cannot move; else the base ref.
     const ref = baseRef(cwd, job.baseBranch);
     const base =

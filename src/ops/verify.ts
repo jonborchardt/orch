@@ -41,6 +41,7 @@ import {
   verifyLockPath,
   verifyQueueDir,
 } from '../core/paths.ts';
+import { sharedFiles } from '../core/overlap.ts';
 import { scrub } from '../core/scrub.ts';
 import {
   buildReport,
@@ -53,10 +54,14 @@ import {
 } from '../core/sensitive.ts';
 import { ticketKey } from '../core/tickets.ts';
 import {
+  acceptsSkip,
   type Authority,
   authorityOf,
+  type BaseMergeDecision,
+  baseMergeSkip,
   busyReason,
   diffPolicy,
+  latestCleanMerge,
   OUTPUT_CAP,
   parsePolicyText,
   POLICY_FILE,
@@ -68,13 +73,21 @@ import {
   regressionReason,
   type RegressionStatus,
   runInvalidReason,
+  type SkippedRun,
   type VerificationCheckSpec,
   type VerificationPolicy,
 } from '../core/verification.ts';
-import { now, TERMINAL_STATUSES } from '../core/workflow.ts';
+import { baseMoveKind, now, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { dirtyFiles } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
-import { changesBetween, containsRef, restoreHead, revertToBase } from '../git/worktree.ts';
+import {
+  changesBetween,
+  containsRef,
+  namesBetween,
+  restoreHead,
+  revertToBase,
+} from '../git/worktree.ts';
+import { requiredChecksOf } from '../integrations/github.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
 import {
@@ -84,6 +97,7 @@ import {
   listJobs,
   recordEvent,
   renewLease,
+  verifiedMergeCommits,
 } from '../storage/jobs.ts';
 import type { Job, RegressionRun, VerificationCheck, VerificationRun } from '../storage/schema.ts';
 import { getTicket } from '../storage/tickets.ts';
@@ -98,14 +112,19 @@ import {
   latestRun,
   latestRunsByJob,
   listChecks,
+  listIntegrations,
   listRuns,
   markFlaky,
   recordCheck,
   recordFailures,
   recordRegression,
+  runDetail,
   type RunDetail,
   startRun,
 } from '../storage/verification.ts';
+// A cycle with factory.ts (which imports this module): `loadConfig` is used only inside a
+// function body.
+import { loadConfig } from './factory.ts';
 import { fileFlakyTickets } from './flaky-tickets.ts';
 import { type RunLoad, startLoad } from './load.ts';
 import { repoFilter } from './tickets.ts';
@@ -205,8 +224,80 @@ export interface VerificationStatus {
   /** Whether that run is evidence for the current HEAD and policy. */
   valid: boolean;
   reason: string | null;
+  /**
+   * Set when no run is valid for HEAD and the delivery gate does not ask for one (`baseMergeSkip`):
+   * the run that stands for the head before a clean base merge. Never affects `valid`; only
+   * `requireDeliverable` accepts it.
+   */
+  skip: SkippedRun | null;
+  /**
+   * Why `baseMergeSkip` asks for the run after all, when the repository is opted in, no run is
+   * valid for HEAD, and `skip` is null; null otherwise. Text for the delivery gate's refusal.
+   */
+  skipRefused: string | null;
   /** A run of this job waiting for, or holding, the machine-wide verify lock. Never affects `valid`. */
   queue: VerifyQueueState | null;
+}
+
+const lines = (out: string | undefined): string[] | null =>
+  out === undefined ? null : out.split(/\r?\n/).filter(Boolean);
+
+/**
+ * The facts of `baseMergeSkip` for the job's HEAD, read from the user's config, the store, and
+ * local Git. Git is read only once the setting, the authority, and the integration rows allow a
+ * skip, and GitHub only when every other condition holds; whatever cannot be read requires the run.
+ */
+export function baseMergeDecision(
+  store: Store,
+  job: Job,
+  wt: Tree,
+  eff: EffectivePolicy,
+): BaseMergeDecision {
+  const enabled = loadConfig(store).baseMergeCiRepos.includes(job.repo);
+  const authority = authorityOf(eff.policy);
+  const integrations = listIntegrations(store.db, job.id);
+  const i = enabled && authority === 'ci' ? latestCleanMerge(integrations, wt.head) : null;
+  const first = i
+    ? lines(
+        tryGit(wt.path, 'rev-list', '--first-parent', '--parents', `${i.fromHead}..${i.baseSha}`),
+      )
+    : null;
+  const names = (to: string): string[] | null =>
+    i?.mergeBase ? namesBetween(wt.path, i.mergeBase, to, false) : null;
+  const run = i?.verificationRunId == null ? undefined : runDetail(store.db, i.verificationRunId);
+  return baseMergeSkip({
+    enabled,
+    authority,
+    head: wt.head,
+    integrations,
+    move: baseMoveKind(
+      first && {
+        commits: first.map((l) => {
+          const [sha = '', ...parents] = l.split(' ');
+          return { sha, parents };
+        }),
+        aheadBy: first.length,
+      },
+      first ? verifiedMergeCommits(store.db, job.repo) : new Set<string>(),
+    ),
+    shared: i ? sharedFiles(names(i.fromHead), [names(i.baseSha)]) : null,
+    run: run?.run.jobId === job.id ? run.run : null,
+    fromTree: (i && tryGit(wt.path, 'rev-parse', `${i.fromHead}^{tree}`)) ?? null,
+    fingerprint: eff.fingerprint,
+    requiredChecks: () => requiredChecksOf(job.repo, job.baseBranch, wt.path),
+  });
+}
+
+/**
+ * Whether a refused delivery should say why the rule did not apply: the repository is opted in
+ * and the base was merged into the job at least once. A job that never integrated asked nothing.
+ */
+function asked(store: Store, job: Job, d: BaseMergeDecision & { skip: null }): boolean {
+  if (d.condition === 'setting') return false;
+  return (
+    d.condition !== 'integration' ||
+    listIntegrations(store.db, job.id).some((i) => i.status !== 'up-to-date')
+  );
 }
 
 /** Evaluate the latest run against the worktree as it is now. Read-only. */
@@ -235,6 +326,9 @@ export function verificationStatus(
     });
     reason ??= regressionRefusal(store, job, eff, wt.head, tree)?.reason ?? null;
   }
+  const valid = configured && latest !== undefined && reason === null;
+  const decision =
+    valid || !configured || wt.dirty.length > 0 ? null : baseMergeDecision(store, job, wt, eff);
   return {
     configured,
     policy: {
@@ -247,8 +341,10 @@ export function verificationStatus(
       candidateError: eff.candidateError,
     },
     run: latest ? { ...latest.run, checks: latest.checks } : null,
-    valid: configured && latest !== undefined && reason === null,
+    valid,
     reason,
+    skip: decision?.skip ?? null,
+    skipRefused: decision?.skip === null && asked(store, job, decision) ? decision.reason : null,
     queue: verifyQueueState(verifyLockPath(store.paths), verifyQueueDir(store.paths), job.id),
   };
 }
@@ -313,7 +409,10 @@ export interface VerifyResult {
   head: string;
   policy: VerificationStatus['policy'];
   checks: VerificationCheck[];
-  /** What the coordinator should do when the result is not `passed`. */
+  /**
+   * What the coordinator should do when the result is not `passed`; with `skipped`, the sentence
+   * saying that no run was made for HEAD.
+   */
   hint: string | null;
   /** The latest run was still valid for this clean HEAD and policy, so nothing ran. */
   reused: boolean;
@@ -328,6 +427,12 @@ export interface VerifyResult {
    * machine (`busyReason`); null when nothing was rerun. The result is this run's alone.
    */
   rerun: { runId: number; reason: string } | null;
+  /**
+   * In `pr` and `ci`, the delivery gate does not ask for a run at this head (`baseMergeSkip`), so
+   * nothing ran: `runId` and `checks` are those of the run for `skipped.fromHead`, `reused` is
+   * false (no run is valid for HEAD), and `hint` says so. Absent otherwise.
+   */
+  skipped?: SkippedRun;
 }
 
 export interface RegressionView {
@@ -536,6 +641,28 @@ export function verifyJob(
       reused: true,
       regression: r ? regressionView(r) : null,
       rerun: null,
+    };
+  }
+  // Only where the delivery gate is the one that asks: build, simplify, and approve completions
+  // still need a run valid for HEAD, so there the checks run as always.
+  if (status.skip && acceptsSkip(job.stage)) {
+    const s = status.skip;
+    return {
+      jobId: id,
+      status: 'passed',
+      runId: s.run,
+      head: wt.head,
+      policy: status.policy,
+      checks: listChecks(store.db, s.run),
+      hint:
+        `No run was made for HEAD ${s.head.slice(0, 7)}: run #${String(s.run)} is for ` +
+        `${s.fromHead.slice(0, 7)}, the commit before a clean base merge, and stands for delivery ` +
+        '(base-merge-ci); GitHub CI on HEAD is the proof.',
+      // Not a reuse: no run is valid for HEAD, and none is taken to be.
+      reused: false,
+      regression: null,
+      rerun: null,
+      skipped: s,
     };
   }
   // A renewal bumps the revision; a caller pinning one follows it.
