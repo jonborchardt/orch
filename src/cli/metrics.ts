@@ -254,7 +254,7 @@ function formatCosts(m: Metrics): string[] {
     ...Object.entries(c.repeatsByCause)
       .sort(
         ([a, x], [b, y]) =>
-          +(a === 'unknown') - +(b === 'unknown') || y.count - x.count || (a < b ? -1 : 1),
+          +(a === 'unknown') - +(b === 'unknown') || y.count - x.count || a.localeCompare(b),
       )
       .map(([k, v]) => `    ${k}: ${cost(v)}`),
     `  discarded work (jobs): ${cost(c.discarded)}`,
