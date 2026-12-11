@@ -1017,9 +1017,9 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
   e.blind = false;
   e.needAt = null;
   // Evidence only (ticket 0454): the repository of each other live child at launch and at exit.
-  const company = { start: otherChildRepos(store, jobId) };
+  const otherStart = otherChildRepos(store, jobId);
   const { exit, stopped, pid, sessionId } = await runChild(run, job);
-  const otherRepos = { ...company, end: otherChildRepos(store, jobId) };
+  const otherEnd = otherChildRepos(store, jobId);
   const after = getJob(store.db, jobId);
   const moved = progressOf(store, after) !== before;
   // The exit code is a hint; the job row is the outcome. `exited` says only that the process
@@ -1043,7 +1043,7 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
         ? { ...exit.result, result: exit.result.result === null ? null : scrub(exit.result.result) }
         : null,
       ...slot,
-      otherChildRepos: otherRepos,
+      otherChildRepos: { start: otherStart, end: otherEnd },
       ...pickOf(run.session.inFlight.find((e) => e.jobId === jobId)),
       ...idsOf(run),
     },

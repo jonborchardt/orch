@@ -911,9 +911,6 @@ function correctives(store: Store, ids: ReadonlySet<string>): Metrics['correctiv
   };
 }
 
-/** Per-job mean of `total` over `jobs`; null for a group with no covered delivery. */
-const perJob = (total: number, jobs: number) => (jobs === 0 ? null : total / jobs);
-
 /** The first run of a job that started after each of its `merged` integrations (`costs.reverification`). */
 function rerunsAfter(
   merged: readonly Integration[],
@@ -945,34 +942,32 @@ const byCompany = <T>(of: (g: Company) => T) =>
   Object.fromEntries(COMPANY_GROUPS.map((g) => [g, of(g)])) as Record<Company, T>;
 
 /**
- * The three readings by company and merge order (docs/metrics.md "Company"), from recorded
- * payload only: a run, job, or delivery without its evidence is in `of`, never in a group.
+ * Verification runs by company (docs/metrics.md "Company"): each run's two points, from its
+ * `verification.completed` (`completed`). A run without them is in `of`, never in a group.
  */
-function company(
-  db: Store['db'],
+function failureByCompany(
   cohort: readonly Job[],
-  eventsOf: (j: Job) => Event[],
   completed: readonly Event[],
   runs: readonly VerificationRun[],
-  integrations: readonly Integration[],
   flagged: ReadonlySet<number>,
   firstFlagged: number,
-): Pick<Metrics, 'failureByCompany' | 'deliveredByCompany' | 'sharedBaseCost'> {
-  // Failure by company: each run's two points, from its `verification.completed` (`completed`).
+): Metrics['failureByCompany'] {
   const repoOf = new Map(cohort.map((j) => [j.id, j.repo]));
   const loadOf = new Map<number, unknown>(
     completed.map((e) => [Number(e.payload['runId']), e.payload['load']]),
   );
   const ran = byCompany(() => ({ runs: 0, failed: 0, changed: 0, flaky: 0, covered: 0 }));
-  let runsCovered = 0;
+  let covered = 0;
   for (const r of runs) {
+    const repo = repoOf.get(r.jobId);
+    if (repo === undefined) continue;
     const load = (loadOf.get(r.id) ?? {}) as { start?: LoadPoint; end?: LoadPoint };
     const c = companyOf(
       { start: load.start?.otherChildRepos, end: load.end?.otherChildRepos },
-      repoOf.get(r.jobId) ?? '',
+      repo,
     );
     if (c === null) continue;
-    runsCovered += 1;
+    covered += 1;
     const g = ran[c.group];
     g.runs += 1;
     if (failedRun(r)) g.failed += 1;
@@ -982,19 +977,44 @@ function company(
       if (flagged.has(r.id)) g.flaky += 1;
     }
   }
+  return {
+    groups: byCompany((k) => {
+      const g = ran[k];
+      return g.runs === 0
+        ? { runs: null, failed: null, changed: null, flaky: null }
+        : {
+            runs: g.runs,
+            failed: g.failed,
+            changed: g.changed,
+            flaky: { n: g.covered === 0 ? null : g.flaky, covered: g.covered },
+          };
+    }),
+    n: covered,
+    of: runs.length,
+  };
+}
 
-  // Delivered by company: controller-run jobs, each in the group of its child with the most company.
+/**
+ * Controller-run jobs by company (docs/metrics.md "Company"), each in the group of its child
+ * with the most company. A job with a child that lacks the payload is in `of`, never in a group.
+ */
+function deliveredByCompany(
+  cohort: readonly Job[],
+  eventsOf: (j: Job) => Event[],
+): Metrics['deliveredByCompany'] {
   const did = byCompany(() => ({ jobs: 0, seconds: 0, tickets: new Set<number>() }));
-  let jobsCovered = 0;
-  let jobsOf = 0;
+  let covered = 0;
+  let of = 0;
   for (const j of cohort) {
     const children = eventsOf(j).filter((e) => e.type === 'runner.session');
     if (children.length === 0) continue;
-    jobsOf += 1;
-    const groups = children.map((e) => companyOf(e.payload['otherChildRepos'], j.repo)?.group);
-    if (groups.includes(undefined)) continue;
-    jobsCovered += 1;
-    const g = did[(groups as Company[]).reduce(most)];
+    of += 1;
+    const groups = children.flatMap(
+      (e) => companyOf(e.payload['otherChildRepos'], j.repo)?.group ?? [],
+    );
+    if (groups.length < children.length) continue;
+    covered += 1;
+    const g = did[groups.reduce(most)];
     g.jobs += 1;
     for (const e of children) {
       if (typeof e.payload['seconds'] === 'number') g.seconds += e.payload['seconds'];
@@ -1004,8 +1024,35 @@ function company(
       if (deliveredTicketMerge(e)) g.tickets.add(Number(e.payload['ticketId']));
     }
   }
+  return {
+    groups: byCompany((k) => {
+      const g = did[k];
+      const childHours = g.seconds / 3600;
+      return g.jobs === 0
+        ? { jobs: null, delivered: null, childHours: null, perChildHour: null }
+        : {
+            jobs: g.jobs,
+            delivered: g.tickets.size,
+            childHours,
+            perChildHour: childHours === 0 ? null : g.tickets.size / childHours,
+          };
+    }),
+    n: covered,
+    of,
+  };
+}
 
-  // Shared-base cost: deliveries merged since `job.overlap` was first recorded, by its presence.
+/**
+ * Shared-base cost per delivered job (docs/metrics.md "Shared-base cost"): deliveries merged
+ * since `job.overlap` was first recorded, grouped by its presence; an older one is in `of` only.
+ */
+function sharedBaseCost(
+  db: Store['db'],
+  cohort: readonly Job[],
+  eventsOf: (j: Job) => Event[],
+  runs: readonly VerificationRun[],
+  integrations: readonly Integration[],
+): Metrics['sharedBaseCost'] {
   const overlapFrom = Math.min(...eventsOfType(db, 'job.overlap').map(at)); // Infinity when none
   const integrationsOf = Map.groupBy(integrations, (r) => r.jobId);
   const causesOf = Map.groupBy(listCauses(db), (c) => c.jobId);
@@ -1050,56 +1097,23 @@ function company(
     const timed = g.reverificationMs.filter((x) => x !== null);
     return {
       jobs: g.jobs,
-      expectedReopens: perJob(g.expectedReopens, g.jobs),
-      reverifications: perJob(g.reverifications, g.jobs),
-      reverificationMs: timed.length === 0 ? null : perJob(sum(timed), g.jobs),
+      expectedReopens: g.expectedReopens / g.jobs,
+      reverifications: g.reverifications / g.jobs,
+      reverificationMs: timed.length === 0 ? null : sum(timed) / g.jobs,
       reverificationTimed: { n: timed.length, of: g.mergedIntegrations },
-      conflicts: perJob(g.conflicts, g.jobs),
-      materialMerges: perJob(g.materialMerges, g.jobs),
-      repeatedStages: perJob(g.repeatedStages, g.jobs),
-      correctives: perJob(g.correctives, g.jobs),
+      conflicts: g.conflicts / g.jobs,
+      materialMerges: g.materialMerges / g.jobs,
+      repeatedStages: g.repeatedStages / g.jobs,
+      correctives: g.correctives / g.jobs,
     };
   };
 
   return {
-    failureByCompany: {
-      groups: byCompany((k) => {
-        const g = ran[k];
-        return g.runs === 0
-          ? { runs: null, failed: null, changed: null, flaky: null }
-          : {
-              runs: g.runs,
-              failed: g.failed,
-              changed: g.changed,
-              flaky: { n: g.covered === 0 ? null : g.flaky, covered: g.covered },
-            };
-      }),
-      n: runsCovered,
-      of: runs.length,
-    },
-    deliveredByCompany: {
-      groups: byCompany((k) => {
-        const g = did[k];
-        const childHours = g.seconds / 3600;
-        return g.jobs === 0
-          ? { jobs: null, delivered: null, childHours: null, perChildHour: null }
-          : {
-              jobs: g.jobs,
-              delivered: g.tickets.size,
-              childHours,
-              perChildHour: childHours === 0 ? null : g.tickets.size / childHours,
-            };
-      }),
-      n: jobsCovered,
-      of: jobsOf,
-    },
-    sharedBaseCost: {
-      mergedUnder: baseCost(cost.mergedUnder),
-      notMergedUnder: baseCost(cost.notMergedUnder),
-      n: cost.mergedUnder.jobs + cost.notMergedUnder.jobs,
-      of: deliveries,
-      coverageFrom: Number.isFinite(overlapFrom) ? new Date(overlapFrom).toISOString() : null,
-    },
+    mergedUnder: baseCost(cost.mergedUnder),
+    notMergedUnder: baseCost(cost.notMergedUnder),
+    n: cost.mergedUnder.jobs + cost.notMergedUnder.jobs,
+    of: deliveries,
+    coverageFrom: Number.isFinite(overlapFrom) ? new Date(overlapFrom).toISOString() : null,
   };
 }
 
@@ -1849,16 +1863,15 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     verificationWait: dist(ofType('verification.started').map(waited)),
     failureByLoad: { buckets, n: loaded, of: runs.length },
     overlap: overlaps(completed, eventsOf),
-    ...company(
-      db,
+    failureByCompany: failureByCompany(
       cohort,
-      eventsOf,
       ofType('verification.completed'),
       runs,
-      integrations,
       flagged,
       firstFlagged,
     ),
+    deliveredByCompany: deliveredByCompany(cohort, eventsOf),
+    sharedBaseCost: sharedBaseCost(db, cohort, eventsOf, runs, integrations),
     correctives: correctives(store, ids),
     effort: efforts(store, completed, eventsOf),
   };

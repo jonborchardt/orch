@@ -652,6 +652,10 @@ are counted from the data, never from that rule, so a build that runs two childr
 repository fills `same-repo` without a change here. A group with no covered member is `null` in
 JSON and `n/a` in the text.
 
+**Text.** A group's flaky count prints with its denominator, `flaky n of <covered> covered runs`
+(`n/a of 0` when none of its runs was recorded since flags began). When the store has no
+`job.overlap` event, the shared-base cost line says so instead of giving a start date.
+
 ### Values
 
 | metric                             | definition                                                                                                                                                                                                                  | source                                        | denominator                                                                                                                       | kind                         | coverage starts                                           |

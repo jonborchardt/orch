@@ -303,10 +303,10 @@ function formatOverlap(m: Metrics): string[] {
   ];
 }
 
-function baseCost(label: string, g: BaseCost, of: number): string {
+function baseCost(label: string, g: BaseCost, covered: number): string {
   if (g.jobs === null || g.reverificationTimed === null) return `  ${label}: n/a`;
   const t = g.reverificationTimed;
-  return `  ${label}: ${n(g.jobs)} of ${n(of)} jobs; per job: expected reopens ${num(g.expectedReopens)}, re-verifications ${num(g.reverifications)} taking ${dur(g.reverificationMs)} (${n(t.n)} of ${n(t.of)} timed), conflicts ${num(g.conflicts)}, material merges ${num(g.materialMerges)}, repeated stages ${num(g.repeatedStages)}, corrective tickets ${num(g.correctives)}`;
+  return `  ${label}: ${n(g.jobs)} of ${n(covered)} jobs; per job: expected reopens ${num(g.expectedReopens)}, re-verifications ${num(g.reverifications)} taking ${dur(g.reverificationMs)} (${n(t.n)} of ${n(t.of)} timed), conflicts ${num(g.conflicts)}, material merges ${num(g.materialMerges)}, repeated stages ${num(g.repeatedStages)}, corrective tickets ${num(g.correctives)}`;
 }
 
 /** The three readings by company (docs/metrics.md "Company"); a group with no covered member is n/a. */
@@ -318,16 +318,19 @@ function formatCompany(m: Metrics): string[] {
     `Verification failure by company (${n(f.n)} of ${n(f.of)} runs with other children's repositories recorded; the rest not recorded):`,
     ...COMPANY_GROUPS.map((k) => {
       const g = f.groups[k];
-      if (g.runs === null || g.flaky === null) return `  ${k}: n/a`;
-      return `  ${k}: ${n(g.runs)} of ${n(f.n)} runs; failed ${n(g.failed ?? 0)} of ${n(g.runs)}, changed group ${n(g.changed ?? 0)} of ${n(g.runs)}, flaky ${g.flaky.n === null ? 'n/a' : n(g.flaky.n)} (${n(g.flaky.covered)} of ${n(g.runs)} runs recorded since flags began)`;
+      if (g.runs === null || g.failed === null || g.changed === null || g.flaky === null)
+        return `  ${k}: n/a`;
+      return `  ${k}: ${n(g.runs)} of ${n(f.n)} runs; failed ${n(g.failed)} of ${n(g.runs)}, changed group ${n(g.changed)} of ${n(g.runs)}, flaky ${g.flaky.n === null ? 'n/a' : n(g.flaky.n)} of ${n(g.flaky.covered)} covered runs (${n(g.flaky.covered)} of ${n(g.runs)} runs recorded since flags began)`;
     }),
     `Delivered per child hour by company (${n(d.n)} of ${n(d.of)} controller-run jobs with other children's repositories recorded on every child; manual jobs not counted):`,
     ...COMPANY_GROUPS.map((k) => {
       const g = d.groups[k];
-      if (g.jobs === null) return `  ${k}: n/a`;
-      return `  ${k}: ${n(g.jobs)} of ${n(d.n)} jobs; ${num(g.perChildHour)} delivered per child hour (${n(g.delivered ?? 0)} tickets over ${num(g.childHours)} child hours)`;
+      if (g.jobs === null || g.delivered === null) return `  ${k}: n/a`;
+      return `  ${k}: ${n(g.jobs)} of ${n(d.n)} jobs; ${num(g.perChildHour)} delivered per child hour (${n(g.delivered)} tickets over ${num(g.childHours)} child hours)`;
     }),
-    `Shared-base cost per delivered job (${n(c.n)} of ${n(c.of)} deliveries merged since ${c.coverageFrom ?? 'job.overlap was first recorded: never'}; the rest not recorded):`,
+    c.coverageFrom === null
+      ? `Shared-base cost per delivered job (${n(c.n)} of ${n(c.of)} deliveries; the store has no job.overlap event, so none is recorded):`
+      : `Shared-base cost per delivered job (${n(c.n)} of ${n(c.of)} deliveries merged since ${c.coverageFrom}; the rest not recorded):`,
     baseCost('another job merged under', c.mergedUnder, c.n),
     baseCost('no other job merged under', c.notMergedUnder, c.n),
   ];
