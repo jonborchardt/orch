@@ -87,6 +87,25 @@ export function changesBetween(
   return out === undefined ? null : parseNameStatus(out);
 }
 
+/**
+ * Files changed and lines added and deleted by `to` since its merge base with `from` (the range
+ * `changesBetween` reads); a binary file counts no lines. Null when Git cannot answer.
+ */
+export function diffSizeBetween(
+  path: string,
+  from: string,
+  to: string,
+): { files: number; added: number; deleted: number } | null {
+  const out = tryGit(path, 'diff', '--numstat', `${from}...${to}`, '--');
+  if (out === undefined) return null;
+  const rows = out
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((row) => row.split('\t'));
+  const sum = (i: number): number => rows.reduce((n, r) => n + (Number(r[i]) || 0), 0);
+  return { files: rows.length, added: sum(0), deleted: sum(1) };
+}
+
 /** Paths that differ between the commits `from` and `to`; null when Git cannot resolve either. */
 export function namesBetween(
   path: string,

@@ -24,7 +24,7 @@ import {
 } from '../core/sensitive.ts';
 import type { SkippedRun } from '../core/verification.ts';
 import type { MergeAssurance } from '../core/workflow.ts';
-import { changesBetween } from '../git/worktree.ts';
+import { changesBetween, diffSizeBetween } from '../git/worktree.ts';
 import { listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
@@ -62,6 +62,8 @@ export interface Receipt {
   ciRepairs: number;
   maxCiRepairs: number;
   ciReruns: number;
+  /** The change's size against its merge base; null when Git could not answer. */
+  diff: { files: number; added: number; deleted: number } | null;
   /** Null when the merge base or the verified commit could not be read from Git. */
   sensitive: SensitiveChange[] | null;
   /**
@@ -289,6 +291,7 @@ export function buildReceipt(store: Store, job: Job): Receipt {
     maxCiRepairs: job.maxCiRepairs,
     ciReruns: eventsOfTypes(store.db, job.id, ['ci.rerun']).filter((e) => e.payload['ok'] === true)
       .length,
+    diff: verifiedHead && base ? diffSizeBetween(job.repoPath, base, verifiedHead) : null,
     sensitive,
     coverage,
     decisions: decisions(store, job.id),

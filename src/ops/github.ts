@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { unaccepted } from '../core/acceptance.ts';
 import {
   baseVerdict,
   CI_GRACE_POLLS,
@@ -26,6 +27,7 @@ import {
 import { ToolError, ValidationError } from '../core/errors.ts';
 import { ciOutcomeCause } from '../core/intervention.ts';
 import { displayPath, jobArtifactDir } from '../core/paths.ts';
+import { prHeaderLine, whatNeedsYou } from '../core/pr-body.ts';
 import { scrub } from '../core/scrub.ts';
 import { authorityOf, type SkippedRun } from '../core/verification.ts';
 import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
@@ -72,7 +74,7 @@ import type { Event, Job } from '../storage/schema.ts';
 import { completeCi, deliverableRefusal, type DeliveryPass, deliveryGate } from './gates.ts';
 // A cycle with merge.ts (which imports this module): both sides use the other only inside
 // function bodies, and `prStatus`'s completed-job branch must record as Refresh PR does.
-import { refreshAs, type RefreshResult } from './merge.ts';
+import { mergeAuthorized, refreshAs, type RefreshResult } from './merge.ts';
 import { buildReceipt, receiptMarkdown, receiptSummary, skippedRunFor } from './receipt.ts';
 import { type Tree, worktreeOf } from './tree.ts';
 import { cap, effectivePolicy } from './verify.ts';
@@ -971,7 +973,8 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
 }
 
 /**
- * Rewrite the PR body of a completed job as its registered pr.md followed by the merge receipt,
+ * Rewrite the PR body of a completed job: a header line of recorded evidence (`prHeaderLine`),
+ * `## What needs you` (`whatNeedsYou`), the registered pr.md verbatim, then the merge receipt,
  * collapsed in a `<details>` block under its one-line summary (`receiptSummary`).
  * A pr.md that is unregistered or differs from its registered row is never published.
  * Runs after the completion committed: an error is returned, never thrown, and changes no state.
@@ -992,7 +995,18 @@ export function writeReceipt(store: Store, job: Job, cwd: string): string | null
     // GitHub renders no Markdown inside <summary>, so the line's code spans become <code>; the
     // blank lines around the receipt make GitHub render it as Markdown.
     const summary = receiptSummary(receipt).replace(/`([^`]*)`/g, '<code>$1</code>');
-    const body = `${pr}\n\n<details>\n<summary>${summary}</summary>\n\n${receiptMarkdown(receipt)}\n</details>\n`;
+    const header = prHeaderLine({
+      ticketId: job.ticketId,
+      jobId: job.id,
+      verifiedHead: receipt.verifiedHead,
+      diff: receipt.diff,
+    });
+    const needs = whatNeedsYou({
+      merged: job.prState === 'merged',
+      unaccepted: unaccepted(receipt.acceptance?.items ?? []).length,
+      mergeAuthorized: mergeAuthorized(store, job.repo),
+    });
+    const body = `${header}\n\n## What needs you\n\n${needs}\n\n${pr}\n\n<details>\n<summary>${summary}</summary>\n\n${receiptMarkdown(receipt)}\n</details>\n`;
     mkdirSync(join(dir, 'ci'), { recursive: true });
     const file = join(dir, 'ci', 'pr-body.md');
     writeFileSync(file, body);

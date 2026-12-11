@@ -456,9 +456,17 @@ ci`, never completed. When `orch gh ci` completes the job on a passing verdict i
 ready` for an open draft (event `pr.ready` with the head, `ok`, and gh's error; `prState` becomes
 `ready` on success). That step comes strictly after the completion commits, changes no stage,
 status, or CI field, and is never retried: a failure is reported and a human runs `gh pr ready`.
-Then, the same way, it rewrites the PR body once as the registered `pr.md` plus a `## Merge receipt`
-built read-only from recorded evidence (`src/ops/receipt.ts`; result `receipt: updated | failed`).
-In the body the receipt sits in one `<details>` block, so GitHub shows it collapsed under its
+Then, the same way, it rewrites the PR body once, in this order: a header line of recorded
+evidence, `## What needs you`, the registered `pr.md` verbatim, and a `## Merge receipt` built
+read-only from recorded evidence (`src/ops/receipt.ts`; result `receipt: updated | failed`). The
+header line (`prHeaderLine` in `src/core/pr-body.ts`) is the ticket key, the job id, the short
+verified commit, and the diff size against the base from `git diff --numstat`, such as
+"**Ticket 0452** · job `job-e5c8d444` · verified at `602e1ef` · 3 files, +212/−18"; a part Git or
+the job cannot answer is left out. `## What needs you` is one sentence (`whatNeedsYou`), the first
+that holds of: "Nothing: merged." once the merge is recorded; "Accept N item(s) on the dashboard
+before the merge." while acceptance items are not accepted; "The merge is left to a person for
+this repository: Merge on the dashboard." when the repository is not in `mergeRepos`; else
+"Nothing: orch merges this once CI passes.". In the body the receipt sits in one `<details>` block, so GitHub shows it collapsed under its
 `<summary>`: the receipt's one-line summary (`receiptSummary`, from the same facts), such as
 "Merge receipt: verified `602e1ef`, 4 checks passed, 3 review rounds, merged as `75ef908`", its
 SHAs written as `<code>`. The line counts the passed checks (`3 of 4 checks passed` when not all
