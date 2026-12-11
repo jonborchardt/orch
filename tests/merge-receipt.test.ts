@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 import { mergeJob, refreshPr } from '../src/ops/merge.ts';
-import { buildReceipt, receiptMarkdown, receiptSummary } from '../src/ops/receipt.ts';
+import { buildReceipt, receiptMarkdown } from '../src/ops/receipt.ts';
 import { detail } from '../src/server/api.ts';
 import { eventsOfTypes } from '../src/storage/events.ts';
 import { checks, clone, ghCalls, job, reconcile, run, shim, store } from './ci-fixture.ts';
@@ -109,20 +109,20 @@ describe('a merge receipt that fails to write', () => {
   it('records no receipt event when the receipt is written, collapsed under the merged summary (ticket 0464)', () => {
     const c = start(store, clone);
     toCi(store, c);
-    checks(head(c.wt), [run('test', 'success')]);
+    const sha = head(c.wt);
+    checks(sha, [run('test', 'success')]);
     expect(reconcile(c)).toMatchObject({ action: 'complete' });
     const r = mergeJob(store, c.id, { session: 'merger', mode: 'dashboard' });
     expect(r).toMatchObject({ outcome: 'merged', verified: true });
     expect(r.reason).not.toContain('receipt');
     expect(receipts(c)).toEqual([]);
     const receipt = buildReceipt(store, job(c));
-    const line = receiptSummary(receipt);
-    expect(line).toMatch(
-      /^Merge receipt: verified `[0-9a-f]{7}`, 1 check passed, 1 review round, merged as `[0-9a-f]{7}`$/,
-    );
+    const merged = (receipt.merge?.mergeCommit ?? '').slice(0, 7);
+    expect(merged).toMatch(/^[0-9a-f]{7}$/);
     const pr = readFileSync(join(c.dir, 'pr.md'), 'utf8').trimEnd();
     expect(shim.read().prs[0]?.['body']).toBe(
-      `${pr}\n\n<details>\n<summary>${line.replace(/`([^`]*)`/g, '<code>$1</code>')}</summary>\n\n` +
+      `${pr}\n\n<details>\n<summary>Merge receipt: verified <code>${sha.slice(0, 7)}</code>, ` +
+        `1 check passed, 1 review round, merged as <code>${merged}</code></summary>\n\n` +
         `${receiptMarkdown(receipt)}\n</details>\n`,
     );
   });
