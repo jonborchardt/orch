@@ -17,7 +17,7 @@ describe('evidence of a head delivered without a local run of its own (AC4)', ()
     const line =
       `Local verification run #${String(run?.id)} at \`${h1.slice(0, 7)}\`, before a clean merge of ` +
       `the base (\`${tip.slice(0, 7)}\`) that touched none of the job's files; no local run at the ` +
-      `integrated head \`${h2.slice(0, 7)}\`, where GitHub CI is passing.`;
+      `integrated head \`${h2.slice(0, 7)}\`, where GitHub CI passed.`;
 
     const receipt = buildReceipt(store, job(c));
     expect(receipt).toMatchObject({ verifiedHead: h2, skipped: line });
@@ -28,6 +28,7 @@ describe('evidence of a head delivered without a local run of its own (AC4)', ()
     expect(md).toContain(`### Verification checks\n\n${line}\n\n- check: passed`);
     expect(md).not.toContain('No verification run recorded');
 
-    expect(detail(store, c.id).verificationSkip).toBe(line);
+    // The job page shows the same line as plain text: no Markdown backticks.
+    expect(detail(store, c.id).verificationSkip).toBe(line.replaceAll('`', ''));
   });
 });

@@ -37,9 +37,11 @@ function condition(c: Ctx): string {
 }
 
 /** The push is refused, `orch verify` runs the checks, and then the push goes through unskipped. */
-function refusedUntilVerified(c: Ctx): void {
+function refusedUntilVerified(c: Ctx, why: RegExp): void {
   expect(showVerification(store, c.id)).toMatchObject({ valid: false, skip: null });
   expect(() => pushBranch(store, c.id, { token: c.token })).toThrow(NO_RUN);
+  // The refusal says why the clean-merge rule did not apply.
+  expect(() => pushBranch(store, c.id, { token: c.token })).toThrow(why);
   const runs = runCount(c);
   const r = verify(store, c);
   expect(r).toMatchObject({ status: 'passed', reused: false });
@@ -56,7 +58,10 @@ describe('base-merge-ci on: base moves that still need a local run', () => {
     externalMove();
     integrateClean(c);
     expect(condition(c)).toBe('base-move');
-    refusedUntilVerified(c);
+    refusedUntilVerified(
+      c,
+      /base-merge-ci did not apply: the base gained commits that are not verified orch merges\.$/,
+    );
   });
 
   it('a file both the base and the job changed, merged cleanly', () => {
@@ -66,7 +71,10 @@ describe('base-merge-ci on: base moves that still need a local run', () => {
     expectedMove('src/export.ts', '// src/export.ts\n');
     integrateClean(c);
     expect(condition(c)).toBe('files');
-    refusedUntilVerified(c);
+    refusedUntilVerified(
+      c,
+      /base-merge-ci did not apply: the base and the job both changed src\/export\.ts\.$/,
+    );
   });
 
   it('a material merge: the job reworks, and nothing is skipped', () => {

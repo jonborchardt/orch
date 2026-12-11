@@ -69,13 +69,13 @@ import {
   transitionJob,
 } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
-import { completeCi, deliverableRefusal, deliveryGate } from './gates.ts';
+import { completeCi, deliverableRefusal, type DeliveryPass, deliveryGate } from './gates.ts';
 // A cycle with merge.ts (which imports this module): both sides use the other only inside
 // function bodies, and `prStatus`'s completed-job branch must record as Refresh PR does.
 import { refreshAs, type RefreshResult } from './merge.ts';
 import { buildReceipt, receiptMarkdown, skippedRunFor } from './receipt.ts';
 import { type Tree, worktreeOf } from './tree.ts';
-import { cap, effectivePolicy, verificationStatus } from './verify.ts';
+import { cap, effectivePolicy } from './verify.ts';
 
 /** The job's worktree, inspected once (worktreeOf checks that the job branch is checked out). */
 function requireWorktree(job: Job): Tree & { branch: string } {
@@ -127,11 +127,11 @@ export interface PushResult {
  * `approvalEvidence` names: decision.md APPROVE, or build.md for a fast job, which has no
  * pre-review pass.
  */
-function requireApprovedHead(store: Store, job: Job, tree: Tree): void {
+function requireApprovedHead(store: Store, job: Job, tree: Tree): DeliveryPass {
   if (job.stage !== 'pr') {
     throw new ValidationError(`Pushing is allowed in the pr stage only (job is in ${job.stage}).`);
   }
-  deliveryGate(store, job, tree, 'delivering');
+  return deliveryGate(store, job, tree, 'delivering');
 }
 
 /** `git push --set-upstream origin <branch>`; never force, never the base branch. */
@@ -142,9 +142,8 @@ export function pushBranch(store: Store, id: string, auth: Auth): PushResult {
   if (branch === job.baseBranch) {
     throw new ValidationError(`Job branch equals the base branch ${branch}; refusing to push.`);
   }
-  requireApprovedHead(store, job, tree);
-  // What the gate above accepted in place of a run for HEAD, if it did (`baseMergeSkip`).
-  const { skip } = verificationStatus(store, job, tree);
+  // `skip`: what the gate accepted in place of a run for HEAD, if it did (`baseMergeSkip`).
+  const { skip } = requireApprovedHead(store, job, tree);
   const pushed = remoteHead(path, branch) !== head;
   let updated = job;
   if (pushed) {
@@ -154,7 +153,10 @@ export function pushBranch(store: Store, id: string, auth: Auth): PushResult {
   // Evidence only, once per head; also on a call that found the head already pushed, so a crash
   // between the push and this event does not lose it. Nothing decides from it.
   if (skip && !skippedRunFor(store, id, head)) {
-    updated = recordEvent(store, id, { token: auth.token }, 'verification.skipped', { ...skip });
+    // `branch.pushed` bumped the revision; a caller pinning one follows it.
+    const follow =
+      auth.expectRevision === undefined ? auth : { ...auth, expectRevision: updated.revision };
+    updated = recordEvent(store, id, follow, 'verification.skipped', { ...skip });
   }
   return { job: updated, branch, head, pushed, ...(skip ? { skipped: skip } : {}) };
 }

@@ -121,5 +121,7 @@ describe('baseMergeSkip', () => {
     expect(refused({ fingerprint: 'fp2' })).toBe('run');
     const d = baseMergeSkip({ ...holds, fingerprint: 'fp2' });
     expect(d.skip === null && d.reason).toContain('the verification policy changed');
+    const none = baseMergeSkip({ ...holds, run: null });
+    expect(none.skip === null && none.reason).toContain('no verification run was recorded for ');
   });
 });

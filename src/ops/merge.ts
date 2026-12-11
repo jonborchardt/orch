@@ -258,7 +258,9 @@ export function baseMergeCiOptIn(
     }
     const required = requiredChecksOf(identity, base, repo.root);
     if (required === null) {
-      return refuse(`GitHub's required checks on ${base} could not be read`);
+      return refuse(
+        `GitHub's required checks on ${base} could not be read (it needs gh installed and signed in, and a github.com repository; check gh auth status, then enable again)`,
+      );
     }
     if (required.length === 0) return refuse(`GitHub requires no checks on ${base}`);
   }

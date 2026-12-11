@@ -5723,6 +5723,37 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     fireEvent.click(screen.getByRole('tab', { name: 'Verification (empty)' }));
     expect(screen.getByRole('tabpanel')).toHaveTextContent('No worktree; nothing verified.');
   });
+
+  it('a head delivered without a run of its own: not called stale, and the skip shows without a plan (ticket 0457)', async () => {
+    const skip =
+      'Local verification run #12 at 3333333, before a clean merge of the base (bbbbbbb) that ' +
+      "touched none of the job's files; no local run at the integrated head 4444444, where " +
+      'GitHub CI has not passed (not observed).';
+    const moved = { ...verification, run: latestRun, valid: false, reason: 'HEAD moved' };
+    await view({ ...history(moved), verificationSkip: skip });
+    const stands = 'for the commit before the base merge; it stands for HEAD';
+    expect(screen.getByTestId('summary-verification')).toHaveTextContent(stands);
+    await tab(/^Verification/);
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveTextContent(stands);
+    expect(panel).not.toHaveTextContent('stale:');
+    // Plain text: no Markdown backticks reach the page.
+    expect(screen.getByTestId('verification-skip').textContent).toBe(skip);
+    cleanup();
+
+    // Without the skip the same run is stale, as before.
+    await view(history(moved));
+    await tab(/^Verification/);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('stale: HEAD moved');
+    expect(screen.queryByTestId('verification-skip')).toBeNull();
+    cleanup();
+
+    // The skip does not depend on the plan.
+    await view({ ...history(), plan: null, planError: 'no worktree', verificationSkip: skip });
+    await tab(/^Verification/);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Plan unavailable.');
+    expect(screen.getByTestId('verification-skip')).toHaveTextContent(skip);
+  });
 });
 
 describe('prParts (R6)', () => {

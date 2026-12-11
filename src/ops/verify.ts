@@ -79,7 +79,13 @@ import {
 import { baseMoveKind, now, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { dirtyFiles } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
-import { changesBetween, containsRef, restoreHead, revertToBase } from '../git/worktree.ts';
+import {
+  changesBetween,
+  containsRef,
+  namesBetween,
+  restoreHead,
+  revertToBase,
+} from '../git/worktree.ts';
 import { requiredChecksOf } from '../integrations/github.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
@@ -223,6 +229,11 @@ export interface VerificationStatus {
    * `requireDeliverable` accepts it.
    */
   skip: SkippedRun | null;
+  /**
+   * Why `baseMergeSkip` asks for the run after all, when the repository is opted in, no run is
+   * valid for HEAD, and `skip` is null; null otherwise. Text for the delivery gate's refusal.
+   */
+  skipRefused: string | null;
   /** A run of this job waiting for, or holding, the machine-wide verify lock. Never affects `valid`. */
   queue: VerifyQueueState | null;
 }
@@ -251,9 +262,7 @@ export function baseMergeDecision(
       )
     : null;
   const names = (to: string): string[] | null =>
-    i?.mergeBase
-      ? lines(tryGit(wt.path, 'diff', '--name-only', '--no-renames', i.mergeBase, to))
-      : null;
+    i?.mergeBase ? namesBetween(wt.path, i.mergeBase, to, false) : null;
   const run = i?.verificationRunId == null ? undefined : runDetail(store.db, i.verificationRunId);
   return baseMergeSkip({
     enabled,
@@ -305,6 +314,8 @@ export function verificationStatus(
     reason ??= regressionRefusal(store, job, eff, wt.head, tree)?.reason ?? null;
   }
   const valid = configured && latest !== undefined && reason === null;
+  const decision =
+    valid || !configured || wt.dirty.length > 0 ? null : baseMergeDecision(store, job, wt, eff);
   return {
     configured,
     policy: {
@@ -319,10 +330,9 @@ export function verificationStatus(
     run: latest ? { ...latest.run, checks: latest.checks } : null,
     valid,
     reason,
-    skip:
-      valid || !configured || wt.dirty.length > 0
-        ? null
-        : baseMergeDecision(store, job, wt, eff).skip,
+    skip: decision?.skip ?? null,
+    skipRefused:
+      decision?.skip === null && decision.condition !== 'setting' ? decision.reason : null,
     queue: verifyQueueState(verifyLockPath(store.paths), verifyQueueDir(store.paths), job.id),
   };
 }

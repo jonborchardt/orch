@@ -34,7 +34,7 @@ import {
   unaccountedItems,
   uncheckedItems,
 } from '../core/tickets.ts';
-import { type Authority, authorityOf } from '../core/verification.ts';
+import { type Authority, authorityOf, type SkippedRun } from '../core/verification.ts';
 import {
   type Action,
   approvalEvidence,
@@ -148,6 +148,7 @@ function requireWorktree(job: Job, what: string): Tree {
  * `delivery` (only `requireDeliverable` passes it) also accepts a head the opted-in base-merge
  * rule does not ask a run for (`baseMergeSkip`, decision
  * 2026-12-10-ci-proves-clean-disjoint-base-merge); build, simplify, and approve never do.
+ * Returns the skip it accepted in place of a run for HEAD, else null.
  */
 function requireVerified(
   store: Store,
@@ -156,13 +157,16 @@ function requireVerified(
   what: string,
   eff = effectivePolicy(job, info),
   delivery = false,
-): void {
+): SkippedRun | null {
   const status = verificationStatus(store, job, info, eff);
-  if (!status.valid && !(delivery && status.skip)) {
-    throw new ValidationError(
-      `No valid verification run for HEAD ${info.head.slice(0, 7)} (${what}): ${status.reason ?? 'none'}. Run orch verify ${job.id}.`,
-    );
-  }
+  if (status.valid) return null;
+  if (delivery && status.skip) return status.skip;
+  // An opted-in repository is told why the clean-base-merge rule still asks for the run.
+  const why =
+    delivery && status.skipRefused ? ` base-merge-ci did not apply: ${status.skipRefused}.` : '';
+  throw new ValidationError(
+    `No valid verification run for HEAD ${info.head.slice(0, 7)} (${what}): ${status.reason ?? 'none'}. Run orch verify ${job.id}.${why}`,
+  );
 }
 
 /** Refuse while the worktree's factory.json differs from the effective policy without a human's say. */
@@ -515,7 +519,7 @@ export function requireDeliverable(
   tree: Tree,
   what = `completing ${job.stage}`,
   preReview = false,
-): void {
+): SkippedRun | null {
   requireClean(tree, `${what} must describe a committed state.`);
   if (!preReview) requireApproved(store, job, tree, what);
   // A fast job has no reviewer behind the build gate; a resume past it must not skip its check.
@@ -528,14 +532,17 @@ export function requireDeliverable(
     );
   }
   const eff = effectivePolicy(job, tree);
-  requireVerified(store, job, tree, what, eff, true);
+  const skip = requireVerified(store, job, tree, what, eff, true);
   requireAuthorizedPolicy(job, tree, what, eff);
+  return skip;
 }
 
 export interface DeliveryPass {
   authority: Authority;
   /** The approval holds for HEAD; false only for the pre-review pass under `ci`. */
   approved: boolean;
+  /** The run accepted in place of one for HEAD (`baseMergeSkip`); null when a run is valid for HEAD. */
+  skip: SkippedRun | null;
 }
 
 /**
@@ -551,8 +558,9 @@ export function deliveryGate(
   what = `completing ${job.stage}`,
 ): DeliveryPass {
   const preReview = isPreReview(store, job, tree);
-  requireDeliverable(store, job, tree, what, preReview);
+  const skip = requireDeliverable(store, job, tree, what, preReview);
   return {
+    skip,
     authority: preReview ? 'ci' : authorityOf(effectivePolicy(job, tree).policy),
     approved: !preReview,
   };

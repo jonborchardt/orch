@@ -154,14 +154,23 @@ export function skippedRunFor(store: Store, jobId: string, head: string | null):
  * The one line the receipt and the job page show for a head delivered through a skip: the local
  * run with its id and head, and what CI said for the integrated head itself.
  */
-export function skipLine(job: Pick<Job, 'ciHead' | 'ciStatus'>, s: SkippedRun): string {
-  const ci = job.ciHead === s.head ? (job.ciStatus ?? 'not observed') : 'not observed';
+export function skipLine(
+  job: Pick<Job, 'ciHead' | 'ciStatus'>,
+  s: SkippedRun,
+  markdown = true,
+): string {
+  const status = job.ciHead === s.head ? job.ciStatus : null;
+  const ci = status === 'passing' ? 'passed' : `has not passed (${ciWord(status)})`;
+  const sha = (h: string): string => (markdown ? `\`${h.slice(0, 7)}\`` : h.slice(0, 7));
   return (
-    `Local verification run #${String(s.run)} at \`${s.fromHead.slice(0, 7)}\`, before a clean ` +
-    `merge of the base (\`${s.baseSha.slice(0, 7)}\`) that touched none of the job's files; no ` +
-    `local run at the integrated head \`${s.head.slice(0, 7)}\`, where GitHub CI is ${ci}.`
+    `Local verification run #${String(s.run)} at ${sha(s.fromHead)}, before a clean ` +
+    `merge of the base (${sha(s.baseSha)}) that touched none of the job's files; no ` +
+    `local run at the integrated head ${sha(s.head)}, where GitHub CI ${ci}.`
   );
 }
+
+const ciWord = (s: Job['ciStatus']): string =>
+  s === null ? 'not observed' : s === 'none' ? 'no checks reported' : s;
 
 export function buildReceipt(store: Store, job: Job): Receipt {
   const runs = listRuns(store.db, job.id); // newest first

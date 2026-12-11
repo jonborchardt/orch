@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { planJob } from '../../src/ops/factory.ts';
 import { pushBranch } from '../../src/ops/github.ts';
 import { showVerification } from '../../src/ops/verify.ts';
+import { detail } from '../../src/server/api.ts';
 import {
   approvedInPr,
   enable,
@@ -30,6 +31,9 @@ describe('base-merge-ci: a clean, expected, disjoint base merge in pr', () => {
     integrateClean(c);
     expect(showVerification(store, c.id)).toMatchObject({ valid: false, skip: null });
     expect(() => pushBranch(store, c.id, { token: c.token })).toThrow(NO_RUN);
+    // Not opted in: the refusal is the one it always was, with no word on base-merge-ci.
+    expect(() => pushBranch(store, c.id, { token: c.token })).toThrow(/Run orch verify \S+\.$/);
+    expect(showVerification(store, c.id)?.skipRefused).toBeNull();
     const runs = runCount(c);
     expect(verify(store, c)).toMatchObject({ status: 'passed', reused: false });
     expect(runCount(c)).toBe(runs + 1);
@@ -54,6 +58,14 @@ describe('base-merge-ci: a clean, expected, disjoint base merge in pr', () => {
     expect(plan.commands.some((x) => x.startsWith('orch verify'))).toBe(false);
     expect(plan.reason).toContain(`verification run #${String(run)} for ${h1.slice(0, 7)} stands`);
 
+    // Before the push, the job page already names the run that stands (no event exists yet).
+    expect(skips(c)).toEqual([]);
+    expect(detail(store, c.id).verificationSkip).toBe(
+      `Local verification run #${String(run)} at ${h1.slice(0, 7)}, before a clean merge of the ` +
+        `base (${tip.slice(0, 7)}) that touched none of the job's files; no local run at the ` +
+        `integrated head ${h2.slice(0, 7)}, where GitHub CI has not passed (not observed).`,
+    );
+
     // orch verify starts nothing and names the run that stands.
     expect(verify(store, c)).toMatchObject({ status: 'passed', runId: run, skipped: skip });
     expect(runCount(c)).toBe(runs);
@@ -77,6 +89,8 @@ describe('base-merge-ci: a clean, expected, disjoint base merge in pr', () => {
     integrateClean(c);
     // The rule would skip; only the delivery gate accepts that.
     expect(showVerification(store, c.id)?.skip).not.toBeNull();
+    // So the job page does not say the run stands while approve still needs one.
+    expect(detail(store, c.id).verificationSkip).toBeNull();
     add(store, c, 'decision.md');
     expect(() => go(store, c, 'complete')).toThrow(NO_RUN);
     expect(planJob(store, c.id).commands).toContain(`orch verify ${c.id} --token <token>`);

@@ -708,6 +708,15 @@ function ReviewsLine({ detail }: { detail: JobDetailView }) {
   );
 }
 
+/**
+ * What to say of a latest run that is not valid for HEAD: stale, unless the head is delivered
+ * without a run of its own (`verificationSkip`, shown in the Verification tab).
+ */
+const validity = (detail: JobDetailView, v: { reason: string | null }): string =>
+  detail.verificationSkip
+    ? 'for the commit before the base merge; it stands for HEAD'
+    : `stale: ${v.reason ?? ''}`;
+
 /** The latest run's status and tested HEAD, and its validity, from `plan.verification` only. */
 function VerificationLine({ detail }: { detail: JobDetailView }) {
   if (!detail.plan) return null;
@@ -722,7 +731,7 @@ function VerificationLine({ detail }: { detail: JobDetailView }) {
   return (
     <Typography component="div" data-testid="summary-verification">
       <b>Verification:</b> <Chip label={v.run.status} color={v.valid ? 'success' : 'default'} /> at{' '}
-      {commitRef(detail)(v.run.head, 10)}, {v.valid ? 'valid for HEAD' : `stale: ${v.reason ?? ''}`}
+      {commitRef(detail)(v.run.head, 10)}, {v.valid ? 'valid for HEAD' : validity(detail, v)}
     </Typography>
   );
 }
@@ -1304,7 +1313,20 @@ function Verification({ detail }: { detail: JobDetailView }) {
   const v = detail.plan?.verification ?? null;
   const s = detail.plan?.sensitive ?? null;
   const integ = detail.plan?.integration ?? null;
-  if (!detail.plan) return <Typography color="text.secondary">Plan unavailable.</Typography>;
+  // The skip does not depend on the plan, so it shows without one too. Spaced by the Stack.
+  const skip = detail.verificationSkip && (
+    <Alert severity="info" data-testid="verification-skip">
+      {detail.verificationSkip}
+    </Alert>
+  );
+  if (!detail.plan) {
+    return (
+      <Stack spacing={2}>
+        <Typography color="text.secondary">Plan unavailable.</Typography>
+        {skip}
+      </Stack>
+    );
+  }
   const commit = commitRef(detail);
   const latest = v ? v.run : (detail.verificationRuns[0] ?? null);
   const earlier = detail.verificationRuns.filter((r) => r.id !== latest?.id);
@@ -1314,7 +1336,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
         Latest run: #{latest.id}{' '}
         <Chip label={latest.status} color={v?.valid ? 'success' : 'default'} /> at{' '}
         {commit(latest.head, 10)}
-        {v ? `, ${v.valid ? 'valid for HEAD' : `stale: ${v.reason ?? ''}`}` : ''}
+        {v ? `, ${v.valid ? 'valid for HEAD' : validity(detail, v)}` : ''}
       </Typography>
       <ChecksTable
         run={latest}
@@ -1366,11 +1388,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
       ) : (
         <Typography color="text.secondary">No worktree; nothing verified.</Typography>
       )}
-      {detail.verificationSkip && (
-        <Alert severity="info" data-testid="verification-skip">
-          {detail.verificationSkip}
-        </Alert>
-      )}
+      {skip}
       {earlier.length > 0 && (
         <EarlierRuns runs={earlier} logs={detail.links.logs} commit={commit} />
       )}

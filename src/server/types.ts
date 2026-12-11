@@ -278,8 +278,11 @@ export interface JobDetailView {
    */
   verificationRuns: (NonNullable<VerificationStatus['run']> & { failures: RunFailure[] })[];
   /**
-   * The merge receipt's line (`skipLine`) when the job's head (the worktree's, else the CI head)
-   * was pushed without a local run of its own after a clean base merge; null otherwise.
+   * The merge receipt's line (`skipLine`, as plain text) when the job's head (the worktree's, else
+   * the CI head) is delivered without a local run of its own after a clean base merge: from the
+   * plan's `verification.skip` in `pr` and `ci` (before the push), else from the
+   * `verification.skipped` event the push recorded; null otherwise. `detail()` always sets it;
+   * it is optional only so a view built before the field existed (a test fixture) still types.
    */
   verificationSkip?: string | null;
   blocker: Blocker | null;

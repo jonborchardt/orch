@@ -470,21 +470,15 @@ export function baseMergeSkip(f: BaseMergeFacts): BaseMergeDecision {
   if (f.shared.length > 0) {
     return no('files', `the base and the job both changed ${f.shared.join(', ')}`);
   }
-  const invalid =
-    f.run === null
-      ? 'none was valid then'
-      : runInvalidReason(f.run, {
-          head: i.fromHead,
-          tree: f.fromTree,
-          dirty: [],
-          configFingerprint: f.fingerprint,
-        });
-  if (f.run === null || invalid !== null) {
-    return no(
-      'run',
-      `no valid run for ${i.fromHead.slice(0, 7)}, the head before the integration: ${invalid ?? ''}`,
-    );
-  }
+  const before = `${i.fromHead.slice(0, 7)}, the head before the integration`;
+  if (f.run === null) return no('run', `no verification run was recorded for ${before}`);
+  const invalid = runInvalidReason(f.run, {
+    head: i.fromHead,
+    tree: f.fromTree,
+    dirty: [],
+    configFingerprint: f.fingerprint,
+  });
+  if (invalid !== null) return no('run', `no valid run for ${before}: ${invalid}`);
   const required = f.requiredChecks();
   if (required === null) {
     return no('required-checks', "GitHub's required checks on the base branch could not be read");
