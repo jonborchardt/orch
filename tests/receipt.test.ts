@@ -7,8 +7,11 @@ import { join } from 'node:path';
 
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { ticketKey } from '../src/core/tickets.ts';
 import { dispatchJob } from '../src/ops/dispatch.ts';
 import { resumeFactoryJob } from '../src/ops/factory.ts';
+import { ensureDraftPr, pushBranch } from '../src/ops/github.ts';
+import { setMergeAuthorization } from '../src/ops/merge.ts';
 import { buildReceipt, receiptMarkdown, receiptSummary } from '../src/ops/receipt.ts';
 import { addTicket, showTicket, type TicketDetail } from '../src/ops/tickets.ts';
 import { startServer } from '../src/server/http.ts';
@@ -16,8 +19,21 @@ import { appendEvent } from '../src/storage/events.ts';
 import { claimJob, getJob, recordMerge } from '../src/storage/jobs.ts';
 import { events } from '../src/storage/schema.ts';
 import { checks, clone, job, reconcile, run, shim, store } from './ci-fixture.ts';
-import { type Ctx, go, head, SESSION, start, toCi, toReview, verdict } from './drive.ts';
-import { gitIn, json, orch, SHIM_TREE, tempDir, TREE_MATCHES } from './helpers.ts';
+import {
+  add,
+  type Ctx,
+  go,
+  head,
+  prBody,
+  prFile,
+  SESSION,
+  start,
+  toCi,
+  toPr,
+  toReview,
+  verdict,
+} from './drive.ts';
+import { gitIn, json, orch, SHIM_TREE, tempDir, TREE_MATCHES, writeArtifact } from './helpers.ts';
 
 const markdown = (id: string) => receiptMarkdown(buildReceipt(store, getJob(store.db, id)));
 const prBodyOnGitHub = () => (shim.read().prs[0] as { body: string }).body;
@@ -50,13 +66,20 @@ describe('merge receipt', () => {
     expect(job(c).stage).toBe('completed');
     const prMd = readFileSync(join(c.dir, 'pr.md'), 'utf8').trimEnd();
     const body = prBodyOnGitHub();
-    expect(body.startsWith(prMd)).toBe(true);
     expect(body).toContain('## Merge receipt');
     // Ticket 0464: the receipt is collapsed under its one-line summary, SHAs as <code>.
     const line = `Merge receipt: verified \`${sha.slice(0, 7)}\`, 1 check passed, 1 review round`;
     expect(receiptSummary(buildReceipt(store, job(c)))).toBe(line);
+    // Ticket 0466 AC6: header line of recorded evidence, What needs you, pr.md, then the receipt.
+    // The diff size is Git's numstat for the job's change (one new one-line file).
+    const base = buildReceipt(store, job(c)).diff;
+    expect(base).toEqual({ files: 1, added: 1, deleted: 0 });
+    expect(gitIn(clone, 'diff', '--numstat', `main...${sha}`, '--')).toBe('1\t0\tsrc/export.ts');
     expect(body).toBe(
-      `${prMd}\n\n<details>\n<summary>Merge receipt: verified <code>${sha.slice(0, 7)}</code>, ` +
+      `**Ticket ${ticketKey(ticket)}** · job \`${c.id}\` · verified at \`${sha.slice(0, 7)}\` · ` +
+        `1 file, +1/−0\n\n## What needs you\n\n` +
+        `The merge is left to a person for this repository: Merge on the dashboard.\n\n` +
+        `${prMd}\n\n<details>\n<summary>Merge receipt: verified <code>${sha.slice(0, 7)}</code>, ` +
         `1 check passed, 1 review round</summary>\n\n${markdown(c.id)}\n</details>\n`,
     );
     expect(body.match(/<\/?details>/g)).toEqual(['<details>', '</details>']);
@@ -134,6 +157,41 @@ describe('merge receipt', () => {
     expect(merged).toContain('- Trees match: yes');
     expect(merged).toContain('Assurance detected: ');
     expect(merged).not.toContain('Not merged.');
+  });
+
+  it('a pr.md from the old template publishes verbatim under the header, opted in (ticket 0466 AC10)', () => {
+    setMergeAuthorization(store, clone, true);
+    try {
+      const ticket = addTicket(store, { title: 'Old template', repo: clone }).id;
+      const { job: j } = dispatchJob(store, { ticket, session: SESSION, cwd: clone });
+      const r = resumeFactoryJob(store, j.id, { source: 'cli', session: SESSION });
+      const c = { id: j.id, token: r.token, dir: r.plan.artifactDir, wt: r.job.worktreePath ?? '' };
+      toPr(store, c);
+      const old = prBody(store, c).replace(
+        '# PR\n',
+        `# Old template\n\nFactory job \`${c.id}\` on \`branch\` → \`main\`. Spec, build notes, ` +
+          `and reviews are in the job's artifact directory.\n`,
+      );
+      pushBranch(store, c.id, { token: c.token });
+      writeArtifact(c.dir, 'pr.md', old);
+      ensureDraftPr(store, c.id, { token: c.token, bodyFile: prFile(c) });
+      add(store, c, 'pr.md', old, true);
+      go(store, c, 'complete');
+      go(store, c, 'start');
+      const sha = head(c.wt);
+      checks(sha, [run('test', 'success')]);
+      expect(reconcile(c)).toMatchObject({ action: 'complete', receiptError: null });
+      const body = prBodyOnGitHub();
+      expect(body).toBe(
+        `**Ticket ${ticketKey(ticket)}** · job \`${c.id}\` · verified at \`${sha.slice(0, 7)}\` · ` +
+          `1 file, +1/−0\n\n## What needs you\n\nNothing: orch merges this once CI passes.\n\n` +
+          `${old.trimEnd()}\n\n<details>\n<summary>Merge receipt: verified <code>${sha.slice(0, 7)}</code>, ` +
+          `1 check passed, 1 review round</summary>\n\n${markdown(c.id)}\n</details>\n`,
+      );
+      expect(readFileSync(join(c.dir, 'pr.md'), 'utf8')).toBe(old);
+    } finally {
+      setMergeAuthorization(store, clone, false);
+    }
   });
 
   it('states the assurance level in exactly one sentence, and unknown values as unknown (ticket 0276 AC7)', () => {

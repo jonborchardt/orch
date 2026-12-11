@@ -466,6 +466,10 @@ changed. A conflicting merge sends the job back to `build`: never resolve confli
 hand, and never `--force` anything; on resume, `orch worktree integrate` reconstructs an
 interrupted attempt.
 
+In `pr`, `pr.md` follows the template in reference.md (no H1, `## What this PR does`, `## Read it
+in this order`, one line per acceptance criterion); `orch` publishes it under a header line and
+`## What needs you`.
+
 ### CI reconciliation (the `ci` stage)
 
 `orch gh ci <id> --token <t>` reads GitHub's checks for the PR head and acts; read its `action`:

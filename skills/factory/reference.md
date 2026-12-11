@@ -339,20 +339,35 @@ builder may write the same line under `## Known gaps` of `build.md`. Never for u
 
 ## pr.md (also used as the PR body)
 
+No H1 and no job or branch line: GitHub shows the title and branch, and `orch` puts a header line
+of recorded evidence (ticket, job, verified commit, diff size) and `## What needs you` above this
+file when it publishes the body.
+
 ```markdown
-# <Title>
+## What this PR does
 
-Factory job `<jobId>` on `<branch>` → `<baseBranch>`. Spec, build notes, and reviews are in the
-job's artifact directory.
+- <3-6 bullets written from the code, one per thing the change does, in words a person who has
+  not opened the repository can follow; name a symbol only when the reader needs it to find the
+  code>
+- Where it sits: <what runs before it and what runs after it>
+- Not in this PR: <what was left out, or "nothing">
+- Tested: <which tests cover it>
 
-## Summary
+## Read it in this order
 
-<2-5 lines>
+1. `<path>` lines <a-b> — <the entry point: what to look for>
+2. `<path>` lines <a-b> — <one sentence>
+3. `<path>` lines <a-b> — <one sentence>
+
+Skippable: <fixtures, generated files, mechanical renames>
 
 ## Acceptance criteria
 
+One line per criterion, never a range such as "AC1–AC10".
+
 - [x] AC1 — <evidence>
-- [ ] AC3 — needs human/deployment verification: <how>
+- [x] AC2 — <evidence>
+- [ ] AC3 — manual check: run `<command>` in `<where>`; passes when <how to read the result>
 
 ## Validation
 
@@ -377,11 +392,6 @@ verification baseline changed or a human accepted a new policy. "None" when ther
 A fast job (`mode: "fast"`) has no spec, review, or approval to report, so its PR body is short.
 
 ```markdown
-# <Title>
-
-Fast factory job `<jobId>` on `<branch>` → `<baseBranch>` (`orch do --fast`: one agent, no
-spec, review, or approval). Ticket <key>.
-
 ## Summary
 
 <1-3 lines>
