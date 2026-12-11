@@ -40,6 +40,7 @@ import type {
   TicketList,
 } from '../../src/server/types.ts';
 import { CiChip, PrPhaseChip } from './Ci.tsx';
+import { Notice, StatusRegion } from './Notice.tsx';
 import { UNAVAILABLE } from './polled.tsx';
 import { toClipboard } from './Status.tsx';
 import {
@@ -314,25 +315,31 @@ function ReposTable({
 
   return (
     <>
-      {notice && (
-        <Alert severity={notice.ok ? 'success' : 'error'} sx={{ mb: 1 }} role="status">
-          {notice.text}
-        </Alert>
-      )}
+      <StatusRegion>
+        {notice && (
+          <Notice severity={notice.ok ? 'success' : 'error'} sx={{ mb: 1 }}>
+            {notice.text}
+          </Notice>
+        )}
+      </StatusRegion>
       {/* Announced until its own answer: the button's changed name alone may go unread. */}
-      {[...pausing].map(([identity, toPaused]) => (
-        <Alert key={identity} severity="info" sx={{ mb: 1 }} role="status">
-          {`${doing(toPaused)} development on ${identity}…`}
-        </Alert>
-      ))}
-      {copied && (
-        <Alert severity={copied.ok ? 'info' : 'warning'} sx={{ mb: 1 }} role="status" data-copied>
-          {copied.ok
-            ? 'Copied. Run this in a terminal: '
-            : 'Could not copy; copy it yourself and run it in a terminal: '}
-          <code>{copied.command}</code>
-        </Alert>
-      )}
+      <StatusRegion>
+        {[...pausing].map(([identity, toPaused]) => (
+          <Notice key={identity} severity="info" sx={{ mb: 1 }}>
+            {`${doing(toPaused)} development on ${identity}…`}
+          </Notice>
+        ))}
+      </StatusRegion>
+      <StatusRegion>
+        {copied && (
+          <Notice severity={copied.ok ? 'info' : 'warning'} sx={{ mb: 1 }} data-copied>
+            {copied.ok
+              ? 'Copied. Run this in a terminal: '
+              : 'Could not copy; copy it yourself and run it in a terminal: '}
+            <code>{copied.command}</code>
+          </Notice>
+        )}
+      </StatusRegion>
       <TableContainer sx={{ overflowX: 'auto' }}>
         <Table aria-label="Repositories">
           <TableHead>

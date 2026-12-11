@@ -24,6 +24,7 @@ import type {
 } from '../../src/server/types.ts';
 import { AcceptancePanel } from './Acceptance.tsx';
 import { HomePage } from './Home.tsx';
+import { emptyRegions, expectSaidIn } from './testNotice.ts';
 import { evidenceMaxHeight, theme } from './theme.ts';
 import { ticketState } from './ticketState.ts';
 
@@ -337,6 +338,7 @@ describe('acceptance panel', () => {
   it('Accept confirms in a dialog and posts the item with the digest on screen', async () => {
     const posts = mockFetch();
     const onDone = mount(view());
+    const before = emptyRegions();
     fireEvent.click(card('a1').getByRole('button', { name: 'Accept a1' }));
     const dialog = await screen.findByRole('dialog', { name: 'Accept a1?' });
     expect(within(dialog).getByTestId('acceptance-effect')).toHaveTextContent(
@@ -352,6 +354,8 @@ describe('acceptance panel', () => {
       { action: 'accept-item', item: 'a1', digest: ITEMS[0]?.digest, reason: 'both fine' },
     ]);
     expect(await card('a1').findByRole('status')).toHaveTextContent('Recorded.');
+    expectSaidIn(before, 'Recorded.');
+    expect(before).toContain(card('a1').getByRole('status'));
   });
 
   it('keeps focus in the card after a decision removes the button that opened the dialog', async () => {
@@ -470,6 +474,7 @@ describe('acceptance panel', () => {
       if (el === null) throw new Error(`no summary row ${id}`);
       return within(el);
     };
+    const before = emptyRegions();
     fireEvent.click(row('a1').getByRole('button', { name: 'Accept a1' }));
     let dialog = await screen.findByRole('dialog', { name: 'Accept a1?' });
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'both fine' } });
@@ -486,12 +491,16 @@ describe('acceptance panel', () => {
     await waitFor(() => {
       expect(status).toHaveFocus();
     });
-    expect(card('a1').queryByRole('status')).not.toBeInTheDocument();
+    expectSaidIn(before, 'Recorded.');
+    expect(before).toContain(status);
+    expect(card('a1').getByRole('status')).toBeEmptyDOMElement();
 
     // A decision opened from a card drops the summary's last result: one result line at a time.
     fireEvent.click(card('a2').getByRole('button', { name: 'Accept a2' }));
     dialog = await screen.findByRole('dialog', { name: 'Accept a2?' });
-    expect(row('a1').queryByRole('status')).not.toBeInTheDocument();
+    // The region stays, empty.
+    expect(status).toBeInTheDocument();
+    expect(status).toBeEmptyDOMElement();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
