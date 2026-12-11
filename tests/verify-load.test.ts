@@ -34,6 +34,8 @@ describe('verification load', () => {
         expect(point['busy']).toBeGreaterThanOrEqual(0);
         expect(point['busy']).toBeLessThanOrEqual(1);
         expect(point['freeMem']).toBeGreaterThan(0);
+        // No other controller child in this store: recorded as an empty list, never left out.
+        expect(point['otherChildRepos']).toEqual([]);
         for (const k of ['claudeChildren', 'otherControllers']) {
           expect(Number.isInteger(point[k]) && Number(point[k]) >= 0).toBe(true);
         }
