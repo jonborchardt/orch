@@ -31,8 +31,5 @@ controller (no event) and cannot see a child while it is still running, which is
 verification run needs it. Two snapshots miss a child that lived only between them; the metric
 states that limit.
 
-**Shared-base cost needs no new recording.** `sharedBaseCost` groups merged deliveries by the
-presence of `job.overlap` and reads every cost from the job's own rows and events, never from
-that event's payload, which exists only for jobs another job merged under. Its coverage starts at
-the store's earliest `job.overlap` event, the way flaky coverage starts at the earliest flagged
-run.
+**Shared-base cost needs no new recording.** Its grouping, sources, and coverage start are in
+`docs/metrics.md`, "Shared-base cost".

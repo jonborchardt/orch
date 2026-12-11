@@ -55,8 +55,12 @@ function busy(a: Times, b: Times): number {
  * The `repo` of the job of each controller child alive in any runner slot, except a child of
  * `jobId` itself; null for a child whose job row cannot be read. Evidence only.
  */
-export function otherChildRepos(store: Store, jobId: string): (string | null)[] {
-  return runnerSlots(store.paths).flatMap((s) => {
+export function otherChildRepos(
+  store: Store,
+  jobId: string,
+  slots = runnerSlots(store.paths),
+): (string | null)[] {
+  return slots.flatMap((s) => {
     const child = s.session?.child;
     if (!child || !alive(child.pid) || child.jobId === jobId) return [];
     try {
@@ -76,7 +80,7 @@ function point(store: Store, jobId: string, a: Times, b: Times): LoadPoint {
     otherControllers: slots.filter(
       (s) => s.pid !== null && !s.session?.inFlight.some((e) => e.jobId === jobId),
     ).length,
-    otherChildRepos: otherChildRepos(store, jobId),
+    otherChildRepos: otherChildRepos(store, jobId, slots),
   };
 }
 

@@ -952,20 +952,17 @@ function company(
   db: Store['db'],
   cohort: readonly Job[],
   eventsOf: (j: Job) => Event[],
+  completed: readonly Event[],
   runs: readonly VerificationRun[],
   integrations: readonly Integration[],
   flagged: ReadonlySet<number>,
   firstFlagged: number,
 ): Pick<Metrics, 'failureByCompany' | 'deliveredByCompany' | 'sharedBaseCost'> {
-  // Failure by company: each run's two points, from its `verification.completed`.
+  // Failure by company: each run's two points, from its `verification.completed` (`completed`).
   const repoOf = new Map(cohort.map((j) => [j.id, j.repo]));
-  const loadOf = new Map<number, unknown>();
-  for (const j of cohort) {
-    for (const e of eventsOf(j)) {
-      if (e.type === 'verification.completed')
-        loadOf.set(Number(e.payload['runId']), e.payload['load']);
-    }
-  }
+  const loadOf = new Map<number, unknown>(
+    completed.map((e) => [Number(e.payload['runId']), e.payload['load']]),
+  );
   const ran = byCompany(() => ({ runs: 0, failed: 0, changed: 0, flaky: 0, covered: 0 }));
   let runsCovered = 0;
   for (const r of runs) {
@@ -1571,7 +1568,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   for (const r of integrations) bump(byStatus, r.status);
 
   const runs = allRuns(db).filter((r) => ids.has(r.jobId));
-  const flagged = eventsOfType(db, FLAKY_EVENT).map((e) => Number(e.payload['runId']));
+  const flagged = new Set(eventsOfType(db, FLAKY_EVENT).map((e) => Number(e.payload['runId'])));
   const firstFlagged = Math.min(...flagged); // Infinity when nothing was ever flagged
   const cohortEvents = cohort.flatMap(eventsOf);
   const ofType = (type: string) => cohortEvents.filter((e) => e.type === type);
@@ -1852,7 +1849,16 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     verificationWait: dist(ofType('verification.started').map(waited)),
     failureByLoad: { buckets, n: loaded, of: runs.length },
     overlap: overlaps(completed, eventsOf),
-    ...company(db, cohort, eventsOf, runs, integrations, new Set(flagged), firstFlagged),
+    ...company(
+      db,
+      cohort,
+      eventsOf,
+      ofType('verification.completed'),
+      runs,
+      integrations,
+      flagged,
+      firstFlagged,
+    ),
     correctives: correctives(store, ids),
     effort: efforts(store, completed, eventsOf),
   };
