@@ -610,6 +610,88 @@ Deliveries from before the event existed have no record; they are in `merged` an
 `merge-base(head, base)..head`; another merge's are `mergeCommit^1..mergeCommit`, so a rebase
 merge a person made on GitHub contributes only its last commit.
 
+## Company
+
+Three blocks compare work by what ran beside it (ticket 0454; decisions
+[2026-12-10-company-of-other-children-is-evidence](decisions/2026-12-10-company-of-other-children-is-evidence.md)
+and
+[2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md)).
+The groups are formed inside the cohort, after every filter, as in [Overlap](#overlap).
+
+### The recorded evidence
+
+`otherChildRepos` is a list with one entry per **other live child**: a controller-launched Claude
+child alive in any runner slot (the children `claudeChildren` counts) whose job is not the run's
+or the session's own job. The entry is that job's `repo`, or `null` when its job row could not be
+read. It is recorded at two points:
+
+- on `verification.completed`, as `load.start.otherChildRepos` and `load.end.otherChildRepos`;
+- on `runner.session`, as `otherChildRepos.start` (when the child is launched) and
+  `otherChildRepos.end` (when it exits).
+
+**Group of one point.** An empty list is `alone`. A list that names the job's own `repo` is
+`same-repo`. Any other list is `other-repo`. A point without the list, or with a `null` entry, is
+not covered.
+
+**Span rule for a run or a child.** Both points must be covered. When they are in different
+groups, the run or child counts in the one with the most company (`same-repo`, then `other-repo`,
+then `alone`), and a run is also counted in `changed`.
+
+**Span rule for a job.** Each `runner.session` of the job is grouped by the rule above, and the
+job counts in the group with the most company among them. A job with one child that is not
+covered is not covered.
+
+**Coverage starts** with the first build that writes `otherChildRepos`. A run, child, or job
+recorded before it is in `of` and in no group: "not recorded", never zero. Nothing is back-filled.
+
+**Limits.** The two points are snapshots. A child that lived only between them is missed, so
+`alone` can be overstated. A controller runs one child at a time, so no `runner.session` of
+today's builds can be `same-repo`; a verification run can be, when a person runs `/factory` by
+hand on one job while a controller's child works another job of the same repository. The groups
+are counted from the data, never from that rule, so a build that runs two children on one
+repository fills `same-repo` without a change here. A group with no covered member is `null` in
+JSON and `n/a` in the text.
+
+### Values
+
+| metric                             | definition                                                                                                                                                                                                                  | source                                        | denominator                                                                                                                           | kind                         | coverage starts                                           |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------- |
+| Verification failure by company    | Per group (`failureByCompany.groups`): `runs`, `failed` (rows with status `failed`), and `changed` (runs whose two points are in different groups)                                                                          | `verification_runs`, `verification.completed` | `n of of`: cohort verification runs, `n` covered at both points; each group's `runs` is its part of `n`                               | exact                        | the first `verification.completed` with `otherChildRepos` |
+| Flaky by company                   | Per group, `flaky.n`: its runs a `verification.flaky` event names, among its `flaky.covered` runs; `n` is `null` when `covered` is 0, so a run from before flags began is never a 0-flaky run                               | `verification.flaky`                          | `flaky.covered`: the group's runs recorded since the earliest flagged run in the store (the rule of Flaky by rule)                    | exact                        | both of the above                                         |
+| Delivered per child hour           | Per group (`deliveredByCompany.groups`): `jobs`, `delivered` (distinct tickets of its completed jobs with a verified ticket merge), `childHours`, and `perChildHour` = `delivered / childHours`, `null` with no child hours | `runner.session`, `pr.merged`                 | `n of of`: controller-run cohort jobs, `n` with every child covered; child hours are the summed `seconds` of the group's children     | derived from wall-clock gaps | the first `runner.session` with `otherChildRepos`         |
+| Shared-base cost per delivered job | Per group (`sharedBaseCost.mergedUnder`, `.notMergedUnder`): `jobs`, and each value below totalled over the group's jobs and divided by `jobs`                                                                              | see below                                     | `n of of`: completed cohort jobs with a verified merge, `n` merged at or after `sharedBaseCost.coverageFrom`; then the group's `jobs` | exact, except the time       | the earliest `job.overlap` event in the store             |
+
+A manual job (no `runner.session`) has no child hours and is outside `deliveredByCompany`: it is
+in neither `n` nor `of`.
+
+### Shared-base cost
+
+The set is the merged deliveries of [Overlap](#overlap): completed cohort jobs with a verified
+merge. `job.overlap` only selects the group: a delivery with the event is in `mergedUnder`
+(another job of the repository merged after it was created), one without is in `notMergedUnder`.
+No value is read from the event's payload, whose `integration` and `repeated` fields exist only
+for `mergedUnder` jobs and would make the other group zero by construction.
+
+A delivery from before the event existed cannot be told from one nothing merged under. So
+coverage starts at the `createdAt` of the earliest `job.overlap` event in the whole store
+(`sharedBaseCost.coverageFrom`), whatever the filters: a delivery whose verified merge is older
+is in `of` and in neither group, and a store with no such event covers nothing. This is a proxy
+for the build that first wrote the event; a store whose first overlap came late leaves some
+earlier deliveries uncovered, never miscounted. Every source below was recorded before the event
+existed, so it is the only coverage start.
+
+Each value is a mean per job of the group (the total divided by the group's `jobs`):
+
+| value              | what is counted per job                                                                                                          | source                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `expectedReopens`  | `job.reopened` events with `kind: 'expected'`: orch's own merges moved the base                                                  | `job.reopened`                           |
+| `reverifications`  | The first verification run that started after each of its `merged` integrations (the rule of Cost: re-verification)              | `integrations`, `verification_runs` rows |
+| `reverificationMs` | The time of those runs; `reverificationTimed` gives `n` timed of the group's `of` merged integrations; `null` when none is timed | `verification_runs` rows                 |
+| `conflicts`        | Integrations with status `conflict`                                                                                              | `integrations` rows                      |
+| `materialMerges`   | Integrations with status `merged` and a non-empty `material`                                                                     | `integrations` rows                      |
+| `repeatedStages`   | Repeat visits ([Repeat visits](#repeat-visits)), as a count                                                                      | stage events                             |
+| `correctives`      | Distinct corrective tickets with a confirmed or inferred cause on the job                                                        | `ticket_causes` rows                     |
+
 ## Intermittent-failure rate per repository
 
 Not a line of `orch metrics`. Its source is `orch verify history --repo <repo> [--days <N>]`
