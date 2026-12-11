@@ -119,15 +119,13 @@ export const verdict = (store: Store, c: Ctx, reviewer: string, v: 'PASS' | 'CHA
   });
 };
 
+const quiet = { busy: 0.1, freeMem: 1, claudeChildren: 0, otherControllers: 0 };
 /** A load `busyReason` calls quiet, in the recorded shape. */
-export const QUIET_LOAD: RunLoad = (() => {
-  const point = { busy: 0.1, freeMem: 1, claudeChildren: 0, otherControllers: 0 };
-  return {
-    cpus: 8,
-    start: { ...point, otherChildRepos: [] },
-    end: { ...point, otherChildRepos: [] },
-  };
-})();
+export const QUIET_LOAD: RunLoad = {
+  cpus: 8,
+  start: { ...quiet, otherChildRepos: [] },
+  end: { ...quiet, otherChildRepos: [] },
+};
 
 /**
  * One run, whatever the machine is doing: the load is forced quiet, so a failing check is never

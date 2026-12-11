@@ -577,9 +577,9 @@ export function verifyJob(
     // 2026-12-10-verify-reruns-once-under-load); a regression refusal passed its checks.
     const reason = failed ? busyReason(first.load, failed.status) : null;
     const again = reason === null ? null : unchanged(store, id, prep, first.tree);
-    if (reason === null || first.result.runId === null || !again) return first.result;
+    if (reason === null || !again) return first.result;
     owner = renewLease(store, id, follow(getJob(store.db, id)));
-    const rerun = { runId: first.result.runId, reason };
+    const rerun = { runId: first.runId, reason };
     // It already holds the lock: no wait of its own.
     const wait = { requestedAt: now(), waitedMs: 0, waiters: release.waiters };
     return {
@@ -624,7 +624,7 @@ function runPolicy(
   lock: Pick<VerifyLock, 'requestedAt' | 'waitedMs' | 'waiters'>,
   opts: VerifyOptions,
   rerun?: { runId: number; reason: string },
-): { result: VerifyResult; load: RunLoad; tree: string } {
+): { result: VerifyResult; runId: number; load: RunLoad; tree: string } {
   const id = job.id;
   const tree = git(wt.path, 'rev-parse', 'HEAD^{tree}');
   const run = startRun(store, id, {
@@ -696,7 +696,7 @@ function runPolicy(
     regression,
     rerun: null,
   };
-  return { result, load, tree };
+  return { result, runId: run.run.id, load, tree };
 }
 
 /**
