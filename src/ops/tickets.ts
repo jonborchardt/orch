@@ -64,6 +64,7 @@ import {
   editTicket,
   getLinkedTicket,
   getTicket,
+  jobMergedAt,
   type LinkedTicket,
   listAreas,
   listCauses,
@@ -95,7 +96,7 @@ import {
   switchToNew,
 } from '../git/seed.ts';
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
-import { buildReceipt, receiptMarkdown, receiptSummary } from './receipt.ts';
+import { buildReceipt, type Receipt, receiptMarkdown, receiptSummary } from './receipt.ts';
 import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
 
 export interface TicketView extends LinkedTicket {
@@ -589,8 +590,59 @@ export function jobsOfTicket(store: Store, id: unknown): TicketJob[] {
   }));
 }
 
+/**
+ * How a closed ticket ended, from rows already recorded; the ticket page words it. `at` is the
+ * merge time for `merged`, else the latest closing event's time (null when none is recorded).
+ */
+export type TicketOutcome =
+  | {
+      kind: 'merged';
+      at: string | null;
+      /** The job the receipt names: the ticket's newest completed job. */
+      jobId: string;
+      prUrl: string | null;
+      mergeCommit: string | null;
+      /** Distinct review rounds, the count `receiptSummary` prints. */
+      reviewRounds: number;
+    }
+  | { kind: 'closed'; at: string | null }
+  | { kind: 'dropped'; at: string | null; note: string | null }
+  | { kind: 'duplicate'; at: string | null; of: number | null };
+
+const CLOSING_EVENTS = ['ticket.completed', 'ticket.dropped', 'ticket.duplicate-marked'];
+
+/** Null for an open or in-progress ticket. A recorded merge wins over who closed a done ticket. */
+function outcomeOf(
+  store: Store,
+  ticket: Pick<TicketView, 'id' | 'status' | 'duplicateOf'>,
+  done: Job | undefined,
+  receipt: Receipt | null,
+): TicketOutcome | null {
+  if (ticket.status === 'open' || ticket.status === 'in-progress') return null;
+  const closing = listTicketEvents(store.db, ticket.id).findLast((e) =>
+    CLOSING_EVENTS.includes(e.type),
+  );
+  const at = closing?.createdAt ?? null;
+  if (ticket.status === 'dropped') {
+    const note = closing?.payload['note'];
+    return { kind: 'dropped', at, note: typeof note === 'string' && note.trim() ? note : null };
+  }
+  if (ticket.status === 'duplicate') return { kind: 'duplicate', at, of: ticket.duplicateOf };
+  if (!done || !receipt?.merge) return { kind: 'closed', at };
+  return {
+    kind: 'merged',
+    at: jobMergedAt(store.db, done) ?? at,
+    jobId: done.id,
+    prUrl: done.prUrl,
+    mergeCommit: receipt.merge.mergeCommit,
+    reviewRounds: new Set(receipt.reviews.map((r) => r.round)).size,
+  };
+}
+
 export interface TicketDetail {
   ticket: TicketView;
+  /** How the ticket ended; null while it is open or in progress. */
+  outcome: TicketOutcome | null;
   /** Tickets that depend on this one. */
   dependents: number[];
   jobs: TicketJob[];
@@ -842,8 +894,10 @@ export function showTicket(store: Store, id: unknown): TicketDetail {
   const all = ticketJobs(store.db, n);
   const shown = all.find((j) => !TERMINAL_STATUSES.includes(j.status)) ?? all.at(-1);
   const receipt = done ? buildReceipt(store, done) : null;
+  const ticket = viewOf(store, n);
   return {
-    ticket: viewOf(store, n),
+    ticket,
+    outcome: outcomeOf(store, ticket, done, receipt),
     acceptance: shown === undefined ? null : acceptanceView(store, shown),
     finish,
     finishOptions: finish === null ? [] : finishOptions(n, finish),

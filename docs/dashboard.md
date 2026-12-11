@@ -1133,10 +1133,27 @@ ticket's page confirms or rejects it. orch recorded the cause when the bug ticke
 from `git blame` of the non-test lines the fix deleted or modified, at most three jobs
 (`docs/tickets.md`, Causes). The fix's job shows what was computed as a `cause.inferred` or
 `cause.inference-failed` event.
-Merge receipt (only once a job of the ticket completed) renders `receipt.markdown` from
-`GET /api/tickets/<id>`: the newest completed job's evidence summary (`src/ops/receipt.ts`),
-including the merge evidence once merged. The read model carries the receipt's one-line summary
-beside it as `receipt.summary` (`receiptSummary`); the page does not use it yet. History is the ticket's events, oldest first.
+Merge receipt (only once a job of the ticket completed, whatever the ticket's status) is
+collapsed: under its one heading it shows `receipt.summary` (`receiptSummary`, without its
+leading "Merge receipt:", its SHAs as code) from `GET /api/tickets/<id>` on a button that
+exposes its expanded state, and opening it renders `receipt.markdown`, the newest completed
+job's evidence summary (`src/ops/receipt.ts`), including the merge evidence once merged.
+History is the ticket's events, oldest first.
+
+A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
+header, before the blockers, worded from `outcome` in `GET /api/tickets/<id>` (`TicketOutcome`
+in `src/ops/tickets.ts`; null for an open or in-progress ticket, so they show no line). A done
+ticket whose newest completed job has a recorded merge reads
+"Merged as PR #360 (`75ef908`) 11h ago by job-e5c8d444 after 3 review rounds": the PR links to
+GitHub in a new tab, the job to its page, the time is relative with the ISO time as its title,
+and the rounds are the receipt's count (singular for one, left out for none). A recorded merge
+wins over who closed the ticket afterwards. A done ticket without one reads
+"Closed by a person", a dropped one "Dropped: <note>" (the closing event's note, or just
+"Dropped"), a duplicate "Duplicate of <key>" linking to that ticket, each with the time of its
+latest closing event. On a closed ticket Flow is one line ("Flow: all stages done" for done;
+the "No current step ..." sentence for dropped and duplicate) on a button that opens to the same
+diagram, and Links shows only the rows that have entries, with no add form, and is absent when
+there is none. The page branches on the ticket's status and the server's `outcome` only.
 
 A write based on an outdated revision is refused by the server (409) and never applied over the
 other change. An action then shows the refusal and the current ticket. An edit keeps the draft,

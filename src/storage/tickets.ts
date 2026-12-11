@@ -1334,7 +1334,7 @@ export function listCauses(
 }
 
 /** When job `job` merged (core `mergedAt`), from its first successful `pr.merged` event. */
-function jobMergedAt(db: Db, job: Job): string | null {
+export function jobMergedAt(db: Db, job: Job): string | null {
   const first = db
     .select({ at: events.createdAt, payload: events.payload })
     .from(events)

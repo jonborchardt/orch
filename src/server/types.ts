@@ -32,6 +32,7 @@ export type {
   TicketFinish,
   TicketJob,
   TicketList,
+  TicketOutcome,
   TicketSummary,
   TicketView,
 } from '../ops/tickets.ts';
