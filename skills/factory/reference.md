@@ -367,8 +367,7 @@ One line per criterion, never a range such as "AC1–AC10".
 
 - [x] AC1 — <evidence>
 - [x] AC2 — <evidence>
-- [ ] AC3 — needs a manual check: run `<command>` in `<where>`; it passes when <how to read the
-      result>
+- [ ] AC3 — manual check: run `<command>` in `<where>`; passes when <how to read the result>
 
 ## Validation
 
