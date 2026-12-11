@@ -573,7 +573,7 @@ export function verifyJob(
     // One rerun at most, of a run a required check failed on a busy machine (decision
     // 2026-12-10-verify-reruns-once-under-load); a regression refusal passed its checks.
     const reason = run.failed ? busyReason(run.load, run.failed.status) : null;
-    const again = reason === null ? null : rerunnable(store, id, prep, run.tree);
+    const again = reason === null ? null : rerunnable(store, id, prep);
     if (reason === null || !again) return run.result;
     owner = renewLease(store, id, follow(getJob(store.db, id)));
     const rerun = { runId: run.result.runId, reason };
@@ -597,13 +597,12 @@ function rerunnable(
   store: Store,
   id: string,
   before: ReturnType<typeof prepare>,
-  tree: string,
 ): ReturnType<typeof prepare> | null {
   try {
     const job = getJob(store.db, id);
     const wt = worktreeOf(job);
+    // `head` is the full commit id, and one commit has one tree.
     if (!wt || wt.dirty.length > 0 || wt.head !== before.wt.head) return null;
-    if (tryGit(wt.path, 'rev-parse', 'HEAD^{tree}') !== tree) return null;
     const eff = effectivePolicy(job, wt);
     if (eff.fingerprint !== before.eff.fingerprint) return null;
     return { wt, eff, status: verificationStatus(store, job, wt, eff) };
@@ -628,7 +627,6 @@ function runPolicy(
   result: VerifyResult & { runId: number };
   failed: VerificationCheck | undefined;
   load: RunLoad;
-  tree: string;
 } {
   const id = job.id;
   const tree = git(wt.path, 'rev-parse', 'HEAD^{tree}');
@@ -701,7 +699,7 @@ function runPolicy(
     regression,
     rerun: null,
   };
-  return { result, failed: first, load, tree };
+  return { result, failed: first, load };
 }
 
 /**

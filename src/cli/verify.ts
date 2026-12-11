@@ -1,7 +1,7 @@
 /** `orch verify ...` handlers: run the repository's verification policy and read the evidence. */
 import { UsageError } from '../core/errors.ts';
 import { HISTORY_DAYS } from '../core/flake-history.ts';
-import { BUSY_CPU, BUSY_CPU_TIMED_OUT } from '../core/verification.ts';
+import { BUSY_CPU, BUSY_CPU_TIMED_OUT, pct } from '../core/verification.ts';
 import {
   backfillFailures,
   failureHistory,
@@ -20,8 +20,6 @@ export interface VerifyOptions {
   test?: string;
   days?: string;
 }
-
-const pct = (share: number) => `${String(Math.round(share * 100))}%`;
 
 export const VERIFY_HELP = `Usage: orch verify <job-id> [--token <t>]
        orch verify show <job-id>

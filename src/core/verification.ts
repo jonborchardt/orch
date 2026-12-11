@@ -413,6 +413,8 @@ export function regressionPlan(
 export const BUSY_CPU = 0.8;
 /** A check killed by its timeout counts from this `load.start.busy`. */
 export const BUSY_CPU_TIMED_OUT = 0.5;
+/** A share of the CPUs as a whole percentage, as the busy reasons and `orch verify --help` print it. */
+export const pct = (share: number): string => `${String(Math.round(share * 100))}%`;
 
 /**
  * Why a failed run counts as run on a busy machine, or null for a quiet one (decision
@@ -429,7 +431,6 @@ export function busyReason(load: unknown, failedStatus: string | null): string |
   const after = l.end?.['otherChildRepos'];
   if (typeof busy !== 'number' || !Number.isFinite(busy)) return null;
   if (!Array.isArray(before) || !Array.isArray(after)) return null;
-  const pct = (x: number) => `${String(Math.round(x * 100))}%`;
   if (busy >= BUSY_CPU) return `the CPUs were ${pct(busy)} busy when the run started`;
   const others = Math.max(before.length, after.length);
   if (others >= 1) return `${String(others)} other Claude session(s) ran beside the run`;
