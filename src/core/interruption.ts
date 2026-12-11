@@ -26,6 +26,10 @@ const END_KINDS: Record<string, InterruptionKind> = {
   'api-unreachable': 'limit',
 };
 const NOT_INTERRUPTIONS = ['finished', 'discarded'];
+
+/** Whether a stop code is a Claude limit (`END_KINDS` kind `limit`). */
+export const isLimitCode = (code: unknown): boolean =>
+  typeof code === 'string' && END_KINDS[code] === 'limit';
 /**
  * The waits that hold a job up and are waited out by the controller itself. Not `checkout`: that
  * wait comes before the ticket has a job, so it interrupts no work (docs/metrics.md).

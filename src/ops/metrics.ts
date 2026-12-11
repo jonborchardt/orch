@@ -63,6 +63,7 @@ import {
 import { allIntegrations, allRuns } from '../storage/verification.ts';
 import type { RuntimePaths } from '../core/paths.ts';
 import type { LoadPoint } from './load.ts';
+import { repeatCauses, UNKNOWN_CAUSE } from './repeat-causes.ts';
 import { repoSlots } from './repo.ts';
 import { RUNNER_SESSION } from './run.ts';
 import {
@@ -421,6 +422,11 @@ export interface Metrics {
     /** The first verification run of a job after each of its `merged` integrations. */
     reverification: Cost;
     repeats: Cost;
+    /**
+     * `repeats` split by what sent the job back (docs/metrics.md "Repeat visits by cause"); the
+     * values sum to it. Only causes with a repeat, and `unknown` always.
+     */
+    repeatsByCause: Record<string, Cost>;
     /** Closed visit time of cohort jobs that are cancelled or superseded. */
     discarded: Cost;
     failedRuns: { failed: number; flaky: number; of: number };
@@ -1555,18 +1561,27 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   const counts = new Map<Stage, { visits: number; repeats: number }>();
   const byRule: Record<string, number> = {};
   const repeatMs: (number | null)[] = [];
+  const byCause = new Map<string, (number | null)[]>([[UNKNOWN_CAUSE, []]]);
   const discardedMs: (number | null)[] = [];
   let discardedJobs = 0;
+  const integrations = allIntegrations(db).filter((r) => ids.has(r.jobId));
+  const integrationsOf = Map.groupBy(integrations, (r) => r.jobId);
+  const flagged = new Set(eventsOfType(db, FLAKY_EVENT).map((e) => Number(e.payload['runId'])));
   for (const j of cohort) {
     for (const e of eventsOf(j))
       if (e.type === FLAKY_EVENT) bump(byRule, String(e.payload['rule']));
     const vs = visits(eventsOf(j));
     const repeat = repeatFlags(vs);
+    const causes = repeatCauses(eventsOf(j), integrationsOf.get(j.id) ?? [], flagged);
     const discarded = j.status === 'cancelled' || j.supersededBy !== null;
     if (discarded) discardedJobs += 1;
     const total = new Map<Stage, number | null>();
     vs.forEach((v, i) => {
-      if (repeat[i]) repeatMs.push(v.durationMs);
+      const cause = causes[i];
+      if (repeat[i]) {
+        repeatMs.push(v.durationMs);
+        if (cause !== undefined) byCause.set(cause, [...(byCause.get(cause) ?? []), v.durationMs]);
+      }
       if (discarded) discardedMs.push(v.durationMs);
       perVisit.set(v.stage, [...(perVisit.get(v.stage) ?? []), v.durationMs]);
       const c = counts.get(v.stage) ?? { visits: 0, repeats: 0 };
@@ -1577,12 +1592,10 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
     for (const [stage, ms] of total) perJob.set(stage, [...(perJob.get(stage) ?? []), ms]);
   }
 
-  const integrations = allIntegrations(db).filter((r) => ids.has(r.jobId));
   const byStatus: Record<string, number> = {};
   for (const r of integrations) bump(byStatus, r.status);
 
   const runs = allRuns(db).filter((r) => ids.has(r.jobId));
-  const flagged = new Set(eventsOfType(db, FLAKY_EVENT).map((e) => Number(e.payload['runId'])));
   const firstFlagged = Math.min(...flagged); // Infinity when nothing was ever flagged
   const cohortEvents = cohort.flatMap(eventsOf);
   const ofType = (type: string) => cohortEvents.filter((e) => e.type === type);
@@ -1832,6 +1845,9 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
         mergedIntegrations.length,
       ),
       repeats: cost(repeatMs.length, repeatMs),
+      repeatsByCause: Object.fromEntries(
+        [...byCause].map(([k, samples]) => [k, cost(samples.length, samples)]),
+      ),
       discarded: cost(discardedJobs, discardedMs),
       failedRuns: {
         failed: runs.filter(failedRun).length,

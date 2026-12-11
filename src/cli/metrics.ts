@@ -19,6 +19,7 @@ import {
   parseWindow,
   type Per100,
 } from '../ops/metrics.ts';
+import { UNKNOWN_CAUSE } from '../ops/repeat-causes.ts';
 import type { Store } from '../storage/client.ts';
 import { oneOf } from './args.ts';
 
@@ -150,6 +151,11 @@ const UNTAKEN_SHOWN = 10;
 const slot = (r: { slot: string | null; session: string | null }) =>
   `slot ${displayPath(r.slot ?? 'every repository')}, session ${r.session ?? 'none'}`;
 const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'none' : xs.join(', '));
+/** Repeat causes: `unknown` last, then most repeats first, then by name. */
+const byCause = ([a, x]: [string, Cost], [b, y]: [string, Cost]) =>
+  Number(a === UNKNOWN_CAUSE) - Number(b === UNKNOWN_CAUSE) ||
+  y.count - x.count ||
+  a.localeCompare(b);
 
 function formatLiveness(m: Metrics): string[] {
   const l = m.liveness;
@@ -251,6 +257,9 @@ function formatCosts(m: Metrics): string[] {
     `  base integration: ${cost(c.integration)}`,
     `  re-verification after a base move: ${cost(c.reverification)}`,
     `  repeat visits: ${cost(c.repeats)}`,
+    ...Object.entries(c.repeatsByCause)
+      .sort(byCause)
+      .map(([k, v]) => `    ${k}: ${cost(v)}`),
     `  discarded work (jobs): ${cost(c.discarded)}`,
     `  failed verification runs: ${n(c.failedRuns.failed)} of ${n(c.failedRuns.of)}, flaky ${n(c.failedRuns.flaky)}`,
     `  intervention events: ${n(c.interventions.count)} (${n(c.interventions.covered)} with a source)`,
