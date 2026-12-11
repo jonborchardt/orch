@@ -1,8 +1,10 @@
 /**
  * The machine load a verification run ran under (decision 2026-11-29-verification-wait-and-load):
- * evidence on `verification.completed`, read from Node's `os` and the controller slots. Nothing
- * may decide from it. `otherChildRepos` is the same kind of evidence, also on `runner.session`
- * (decision 2026-12-10-company-of-other-children-is-evidence).
+ * evidence on `verification.completed`, read from Node's `os` and the controller slots. One
+ * thing decides from it: `orch verify` reruns a failed run once when `busyReason` in
+ * `core/verification.ts` calls its load busy (decision 2026-12-10-verify-reruns-once-under-load).
+ * No gate, hint, or flake rule may read it. `otherChildRepos` is the same kind of evidence, also
+ * on `runner.session` (decision 2026-12-10-company-of-other-children-is-evidence).
  */
 import { cpus, freemem } from 'node:os';
 

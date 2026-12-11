@@ -335,6 +335,7 @@ describe('metrics over the whole history', () => {
       failed: 1,
       flaky: { byRule: { 'passed-on-rerun': 1 }, covered: 3, of: 4 },
       reused: { count: null, covered: 0 },
+      rerunUnderLoad: { runs: 0, passed: 0 },
     });
   });
 
@@ -428,6 +429,7 @@ describe('orch metrics', () => {
     expect(text.out).toContain('Unattended completion: 2 of 7 (28.6%)');
     expect(text.out).toContain('Creation to merge: median 1.0h, P90 1.8h (7 of 7)');
     expect(text.out).toContain('reused: not recorded (0 covered)');
+    expect(text.out).toContain('rerun under load: 0, 0 passed on the rerun');
     expect(text.out).toContain(`Unfinished jobs at ${at(120)} (derived): 4`);
     expect(rows()).toEqual(before);
   });

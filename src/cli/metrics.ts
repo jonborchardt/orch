@@ -384,6 +384,7 @@ export function formatMetrics(m: Metrics): string {
     `  duration: ${dist(v.duration)}`,
     `  flaky by rule: ${counts(v.flaky.byRule)} (${n(v.flaky.covered)} of ${n(v.flaky.of)} runs recorded since flags began)`,
     `  reused: not recorded (${n(v.reused.covered)} covered)`,
+    `  rerun under load: ${n(v.rerunUnderLoad.runs)}, ${n(v.rerunUnderLoad.passed)} passed on the rerun`,
     '',
     `Dependency wait (ticket): ${dist(m.dependencyWait.ticket)}`,
     `Dependency wait (job):    ${dist(m.dependencyWait.job)}`,
