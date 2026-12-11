@@ -50,7 +50,12 @@ Decide:
   outcome for uncertainty, for a policy or security concern, or for anything a human must decide;
   it is not a failure. Name the cause on the line before `DECISION: ESCALATE` as `cause: <code>`
   when one of the escalation cause codes in the factory skill (Escalation causes) plainly fits,
-  so the coordinator passes it as `--cause`; leave it out when none does.
+  so the coordinator passes it as `--cause`; leave it out when none does. When you escalate over
+  an unresolved finding or a spent round budget, write the reason for a person who watched
+  nothing, in four parts in this order: what the code in question is for; the problem as a
+  concrete input and the wrong outcome; why it is still open (what was tried, or why it needs a
+  person's decision); the options, each with its trade-off, one recommended. No reviewer labels
+  such as finding numbers.
 
 For either `REWORK-*`, name each missing case under `Scope changes` so the next spec writer or
 builder can act on it. `orch` allows one automatic scope rework per job: a second `REWORK-*` goes

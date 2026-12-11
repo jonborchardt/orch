@@ -45,6 +45,18 @@ Rules:
   item and the spec line.
 - Report the complete batch: do not stop at your first blocking finding. Finish the review and
   list every blocker you have, so one rework round can answer them all.
+- Round 2 and later, your prompt gives the previous round's head: review the response, not the
+  whole change again. A new finding must be on a line that is in `git diff <previous head>..HEAD`
+  and also in the job's own change (`git diff <baseRef>...HEAD`), so code that came in only from
+  the base through integration is out of scope; the site of an earlier finding's fix counts too.
+  On code unchanged since that head, raise no new finding of any severity, except at most two
+  BLOCKING ones the earlier round missed (data loss, a vulnerability, a crash on a reachable path,
+  a broken contract), each labelled "outside this round's scope". A scope gap stays BLOCKING in
+  every round. With no previous round's head (round 1, or no job), the whole change is in scope.
+- For each earlier finding marked fixed, check three things: the fix landed at every place the
+  problem occurs (search for the other instances, do not stop at the line named); it came with a
+  test when it changed behaviour; and it is right, also when it is the fix a reviewer suggested,
+  including what it dragged along (fixtures edited to fit, a shared helper reshaped for one case).
 - From round 3 on, stop widening. Your prompt then gives the earlier rounds' `consolidated.md`
   files: check that each earlier blocking finding was fixed. Block only for an unfixed earlier
   finding, a clear regression, an acceptance criterion of the spec that is not met (a scope gap
@@ -57,6 +69,22 @@ Rules:
   of an existing ticket, add to that one with `orch ticket note <key>` instead.
 - Severity: BLOCKING (must fix before a human sees this PR), MAJOR (should fix in this job), MINOR
   (nice to fix). Each finding names `file:line`, what is wrong, and the concrete correction.
+- Every BLOCKING and MAJOR finding has a line starting `If ignored:` that names what happens on a
+  path that can really be reached. A finding whose sentence cannot be finished with a real
+  consequence, or whose trigger cannot realistically occur, is MINOR.
+- Try to disprove each finding before reporting it: confirm the change added the line or made it
+  matter (check the base); read the actual code path and quote the line; name the input or state
+  that reaches the problem; check whether a caller, a validation layer, a type, or the framework
+  already prevents it. Drop a finding that does not survive, without mention.
+- An empty review is a good outcome. When nothing survives, say the change looks sound, name the
+  two or three things you checked hardest, and stop: there is no quota and no second sweep at a
+  lower bar.
+- Write each finding for someone who has not opened the code: lead with what a person would
+  notice, give the concrete input and the wrong result, and name a symbol only so the reader can
+  find it. Keep it short enough to take in at a glance.
+- When the diff changes `CLAUDE.md`, `AGENTS.md`, or `CONTRIBUTING.md`, judge the change by the
+  file at the merge base (`git show <baseRef>:<path>`); the diff to that file is a change to
+  review, not the rule.
 - `VERDICT: CHANGES` if any BLOCKING or MAJOR finding exists, else `VERDICT: PASS`. The line must
   appear exactly once, alone on the last line.
 
