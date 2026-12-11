@@ -251,6 +251,12 @@ function formatCosts(m: Metrics): string[] {
     `  base integration: ${cost(c.integration)}`,
     `  re-verification after a base move: ${cost(c.reverification)}`,
     `  repeat visits: ${cost(c.repeats)}`,
+    ...Object.entries(c.repeatsByCause)
+      .sort(
+        ([a, x], [b, y]) =>
+          +(a === 'unknown') - +(b === 'unknown') || y.count - x.count || (a < b ? -1 : 1),
+      )
+      .map(([k, v]) => `    ${k}: ${cost(v)}`),
     `  discarded work (jobs): ${cost(c.discarded)}`,
     `  failed verification runs: ${n(c.failedRuns.failed)} of ${n(c.failedRuns.of)}, flaky ${n(c.failedRuns.flaky)}`,
     `  intervention events: ${n(c.interventions.count)} (${n(c.interventions.covered)} with a source)`,

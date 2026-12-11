@@ -358,6 +358,9 @@ describe('GET /api/metrics', () => {
     const all = await json<Metrics>('/api/metrics');
     expect(all).toEqual(plain(metrics(store)));
     expect(all.jobs.finished).toBe(5);
+    // Repeat visits by cause come from the same read model (ticket 0456 AC9).
+    expect(all.costs.repeatsByCause['unknown']).toBeDefined();
+    expect(all.costs.repeatsByCause).toEqual(plain(metrics(store).costs.repeatsByCause));
     const [since, until] = [at(2 * HOUR), at(9 * HOUR + 1)];
     const windowed = await json<Metrics>(`/api/metrics?since=${since}&until=${until}`);
     expect(windowed).toEqual(plain(metrics(store, { since, until })));
