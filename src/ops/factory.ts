@@ -943,6 +943,8 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
     case 'pr': {
       // The pre-review pass integrates nothing: review and approval judge the commit CI passed.
       const behind = preReview ? 0 : (worktree.behind ?? 0);
+      // Only here: the delivery gate accepts the skip, build, simplify, and approve never do.
+      const skip = behind > 0 ? null : (verification?.skip ?? null);
       plan.reason =
         (preReview
           ? 'Pre-review pass (GitHub CI is the test gate): push the verified commit, create or reuse the draft PR, write pr.md. ' +
@@ -953,6 +955,10 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
           ? ' Fast job: pr.md is concise (Summary, Changed files, Validation, Known limitations; the fast template in reference.md).'
           : '') +
         (behind > 0 ? ` Base is ${String(behind)} commit(s) ahead.` : '') +
+        (skip
+          ? ` HEAD is a clean base merge that touched none of the job's files (base-merge-ci is on for this repository): ` +
+            `verification run #${String(skip.run)} for ${skip.fromHead.slice(0, 7)} stands and GitHub CI on this head is the proof, so orch verify is not run again.`
+          : '') +
         (has('pr.md')
           ? ' pr.md is already registered: bring it up to date (its Review section) before ' +
             'artifact add --replace; it is final once the stage completes.'
@@ -977,7 +983,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
               `orch factory next ${id}   # re-plan: HEAD changed`,
             ]
           : []),
-        ...(behind > 0 ? [verify] : verifyIfStale),
+        ...(behind > 0 ? [verify] : skip ? [] : verifyIfStale),
         `orch gh push ${id}${tok}`,
         `orch gh pr create ${id} --body-file "${displayPath(join(detail.artifactDir, 'pr.md'))}"${tok}`,
         add('pr.md', has('pr.md')),

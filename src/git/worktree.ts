@@ -87,6 +87,18 @@ export function changesBetween(
   return out === undefined ? null : parseNameStatus(out);
 }
 
+/** Paths that differ between the commits `from` and `to`; null when Git cannot resolve either. */
+export function namesBetween(
+  path: string,
+  from: string,
+  to: string,
+  renames = true,
+): string[] | null {
+  const flags = renames ? [] : ['--no-renames'];
+  const out = tryGit(path, 'diff', '--name-only', ...flags, from, to);
+  return out === undefined ? null : out.split(/\r?\n/).filter(Boolean);
+}
+
 type Change = WorktreeInfo['changes'][number];
 
 // ponytail: every path goes on one command line; batch them if a diff ever nears Windows' 32k limit.

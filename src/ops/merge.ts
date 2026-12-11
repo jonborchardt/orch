@@ -31,6 +31,10 @@ import {
   refreshDecision,
   touchesWorkflows,
 } from '../core/workflow.ts';
+import { authorityOf } from '../core/verification.ts';
+import { baseRef } from '../git/repo.ts';
+import { tryGit } from '../git/run.ts';
+import { deleteRemoteBranch } from '../git/seed.ts';
 import {
   baseContains,
   baseGain,
@@ -41,6 +45,7 @@ import {
   mergePr,
   prRepo,
   readCommit,
+  requiredChecksOf,
   viewPr,
 } from '../integrations/github.ts';
 import type { ReadinessGrade } from '../core/readiness.ts';
@@ -65,7 +70,6 @@ import {
   verifiedMergeCommits,
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
-import { deleteRemoteBranch } from '../git/seed.ts';
 import { getTicket, type MergeSource, type TicketMergeOutcome } from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
@@ -78,6 +82,7 @@ import { receiptFailure } from './merge-view.ts';
 import { overlapOf } from './overlap.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { jobRepository, requireIdentityAt } from './repo.ts';
+import { policyAt } from './verify.ts';
 import { dropWorktree, integrateBase, type IntegrateResult } from './worktree.ts';
 
 /** gh may take up to two minutes per call; the episode makes three. */
@@ -203,15 +208,63 @@ export function setMergeAuthorization(
   return writeMergeRepos(store, identityAt(path), enabled);
 }
 
-function writeMergeRepos(store: Store, repo: string, enabled: boolean): MergeAuthorization {
-  const repos = new Set(loadConfig(store).mergeRepos); // also validates the file
+function writeMergeRepos(
+  store: Store,
+  repo: string,
+  enabled: boolean,
+  key: 'mergeRepos' | 'baseMergeCiRepos' = 'mergeRepos',
+): MergeAuthorization {
+  const repos = new Set(loadConfig(store)[key]); // also validates the file
   if (enabled) repos.add(repo);
   else repos.delete(repo);
   const file = configPath(store);
   const raw = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as object) : {};
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ ...raw, mergeRepos: [...repos].sort() }, null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify({ ...raw, [key]: [...repos].sort() }, null, 2)}\n`);
   return { repo, enabled, file };
+}
+
+/**
+ * `orch factory config base-merge-ci <action>`: the per-repository opt-in `baseMergeSkip` reads
+ * (decision 2026-12-10-ci-proves-clean-disjoint-base-merge), in the user's factory.json. Enabling
+ * is refused unless the policy at the checkout's base branch tip makes CI the authority and GitHub
+ * requires checks on that branch; the gate rechecks both, so this is a courtesy, not the rule.
+ */
+export function baseMergeCiOptIn(
+  store: Store,
+  path: string,
+  action: 'enable' | 'disable' | 'status',
+): MergeAuthorization {
+  const { repo, base } = jobRepository(path);
+  const identity = identityAt(path);
+  if (action === 'status') {
+    return {
+      repo: identity,
+      enabled: loadConfig(store).baseMergeCiRepos.includes(identity),
+      file: configPath(store),
+    };
+  }
+  if (action === 'enable') {
+    const refuse = (why: string): never => {
+      throw new ValidationError(`base-merge-ci is not enabled for ${identity}: ${why}.`);
+    };
+    const ref = baseRef(repo.root, base);
+    const sha = ref ? tryGit(repo.root, 'rev-parse', `${ref}^{commit}`) : undefined;
+    if (!sha) return refuse(`the base branch ${base} was not found`);
+    if (authorityOf(policyAt(repo.root, sha)) !== 'ci') {
+      return refuse(
+        `the verification policy at ${ref ?? base} has authority "local", not "ci" (factory.json)`,
+      );
+    }
+    const required = requiredChecksOf(identity, base, repo.root);
+    if (required === null) {
+      return refuse(
+        `GitHub's required checks on ${base} could not be read (it needs gh installed and signed in, and a github.com repository; check gh auth status, then enable again)`,
+      );
+    }
+    if (required.length === 0) return refuse(`GitHub requires no checks on ${base}`);
+  }
+  return writeMergeRepos(store, identity, action === 'enable', 'baseMergeCiRepos');
 }
 
 /**

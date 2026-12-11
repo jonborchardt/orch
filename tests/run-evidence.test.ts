@@ -13,8 +13,9 @@ import { dashboardAction } from '../src/ops/actions.ts';
 import { dispatchJob } from '../src/ops/dispatch.ts';
 import { buildStamp, stampCommit } from '../src/ops/install-build.ts';
 import { resumeSession, RUNNER_SESSION, startSession } from '../src/ops/run.ts';
+import { writeSession } from '../src/ops/runner-state.ts';
 import { sessionLog } from '../src/server/api.ts';
-import { claimJob, getJob, transitionJob } from '../src/storage/jobs.ts';
+import { claimJob, createJob, getJob, transitionJob } from '../src/storage/jobs.ts';
 import {
   type Act,
   clone,
@@ -67,6 +68,32 @@ const escalate: Act = (job) => {
 describe('runner.session: one Claude child, from start to exit', () => {
   it('records exit, duration, and whether the job moved; a clean exit is not a success', async () => {
     const id = ticket('Stuck');
+    // Another slot's live child, on a job of another repository (ticket 0454).
+    const beside = createJob(store, {
+      title: 'Beside',
+      description: 'Beside',
+      repo: 'github.com/acme/beside',
+      repoPath: '/repos/beside',
+      baseBranch: 'main',
+    });
+    const now = new Date().toISOString();
+    writeSession(
+      store.paths,
+      {
+        pid: DEAD_PID,
+        startedAt: now,
+        beatAt: now,
+        mode: 'ticket',
+        repo: null,
+        ticket: null,
+        inFlight: [{ ticketId: 0, pick: null, jobId: beside.id }],
+        child: { pid: process.pid, startedAt: now, jobId: beside.id },
+        results: [],
+        skipped: [],
+        finished: null,
+      },
+      'beside',
+    );
 
     const s = await one(launcher(idle), id);
 
@@ -83,6 +110,8 @@ describe('runner.session: one Claude child, from start to exit', () => {
         pid: DEAD_PID,
         moved: false,
         stage: 'spec',
+        // Evidence only: the other slot's child, never this job's own.
+        otherChildRepos: { start: ['github.com/acme/beside'], end: ['github.com/acme/beside'] },
       });
       expect(typeof e.payload['seconds']).toBe('number');
     }

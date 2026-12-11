@@ -7,6 +7,8 @@ import { INTERVENTION_CLASSES } from '../core/intervention.ts';
 import { TICKET_TYPES } from '../core/tickets.ts';
 import { JOB_MODES } from '../core/workflow.ts';
 import {
+  type BaseCost,
+  COMPANY_GROUPS,
   type CorrectiveRates,
   type Cost,
   type Dist,
@@ -17,6 +19,7 @@ import {
   parseWindow,
   type Per100,
 } from '../ops/metrics.ts';
+import { UNKNOWN_CAUSE } from '../ops/repeat-causes.ts';
 import type { Store } from '../storage/client.ts';
 import { oneOf } from './args.ts';
 
@@ -56,7 +59,10 @@ continued the run after how many commands. A value with no evidence prints unkno
 A date is an ISO date (2026-11-28, UTC midnight) or datetime (2026-11-28T02:15:00Z). Rates,
 medians, and P90s (nearest rank) are over jobs finished in [since, until) and carry "n of m":
 n samples measured out of m that should have one. A value with no sample prints n/a, never 0.
-Corrective tickets per 100 merged jobs count recorded causes (orch ticket cause).
+The three by-company blocks group verification runs and controller-run jobs by the Claude
+children of other jobs alive beside them (alone, other-repo, same-repo), and merged deliveries by
+whether another job merged under them; what was recorded before that evidence existed is in "of"
+only. Corrective tickets per 100 merged jobs count recorded causes (orch ticket cause).
 Effort against actual compares each ticket's effort (days of 24 hours) with its merged job's
 start-to-completion time, with the median and nearest-rank P70 per effort value.
 --since does not apply to the unfinished count, which is a point in time.
@@ -145,6 +151,11 @@ const UNTAKEN_SHOWN = 10;
 const slot = (r: { slot: string | null; session: string | null }) =>
   `slot ${displayPath(r.slot ?? 'every repository')}, session ${r.session ?? 'none'}`;
 const list = (xs: readonly (string | number)[]) => (xs.length === 0 ? 'none' : xs.join(', '));
+/** Repeat causes: `unknown` last, then most repeats first, then by name. */
+const byCause = ([a, x]: [string, Cost], [b, y]: [string, Cost]) =>
+  Number(a === UNKNOWN_CAUSE) - Number(b === UNKNOWN_CAUSE) ||
+  y.count - x.count ||
+  a.localeCompare(b);
 
 function formatLiveness(m: Metrics): string[] {
   const l = m.liveness;
@@ -244,8 +255,11 @@ function formatCosts(m: Metrics): string[] {
   return [
     `Delivered tickets: ${n(d.tickets)} (${d.covered === null ? 'n/a' : n(d.covered)} covered), ${num(d.perActiveHour)} per active hour over ${num(d.activeHours)} active hours${m.sessions.filtersIgnored.length > 0 ? ' (active hours unfiltered)' : ''}`,
     `  base integration: ${cost(c.integration)}`,
-    `  re-verification after a base move: ${cost(c.reverification)}`,
+    `  re-verification after a base move: ${cost(c.reverification)}; local runs skipped after a clean base merge: ${n(m.skippedRuns)}`,
     `  repeat visits: ${cost(c.repeats)}`,
+    ...Object.entries(c.repeatsByCause)
+      .sort(byCause)
+      .map(([k, v]) => `    ${k}: ${cost(v)}`),
     `  discarded work (jobs): ${cost(c.discarded)}`,
     `  failed verification runs: ${n(c.failedRuns.failed)} of ${n(c.failedRuns.of)}, flaky ${n(c.failedRuns.flaky)}`,
     `  intervention events: ${n(c.interventions.count)} (${n(c.interventions.covered)} with a source)`,
@@ -298,6 +312,39 @@ function formatOverlap(m: Metrics): string[] {
   ];
 }
 
+function baseCost(label: string, g: BaseCost, covered: number): string {
+  if (g.jobs === null || g.reverificationTimed === null) return `  ${label}: n/a`;
+  const t = g.reverificationTimed;
+  return `  ${label}: ${n(g.jobs)} of ${n(covered)} jobs; per job: expected reopens ${num(g.expectedReopens)}, re-verifications ${num(g.reverifications)} taking ${dur(g.reverificationMs)} (${n(t.n)} of ${n(t.of)} timed), conflicts ${num(g.conflicts)}, material merges ${num(g.materialMerges)}, repeated stages ${num(g.repeatedStages)}, corrective tickets ${num(g.correctives)}`;
+}
+
+/** The three readings by company (docs/metrics.md "Company"); a group with no covered member is n/a. */
+function formatCompany(m: Metrics): string[] {
+  const f = m.failureByCompany;
+  const d = m.deliveredByCompany;
+  const c = m.sharedBaseCost;
+  return [
+    `Verification failure by company (${n(f.n)} of ${n(f.of)} runs with other children's repositories recorded; the rest not recorded):`,
+    ...COMPANY_GROUPS.map((k) => {
+      const g = f.groups[k];
+      if (g.runs === null || g.failed === null || g.changed === null || g.flaky === null)
+        return `  ${k}: n/a`;
+      return `  ${k}: ${n(g.runs)} of ${n(f.n)} runs; failed ${n(g.failed)} of ${n(g.runs)}, changed group ${n(g.changed)} of ${n(g.runs)}, flaky ${g.flaky.n === null ? 'n/a' : n(g.flaky.n)} of ${n(g.flaky.covered)} covered runs`;
+    }),
+    `Delivered per child hour by company (${n(d.n)} of ${n(d.of)} controller-run jobs with other children's repositories recorded on every child; manual jobs not counted):`,
+    ...COMPANY_GROUPS.map((k) => {
+      const g = d.groups[k];
+      if (g.jobs === null || g.delivered === null) return `  ${k}: n/a`;
+      return `  ${k}: ${n(g.jobs)} of ${n(d.n)} jobs; ${num(g.perChildHour)} delivered per child hour (${n(g.delivered)} tickets over ${num(g.childHours)} child hours)`;
+    }),
+    c.coverageFrom === null
+      ? `Shared-base cost per delivered job (${n(c.n)} of ${n(c.of)} deliveries; the store has no job.overlap event, so none is recorded):`
+      : `Shared-base cost per delivered job (${n(c.n)} of ${n(c.of)} deliveries merged since ${c.coverageFrom}; the rest not recorded):`,
+    baseCost('another job merged under', c.mergedUnder, c.n),
+    baseCost('no other job merged under', c.notMergedUnder, c.n),
+  ];
+}
+
 function formatEffort(m: Metrics): string[] {
   return [
     `Effort against actual (merged ticket jobs, start to completion)${m.effort.length === 0 ? ': none' : ':'}`,
@@ -337,6 +384,7 @@ export function formatMetrics(m: Metrics): string {
     `  duration: ${dist(v.duration)}`,
     `  flaky by rule: ${counts(v.flaky.byRule)} (${n(v.flaky.covered)} of ${n(v.flaky.of)} runs recorded since flags began)`,
     `  reused: not recorded (${n(v.reused.covered)} covered)`,
+    `  rerun under load: ${n(v.rerunUnderLoad.runs)}, ${n(v.rerunUnderLoad.passed)} passed on the rerun`,
     '',
     `Dependency wait (ticket): ${dist(m.dependencyWait.ticket)}`,
     `Dependency wait (job):    ${dist(m.dependencyWait.job)}`,
@@ -354,6 +402,8 @@ export function formatMetrics(m: Metrics): string {
     ...formatCosts(m),
     '',
     ...formatOverlap(m),
+    '',
+    ...formatCompany(m),
     '',
     ...formatCorrectives(m),
     '',

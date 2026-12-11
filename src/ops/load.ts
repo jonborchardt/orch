@@ -1,11 +1,15 @@
 /**
  * The machine load a verification run ran under (decision 2026-11-29-verification-wait-and-load):
- * evidence on `verification.completed`, read from Node's `os` and the controller slots. Nothing
- * may decide from it.
+ * evidence on `verification.completed`, read from Node's `os` and the controller slots. One
+ * thing decides from it: `orch verify` reruns a failed run once when `busyReason` in
+ * `core/verification.ts` calls its load busy (decision 2026-12-10-verify-reruns-once-under-load).
+ * No gate, hint, or flake rule may read it. `otherChildRepos` is the same kind of evidence, also
+ * on `runner.session` (decision 2026-12-10-company-of-other-children-is-evidence).
  */
 import { cpus, freemem } from 'node:os';
 
-import type { RuntimePaths } from '../core/paths.ts';
+import type { Store } from '../storage/client.ts';
+import { getJob } from '../storage/jobs.ts';
 import { runnerSlots } from './runner-state.ts';
 import { alive, sleep } from './verify-lock.ts';
 
@@ -17,6 +21,8 @@ export interface LoadPoint {
   claudeChildren: number;
   /** Live controllers whose session is not working on this job. */
   otherControllers: number;
+  /** The repository of each other live child (`otherChildRepos`); null for one whose job is unknown. */
+  otherChildRepos: (string | null)[];
 }
 
 export interface RunLoad {
@@ -47,8 +53,28 @@ function busy(a: Times, b: Times): number {
   return Math.min(1, Math.max(0, 1 - (b.idle - a.idle) / total));
 }
 
-function point(paths: RuntimePaths, jobId: string, a: Times, b: Times): LoadPoint {
-  const slots = runnerSlots(paths);
+/**
+ * The `repo` of the job of each controller child alive in any runner slot, except a child of
+ * `jobId` itself; null for a child whose job row cannot be read. Evidence only.
+ */
+export function otherChildRepos(
+  store: Store,
+  jobId: string,
+  slots = runnerSlots(store.paths),
+): (string | null)[] {
+  return slots.flatMap((s) => {
+    const child = s.session?.child;
+    if (!child || !alive(child.pid) || child.jobId === jobId) return [];
+    try {
+      return [getJob(store.db, child.jobId).repo];
+    } catch {
+      return [null];
+    }
+  });
+}
+
+function point(store: Store, jobId: string, a: Times, b: Times): LoadPoint {
+  const slots = runnerSlots(store.paths);
   return {
     busy: busy(a, b),
     freeMem: freemem(),
@@ -56,6 +82,7 @@ function point(paths: RuntimePaths, jobId: string, a: Times, b: Times): LoadPoin
     otherControllers: slots.filter(
       (s) => s.pid !== null && !s.session?.inFlight.some((e) => e.jobId === jobId),
     ).length,
+    otherChildRepos: otherChildRepos(store, jobId, slots),
   };
 }
 
@@ -63,20 +90,16 @@ function point(paths: RuntimePaths, jobId: string, a: Times, b: Times): LoadPoin
  * Sample the start: sleep `sampleMs` once (the only delay this adds). The returned `end()` takes
  * the busy fraction from the end of that sample to now, without sleeping again.
  */
-export function startLoad(
-  paths: RuntimePaths,
-  jobId: string,
-  sampleMs: number,
-): { end(): RunLoad } {
+export function startLoad(store: Store, jobId: string, sampleMs: number): { end(): RunLoad } {
   const t0 = times();
   if (sampleMs > 0) sleep(sampleMs);
   const t1 = times();
-  const start = point(paths, jobId, t0, t1);
+  const start = point(store, jobId, t0, t1);
   return {
     end: () => ({
       cpus: Math.max(1, cpus().length),
       start,
-      end: point(paths, jobId, t1, times()),
+      end: point(store, jobId, t1, times()),
     }),
   };
 }

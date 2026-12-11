@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { busyReason } from '../src/core/verification.ts';
 import { verifyJob } from '../src/ops/verify.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { start } from './drive.ts';
@@ -22,7 +23,10 @@ describe('verification load', () => {
     commitFile(c.wt, 'marker.txt', 'BREAK\n');
     expect(verifyJob(store, c.id, { token: c.token }, { loadSampleMs: 10 }).status).toBe('failed');
     const all = completed(c.id);
-    expect(all.map((p) => p['status'])).toEqual(['passed', 'failed']);
+    // The machine's own load is recorded here, so the failed run is rerun once, and fails again,
+    // exactly when its recorded load is a busy one (ticket 0455).
+    const busy = busyReason(all[1]?.['load'], 'failed') !== null;
+    expect(all.map((p) => p['status'])).toEqual(['passed', 'failed', ...(busy ? ['failed'] : [])]);
     for (const p of all) {
       const load = p['load'] as {
         cpus: number;
@@ -34,6 +38,8 @@ describe('verification load', () => {
         expect(point['busy']).toBeGreaterThanOrEqual(0);
         expect(point['busy']).toBeLessThanOrEqual(1);
         expect(point['freeMem']).toBeGreaterThan(0);
+        // No other controller child in this store: recorded as an empty list, never left out.
+        expect(point['otherChildRepos']).toEqual([]);
         for (const k of ['claudeChildren', 'otherControllers']) {
           expect(Number.isInteger(point[k]) && Number(point[k]) >= 0).toBe(true);
         }

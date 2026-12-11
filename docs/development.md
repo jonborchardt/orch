@@ -324,6 +324,7 @@ orch factory cancel <id> --reason <r> [--session <name>] [--force]   # exit 4 if
 orch factory check-readonly <id> --fingerprint <f>
 orch factory config
 orch factory config merge enable|disable|status [--repo <path>]
+orch factory config base-merge-ci enable|disable|status [--repo <path>]   # opt-in: no repeated local run after a clean, disjoint, expected base merge
 orch job session attach <id> --provider vscode-agents|claude-code --ref <link|uuid> [--cwd <dir>] [--token <t>]
 
 orch ticket add|list|order|ready|blocked|next|show|history|jobs|edit|move|note|start|done|split|drop|reopen|duplicate

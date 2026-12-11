@@ -14,7 +14,10 @@ ticket 0353 then let a pre-review CI pass admit, decision
 The mode is opt-in per repository, off by default (single-job operation), and not recommended
 by the measurement so far: step 7 (0291) evaluated it on 2026-12-05, the throughput gain was not
 accepted, and no second Claude child is built ([report](ci-overlap-report.md), decision
-[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). Why you
+[2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). The
+question of a second child was reopened on 2026-12-10 (decision
+[2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md);
+the design will be ticket 0458's); see "What would justify a second Claude child later" below. Why you
 would or would not turn it on, and how, is in
 [operations.md](operations.md#running-two-tickets-at-once-ci-overlap); the first use on a
 repository is the watched run under "Go or no-go". Names of functions are
@@ -158,14 +161,14 @@ Nothing new happens to B. It does what any job does when its base moves:
 
 Evidence that stays valid, each by an existing rule and none by a new one:
 
-| evidence                               | stays valid when                                                                                | rule                                                                                                                    |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Simplify and build evidence for review | the reviewed head follows it by clean base merges only                                          | [2026-11-24-clean-base-merge-keeps-simplify-evidence](decisions/2026-11-24-clean-base-merge-keeps-simplify-evidence.md) |
-| A CI pass, for review and approval     | the head is exactly one recorded clean integration from `ciHead`                                | [2026-11-26-clean-integration-carries-ci-to-approval](decisions/2026-11-26-clean-integration-carries-ci-to-approval.md) |
-| Review verdicts and approval           | the delivered head follows the approved head by clean base merges only                          | `requireApproved`, `reviewedHeadRefusal`                                                                                |
-| A CI pass, for delivery and merge      | never across a base move: CI must pass on the exact head that contains the base                 | [2026-11-24-merge-requires-current-base](decisions/2026-11-24-merge-requires-current-base.md)                           |
-| A local verification run               | the run is for the current head; a moved head needs a run, which `orch verify` decides as today | `core/verification.ts`                                                                                                  |
-| The merge itself                       | the merged tree equals the verified tree                                                        | [2026-11-29-merged-tree-is-compared](decisions/2026-11-29-merged-tree-is-compared.md)                                   |
+| evidence                               | stays valid when                                                                                                                                                                                                                                                                                                                                                                                                          | rule                                                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Simplify and build evidence for review | the reviewed head follows it by clean base merges only                                                                                                                                                                                                                                                                                                                                                                    | [2026-11-24-clean-base-merge-keeps-simplify-evidence](decisions/2026-11-24-clean-base-merge-keeps-simplify-evidence.md)               |
+| A CI pass, for review and approval     | the head is exactly one recorded clean integration from `ciHead`                                                                                                                                                                                                                                                                                                                                                          | [2026-11-26-clean-integration-carries-ci-to-approval](decisions/2026-11-26-clean-integration-carries-ci-to-approval.md)               |
+| Review verdicts and approval           | the delivered head follows the approved head by clean base merges only                                                                                                                                                                                                                                                                                                                                                    | `requireApproved`, `reviewedHeadRefusal`                                                                                              |
+| A CI pass, for delivery and merge      | never across a base move: CI must pass on the exact head that contains the base                                                                                                                                                                                                                                                                                                                                           | [2026-11-24-merge-requires-current-base](decisions/2026-11-24-merge-requires-current-base.md)                                         |
+| A local verification run               | the run is for the current head; a moved head needs a run, which `orch verify` decides as today. Opt-in per repository (`orch factory config base-merge-ci`): after a clean base merge of orch's own verified merges that touched none of the job's files, under `ci` authority with required checks, delivery does not ask for a new run; the run for the head before the merge stands, never reused for the merged tree | `core/verification.ts`, [2026-12-10-ci-proves-clean-disjoint-base-merge](decisions/2026-12-10-ci-proves-clean-disjoint-base-merge.md) |
+| The merge itself                       | the merged tree equals the verified tree                                                                                                                                                                                                                                                                                                                                                                                  | [2026-11-29-merged-tree-is-compared](decisions/2026-11-29-merged-tree-is-compared.md)                                                 |
 
 ### Base movement
 
@@ -318,6 +321,14 @@ evidence that would reopen it. A second child would need all of:
 - The overlap record of ticket 0290 shows that work done at the same time rarely conflicts or
   repeats a stage.
 - The scenario harness and crash tests cover two children before any code runs them.
+
+**Reopened, 2026-12-10.** The person decided that N tickets of one repository in flight, each
+with its own Claude child, is a goal to be built, judged against the same number of children over
+separate repositories and not against serial work (decision
+[2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md),
+ticket 0453). The list above and the reopening conditions of the 2026-12-05 decision no longer
+gate the design. The design is not on this page: it will be ticket 0458's. Until its build lands,
+there is one Claude child per controller, as this page describes.
 
 ## Tickets
 
