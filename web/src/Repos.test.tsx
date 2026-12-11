@@ -20,6 +20,7 @@ import type {
   RunnerStatus,
 } from '../../src/server/types.ts';
 import { App } from './App.tsx';
+import { emptyRegions, expectSaidIn } from './testNotice.ts';
 import { theme } from './theme.ts';
 
 configure({ asyncUtilTimeout: 10_000 });
@@ -182,16 +183,6 @@ const rowOf = async (identity: string) => {
 };
 /** The Alert a status region shows. */
 const alertOf = (status: Element | null | undefined) => status?.querySelector('.MuiAlert-root');
-
-/** Status regions stay mounted, empty, between notices: the ones that are empty now. */
-const emptyRegions = () => screen.queryAllByRole('status').filter((r) => r.textContent === '');
-
-/** `text` is said once, in a region of `before` (the same node), with no live region inside it. */
-function expectSaidIn(before: HTMLElement[], text: string | RegExp) {
-  const region = screen.getByText(text).closest<HTMLElement>('[role="status"]');
-  expect(before).toContain(region);
-  expect(region?.querySelector('[role="alert"], [role="status"]')).toBeNull();
-}
 
 /** Wait for the runner poll to reach the rows. */
 const ready = () =>

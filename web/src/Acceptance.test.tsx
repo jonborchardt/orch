@@ -24,6 +24,7 @@ import type {
 } from '../../src/server/types.ts';
 import { AcceptancePanel } from './Acceptance.tsx';
 import { HomePage } from './Home.tsx';
+import { emptyRegions, expectSaidIn } from './testNotice.ts';
 import { evidenceMaxHeight, theme } from './theme.ts';
 import { ticketState } from './ticketState.ts';
 
@@ -186,16 +187,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-/** Status regions stay mounted, empty, between notices: the ones that are empty now. */
-const emptyRegions = () => screen.queryAllByRole('status').filter((r) => r.textContent === '');
-
-/** `text` is said once, in a region of `before` (the same node), with no live region inside it. */
-function expectSaidIn(before: HTMLElement[], text: string | RegExp) {
-  const region = screen.getByText(text).closest<HTMLElement>('[role="status"]');
-  expect(before).toContain(region);
-  expect(region?.querySelector('[role="alert"], [role="status"]')).toBeNull();
-}
 
 describe('acceptance panel', () => {
   it('renders nothing for a job without items', () => {

@@ -36,6 +36,7 @@ import { Markdown } from './Markdown.tsx';
 import { RUNNING_WINDOW_MS, subagentState } from './SessionLog.tsx';
 import { RESUME_NOTE } from './Status.tsx';
 import { TABS, detailTabs, resolveTab } from './tabs.ts';
+import { emptyRegions, expectSaidIn } from './testNotice.ts';
 import { theme } from './theme.ts';
 
 // The full suite runs ~20 process-heavy files in parallel; the 1 s default flakes under that load.
@@ -374,16 +375,6 @@ function notice(): HTMLElement {
   const [one, ...more] = said();
   if (one === undefined || more.length > 0) throw new Error('expected exactly one notice');
   return one;
-}
-
-/** Status regions stay mounted, empty, between notices: the ones that are empty now. */
-const emptyRegions = () => screen.queryAllByRole('status').filter((r) => r.textContent === '');
-
-/** `text` is said once, in a region of `before` (the same node), with no live region inside it. */
-function expectSaidIn(before: HTMLElement[], text: string | RegExp) {
-  const region = screen.getByText(text).closest<HTMLElement>('[role="status"]');
-  expect(before).toContain(region);
-  expect(region?.querySelector('[role="alert"], [role="status"]')).toBeNull();
 }
 
 beforeEach(() => {
