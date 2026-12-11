@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_CI_REPAIRS_REASON } from '../src/core/workflow.ts';
 import { configPath } from '../src/ops/factory.ts';
 import { ensureDraftPr, pushBranch } from '../src/ops/github.ts';
+import { buildReceipt, receiptMarkdown, receiptSummary } from '../src/ops/receipt.ts';
 import { listEvents } from '../src/storage/events.ts';
 import {
   add,
@@ -36,6 +37,11 @@ describe('fast delivery', () => {
     checks(head(c.wt), [run('test', 'success')]);
     reconcile(c);
     expect(job(c)).toMatchObject({ stage: 'completed', status: 'completed' });
+    // The receipt of a fast job names the one role that ran (ticket 0464), and no review round.
+    const receipt = buildReceipt(store, job(c));
+    expect(Object.keys(receipt.models ?? {})).toEqual(['fast-builder']);
+    expect(receiptMarkdown(receipt)).toMatch(/### Models\n\n- fast-builder: [a-z]+\n\n###/);
+    expect(receiptSummary(receipt)).toMatch(/, 1 check passed, 0 review rounds$/);
 
     // A commit after build.md's HEAD is never delivered, under ci as under local.
     const late = startFast(store, clone);
