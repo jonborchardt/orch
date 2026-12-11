@@ -586,7 +586,7 @@ function runPolicy(
     checks: eff.policy.commands,
     wait: { requestedAt: lock.requestedAt, waitedMs: lock.waitedMs, waiters: lock.waiters },
   });
-  const load = startLoad(store.paths, id, loadSampleMs);
+  const load = startLoad(store, id, loadSampleMs);
   const artifactDir = jobArtifactDir(id, store.paths);
   const checks: VerificationCheck[] = [];
   let failed = false;
