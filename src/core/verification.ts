@@ -1,6 +1,6 @@
 /**
  * Verification policy and evidence rules. Pure: parses a repository's `factory.json`
- * `verification` section, fingerprints it, compares two policies, and decides whether a recorded
+ * `verification` section (and the optional top-level `humanReview` command), fingerprints it, compares two policies, and decides whether a recorded
  * run is still valid evidence for a commit. Running commands is `src/ops/verify.ts`.
  */
 import { createHash } from 'node:crypto';
@@ -56,6 +56,11 @@ export interface VerificationPolicy {
   authority?: Authority | undefined;
   /** Absent means no regression evidence is recorded. */
   regression?: RegressionSpec | undefined;
+  /**
+   * The top-level `humanReview` command, shaped like `regression`. Parsed and fingerprinted
+   * only; nothing runs it yet. Absent when the key is absent.
+   */
+  humanReview?: RegressionSpec | undefined;
 }
 
 /** The policy's authority, `local` when it names none. */
@@ -78,9 +83,18 @@ export function parsePolicy(raw: unknown): VerificationPolicy {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) fail('must be a JSON object');
   const top = raw as Record<string, unknown>;
   for (const key of Object.keys(top)) {
-    if (key !== 'verification') fail(`unknown key "${key}" (only "verification" is allowed)`);
+    if (key !== 'verification' && key !== 'humanReview') {
+      fail(`unknown key "${key}" (only "verification" and "humanReview" are allowed)`);
+    }
   }
-  const v = top['verification'];
+  const out = parseVerification(top['verification']);
+  if (top['humanReview'] !== undefined) {
+    out.humanReview = parseCommand(top['humanReview'], 'humanReview');
+  }
+  return out;
+}
+
+function parseVerification(v: unknown): VerificationPolicy {
   if (v === undefined) return { commands: [] };
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
     fail('"verification" must be an object');
@@ -106,12 +120,14 @@ export function parsePolicy(raw: unknown): VerificationPolicy {
   // `local` is the default, so it is not stored: every existing policy keeps its exact shape.
   const out: VerificationPolicy = { commands };
   if (authority === 'ci') out.authority = 'ci';
-  if (section['regression'] !== undefined) out.regression = parseRegression(section['regression']);
+  if (section['regression'] !== undefined) {
+    out.regression = parseCommand(section['regression'], 'verification.regression');
+  }
   return out;
 }
 
-function parseRegression(item: unknown): RegressionSpec {
-  const where = 'verification.regression';
+/** A lone command (`verification.regression`, `humanReview`): a check without `id` or `required`. */
+function parseCommand(item: unknown, where: string): RegressionSpec {
   if (typeof item !== 'object' || item === null || Array.isArray(item)) {
     fail(`${where} must be an object`);
   }
@@ -261,8 +277,8 @@ function patterns(
 
 /**
  * Canonical form: the parsed checks in order with sorted keys, so formatting changes do not count.
- * The authority joins only when it is `ci`, and the regression command only when set, so every
- * policy without them keeps its fingerprint.
+ * The authority joins only when it is `ci`, and the regression and human-review commands only
+ * when set, so every policy without them keeps its fingerprint.
  */
 export function canonicalPolicy(policy: VerificationPolicy): string {
   const checks = policy.commands.map((c) => ({
@@ -276,10 +292,12 @@ export function canonicalPolicy(policy: VerificationPolicy): string {
   }));
   const ci = authorityOf(policy) === 'ci';
   const r = policy.regression;
-  if (!ci && !r) return JSON.stringify(checks);
+  const h = policy.humanReview;
+  if (!ci && !r && !h) return JSON.stringify(checks);
   return JSON.stringify({
     ...(ci ? { authority: 'ci' } : {}),
     commands: checks,
+    ...(h ? { humanReview: canonicalRegression(h) } : {}),
     ...(r ? { regression: canonicalRegression(r) } : {}),
   });
 }
@@ -299,7 +317,8 @@ export interface PolicyDiff {
   modified: string[];
   /**
    * Required checks that were removed, made optional, or had their command changed; plus
-   * `authority` when the candidate moves the test gate from local to CI.
+   * `authority` when the candidate moves the test gate from local to CI; plus `humanReview` when
+   * the candidate removes that command or changes its `command` or `args`.
    */
   weakened: string[];
   /** The authority change, when the candidate names another one (e.g. "local -> ci"). */
@@ -335,8 +354,21 @@ export function diffPolicy(
   const regression =
     JSON.stringify(canonicalRegression(effective.regression)) !==
     JSON.stringify(canonicalRegression(candidate.regression));
+  const hBefore = effective.humanReview;
+  const hAfter = candidate.humanReview;
+  const humanReview =
+    JSON.stringify(canonicalRegression(hBefore)) !== JSON.stringify(canonicalRegression(hAfter));
+  const hKept =
+    hAfter?.command === hBefore?.command && hAfter?.args.join('\0') === hBefore?.args.join('\0');
+  if (hBefore && !hKept) {
+    weakened.push('humanReview');
+  }
   return {
-    changed: added.length + removed.length + modified.length > 0 || from !== to || regression,
+    changed:
+      added.length + removed.length + modified.length > 0 ||
+      from !== to ||
+      regression ||
+      humanReview,
     added,
     removed,
     modified,
