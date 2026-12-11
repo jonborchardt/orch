@@ -9,7 +9,7 @@ import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { type Cost, metrics } from '../src/ops/metrics.ts';
 import { appendEvent } from '../src/storage/events.ts';
 import { createJob } from '../src/storage/jobs.ts';
-import { integrations, jobs } from '../src/storage/schema.ts';
+import { type Integration, integrations, jobs } from '../src/storage/schema.ts';
 import { json, orch, tempDir, type TempStore, tempStore } from './helpers.ts';
 
 const MIN = 60_000;
@@ -18,17 +18,17 @@ const at = (min: number) => new Date(T0 + min * MIN).toISOString();
 
 type Ev = [type: string, payload?: Record<string, unknown>, actor?: string];
 /** An integration row started just after the event at that index. */
-type Row = [status: string, afterIndex: number, material?: string[]];
+type Row = [status: Integration['status'], afterIndex: number, material?: string[]];
 
-const s = (stage: string): Ev => ['stage.started', { stage }];
-const c = (stage: string, extra: Record<string, unknown> = {}): Ev => [
+const started = (stage: string): Ev => ['stage.started', { stage }];
+const completed = (stage: string, extra: Record<string, unknown> = {}): Ev => [
   'stage.completed',
   { stage, ...extra },
 ];
-const visit = (stage: string): Ev[] => [s(stage), c(stage)];
+const visit = (stage: string): Ev[] => [started(stage), completed(stage)];
 const review = (by: string[], blocking = by.length): Ev[] => [
-  s('review'),
-  c('review', { changesRequestedBy: by, blocking }),
+  started('review'),
+  completed('review', { changesRequestedBy: by, blocking }),
 ];
 const PASS = review([]);
 /** build, review passing, approve, pr, ci, every one completed. */
@@ -58,7 +58,7 @@ function job(name: string, evs: Ev[], rows: Row[] = []): void {
       .insert(integrations)
       .values({
         jobId: id,
-        status: status as 'merged',
+        status,
         fromHead: 'a',
         baseRef: 'main',
         baseSha: 'b',
@@ -95,11 +95,16 @@ beforeAll(() => {
   ]);
   job('review-several', [...visit('build'), ...review(['a', 'b']), ...visit('build')]);
   job('review-consolidated', [...visit('build'), ...review([], 2), ...visit('build')]);
-  job('review-unrecorded', [...visit('build'), s('review'), c('review'), ...visit('build')]);
+  job('review-unrecorded', [
+    ...visit('build'),
+    started('review'),
+    completed('review'),
+    ...visit('build'),
+  ]);
   job('scope-gap', [
     ...visit('build'),
     ...PASS,
-    s('approve'),
+    started('approve'),
     ['job.reworked', { from: 'approve' }],
     ...visit('build'),
   ]);
@@ -109,9 +114,9 @@ beforeAll(() => {
     ...PASS,
     ...visit('approve'),
     ...visit('pr'),
-    s('ci'),
+    started('ci'),
     ['job.reworked', { from: 'ci' }],
-    s('build'),
+    started('build'),
     ['runner.stopped', { code: 'orch-rebuilt' }, 'orch-runner'],
     ['job.interrupted', {}],
     ...visit('build'),
@@ -135,13 +140,13 @@ beforeAll(() => {
       ...visit('build'),
       ...PASS,
       ...visit('approve'),
-      s('pr'),
+      started('pr'),
       ['job.reworked', { from: 'pr', integration: true }],
       ...visit('build'),
       ...PASS,
       ...visit('approve'),
       ...visit('pr'),
-      s('ci'),
+      started('ci'),
       ['job.reworked', { from: 'ci', integration: true }],
       ...visit('build'),
     ],
@@ -173,7 +178,7 @@ beforeAll(() => {
     ...visit('build'),
     ...visit('simplify'),
     ...review(['x']),
-    s('build'),
+    started('build'),
     ['verification.completed', { runId: 1, status: 'failed' }],
     ['stage.failed', { stage: 'build' }],
     ['job.blocked', { from: 'build' }],
@@ -185,7 +190,7 @@ beforeAll(() => {
   job('verification-flaky', [
     ...visit('build'),
     ...review(['x']),
-    s('build'),
+    started('build'),
     ['verification.completed', { runId: 2, status: 'failed' }],
     ['stage.failed', { stage: 'build' }],
     ...visit('build'),
@@ -198,20 +203,25 @@ beforeAll(() => {
     job(`interruption-${name}`, [
       ...visit('build'),
       ...review(['x']),
-      s('build'),
+      started('build'),
       ['runner.stopped', { code }, 'orch-runner'],
       ['job.interrupted', {}],
       ...visit('build'),
     ]);
   }
   // A visit with no end before the next start of its stage.
-  job('interruption-other', [...visit('build'), ...review(['x']), s('build'), ...visit('build')]);
+  job('interruption-other', [
+    ...visit('build'),
+    ...review(['x']),
+    started('build'),
+    ...visit('build'),
+  ]);
   // AC7: a stop inside a review that completed asking for changes.
   job('stop-in-review', [
     ...visit('build'),
-    s('review'),
+    started('review'),
     ['runner.stopped', { code: 'stopped' }, 'orch-runner'],
-    c('review', { changesRequestedBy: ['reviewer-x'], blocking: 1 }),
+    completed('review', { changesRequestedBy: ['reviewer-x'], blocking: 1 }),
     ...visit('build'),
   ]);
   // AC12 (b): a rework from pr without integration ends the review chain.
@@ -221,7 +231,7 @@ beforeAll(() => {
     ...visit('build'),
     ...PASS,
     ...visit('approve'),
-    s('pr'),
+    started('pr'),
     ['job.reworked', { from: 'pr' }],
     ...visit('build'),
   ]);
@@ -236,7 +246,7 @@ beforeAll(() => {
   job('unknown-failed-no-run', [
     ...visit('build'),
     ...review(['x']),
-    s('build'),
+    started('build'),
     ['stage.failed', { stage: 'build' }],
     ...visit('build'),
   ]);

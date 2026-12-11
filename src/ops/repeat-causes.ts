@@ -6,6 +6,7 @@
  * restart, unless a send-back also came before it, which they then replace as the chain's opener.
  */
 import { FLAKY_EVENT } from '../core/flake.ts';
+import { isLimitCode } from '../core/interruption.ts';
 import type { Event, Integration } from '../storage/schema.ts';
 import { RUNNER_SESSION } from './run.ts';
 import { ENDS } from './usage.ts';
@@ -25,7 +26,7 @@ function baseRework(rows: readonly Integration[], from: string, to: string): str
 /** The cause `e` sends the job back for, or null when it is no send-back. */
 function sendBack(
   e: Event,
-  next: unknown,
+  next: string | undefined,
   since: string,
   rows: readonly Integration[],
 ): string | null {
@@ -61,9 +62,7 @@ function sendBack(
 
 function stopCause(code: unknown): string {
   if (code === 'orch-rebuilt') return 'interruption:orch-rebuilt';
-  // As `END_KINDS` in core/interruption.ts.
-  if (code === 'usage-limit' || code === 'api-unreachable') return 'interruption:limit';
-  return 'interruption:stop';
+  return isLimitCode(code) ? 'interruption:limit' : 'interruption:stop';
 }
 
 /**
@@ -102,7 +101,8 @@ export function repeatCauses(
   );
   let opener: string | null = null;
   return starts.map((s, k) => {
-    const stage = events[s]?.payload['stage'];
+    const named = events[s]?.payload['stage'];
+    const stage = typeof named === 'string' ? named : undefined;
     const prev = starts[k - 1];
     let sent: string | null = null;
     let restarted: string | null | undefined;
@@ -116,7 +116,8 @@ export function repeatCauses(
       cause = restarted;
       if (sent !== null) opener = restarted;
     } else if (sent !== null) {
-      cause = opener = sent;
+      cause = sent;
+      opener = sent;
     } else {
       cause = restarted === null ? UNKNOWN_CAUSE : (opener ?? UNKNOWN_CAUSE);
     }
