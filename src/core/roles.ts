@@ -77,6 +77,12 @@ export interface FactoryConfig {
    */
   mergeRepos: string[];
   /**
+   * Repository identities where a clean base merge that touched none of the job's files is
+   * delivered without a new local verification run (`baseMergeSkip` in `core/verification.ts`).
+   * Empty by default; changed with `orch factory config base-merge-ci enable|disable`.
+   */
+  baseMergeCiRepos: string[];
+  /**
    * Permission arguments `orch start` passes to its `claude -p` child, replacing
    * DEFAULT_RUNNER_CLAUDE_ARGS. The additions below still apply on top (`runnerArgsFor`).
    */
@@ -115,6 +121,7 @@ export const DEFAULT_CONFIG: FactoryConfig = {
   maxRounds: 3,
   maxCiRepairs: 2,
   mergeRepos: [],
+  baseMergeCiRepos: [],
   runnerClaudeArgs: [...DEFAULT_RUNNER_CLAUDE_ARGS],
   extraAllowedTools: [],
   repoAllowedTools: {},
@@ -252,13 +259,14 @@ export function parseConfig(raw: unknown): FactoryConfig {
         config.maxCiRepairs = value;
         break;
       }
-      case 'mergeRepos': {
+      case 'mergeRepos':
+      case 'baseMergeCiRepos': {
         if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && v !== '')) {
           throw new ValidationError(
-            'factory.json: "mergeRepos" must be an array of repository identities',
+            `factory.json: "${key}" must be an array of repository identities`,
           );
         }
-        config.mergeRepos = value as string[];
+        config[key] = value as string[];
         break;
       }
       case 'runnerClaudeArgs': {

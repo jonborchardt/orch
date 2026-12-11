@@ -131,7 +131,16 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   thing that runs a repository's checks (`factory.json` at the merge base, or the policy a human
   accepted, via `spawnCommand` in `core/exec.ts`, in the worktree, on a clean commit). Gates
   recompute validity from `core/verification.ts`; never add a flag that skips one. Sensitive-path
-  rules live in `core/sensitive.ts` and only label; they never execute anything.
+  rules live in `core/sensitive.ts` and only label; they never execute anything. The one case a
+  gate does not ask for a run at HEAD is the pure `baseMergeSkip` in `core/verification.ts`, fed
+  by `baseMergeDecision` in `ops/verify.ts` and accepted only by `requireDeliverable` in
+  `ops/gates.ts`: opt-in per repository in the user's `baseMergeCiRepos`
+  (`orch factory config base-merge-ci`), after a clean base merge of orch's own verified merges
+  that touched none of the job's files, under `ci` authority with required checks. It never
+  reuses a run for another tree (`runInvalidReason` and `valid` are unchanged), never applies to
+  build, simplify, or approve, and carries no CI verdict; add a condition there, never a second
+  exemption (decision
+  [2026-12-10-ci-proves-clean-disjoint-base-merge](docs/decisions/2026-12-10-ci-proves-clean-disjoint-base-merge.md)).
 - Base integration goes through `integrateBase` in `src/ops/worktree.ts`, which records an
   `integrations` row before Git runs and reconciles a `started` row on the next call. Edits inside
   a merge commit (`git diff-tree --cc`) are new code: `rework`, never a push.

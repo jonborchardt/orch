@@ -53,6 +53,7 @@ import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
+import { skipLine, skippedRunFor } from '../ops/receipt.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { finishOptions, jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
@@ -1112,6 +1113,7 @@ export function detail(store: Store, id: string): JobDetailView {
   const finish = jobFinish(store, job);
   // Uncapped: on a long job the push falls out of the timeline window (ticket 0079).
   const pushes = eventsOfTypes(store.db, id, ['branch.pushed']);
+  const skipped = skippedRunFor(store, id, plan?.worktree?.head ?? job.ciHead);
   return {
     job: safeJob(job),
     models: drawnModelsOf(eventsOfTypes(store.db, id, ['models.drawn'])),
@@ -1125,6 +1127,7 @@ export function detail(store: Store, id: string): JobDetailView {
     plan,
     planError,
     verificationRuns,
+    verificationSkip: skipped && skipLine(job, skipped),
     blocker: blockerOf(job, state, evidence),
     ci,
     progress: progressOf(job, evidence.events, artifacts),

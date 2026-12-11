@@ -143,16 +143,22 @@ function requireWorktree(job: Job, what: string): Tree {
   return info;
 }
 
-/** Refuse unless the latest verification run is evidence for HEAD under the effective policy. */
+/**
+ * Refuse unless the latest verification run is evidence for HEAD under the effective policy.
+ * `delivery` (only `requireDeliverable` passes it) also accepts a head the opted-in base-merge
+ * rule does not ask a run for (`baseMergeSkip`, decision
+ * 2026-12-10-ci-proves-clean-disjoint-base-merge); build, simplify, and approve never do.
+ */
 function requireVerified(
   store: Store,
   job: Job,
   info: Tree,
   what: string,
   eff = effectivePolicy(job, info),
+  delivery = false,
 ): void {
   const status = verificationStatus(store, job, info, eff);
-  if (!status.valid) {
+  if (!status.valid && !(delivery && status.skip)) {
     throw new ValidationError(
       `No valid verification run for HEAD ${info.head.slice(0, 7)} (${what}): ${status.reason ?? 'none'}. Run orch verify ${job.id}.`,
     );
@@ -522,7 +528,7 @@ export function requireDeliverable(
     );
   }
   const eff = effectivePolicy(job, tree);
-  requireVerified(store, job, tree, what, eff);
+  requireVerified(store, job, tree, what, eff, true);
   requireAuthorizedPolicy(job, tree, what, eff);
 }
 

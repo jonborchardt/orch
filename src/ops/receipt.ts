@@ -22,6 +22,7 @@ import {
   coverageReasons,
   type SensitiveChange,
 } from '../core/sensitive.ts';
+import type { SkippedRun } from '../core/verification.ts';
 import type { MergeAssurance } from '../core/workflow.ts';
 import { changesBetween } from '../git/worktree.ts';
 import type { Store } from '../storage/client.ts';
@@ -36,6 +37,11 @@ export interface Receipt {
   jobId: string;
   /** `job.ciHead`, else the head of the newest passing verification run. */
   verifiedHead: string | null;
+  /**
+   * `skipLine` when `verifiedHead` was delivered without a local run of its own (`baseMergeSkip`);
+   * `checks` are then those of the run it names. Null otherwise.
+   */
+  skipped: string | null;
   checks: { id: string; status: string; durationMs: number | null }[];
   /** The job's `models.drawn` event: each role's model and `sameAsAuthor`; null if not recorded. */
   models: DrawnModels | null;
@@ -124,13 +130,51 @@ function decisions(store: Store, id: string): string[] {
   return out;
 }
 
+/**
+ * The `verification.skipped` evidence `orch gh push` recorded for `head`: the head was delivered
+ * without a local run of its own (`baseMergeSkip`), on the run for `fromHead`. Null otherwise.
+ */
+export function skippedRunFor(store: Store, jobId: string, head: string | null): SkippedRun | null {
+  const p = eventsOfTypes(store.db, jobId, ['verification.skipped']).find(
+    (e) => head !== null && e.payload['head'] === head,
+  )?.payload;
+  const { integration, run } = p ?? {};
+  const fromHead = str(p?.['fromHead']);
+  const baseSha = str(p?.['baseSha']);
+  return typeof integration === 'number' &&
+    typeof run === 'number' &&
+    head !== null &&
+    fromHead &&
+    baseSha
+    ? { integration, run, fromHead, head, baseSha }
+    : null;
+}
+
+/**
+ * The one line the receipt and the job page show for a head delivered through a skip: the local
+ * run with its id and head, and what CI said for the integrated head itself.
+ */
+export function skipLine(job: Pick<Job, 'ciHead' | 'ciStatus'>, s: SkippedRun): string {
+  const ci = job.ciHead === s.head ? (job.ciStatus ?? 'not observed') : 'not observed';
+  return (
+    `Local verification run #${String(s.run)} at \`${s.fromHead.slice(0, 7)}\`, before a clean ` +
+    `merge of the base (\`${s.baseSha.slice(0, 7)}\`) that touched none of the job's files; no ` +
+    `local run at the integrated head \`${s.head.slice(0, 7)}\`, where GitHub CI is ${ci}.`
+  );
+}
+
 export function buildReceipt(store: Store, job: Job): Receipt {
   const runs = listRuns(store.db, job.id); // newest first
   const verifiedHead = job.ciHead ?? runs.find((r) => r.status === 'passed')?.head ?? null;
+  const skip = skippedRunFor(store, job.id, verifiedHead);
+  // A head delivered through a skip has no run of its own: the run for the head before the merge.
   const atHead = runs.filter((r) => r.head === verifiedHead);
-  const run = atHead.find((r) => r.status === 'passed') ?? atHead[0];
-  // The merge base recorded with the verified commit's baseline run, as ops/merge-view.ts reads it.
-  const base = atHead.find((r) => r.policySource === 'baseline')?.policyHead ?? null;
+  const run =
+    atHead.find((r) => r.status === 'passed') ?? atHead[0] ?? runs.find((r) => r.id === skip?.run);
+  // The merge base recorded with the verified commit's baseline run, as ops/merge-view.ts reads
+  // it; after a skipped run's clean base merge it is the base tip that merge brought in.
+  const base =
+    atHead.find((r) => r.policySource === 'baseline')?.policyHead ?? skip?.baseSha ?? null;
   const changes = verifiedHead && base ? changesBetween(job.repoPath, base, verifiedHead) : null;
   const sensitive = changes ? classifyChanges(changes) : null;
   const scan =
@@ -162,6 +206,7 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   return {
     jobId: job.id,
     verifiedHead,
+    skipped: skip && skipLine(job, skip),
     checks: run
       ? listChecks(store.db, run.id).map((c) => ({
           id: c.checkId,
@@ -275,6 +320,7 @@ export function receiptMarkdown(r: Receipt): string {
     '',
     '### Verification checks',
     '',
+    ...(r.skipped ? [r.skipped, ''] : []),
     ...(r.checks.length
       ? r.checks.map((c) => `- ${c.id}: ${c.status}, ${seconds(c.durationMs)}`)
       : ['No verification run recorded for this commit.']),

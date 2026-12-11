@@ -1366,6 +1366,11 @@ function Verification({ detail }: { detail: JobDetailView }) {
       ) : (
         <Typography color="text.secondary">No worktree; nothing verified.</Typography>
       )}
+      {detail.verificationSkip && (
+        <Alert severity="info" data-testid="verification-skip">
+          {detail.verificationSkip}
+        </Alert>
+      )}
       {earlier.length > 0 && (
         <EarlierRuns runs={earlier} logs={detail.links.logs} commit={commit} />
       )}

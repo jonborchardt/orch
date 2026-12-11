@@ -27,7 +27,7 @@ import { ToolError, ValidationError } from '../core/errors.ts';
 import { ciOutcomeCause } from '../core/intervention.ts';
 import { displayPath, jobArtifactDir } from '../core/paths.ts';
 import { scrub } from '../core/scrub.ts';
-import { authorityOf } from '../core/verification.ts';
+import { authorityOf, type SkippedRun } from '../core/verification.ts';
 import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
 import { describeRepo } from '../git/repo.ts';
 import { git } from '../git/run.ts';
@@ -73,9 +73,9 @@ import { completeCi, deliverableRefusal, deliveryGate } from './gates.ts';
 // A cycle with merge.ts (which imports this module): both sides use the other only inside
 // function bodies, and `prStatus`'s completed-job branch must record as Refresh PR does.
 import { refreshAs, type RefreshResult } from './merge.ts';
-import { buildReceipt, receiptMarkdown } from './receipt.ts';
+import { buildReceipt, receiptMarkdown, skippedRunFor } from './receipt.ts';
 import { type Tree, worktreeOf } from './tree.ts';
-import { cap, effectivePolicy } from './verify.ts';
+import { cap, effectivePolicy, verificationStatus } from './verify.ts';
 
 /** The job's worktree, inspected once (worktreeOf checks that the job branch is checked out). */
 function requireWorktree(job: Job): Tree & { branch: string } {
@@ -115,6 +115,8 @@ export interface PushResult {
   head: string;
   /** False when the remote already had this commit. */
   pushed: boolean;
+  /** The head was pushed without a new local run (`baseMergeSkip`): the run that stands instead. */
+  skipped?: SkippedRun;
 }
 
 /**
@@ -141,12 +143,20 @@ export function pushBranch(store: Store, id: string, auth: Auth): PushResult {
     throw new ValidationError(`Job branch equals the base branch ${branch}; refusing to push.`);
   }
   requireApprovedHead(store, job, tree);
-  if (remoteHead(path, branch) === head) {
-    return { job, branch, head, pushed: false };
+  // What the gate above accepted in place of a run for HEAD, if it did (`baseMergeSkip`).
+  const { skip } = verificationStatus(store, job, tree);
+  const pushed = remoteHead(path, branch) !== head;
+  let updated = job;
+  if (pushed) {
+    git(path, 'push', '--set-upstream', 'origin', branch);
+    updated = recordEvent(store, id, auth, 'branch.pushed', { branch, head });
   }
-  git(path, 'push', '--set-upstream', 'origin', branch);
-  const updated = recordEvent(store, id, auth, 'branch.pushed', { branch, head });
-  return { job: updated, branch, head, pushed: true };
+  // Evidence only, once per head; also on a call that found the head already pushed, so a crash
+  // between the push and this event does not lose it. Nothing decides from it.
+  if (skip && !skippedRunFor(store, id, head)) {
+    updated = recordEvent(store, id, { token: auth.token }, 'verification.skipped', { ...skip });
+  }
+  return { job: updated, branch, head, pushed, ...(skip ? { skipped: skip } : {}) };
 }
 
 export interface PrResult {

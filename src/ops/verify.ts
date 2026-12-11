@@ -41,6 +41,7 @@ import {
   verifyLockPath,
   verifyQueueDir,
 } from '../core/paths.ts';
+import { sharedFiles } from '../core/overlap.ts';
 import { scrub } from '../core/scrub.ts';
 import {
   buildReport,
@@ -55,8 +56,11 @@ import { ticketKey } from '../core/tickets.ts';
 import {
   type Authority,
   authorityOf,
+  type BaseMergeDecision,
+  baseMergeSkip,
   busyReason,
   diffPolicy,
+  latestCleanMerge,
   OUTPUT_CAP,
   parsePolicyText,
   POLICY_FILE,
@@ -68,13 +72,15 @@ import {
   regressionReason,
   type RegressionStatus,
   runInvalidReason,
+  type SkippedRun,
   type VerificationCheckSpec,
   type VerificationPolicy,
 } from '../core/verification.ts';
-import { now, TERMINAL_STATUSES } from '../core/workflow.ts';
+import { baseMoveKind, now, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { dirtyFiles } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
 import { changesBetween, containsRef, restoreHead, revertToBase } from '../git/worktree.ts';
+import { requiredChecksFor } from '../integrations/github.ts';
 import type { Store } from '../storage/client.ts';
 import { latestEventsByJob } from '../storage/events.ts';
 import {
@@ -84,6 +90,7 @@ import {
   listJobs,
   recordEvent,
   renewLease,
+  verifiedMergeCommits,
 } from '../storage/jobs.ts';
 import type { Job, RegressionRun, VerificationCheck, VerificationRun } from '../storage/schema.ts';
 import { getTicket } from '../storage/tickets.ts';
@@ -98,14 +105,19 @@ import {
   latestRun,
   latestRunsByJob,
   listChecks,
+  listIntegrations,
   listRuns,
   markFlaky,
   recordCheck,
   recordFailures,
   recordRegression,
+  runDetail,
   type RunDetail,
   startRun,
 } from '../storage/verification.ts';
+// A cycle with factory.ts (which imports this module): `loadConfig` is used only inside a
+// function body.
+import { loadConfig } from './factory.ts';
 import { fileFlakyTickets } from './flaky-tickets.ts';
 import { type RunLoad, startLoad } from './load.ts';
 import { repoFilter } from './tickets.ts';
@@ -205,8 +217,72 @@ export interface VerificationStatus {
   /** Whether that run is evidence for the current HEAD and policy. */
   valid: boolean;
   reason: string | null;
+  /**
+   * Set when no run is valid for HEAD and the delivery gate does not ask for one (`baseMergeSkip`):
+   * the run that stands for the head before a clean base merge. Never affects `valid`; only
+   * `requireDeliverable` accepts it.
+   */
+  skip: SkippedRun | null;
   /** A run of this job waiting for, or holding, the machine-wide verify lock. Never affects `valid`. */
   queue: VerifyQueueState | null;
+}
+
+const lines = (out: string | undefined): string[] | null =>
+  out === undefined ? null : out.split(/\r?\n/).filter(Boolean);
+
+/**
+ * The facts of `baseMergeSkip` for the job's HEAD, read from the user's config, the store, and
+ * local Git. Git is read only once the setting, the authority, and the integration rows allow a
+ * skip, and GitHub only when every other condition holds; whatever cannot be read requires the run.
+ */
+export function baseMergeDecision(
+  store: Store,
+  job: Job,
+  wt: Tree,
+  eff: EffectivePolicy,
+): BaseMergeDecision {
+  const enabled = loadConfig(store).baseMergeCiRepos.includes(job.repo);
+  const authority = authorityOf(eff.policy);
+  const integrations = listIntegrations(store.db, job.id);
+  const i = enabled && authority === 'ci' ? latestCleanMerge(integrations, wt.head) : null;
+  const first = i
+    ? lines(
+        tryGit(wt.path, 'rev-list', '--first-parent', '--parents', `${i.fromHead}..${i.baseSha}`),
+      )
+    : null;
+  const names = (to: string): string[] | null =>
+    i?.mergeBase
+      ? lines(tryGit(wt.path, 'diff', '--name-only', '--no-renames', i.mergeBase, to))
+      : null;
+  const run = i?.verificationRunId == null ? undefined : runDetail(store.db, i.verificationRunId);
+  const nameWithOwner = /^github\.com\/([^/]+\/[^/]+)$/.exec(job.repo)?.[1];
+  return baseMergeSkip({
+    enabled,
+    authority,
+    head: wt.head,
+    integrations,
+    move: baseMoveKind(
+      first && {
+        commits: first.map((l) => {
+          const [sha = '', ...parents] = l.split(' ');
+          return { sha, parents };
+        }),
+        aheadBy: first.length,
+      },
+      first ? verifiedMergeCommits(store.db, job.repo) : new Set<string>(),
+    ),
+    shared: i ? sharedFiles(names(i.fromHead), [names(i.baseSha)]) : null,
+    run: run?.run.jobId === job.id ? run.run : null,
+    fromTree: (i && tryGit(wt.path, 'rev-parse', `${i.fromHead}^{tree}`)) ?? '',
+    fingerprint: eff.fingerprint,
+    requiredChecks: () => {
+      try {
+        return nameWithOwner ? requiredChecksFor(nameWithOwner, job.baseBranch, wt.path) : null;
+      } catch {
+        return null; // no `gh`, or it failed: unread
+      }
+    },
+  });
 }
 
 /** Evaluate the latest run against the worktree as it is now. Read-only. */
@@ -235,6 +311,7 @@ export function verificationStatus(
     });
     reason ??= regressionRefusal(store, job, eff, wt.head, tree)?.reason ?? null;
   }
+  const valid = configured && latest !== undefined && reason === null;
   return {
     configured,
     policy: {
@@ -247,8 +324,12 @@ export function verificationStatus(
       candidateError: eff.candidateError,
     },
     run: latest ? { ...latest.run, checks: latest.checks } : null,
-    valid: configured && latest !== undefined && reason === null,
+    valid,
     reason,
+    skip:
+      valid || !configured || wt.dirty.length > 0
+        ? null
+        : baseMergeDecision(store, job, wt, eff).skip,
     queue: verifyQueueState(verifyLockPath(store.paths), verifyQueueDir(store.paths), job.id),
   };
 }
@@ -328,6 +409,11 @@ export interface VerifyResult {
    * machine (`busyReason`); null when nothing was rerun. The result is this run's alone.
    */
   rerun: { runId: number; reason: string } | null;
+  /**
+   * In `pr` and `ci`, the delivery gate does not ask for a run at this head (`baseMergeSkip`), so
+   * nothing ran: `runId` and `checks` are those of the run for `skipped.fromHead`. Absent otherwise.
+   */
+  skipped?: SkippedRun;
 }
 
 export interface RegressionView {
@@ -536,6 +622,23 @@ export function verifyJob(
       reused: true,
       regression: r ? regressionView(r) : null,
       rerun: null,
+    };
+  }
+  // Only where the delivery gate is the one that asks: build, simplify, and approve completions
+  // still need a run valid for HEAD, so there the checks run as always.
+  if (status.skip && (job.stage === 'pr' || job.stage === 'ci')) {
+    return {
+      jobId: id,
+      status: 'passed',
+      runId: status.skip.run,
+      head: wt.head,
+      policy: status.policy,
+      checks: listChecks(store.db, status.skip.run),
+      hint: null,
+      reused: false,
+      regression: null,
+      rerun: null,
+      skipped: status.skip,
     };
   }
   // A renewal bumps the revision; a caller pinning one follows it.

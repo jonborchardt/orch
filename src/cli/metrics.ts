@@ -255,7 +255,7 @@ function formatCosts(m: Metrics): string[] {
   return [
     `Delivered tickets: ${n(d.tickets)} (${d.covered === null ? 'n/a' : n(d.covered)} covered), ${num(d.perActiveHour)} per active hour over ${num(d.activeHours)} active hours${m.sessions.filtersIgnored.length > 0 ? ' (active hours unfiltered)' : ''}`,
     `  base integration: ${cost(c.integration)}`,
-    `  re-verification after a base move: ${cost(c.reverification)}`,
+    `  re-verification after a base move: ${cost(c.reverification)}; local runs skipped after a clean base merge: ${n(m.skippedRuns)}`,
     `  repeat visits: ${cost(c.repeats)}`,
     ...Object.entries(c.repeatsByCause)
       .sort(byCause)

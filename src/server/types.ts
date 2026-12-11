@@ -277,6 +277,11 @@ export interface JobDetailView {
    * repository (`orch verify history`): a label, never a verdict.
    */
   verificationRuns: (NonNullable<VerificationStatus['run']> & { failures: RunFailure[] })[];
+  /**
+   * The merge receipt's line (`skipLine`) when the job's head (the worktree's, else the CI head)
+   * was pushed without a local run of its own after a clean base merge; null otherwise.
+   */
+  verificationSkip?: string | null;
   blocker: Blocker | null;
   ci: CiView;
   progress: Progress;

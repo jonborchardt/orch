@@ -376,6 +376,132 @@ export function runInvalidReason(run: RunEvidence, now: Snapshot): string | null
   return null;
 }
 
+/** The fields of an integration row the base-merge rule reads; matches the storage row. */
+export interface IntegrationFact {
+  id: number;
+  status: IntegrationStatus;
+  fromHead: string;
+  baseSha: string;
+  resultHead: string | null;
+  material: string[] | null;
+  verificationRunId: number | null;
+}
+
+/**
+ * The integration `head` is the result of, when it is the job's latest one that is not
+ * `up-to-date`, `merged`, and without an edit inside the merge commit; null otherwise (a conflict,
+ * an interrupted or later merge, a material merge, or another head).
+ */
+export function latestCleanMerge<T extends IntegrationFact>(
+  rows: readonly T[],
+  head: string,
+): T | null {
+  const last = rows.filter((i) => i.status !== 'up-to-date').sort((a, b) => b.id - a.id)[0];
+  return last?.status === 'merged' && last.material?.length === 0 && last.resultHead === head
+    ? last
+    : null;
+}
+
+/** What `verification.skipped` records: the local run that stands, and the head delivered without one. */
+export interface SkippedRun {
+  integration: number;
+  run: number;
+  fromHead: string;
+  head: string;
+  baseSha: string;
+}
+
+export interface BaseMergeFacts {
+  /** The repository is in the user's `baseMergeCiRepos`. */
+  enabled: boolean;
+  authority: Authority;
+  head: string;
+  integrations: readonly IntegrationFact[];
+  /** `baseMoveKind` of the first-parent commits `fromHead..baseSha` of `latestCleanMerge`. */
+  move: 'expected' | 'external';
+  /** Files both the base (`mergeBase..baseSha`) and the job (`mergeBase..fromHead`) changed; null when unread. */
+  shared: readonly string[] | null;
+  /** The run that integration row names, when it is this job's. */
+  run: (RunEvidence & { id: number }) | null;
+  /** The tree of that integration's `fromHead`. */
+  fromTree: string;
+  /** The effective policy's fingerprint now. */
+  fingerprint: string;
+  /** GitHub's required checks on the base branch (null: unread). Asked last, only when all else holds. */
+  requiredChecks: () => readonly string[] | null;
+}
+
+export type BaseMergeCondition =
+  'setting' | 'authority' | 'integration' | 'base-move' | 'files' | 'run' | 'required-checks';
+
+export type BaseMergeDecision =
+  { skip: SkippedRun } | { skip: null; condition: BaseMergeCondition; reason: string };
+
+/**
+ * Whether delivery of `head` may go on to push and CI without a new local run (decision
+ * 2026-12-10-ci-proves-clean-disjoint-base-merge): the repository opted in, CI is the authority
+ * with required checks, `head` is a clean base merge of verified orch merges only that touched
+ * none of the job's files, and the run recorded before it was valid for `fromHead` under the
+ * policy in force now. Otherwise the first condition that failed. No run is reused: `skip` names
+ * the run for `fromHead`, never one for `head`.
+ */
+export function baseMergeSkip(f: BaseMergeFacts): BaseMergeDecision {
+  const no = (condition: BaseMergeCondition, reason: string): BaseMergeDecision => ({
+    skip: null,
+    condition,
+    reason,
+  });
+  if (!f.enabled) return no('setting', 'the repository is not opted in to base-merge-ci');
+  if (f.authority !== 'ci') return no('authority', 'the verification authority is local, not ci');
+  const i = latestCleanMerge(f.integrations, f.head);
+  if (!i) {
+    return no(
+      'integration',
+      `HEAD ${f.head.slice(0, 7)} is not the result of the latest base integration, merged with no edit inside the merge commit`,
+    );
+  }
+  if (f.move !== 'expected') {
+    return no('base-move', 'the base gained commits that are not verified orch merges');
+  }
+  if (f.shared === null) {
+    return no('files', 'the files the base and the job changed could not be read');
+  }
+  if (f.shared.length > 0) {
+    return no('files', `the base and the job both changed ${f.shared.join(', ')}`);
+  }
+  const invalid =
+    f.run === null
+      ? 'none was valid then'
+      : runInvalidReason(f.run, {
+          head: i.fromHead,
+          tree: f.fromTree,
+          dirty: [],
+          configFingerprint: f.fingerprint,
+        });
+  if (f.run === null || invalid !== null) {
+    return no(
+      'run',
+      `no valid run for ${i.fromHead.slice(0, 7)}, the head before the integration: ${invalid ?? ''}`,
+    );
+  }
+  const required = f.requiredChecks();
+  if (required === null) {
+    return no('required-checks', "GitHub's required checks on the base branch could not be read");
+  }
+  if (required.length === 0) {
+    return no('required-checks', 'GitHub requires no checks on the base branch');
+  }
+  return {
+    skip: {
+      integration: i.id,
+      run: f.run.id,
+      fromHead: i.fromHead,
+      head: f.head,
+      baseSha: i.baseSha,
+    },
+  };
+}
+
 export type RegressionStatus = 'passed' | 'not-red' | 'not-green' | 'no-tests' | 'exempt';
 
 /**

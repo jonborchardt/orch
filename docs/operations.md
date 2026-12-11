@@ -63,6 +63,28 @@ repository. Without it, `orch start` and `orch do` run a ticket to a ready PR wi
 stop at `needs-human` / `not-authorized` for your Merge on the dashboard (decision
 2026-12-02-merge-permission-does-not-gate-dispatch).
 
+A second opt-in, also off by default and also in your own `<config>/factory.json`
+(`baseMergeCiRepos`), is for a repository whose policy has `authority: "ci"` and whose base branch
+has required checks on GitHub:
+
+```sh
+orch factory config base-merge-ci enable --repo ~/code/my-app    # exit 1, naming the fact, unless both hold
+orch factory config base-merge-ci status --repo ~/code/my-app
+orch factory config base-merge-ci disable --repo ~/code/my-app   # always allowed
+```
+
+With it on, a job whose base moved only by orch's own verified merges, merged in cleanly, with no
+file in common with the job's own changes, is pushed without running `orch verify` again: the run
+for the head before the merge stands and CI on the merged head is the proof. Every condition is
+checked again at each push, so anything else (a commit orch did not merge, a shared file, an edit
+inside the merge, a conflict, a changed `factory.json`) still runs the local checks first. It
+saves most with two tickets in flight ([CI overlap](#running-two-tickets-at-once-ci-overlap)).
+Leave it off when the local policy has a check CI does not run: that check would not run on the
+merged head. `orch metrics` counts the skipped runs, and the PR's merge receipt names the run and
+the CI pass that stand in for one
+([workflow.md](workflow.md#verification-evidence), decision
+[2026-12-10-ci-proves-clean-disjoint-base-merge](decisions/2026-12-10-ci-proves-clean-disjoint-base-merge.md)).
+
 `orch init --check` also prints `allowed`, the tools a factory session in that repository may
 run, and `uncovered`, any check executable outside that list (a pnpm repository under the
 defaults lists `pnpm`). Its advice names the setting that closes the gap, for example

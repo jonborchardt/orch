@@ -1114,7 +1114,9 @@ base into the branch while the job is still completed (a clean merge commit, nev
 once that merge commit exists is the job reopened from `completed` to `pr`/`pending`
 (`job.reopened` with the reason, `fromHead`, `mergeHead`, `baseSha`, and `kind`; `completedAt` cleared);
 a merge with material edits then reworks to `build` as an integration in `pr` does. The controller
-(`orch do`, `orch start`) then runs `/factory <job>` for `pr` like any delivery, and a later merge
+(`orch do`, `orch start`) then runs `/factory <job>` for `pr` like any delivery (with a fresh
+`orch verify` on the merge commit, unless the repository opted in to base-merge-ci and the merge
+qualifies, see [Verification evidence](#verification-evidence)), and a later merge
 happens only at the new `ciHead`. A conflict is not reopened: it re-lands (or is `blocked`
 `conflict` where re-landing was not asked for). When an earlier call made that merge commit on the
 verified head and died before the reopen, the next call finds the base already in the branch and
@@ -1672,6 +1674,25 @@ so a simplify that commits nothing costs seconds. Any new commit, tree, or polic
 latest run that failed, was interrupted, or is still running, starts a new run. A base integration
 that only brings in docs still reruns: the tree changed, and in this repository Markdown is
 checked too (decision 2026-11-18-verify-reuses-a-valid-run).
+
+**Clean base merges under `ci` (opt-in, off by default).** In a repository opted in with
+`orch factory config base-merge-ci enable`, the delivery gate (push, `orch gh pr create`,
+completing `pr` and `ci`) does not ask for a new run at HEAD when all of this holds: the policy's
+authority is `ci` and GitHub requires checks on the base branch; HEAD is the job's latest recorded
+integration, `merged` with nothing edited inside the merge commit; every commit the base gained is
+one of orch's own verified merges; the files the base brought in and the job's files are disjoint;
+and the run recorded before the integration was valid for the head it started from under the
+policy in force now. The run for that earlier head stands, CI on the integrated head is the proof,
+and no run is reused for a tree it did not run on: `orch verify show` still says `valid: false`,
+with `skip` naming the run, both heads, the integration, and the base tip. `orch verify` in `pr`
+or `ci` then starts nothing and returns `skipped`; the `pr` plan lists no `orch verify` and says
+why; `orch gh push` records one `verification.skipped` event per head. Completing `build`,
+`simplify`, and `approve` still needs a run valid for HEAD, and `orch verify` runs the checks
+there. Any condition failing (an external base move, a shared file, a material merge, a conflict,
+a changed policy, a second move on a head without a run of its own) requires the run as before.
+Disjoint files are not semantic independence, and CI may run other checks than the local policy:
+leave it off where a local-only check matters (decision
+[2026-12-10-ci-proves-clean-disjoint-base-merge](decisions/2026-12-10-ci-proves-clean-disjoint-base-merge.md)).
 
 **Sensitive changes.** The plan classifies the job's diff (`plan.sensitive`): application tests
 (added, modified, deleted), test or lint configuration, CI workflows, dependency manifests, and
