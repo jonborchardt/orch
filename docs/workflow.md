@@ -134,6 +134,13 @@ independently; nothing makes a reviewer differ from the builder. The draw is the
 review rows, receipt, usage report, and dashboard read that event, so editing a pool never changes
 a running job. A string is a one-element pool, so a string-only config behaves as before.
 
+The receipt's `### Models` lists only the drawn roles that ran on the job, in the draw's order
+(`ranRoles` in `src/ops/receipt.ts`, from existing rows): the spec writer once `spec.md` is
+registered, the spec challenger with a `spec-review-<n>.md`, the builder with `build.md` on a job
+that is not fast, the fast builder on a fast job (and only there), the simplifier with a
+`round-<n>/simplify-review.md`, a reviewer with a review row, the approver with `decision.md`. A
+draw with no role that ran yet reads `None.`.
+
 The event also says, per judging role, whether its model equals its author's (`sameAsAuthor`):
 the spec challenger against the spec writer; the simplifier, every reviewer, and the approver
 against the builder. The spec writer, builder, and fast builder have no author and no flag. It is
@@ -451,6 +458,12 @@ ready` for an open draft (event `pr.ready` with the head, `ok`, and gh's error; 
 status, or CI field, and is never retried: a failure is reported and a human runs `gh pr ready`.
 Then, the same way, it rewrites the PR body once as the registered `pr.md` plus a `## Merge receipt`
 built read-only from recorded evidence (`src/ops/receipt.ts`; result `receipt: updated | failed`).
+In the body the receipt sits in one `<details>` block, so GitHub shows it collapsed under its
+`<summary>`: the receipt's one-line summary (`receiptSummary`, from the same facts), such as
+"Merge receipt: verified `602e1ef`, 4 checks passed, 3 review rounds, merged as `75ef908`", its
+SHAs written as `<code>`. The line counts the passed checks (`3 of 4 checks passed` when not all
+did) and the rounds that have a review row, and names the merge only once it is recorded.
+`pr.md` itself is never edited.
 A `pr.md` that is not registered, or whose file no longer matches its registered hash, is never
 published: the result is `receipt: failed` with an error naming the drift, and the PR body stays
 as it was. The receipt write after a merge skips it the same way, and records the refusal as a

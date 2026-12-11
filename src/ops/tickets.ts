@@ -95,7 +95,7 @@ import {
   switchToNew,
 } from '../git/seed.ts';
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
-import { buildReceipt, receiptMarkdown } from './receipt.ts';
+import { buildReceipt, receiptMarkdown, receiptSummary } from './receipt.ts';
 import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
 
 export interface TicketView extends LinkedTicket {
@@ -597,8 +597,11 @@ export interface TicketDetail {
   /** Attached files, and the private directory they live in. */
   assets: string[];
   assetDir: string;
-  /** Merge receipt of the ticket's newest completed job; null until a job completes. */
-  receipt: { jobId: string; markdown: string } | null;
+  /**
+   * Merge receipt of the ticket's newest completed job, with its one-line summary
+   * (`receiptSummary`); null until a job completes.
+   */
+  receipt: { jobId: string; markdown: string; summary: string } | null;
   /** What is left when the ticket's PR merged with boxes unticked; null otherwise. */
   finish: TicketFinish | null;
   /** `finishOptions` for `finish`, in order; empty when there is nothing to finish. */
@@ -838,6 +841,7 @@ export function showTicket(store: Store, id: unknown): TicketDetail {
   const finish = ticketFinish(store, n);
   const all = ticketJobs(store.db, n);
   const shown = all.find((j) => !TERMINAL_STATUSES.includes(j.status)) ?? all.at(-1);
+  const receipt = done ? buildReceipt(store, done) : null;
   return {
     ticket: viewOf(store, n),
     acceptance: shown === undefined ? null : acceptanceView(store, shown),
@@ -847,7 +851,11 @@ export function showTicket(store: Store, id: unknown): TicketDetail {
     jobs: jobsOfTicket(store, n),
     assets: existsSync(assetDir) ? readdirSync(assetDir).sort() : [],
     assetDir,
-    receipt: done ? { jobId: done.id, markdown: receiptMarkdown(buildReceipt(store, done)) } : null,
+    receipt: receipt && {
+      jobId: receipt.jobId,
+      markdown: receiptMarkdown(receipt),
+      summary: receiptSummary(receipt),
+    },
     corrects: listCauses(store.db, { corrects: n }),
     correctedBy: listCauses(store.db, { correctedBy: n }),
   };
