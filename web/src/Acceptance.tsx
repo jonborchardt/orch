@@ -30,6 +30,7 @@ import type {
   AcceptanceView,
 } from '../../src/server/types.ts';
 import { Markdown } from './Markdown.tsx';
+import { Notice, StatusRegion } from './Notice.tsx';
 import { failureText, fetchAcceptanceDiff, fetchText, postAction } from './api.ts';
 import { ago, type ChipColor } from './format.ts';
 import { evidenceMaxHeight, fonts, textSize, weight } from './theme.ts';
@@ -444,17 +445,18 @@ function Card({
             )}
           </Stack>
         )}
-        {done !== null && (
-          <Alert
-            severity="success"
-            role="status"
-            onClose={() => {
-              setDone(null);
-            }}
-          >
-            {done}
-          </Alert>
-        )}
+        <StatusRegion>
+          {done !== null && (
+            <Notice
+              severity="success"
+              onClose={() => {
+                setDone(null);
+              }}
+            >
+              {done}
+            </Notice>
+          )}
+        </StatusRegion>
       </Stack>
       <Dialog
         open={open !== null}
@@ -636,20 +638,23 @@ export function AcceptancePanel({
                 </Typography>
                 {item.state !== 'accepted' && button('accept-item', 'Accept')}
                 {item.state !== 'rejected' && button('reject-item', 'Reject')}
-                {quickDone?.id === item.id && (
-                  <Alert
-                    severity="success"
-                    role="status"
-                    ref={quickStatus}
-                    tabIndex={-1}
-                    sx={{ flexBasis: '100%' }}
-                    onClose={() => {
-                      setQuickDone(null);
-                    }}
-                  >
-                    {quickDone.message}
-                  </Alert>
-                )}
+                {/* The region takes the focus: it is the element that is always there. */}
+                <StatusRegion
+                  ref={quickDone?.id === item.id ? quickStatus : undefined}
+                  tabIndex={-1}
+                  sx={{ flexBasis: '100%' }}
+                >
+                  {quickDone?.id === item.id && (
+                    <Notice
+                      severity="success"
+                      onClose={() => {
+                        setQuickDone(null);
+                      }}
+                    >
+                      {quickDone.message}
+                    </Notice>
+                  )}
+                </StatusRegion>
               </Stack>
             );
           })}

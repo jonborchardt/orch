@@ -194,7 +194,7 @@ test('a finished job can be archived, found under Show: archived, and unarchived
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Archive' }).click();
-  await expect(page.getByRole('status')).toContainText('Job archived');
+  await expect(page.getByRole('status').filter({ hasText: /./ })).toContainText('Job archived');
   await expect(page.getByRole('button', { name: 'Unarchive' })).toBeVisible();
 
   await page.goto('/#/jobs');
@@ -210,7 +210,7 @@ test('a finished job can be archived, found under Show: archived, and unarchived
   await table.getByRole('link', { name: title }).click();
   await page.getByRole('button', { name: 'Unarchive' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Unarchive' }).click();
-  await expect(page.getByRole('status')).toContainText('Job unarchived');
+  await expect(page.getByRole('status').filter({ hasText: /./ })).toContainText('Job unarchived');
   // A hash change back to the board keeps Show: archived; the default view lists it again.
   await page.goto('/#/jobs');
   await page.getByLabel('Show').selectOption('current');
@@ -672,7 +672,7 @@ test('controls cannot bypass workflow rules, and never claim to wake a session',
   await page.getByRole('button', { name: 'Resume at approve' }).click();
   await page.getByLabel(/Reason/).fill('Deployment check done by hand');
   await page.getByRole('button', { name: 'Confirm' }).click();
-  const status = page.getByRole('status');
+  const status = page.getByRole('status').filter({ hasText: /./ });
   await expect(status).toContainText('No session is running it');
   await expect(status).toContainText(`orch factory resume ${ids.blocked}`);
   await expect(page.locator('[data-state="idle"]')).toBeVisible();
@@ -747,7 +747,7 @@ test('CI escalations: close-out is offered only where the workflow allows it', a
   await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled();
   await dialog.getByLabel(/Reason/).fill('Repository has no CI; reviewed the PR by hand');
   await dialog.getByRole('button', { name: 'Confirm' }).click();
-  const status = page.getByRole('status');
+  const status = page.getByRole('status').filter({ hasText: /./ });
   await expect(status).toContainText('Delivery accepted by a human');
   await expect(status).toContainText('Nothing was merged or marked ready');
   await expect(page.locator('[data-state="completed"]')).toBeVisible();
@@ -848,7 +848,9 @@ test('a needs-human job without recorded choices offers the default ones, primar
   await buttons.first().click();
   const dialog = page.getByRole('dialog', { name: 'Send back to build' });
   await dialog.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByRole('status')).toContainText('Answered "Send back to build"');
+  await expect(page.getByRole('status').filter({ hasText: /./ })).toContainText(
+    'Answered "Send back to build"',
+  );
   const job = (await (await page.request.get(`/api/jobs/${id}`)).json()) as {
     job: { stage: string; status: string };
   };
@@ -889,7 +891,9 @@ test('a ?choose= link opens that choice to confirm and performs nothing until Co
   expect(posts).toEqual([]);
 
   await dialog.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByRole('status')).toContainText('Answered "Retry approve"');
+  await expect(page.getByRole('status').filter({ hasText: /./ })).toContainText(
+    'Answered "Retry approve"',
+  );
   expect(posts).toHaveLength(1);
   expect(await stage()).toBe('approve');
 });

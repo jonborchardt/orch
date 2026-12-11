@@ -74,6 +74,11 @@ retry; the controller is started and resumed from the CLI only, and stop request
 the Repos tab (below) or `orch stop`. The job detail page
 has no plain Refresh button either; its own poll keeps it current.
 
+**Result notices.** A result notice (an action's result, an in-flight Pause or Resume, a copied
+command) appears inside a `role="status"` region that is mounted, empty, before the notice
+(`StatusRegion` and `Notice` in `web/src/Notice.tsx`), so a screen reader that skips a live region
+inserted together with its text still announces it; never write `<Alert role="status">`.
+
 **Installed build.** Under the Factory status box, on every section except the Tour, a warning
 shows `build.message` from
 `GET /api/runner` when the installed build is older than the install checkout or its upstream

@@ -28,6 +28,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { BoardRow } from '../../src/server/types.ts';
 import { ApiFailure, postAction, postBulkArchive } from './api.ts';
 import { CiChip, PrPhaseChip } from './Ci.tsx';
+import { Notice, StatusRegion } from './Notice.tsx';
 import { ProgressStrip, RoundIndicator } from './Progress.tsx';
 import {
   BlockerText,
@@ -832,11 +833,13 @@ function BulkArchiveDialog({ onClose, onChanged }: { onClose: () => void; onChan
           helperText={valid ? ' ' : 'A whole number of at least 1'}
           slotProps={{ htmlInput: { min: 1, step: 1 }, inputLabel: { shrink: true } }}
         />
-        {result && (
-          <Alert severity={result.ok ? 'success' : 'error'} sx={{ mt: 1 }} role="status">
-            {result.text}
-          </Alert>
-        )}
+        <StatusRegion>
+          {result && (
+            <Notice severity={result.ok ? 'success' : 'error'} sx={{ mt: 1 }}>
+              {result.text}
+            </Notice>
+          )}
+        </StatusRegion>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>

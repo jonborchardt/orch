@@ -180,6 +180,19 @@ const rowOf = async (identity: string) => {
   if (!tr) throw new Error(`no row ${identity}`);
   return tr;
 };
+/** The Alert a status region shows. */
+const alertOf = (status: Element | null | undefined) => status?.querySelector('.MuiAlert-root');
+
+/** Status regions stay mounted, empty, between notices: the ones that are empty now. */
+const emptyRegions = () => screen.queryAllByRole('status').filter((r) => r.textContent === '');
+
+/** `text` is said once, in a region of `before` (the same node), with no live region inside it. */
+function expectSaidIn(before: HTMLElement[], text: string | RegExp) {
+  const region = screen.getByText(text).closest<HTMLElement>('[role="status"]');
+  expect(before).toContain(region);
+  expect(region?.querySelector('[role="alert"], [role="status"]')).toBeNull();
+}
+
 /** Wait for the runner poll to reach the rows. */
 const ready = () =>
   waitFor(async () => {
@@ -558,8 +571,8 @@ describe('Repos table', () => {
       .getByText('Resuming development on github.com/acme/ghost…')
       .closest('[role="status"]');
     expect(status).not.toBeNull();
-    expect(status?.className).not.toMatch(/success|error/i);
-    expect(status?.className).toMatch(/colorInfo/);
+    expect(alertOf(status)?.className).not.toMatch(/success|error/i);
+    expect(alertOf(status)?.className).toMatch(/colorInfo/);
     // Another row's button is unchanged.
     expect(other).toHaveTextContent(/^Pause$/);
     expect(other).toHaveAccessibleName('Pause development on github.com/acme/alpha');
@@ -596,8 +609,8 @@ describe('Repos table', () => {
       .getByText('Pausing development on github.com/acme/alpha…')
       .closest('[role="status"]');
     expect(status).not.toBeNull();
-    expect(status?.className).not.toMatch(/success|error/i);
-    expect(status?.className).toMatch(/colorInfo/);
+    expect(alertOf(status)?.className).not.toMatch(/success|error/i);
+    expect(alertOf(status)?.className).toMatch(/colorInfo/);
     expect(other).toHaveTextContent(/^Resume$/);
     expect(other).toHaveAccessibleName('Resume development on github.com/acme/ghost');
     expect(other).not.toHaveAttribute('aria-busy');
@@ -648,7 +661,7 @@ describe('Repos table', () => {
     for (const text of [ghostText, alphaText]) {
       const status = screen.getByText(text).closest('[role="status"]');
       expect(status).not.toBeNull();
-      expect(status?.className).toMatch(/colorInfo/);
+      expect(alertOf(status)?.className).toMatch(/colorInfo/);
     }
     finish('github.com/acme/ghost', 200, { message: 'Recorded.' });
     expect(await screen.findByText('Recorded.')).toBeInTheDocument();
@@ -674,6 +687,52 @@ describe('Repos table', () => {
     expect(alpha).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText(/(Pausing|Resuming) development on/)).toBeNull();
     expect(screen.getByText('Recorded.').closest('[role="status"]')).not.toBeNull();
+  });
+
+  it('each notice lands in a status region that was mounted, empty, before it', async () => {
+    mount('#/repos');
+    await ready();
+    const finish = holdPause();
+    const ghost = within(await rowOf('github.com/acme/ghost')).getByRole('button', {
+      name: 'Resume development on github.com/acme/ghost',
+    });
+    const alpha = within(await rowOf('github.com/acme/alpha')).getByRole('button', {
+      name: 'Pause development on github.com/acme/alpha',
+    });
+    const before = emptyRegions();
+    expect(before).toHaveLength(3);
+    fireEvent.click(ghost);
+    fireEvent.click(alpha);
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pause' }),
+    );
+    await waitFor(() => {
+      expect(alpha).toHaveTextContent('Pausing…');
+    });
+    // Both in-flight lines, in the one region that was there before either request.
+    const ghostText = 'Resuming development on github.com/acme/ghost…';
+    const alphaText = 'Pausing development on github.com/acme/alpha…';
+    expectSaidIn(before, ghostText);
+    expectSaidIn(before, alphaText);
+    expect(screen.getByText(ghostText).closest('[role="status"]')).toBe(
+      screen.getByText(alphaText).closest('[role="status"]'),
+    );
+    finish('github.com/acme/ghost', 200, { message: 'Recorded.' });
+    await screen.findByText('Recorded.');
+    expectSaidIn(before, 'Recorded.');
+    finish('github.com/acme/alpha', 200, { message: 'Recorded.' });
+    await waitFor(() => {
+      expect(alpha).toHaveTextContent(/^Pause$/);
+    });
+    fireEvent.click(
+      within(await rowOf('github.com/acme/gamma')).getByRole('button', {
+        name: 'Copy start command for github.com/acme/gamma',
+      }),
+    );
+    await screen.findByText(/Copied\. Run this in a terminal/);
+    expectSaidIn(before, /Copied\. Run this in a terminal/);
+    // Three regions still, the same three nodes.
+    expect(screen.getAllByRole('status')).toEqual(before);
   });
 });
 
