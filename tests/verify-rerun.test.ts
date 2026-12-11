@@ -176,7 +176,8 @@ describe('verify reruns once under load', () => {
       `Required check unit failed (exit 1); see verification/${String(second?.id)}/unit.log`,
     );
     expect(r.hint).toContain(TODAY);
-    const m = (go(store, c, 'cancel', 'done here'), metrics(store));
+    go(store, c, 'cancel', 'done here');
+    const m = metrics(store);
     expect(m.verification.rerunUnderLoad).toEqual({ runs: 1, passed: 0 });
   });
 

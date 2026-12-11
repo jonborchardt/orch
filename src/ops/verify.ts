@@ -569,17 +569,14 @@ export function verifyJob(
         'The verification policy changed while waiting for the lock; run orch verify again.',
       );
     }
-    const first = runPolicy(store, owner, follow(owner), prep, release, opts);
-    const failed = first.result.checks.find(
-      (c) => c.required && c.status !== 'passed' && c.status !== 'pending',
-    );
+    const run = runPolicy(store, owner, follow(owner), prep, release, opts);
     // One rerun at most, of a run a required check failed on a busy machine (decision
     // 2026-12-10-verify-reruns-once-under-load); a regression refusal passed its checks.
-    const reason = failed ? busyReason(first.load, failed.status) : null;
-    const again = reason === null ? null : unchanged(store, id, prep, first.tree);
-    if (reason === null || !again) return first.result;
+    const reason = run.failed ? busyReason(run.load, run.failed.status) : null;
+    const again = reason === null ? null : rerunnable(store, id, prep, run.tree);
+    if (reason === null || !again) return run.result;
     owner = renewLease(store, id, follow(getJob(store.db, id)));
-    const rerun = { runId: first.runId, reason };
+    const rerun = { runId: run.result.runId, reason };
     // It already holds the lock: no wait of its own.
     const wait = { requestedAt: now(), waitedMs: 0, waiters: release.waiters };
     return {
@@ -596,26 +593,29 @@ export function verifyJob(
  * ran on (clean, same HEAD, tree, and policy); null otherwise. Never throws: a rerun that cannot
  * start must not replace the recorded failure with an error.
  */
-function unchanged(
+function rerunnable(
   store: Store,
   id: string,
-  first: ReturnType<typeof prepare>,
+  before: ReturnType<typeof prepare>,
   tree: string,
 ): ReturnType<typeof prepare> | null {
   try {
     const job = getJob(store.db, id);
     const wt = worktreeOf(job);
-    if (!wt || wt.dirty.length > 0 || wt.head !== first.wt.head) return null;
+    if (!wt || wt.dirty.length > 0 || wt.head !== before.wt.head) return null;
     if (tryGit(wt.path, 'rev-parse', 'HEAD^{tree}') !== tree) return null;
     const eff = effectivePolicy(job, wt);
-    if (eff.fingerprint !== first.eff.fingerprint) return null;
+    if (eff.fingerprint !== before.eff.fingerprint) return null;
     return { wt, eff, status: verificationStatus(store, job, wt, eff) };
   } catch {
     return null;
   }
 }
 
-/** Under the lock: run the policy in the prepared worktree and record every step. */
+/**
+ * Under the lock: run the policy in the prepared worktree and record every step. `failed` is the
+ * required check that failed, if one did.
+ */
 function runPolicy(
   store: Store,
   job: Job,
@@ -624,7 +624,12 @@ function runPolicy(
   lock: Pick<VerifyLock, 'requestedAt' | 'waitedMs' | 'waiters'>,
   opts: VerifyOptions,
   rerun?: { runId: number; reason: string },
-): { result: VerifyResult; runId: number; load: RunLoad; tree: string } {
+): {
+  result: VerifyResult & { runId: number };
+  failed: VerificationCheck | undefined;
+  load: RunLoad;
+  tree: string;
+} {
   const id = job.id;
   const tree = git(wt.path, 'rev-parse', 'HEAD^{tree}');
   const run = startRun(store, id, {
@@ -677,7 +682,7 @@ function runPolicy(
     flaky && behind > 0
       ? integrateFirstAdvice(id, behind)
       : 'Fix, commit, and run orch verify again.';
-  const result: VerifyResult = {
+  const result: VerifyResult & { runId: number } = {
     jobId: id,
     status: finished.status === 'passed' && !refused ? 'passed' : 'failed',
     runId: run.run.id,
@@ -696,7 +701,7 @@ function runPolicy(
     regression,
     rerun: null,
   };
-  return { result, runId: run.run.id, load, tree };
+  return { result, failed: first, load, tree };
 }
 
 /**
