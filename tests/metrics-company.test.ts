@@ -258,9 +258,9 @@ describe('orch metrics by company, from recorded payload (ticket 0454)', () => {
     expect(formatMetrics(m)).toContain(
       [
         "Verification failure by company (3 of 7 runs with other children's repositories recorded; the rest not recorded):",
-        '  alone: 1 of 3 runs; failed 0 of 1, changed group 0 of 1, flaky n/a of 0 covered runs (0 of 1 runs recorded since flags began)',
-        '  other-repo: 1 of 3 runs; failed 1 of 1, changed group 1 of 1, flaky 1 of 1 covered runs (1 of 1 runs recorded since flags began)',
-        '  same-repo: 1 of 3 runs; failed 0 of 1, changed group 0 of 1, flaky 0 of 1 covered runs (1 of 1 runs recorded since flags began)',
+        '  alone: 1 of 3 runs; failed 0 of 1, changed group 0 of 1, flaky n/a of 0 covered runs',
+        '  other-repo: 1 of 3 runs; failed 1 of 1, changed group 1 of 1, flaky 1 of 1 covered runs',
+        '  same-repo: 1 of 3 runs; failed 0 of 1, changed group 0 of 1, flaky 0 of 1 covered runs',
         "Delivered per child hour by company (3 of 5 controller-run jobs with other children's repositories recorded on every child; manual jobs not counted):",
         '  alone: 1 of 3 jobs; 2.00 delivered per child hour (1 tickets over 0.50 child hours)',
         '  other-repo: 1 of 3 jobs; 0.50 delivered per child hour (1 tickets over 2.00 child hours)',

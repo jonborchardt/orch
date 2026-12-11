@@ -320,7 +320,7 @@ function formatCompany(m: Metrics): string[] {
       const g = f.groups[k];
       if (g.runs === null || g.failed === null || g.changed === null || g.flaky === null)
         return `  ${k}: n/a`;
-      return `  ${k}: ${n(g.runs)} of ${n(f.n)} runs; failed ${n(g.failed)} of ${n(g.runs)}, changed group ${n(g.changed)} of ${n(g.runs)}, flaky ${g.flaky.n === null ? 'n/a' : n(g.flaky.n)} of ${n(g.flaky.covered)} covered runs (${n(g.flaky.covered)} of ${n(g.runs)} runs recorded since flags began)`;
+      return `  ${k}: ${n(g.runs)} of ${n(f.n)} runs; failed ${n(g.failed)} of ${n(g.runs)}, changed group ${n(g.changed)} of ${n(g.runs)}, flaky ${g.flaky.n === null ? 'n/a' : n(g.flaky.n)} of ${n(g.flaky.covered)} covered runs`;
     }),
     `Delivered per child hour by company (${n(d.n)} of ${n(d.of)} controller-run jobs with other children's repositories recorded on every child; manual jobs not counted):`,
     ...COMPANY_GROUPS.map((k) => {
