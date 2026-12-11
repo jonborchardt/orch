@@ -166,6 +166,13 @@ export interface Plan {
   agents: AgentTask[];
   /** Reviewers of the current round, with their recorded verdicts. */
   reviews: { reviewer: string; verdict: Review['verdict'] }[];
+  /**
+   * In the review stage, the head the newest earlier round's verdicts were recorded at (rounds
+   * with no recorded head, such as a CI or integration rework, are skipped): reviewers of round 2
+   * and later judge `git diff <previousHead>..HEAD`. Null in round 1, when no earlier round
+   * recorded a head, and outside review.
+   */
+  previousHead: string | null;
   requiredArtifacts: string[];
   /** Registered artifacts, re-verified against disk. */
   artifacts: ArtifactCheck[];
@@ -574,6 +581,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
     ui,
     agents: [],
     reviews: current.map((r) => ({ reviewer: r.reviewer, verdict: r.verdict })),
+    previousHead: null,
     requiredArtifacts: describeNext(job).requiredArtifacts,
     artifacts: checkArtifacts(store, job, detail.artifacts),
     commands: [],
@@ -872,6 +880,9 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
         model: r.model,
         artifact: reviewArtifact(job.round, r.name),
       }));
+      // Rows come in id order, so the last earlier row with a head belongs to the newest round.
+      plan.previousHead =
+        detail.reviews.filter((r) => r.round < job.round && r.head !== null).at(-1)?.head ?? null;
       const pending = reviewers
         .filter((r) => !current.some((c) => c.reviewer === r.name && c.verdict !== null))
         .map((r) => r.name);

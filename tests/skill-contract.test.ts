@@ -140,6 +140,66 @@ describe('agents', () => {
     expect(skill).toContain('earlier `round-*/consolidated.md`');
   });
 
+  it('round 2 reviews the response and a MAJOR finding names its consequence (ticket 0463)', () => {
+    const norm = (s: string) => s.replace(/\s+/g, ' ');
+    const read = (agent: string) => readFileSync(join(agentsDir, `${agent}.md`), 'utf8');
+    const reviewers = ROLES.filter((x) => x.kind === 'review').map((x) => x.agent);
+    // Everything between the frontmatter and `## Ownership` is shared, byte for byte.
+    const shared = (agent: string) => {
+      const text = read(agent);
+      const end = /^---\r?\n[\s\S]*?\r?\n---\r?\n/.exec(text)?.[0].length ?? 0;
+      return text.slice(end, text.indexOf('## Ownership'));
+    };
+    expect(reviewers).toHaveLength(6);
+    for (const agent of reviewers) expect(shared(agent), agent).toBe(shared(reviewers[0] ?? ''));
+    const baseRule = 'the file at the merge base';
+    const anchors = [
+      'review the response, not the whole change again',
+      "a line that is in `git diff <previous head>..HEAD` and also in the job's own change (`git diff <baseRef>...HEAD`)",
+      'except at most two BLOCKING ones the earlier round missed',
+      'A scope gap stays BLOCKING in every round',
+      "With no previous round's head (round 1, or no job), the whole change is in scope",
+      'For each earlier finding marked fixed, check three things',
+      'a line starting `If ignored:`',
+      'Try to disprove each finding before reporting it',
+      'An empty review is a good outcome',
+      'Write each finding for someone who has not opened the code',
+      baseRule,
+    ];
+    for (const agent of reviewers) {
+      for (const a of anchors) expect(norm(read(agent)), agent).toContain(a);
+    }
+    expect(norm(read('factory-reviewer-correctness'))).toContain(
+      'recomputes the expected value with the same logic as the code under test. Code that was only moved owes no new tests',
+    );
+    const quality = norm(read('factory-reviewer-code-quality'));
+    for (const a of [
+      "A lint rule the project's configuration switches off is a statement of convention",
+      'including one the diff made stale, is MAJOR',
+      '("changed from X", "per review"), are MINOR',
+      'A comment that was only moved is not new',
+    ])
+      expect(quality).toContain(a);
+    const simplifier = norm(read('factory-simplifier'));
+    expect(simplifier).toContain('Code that was moved or renamed is not code this change wrote');
+    expect(simplifier).toContain('For a `bug` ticket');
+    expect(simplifier).toContain(baseRule);
+    const fourParts = 'for a person who watched nothing';
+    expect(norm(read('factory-approver'))).toContain(fourParts);
+    const skill = norm(readFileSync(join(skillDir, 'SKILL.md'), 'utf8'));
+    expect(skill).toContain(fourParts);
+    expect(skill).toContain('the options, each with its trade-off, one recommended');
+    expect(skill).toContain('`plan.previousHead`');
+    expect(skill).toContain(
+      'as "the previous round\'s head": code unchanged since that head is out of scope',
+    );
+    const reference = norm(readFileSync(join(skillDir, 'reference.md'), 'utf8'));
+    expect(reference).toContain('`plan.previousHead` as "the previous round\'s head"');
+    expect(reference).toContain(
+      "the job's ticket type (`type` from `orch ticket show <key> --json`, when the job has a ticket)",
+    );
+  });
+
   it('builders and reviewers carry the rules other factories learned from failures (ticket 0044)', () => {
     const norm = (s: string) => s.replace(/\s+/g, ' ');
     const read = (agent: string) => norm(readFileSync(join(agentsDir, `${agent}.md`), 'utf8'));

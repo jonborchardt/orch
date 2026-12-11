@@ -151,6 +151,7 @@ function plan(over: Partial<Plan>): Plan {
     ui: false,
     agents: [],
     reviews: [],
+    previousHead: null,
     requiredArtifacts: ['build.md'],
     artifacts: [{ path: 'spec.md', stage: 'spec', ok: true }],
     commands: [],
