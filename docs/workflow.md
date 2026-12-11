@@ -1656,9 +1656,11 @@ when the lock was taken). Before the first check the run samples the machine for
 under the lock (`VerifyOptions.loadSampleMs`), and `verification.completed` carries
 `load: { cpus, start, end }`, each point with `busy` (0..1, from `os.cpus()` times), `freeMem`,
 `claudeChildren` (live controller-launched children over every runner slot), and
-`otherControllers` (live controllers not working on this job); `end.busy` spans the rest of the
-run. These figures are evidence only: no gate, hint, or flake rule reads them (decision
-2026-11-29-verification-wait-and-load). A reused run records none of this.
+`otherControllers` (live controllers not working on this job), and `otherChildRepos` (the
+repository of each live child of another job, `null` for one whose job is unknown; also on
+`runner.session` as `{ start, end }`, decision 2026-12-10-company-of-other-children-is-evidence);
+`end.busy` spans the rest of the run. These figures are evidence only: no gate, hint, or flake
+rule reads them (decision 2026-11-29-verification-wait-and-load). A reused run records none of this.
 
 **Validity.** A run is evidence only while HEAD and its tree are unchanged, the worktree is clean,
 the policy fingerprint matches the effective policy, every currently required check passed in

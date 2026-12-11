@@ -19,6 +19,16 @@ second per run. `os.loadavg()` is not used: it reads 0 on Windows.
 **Evidence only.** No gate, hint, flake rule, or metric reads these figures. Counting children and
 controllers reads PIDs from runner files for liveness only (`alive`), never to signal anything.
 
+_Note of 2026-12-10:_ each point also carries `otherChildRepos`, and `orch metrics` reads the
+load figures for `failureByLoad` and `failureByCompany`; both stay evidence
+([2026-12-10-company-of-other-children-is-evidence](2026-12-10-company-of-other-children-is-evidence.md)).
+
+_Note of 2026-12-10 (ticket 0455):_ one thing now decides from the load: `orch verify` reruns a
+failed run once when the pure rule `busyReason` calls its recorded load busy
+([2026-12-10-verify-reruns-once-under-load](2026-12-10-verify-reruns-once-under-load.md)). No
+gate, hint, or flake rule reads it, and the rerun's `verification.started` carries
+`waitedMs: 0` with `rerunOf` and `rerunReason`.
+
 **Compatibility.** Older and newer builds share one `verify.lock`. `verifyQueueState` still reads
 `startedAt`, so an older lock (only `pid` and `startedAt`, its request time) still parses and
 blocks. Because the lock text now differs per write attempt, release compares against the text

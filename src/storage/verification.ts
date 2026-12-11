@@ -50,6 +50,8 @@ export interface StartRunInput extends Auth {
   checks: VerificationCheckSpec[];
   /** How long the run waited for the verify lock, added to `verification.started` (evidence). */
   wait?: { requestedAt: string; waitedMs: number; waiters: number } | undefined;
+  /** The failed run this one reruns under the same lock hold, and why (`busyReason`). */
+  rerun?: { runId: number; reason: string } | undefined;
 }
 
 export interface RunDetail {
@@ -108,6 +110,7 @@ export function startRun(store: Store, id: string, input: StartRunInput): RunDet
             configFingerprint: input.configFingerprint,
             checks: input.checks.map((c) => c.id),
             ...input.wait,
+            ...(input.rerun ? { rerunOf: input.rerun.runId, rerunReason: input.rerun.reason } : {}),
           },
         },
       ],
