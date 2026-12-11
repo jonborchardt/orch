@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatFactoryList, formatPlan } from '../src/cli/output.ts';
+import { formatFactoryList, formatPlan, human } from '../src/cli/output.ts';
 import type { FactoryRow } from '../src/ops/dispatch.ts';
 import type { Plan } from '../src/ops/factory.ts';
 
@@ -36,6 +36,29 @@ function columns(out: string): string[][] {
   const starts = [...header.matchAll(/\S+/g)].map((m) => m.index);
   return lines.map((l) => starts.map((s, i) => l.slice(s, starts[i + 1]).trim()));
 }
+
+describe('human', () => {
+  it('never renders ownerToken, at any depth, and leaves every other line as it was (ticket 0462)', () => {
+    const secret = 'a'.repeat(32);
+    const shapes = (extra: Record<string, unknown>): unknown[] => [
+      { id: 'job-1', ...extra, stage: 'build' },
+      { jobId: 'job-1', job: { id: 'job-1', ...extra, leaseExpiresAt: null } },
+      { jobs: [{ id: 'job-1', ...extra }, { id: 'job-2' }] },
+      [{ id: 'job-1', ...extra }],
+      // The longest key is the omitted one: the width must not count it.
+      { id: 'job-1', ...extra },
+    ];
+    for (const value of [secret, null]) {
+      const withToken = shapes({ ownerToken: value });
+      shapes({}).forEach((plain, i) => {
+        const out = human(withToken[i]);
+        expect(out).toBe(human(plain));
+        expect(out).not.toContain('ownerToken');
+        expect(out).not.toContain(secret);
+      });
+    }
+  });
+});
 
 describe('formatFactoryList', () => {
   it('prints (none) for no jobs', () => {
