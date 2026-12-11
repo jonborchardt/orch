@@ -23,15 +23,19 @@ export function printError(err: unknown, json: boolean): number {
   return code;
 }
 
-/** Key/value lines; arrays of objects become one line per item; nested objects indent. */
+/**
+ * Key/value lines; arrays of objects become one line per item; nested objects indent. The key
+ * `ownerToken` (a job's lease secret) is never rendered, at any depth; `--json` keeps it.
+ */
 export function human(data: unknown, indent = ''): string {
   if (Array.isArray(data)) {
     if (data.length === 0) return `${indent}(none)`;
     return data.map((item) => human(item, indent)).join(data.some(isObject) ? '\n\n' : '\n');
   }
   if (isObject(data)) {
-    const width = Math.max(...Object.keys(data).map((k) => k.length));
-    return Object.entries(data)
+    const entries = Object.entries(data).filter(([k]) => k !== 'ownerToken');
+    const width = Math.max(...entries.map(([k]) => k.length));
+    return entries
       .filter(([, v]) => v !== undefined)
       .map(([k, v]) => {
         if (isObject(v) || (Array.isArray(v) && v.some(isObject))) {
