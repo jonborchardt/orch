@@ -4,10 +4,8 @@
  * Claude child that puts the job in the state a session would leave it in. Vitest loads this
  * module once per test file, so files running in parallel never share it.
  */
-import { rmSync } from 'node:fs';
-
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { beforeAll, beforeEach } from 'vitest';
 
 import type { ChildExit, ClaudeChild, LaunchInput } from '../src/integrations/claude-session.ts';
 import { dispatchJob } from '../src/ops/dispatch.ts';
@@ -52,9 +50,7 @@ beforeAll(() => {
   SHA = gitIn(clone, 'rev-parse', 'HEAD');
   beta = makePolicyRepo('git@github.com:acme/beta.git');
 });
-afterAll(() => {
-  for (const d of [beta.clone, beta.bare]) rmSync(d, { recursive: true, force: true });
-});
+// No afterAll for `beta`: its directories are tempDir()s, which tests/setup.ts removes.
 beforeEach(() => {
   n = 0;
   setMergeAuthorization(store, clone, true);
