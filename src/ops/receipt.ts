@@ -13,6 +13,7 @@ import {
   decisionsOf,
 } from '../core/acceptance.ts';
 import { jobArtifactDir } from '../core/paths.ts';
+import { type DiffSize, plural } from '../core/pr-body.ts';
 import { type DrawnModels, drawnModelsOf, ROLES } from '../core/roles.ts';
 import {
   classifyChanges,
@@ -63,7 +64,7 @@ export interface Receipt {
   maxCiRepairs: number;
   ciReruns: number;
   /** The change's size against its merge base; null when Git could not answer. */
-  diff: { files: number; added: number; deleted: number } | null;
+  diff: DiffSize | null;
   /** Null when the merge base or the verified commit could not be read from Git. */
   sensitive: SensitiveChange[] | null;
   /**
@@ -349,14 +350,13 @@ const modelText = (model: string | null, same: boolean | null | undefined) =>
  */
 export function receiptSummary(r: Receipt): string {
   const sha = (v: string): string => `\`${v.slice(0, 7)}\``;
-  const count = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? '' : 's'}`;
   const passed = r.checks.filter((c) => c.status === 'passed').length;
   const total = r.checks.length;
   return [
     `Merge receipt: ${r.verifiedHead ? `verified ${sha(r.verifiedHead)}` : 'no verified commit'}`,
-    (passed === total ? count(total, 'check') : `${String(passed)} of ${count(total, 'check')}`) +
+    (passed === total ? plural(total, 'check') : `${String(passed)} of ${plural(total, 'check')}`) +
       ' passed',
-    count(new Set(r.reviews.map((x) => x.round)).size, 'review round'),
+    plural(new Set(r.reviews.map((x) => x.round)).size, 'review round'),
     ...(r.merge ? [r.merge.mergeCommit ? `merged as ${sha(r.merge.mergeCommit)}` : 'merged'] : []),
   ].join(', ');
 }

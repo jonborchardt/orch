@@ -466,11 +466,9 @@ changed. A conflicting merge sends the job back to `build`: never resolve confli
 hand, and never `--force` anything; on resume, `orch worktree integrate` reconstructs an
 interrupted attempt.
 
-In `pr`, write `pr.md` from reference.md with no H1 and no job or branch line: `## What this PR
-does` (bullets from the code, where it sits, `Not in this PR:`, `Tested:`), `## Read it in this
-order` (file, line range, one sentence each, then `Skippable:`), and one `## Acceptance criteria`
-line per criterion, never a range. `orch` publishes it under a header line of recorded evidence and
-`## What needs you`, with the merge receipt below.
+In `pr`, `pr.md` follows the template in reference.md (no H1, `## What this PR does`, `## Read it
+in this order`, one line per acceptance criterion); `orch` publishes it under a header line and
+`## What needs you`.
 
 ### CI reconciliation (the `ci` stage)
 

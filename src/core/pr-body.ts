@@ -11,7 +11,8 @@ export interface DiffSize {
   deleted: number;
 }
 
-const plural = (n: number, word: string): string => `${String(n)} ${word}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, word: string): string =>
+  `${String(n)} ${word}${n === 1 ? '' : 's'}`;
 
 /**
  * `**Ticket 0452** · job `job-…` · verified at `602e1ef` · 3 files, +212/−18`. A part whose fact

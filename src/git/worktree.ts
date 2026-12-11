@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { MergeConflictError, ToolError } from '../core/errors.ts';
 import { spawnTool } from '../core/exec.ts';
 import { displayPath, canonicalPath } from '../core/paths.ts';
+import type { DiffSize } from '../core/pr-body.ts';
 import { baseRef, commonGitDir, dirtyFiles, refExists } from './repo.ts';
 import { git, tryGit } from './run.ts';
 
@@ -91,11 +92,7 @@ export function changesBetween(
  * Files changed and lines added and deleted by `to` since its merge base with `from` (the range
  * `changesBetween` reads); a binary file counts no lines. Null when Git cannot answer.
  */
-export function diffSizeBetween(
-  path: string,
-  from: string,
-  to: string,
-): { files: number; added: number; deleted: number } | null {
+export function diffSizeBetween(path: string, from: string, to: string): DiffSize | null {
   const out = tryGit(path, 'diff', '--numstat', `${from}...${to}`, '--');
   if (out === undefined) return null;
   const rows = out
