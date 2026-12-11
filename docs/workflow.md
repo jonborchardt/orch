@@ -1520,6 +1520,22 @@ with, and a human resuming a job blocked with `max CI repair cycles reached` dec
 whose policy runs no local test check (this one) records no counts, so a drop in how many tests
 run is not covered locally; only CI and the reviewers see it.
 
+### Human-review command
+
+`humanReview` is an optional top-level command beside `verification`:
+
+```json
+{
+  "verification": { "authority": "ci", "commands": [] },
+  "humanReview": { "command": "node", "args": ["scripts/needs-human.mjs"], "timeoutMs": 600000 }
+}
+```
+
+It takes `command`, `args`, `cwd` (default `.`), and `timeoutMs` (default ten minutes) with the
+same rules as `verification.regression`, and no other key. It joins the fingerprint only when set;
+adding it is a policy change, and removing it or changing its `command` or `args` is listed as
+`weakened`. It is parsed but not yet acted on: nothing runs the command and no merge rule reads it.
+
 ### Bug-fix regression evidence
 
 `verification.regression` is an optional command that proves a bug job's fix:
