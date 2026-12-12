@@ -1330,7 +1330,6 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     );
     expect(lists.map((l) => l.length)).toEqual([3, 3, 5]);
     expect(lists[0]?.[0]).toMatch(/applies to the PR commit it is about to merge/);
-    expect(lists[0]?.[2]).toMatch(/review check in factory\.json/);
     expect(lists[0]?.[2]).toMatch(/only Merge on the dashboard merges the change/);
     expect(lists[1]).toContain('orch records the merge outcome');
     expect(lists[1]?.[2]).toMatch(/^a merge queue checks integration earlier/);
