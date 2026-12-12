@@ -255,8 +255,17 @@ export interface RoundView {
 
 export interface JobDetailView {
   job: SafeJob;
-  /** Each role's drawn model from the job's `models.drawn` event; null when not recorded. */
+  /**
+   * The drawn model of each role of the job's mode (`roleInMode`), from the job's `models.drawn`
+   * event; null when not recorded.
+   */
   models: DrawnModels | null;
+  /**
+   * The run that stands for the job's verified head, by the merge receipt's rule (`verifiedRun`
+   * in `src/ops/receipt.ts`), read from the database, so it is there without a worktree; null
+   * without one. `detail()` always sets it; optional like `verificationSkip`.
+   */
+  verifiedRun?: { id: number; status: string; head: string } | null;
   liveness: Liveness;
   /** Null unless the job completed. */
   outcome: Outcome | null;

@@ -30,7 +30,7 @@ import { listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsOfTypes } from '../storage/events.ts';
 import { acceptanceEntries, listReviews, mergeEvidence, recordedMerge } from '../storage/jobs.ts';
-import type { Job } from '../storage/schema.ts';
+import type { Job, VerificationRun } from '../storage/schema.ts';
 import { listChecks, listRuns } from '../storage/verification.ts';
 import { mergedHead } from './merge-view.ts';
 import { testCountItems, testScan } from './verify.ts';
@@ -216,14 +216,31 @@ function ranRoles(
   return Object.fromEntries(Object.entries(drawn).filter(([name]) => ran(name)));
 }
 
-export function buildReceipt(store: Store, job: Job): Receipt {
-  const runs = listRuns(store.db, job.id); // newest first
+/**
+ * The job's verified head (`job.ciHead`, else the newest passed run's head) and the run that
+ * stands for it, from `runs` (newest first) and the skip event only: no Git. The one rule behind
+ * the receipt and the job page's Verification line.
+ */
+export function verifiedRun(
+  store: Store,
+  job: Pick<Job, 'id' | 'ciHead'>,
+  runs: readonly VerificationRun[],
+) {
   const verifiedHead = job.ciHead ?? runs.find((r) => r.status === 'passed')?.head ?? null;
   const skip = skippedRunFor(store, job.id, verifiedHead);
   // A head delivered through a skip has no run of its own: the run for the head before the merge.
   const atHead = runs.filter((r) => r.head === verifiedHead);
   const run =
     atHead.find((r) => r.status === 'passed') ?? atHead[0] ?? runs.find((r) => r.id === skip?.run);
+  return { verifiedHead, skip, atHead, run };
+}
+
+export function buildReceipt(store: Store, job: Job): Receipt {
+  const { verifiedHead, skip, atHead, run } = verifiedRun(
+    store,
+    job,
+    listRuns(store.db, job.id), // newest first
+  );
   // The merge base recorded with the verified commit's baseline run, as ops/merge-view.ts reads
   // it; after a skipped run's clean base merge it is the base tip that merge brought in.
   const base =

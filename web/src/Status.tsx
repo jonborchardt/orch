@@ -167,9 +167,11 @@ export function BlockerNotes({ blocker }: { blocker: Blocker }) {
 export const resumeAt = (stage: string) =>
   `Resume at ${stage === 'ci' || stage === 'pr' ? stage.toUpperCase() : stage}`;
 
-/** The detail's one "Next:" line, from fields the detail view already carries; null when cancelled. */
+/** The detail's one "Next:" line, from fields the detail view already carries; null when cancelled or merged. */
 export function nextAction(d: JobDetailView): string | null {
   if (d.liveness === 'cancelled') return null;
+  // Merged: nothing is left to do, whatever the CI guidance still says.
+  if (d.liveness === 'completed' && d.prPhase === 'merged') return null;
   if (d.blocker?.kind === 'stopped' && d.blocker.next) return d.blocker.next;
   if (d.liveness === 'completed' || d.blocker?.kind === 'ci') return d.ci.guidance || null;
   switch (d.blocker?.kind) {

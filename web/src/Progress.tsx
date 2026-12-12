@@ -1,5 +1,6 @@
 import {
   Box,
+  Button,
   Chip,
   Link,
   Stack,
@@ -22,6 +23,8 @@ import type {
 } from '../../src/server/types.ts';
 import { ago, localTime } from './format.ts';
 import { type DetailTab, type TabName, stepTab } from './tabs.ts';
+import { useId, useState } from 'react';
+
 import { textSize, visuallyHidden, weight } from './theme.ts';
 
 /** Glyph and words per step state, so colour is never the only cue. */
@@ -160,20 +163,26 @@ export function When({ iso }: { iso: string }) {
 
 /**
  * The detail's Progress section: every step with its state and known times, then the timeline.
- * An entry whose step maps to an available tab (`stepTab`) is a link to it.
+ * An entry whose step maps to an available tab (`stepTab`) is a link to it. The timeline sits
+ * behind a "Timeline: N steps" control, closed at first when the job is `finished`.
  */
 export function ProgressSection({
   progress,
   timeline,
   tabs,
   onOpen,
+  finished,
 }: {
   progress: Progress;
   timeline: Timeline;
   tabs: readonly DetailTab[];
   onOpen: (tab: TabName) => void;
+  finished: boolean;
 }) {
   const color = useStepColor();
+  const [open, setOpen] = useState(!finished);
+  const tableId = useId();
+  const count = timeline.entries.length;
   const challenge = progress.specChallenge;
   const last = (id: string, kind: string) =>
     timeline.entries.findLast((e) => e.step === id && e.kind === kind)?.at;
@@ -228,14 +237,26 @@ export function ProgressSection({
         })}
       </Box>
       <Typography variant="subtitle2" component="h3">
-        Timeline
+        {count === 0 ? (
+          'Timeline'
+        ) : (
+          <Button
+            aria-expanded={open}
+            aria-controls={tableId}
+            onClick={() => {
+              setOpen((o) => !o);
+            }}
+          >
+            Timeline: {count} step{count === 1 ? '' : 's'}
+          </Button>
+        )}
       </Typography>
-      {timeline.entries.length === 0 ? (
+      {count === 0 ? (
         <Typography variant="body2" color="text.secondary">
           No stage has started yet.
         </Typography>
       ) : (
-        <Table aria-label="Timeline">
+        <Table aria-label="Timeline" id={tableId} sx={open ? undefined : { display: 'none' }}>
           <TableBody>
             {timeline.entries.map((e, i) => {
               const tab = stepTab(tabs, e.step);
