@@ -331,16 +331,16 @@ coding agents' merge paths beside the merge-queue point of `guarantees-end`.
 
 `how-it-works` draws the steps. Before the work moves on from each, orch requires:
 
-| Step           | orch requires before progress                                                                                                                                                                                                                             |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spec           | a passing challenge verdict bound to the spec's content hash                                                                                                                                                                                              |
-| Build          | a passing verification run orch executed itself, bound to the commit, its tree and the policy fingerprint                                                                                                                                                 |
-| Simplify       | both reports registered against a clean commit with a valid verification run                                                                                                                                                                              |
-| Review         | every required verdict bound to one commit, which only clean base merges may follow; no blocking finding                                                                                                                                                  |
-| Approve        | an approval bound to that commit, which only clean base merges may follow; verification still valid                                                                                                                                                       |
-| PR             | only clean base merges since the approval; the verification policy unchanged                                                                                                                                                                              |
-| CI             | the checks passed for the delivered head                                                                                                                                                                                                                  |
-| Verified merge | the merged head is the verified commit; a second read confirms the merge; where the repository sets a review check (`humanReview` in `factory.json`), its answer for the verified commit does not ask for a person, or the merge is the dashboard's Merge |
+| Step           | orch requires before progress                                                                                                                                                                                                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec           | a passing challenge verdict bound to the spec's content hash                                                                                                                                                                                                                                            |
+| Build          | a passing verification run orch executed itself, bound to the commit, its tree and the policy fingerprint                                                                                                                                                                                               |
+| Simplify       | both reports registered against a clean commit with a valid verification run                                                                                                                                                                                                                            |
+| Review         | every required verdict bound to one commit, which only clean base merges may follow; no blocking finding                                                                                                                                                                                                |
+| Approve        | an approval bound to that commit, which only clean base merges may follow; verification still valid                                                                                                                                                                                                     |
+| PR             | only clean base merges since the approval; the verification policy unchanged                                                                                                                                                                                                                            |
+| CI             | the checks passed for the delivered head                                                                                                                                                                                                                                                                |
+| Verified merge | the merged head is the verified commit; a second read confirms the merge; where the repository sets a review check (`humanReview` in `factory.json`), its answer for the verified commit is recorded and does not ask for a person (a missing answer blocks too), or the merge is the dashboard's Merge |
 
 Not every ticket takes this path: CI-authoritative verification (orch's own repository) runs pr
 and ci before review, a fast job runs only build, pr and ci, UI reviewers join by file pattern,
@@ -432,8 +432,8 @@ slide.
      telemetry.
    - Follow-up, "Does it merge by itself?": only where merging is enabled for that repository;
      otherwise it stops at a ready PR with CI passing. Where the repository's own review check
-     asks for a person (or has no answer for the verified commit), only Merge on the dashboard
-     merges it, whatever the setting.
+     asks for a person (or has no answer for the verified commit), orch merges it only
+     through Merge on the dashboard, whatever the setting.
    - Live evidence: Repos (`#/repos`) shows each repository and whether merging is enabled.
 3. **`using-orch`** (1.5 min). Say: "My part is three steps: file the ticket, run `orch start`,
    inspect the result. When a job stops, it tells me why and what I can do."

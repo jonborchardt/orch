@@ -11,7 +11,7 @@ changes, and the registry in [docs/tour.md](../tour.md) is unchanged.
 
 1. **`guarantees-end`**, "Before merge": a third item says that where the repository sets a review
    check, orch reads its answer for the verified commit, and when it asks for a person (or no
-   answer is recorded) only Merge on the dashboard merges the change.
+   answer is recorded) orch merges the change only through Merge on the dashboard.
 2. **`alternatives`**, the design-choice line: the exception to "merge eligible changes
    unattended" is said once, here. The AO and Gas City rows ("so the merge can run without a
    person", "orch merges itself") stay: they are true by default and restate
