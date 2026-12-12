@@ -261,7 +261,8 @@ ticket already in flight.
 **Reading it back.** `orch factory config` lists the identities set under `maxJobsInFlight`; an
 identity not listed is 1. `orch status` prints an `in flight` line for a controller running at
 the setting (`in flight   <n> of 2 (CI overlap, opt-in)`) and for one that ignores it.
-`orch metrics --max-in-flight 1|2` compares the two.
+`orch metrics --max-in-flight 1|2` compares the two (the filter also takes 3 and 4, which select
+nothing until the setting can reach them).
 
 **The first use on a repository is a watched run**, the go or no-go test in
 [ci-overlap.md](ci-overlap.md#go-or-no-go): a person present until a ticket was delivered while

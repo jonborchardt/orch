@@ -84,9 +84,11 @@ describe('orch metrics --max-in-flight (ticket 0289)', () => {
   });
 
   it('refuses any other value with exit 2', () => {
-    for (const v of ['3', '0', 'two']) {
+    for (const v of ['5', '0', 'two']) {
       expect(orch(store.home, tempDir(), ['metrics', '--max-in-flight', v]).code).toBe(2);
     }
-    expect(orch(store.home, tempDir(), ['metrics', '--max-in-flight', '2']).code).toBe(0);
+    for (const v of ['2', '3', '4']) {
+      expect(orch(store.home, tempDir(), ['metrics', '--max-in-flight', v]).code).toBe(0);
+    }
   });
 });
