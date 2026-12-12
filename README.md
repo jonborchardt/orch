@@ -46,7 +46,8 @@ kept apart:
   date before it merges. With that rule the receipt says `prevented`; without it, `detected`
   ([what each means](#a-real-run-ticket-0370-to-pr-296)).
 - **What a person decides.** Turning on unattended merge per repository, merging a PR that
-  changes `.github/workflows/` ([Configure](#configure-a-repository)), and the decisions in
+  changes `.github/workflows/` or that the repository's own review check holds for a person
+  ([Configure](#configure-a-repository)), and the decisions in
   [What still needs a human](#what-still-needs-a-human).
 
 ## A real run: ticket 0370 to PR #296
