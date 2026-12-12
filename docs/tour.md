@@ -8,8 +8,10 @@ from, and how to keep it true. The code is `web/src/Tour.tsx` (the shell) and `w
 [2026-12-06-tour-opening-reads-and-links](decisions/2026-12-06-tour-opening-reads-and-links.md),
 [2026-12-07-tour-boundaries-and-use](decisions/2026-12-07-tour-boundaries-and-use.md),
 [2026-12-08-tour-revision](decisions/2026-12-08-tour-revision.md), which supersedes parts of the
-other three, and [2026-12-08-tour-what-you-can-do](decisions/2026-12-08-tour-what-you-can-do.md),
-which adds the thirteenth slide.
+other three, [2026-12-08-tour-what-you-can-do](decisions/2026-12-08-tour-what-you-can-do.md),
+which adds the thirteenth slide, and
+[2026-12-12-tour-names-the-repository-review-check](decisions/2026-12-12-tour-names-the-repository-review-check.md),
+which names the repository's review check on three slides.
 
 ## Audience and narrative intent
 
@@ -329,16 +331,16 @@ coding agents' merge paths beside the merge-queue point of `guarantees-end`.
 
 `how-it-works` draws the steps. Before the work moves on from each, orch requires:
 
-| Step           | orch requires before progress                                                                             |
-| -------------- | --------------------------------------------------------------------------------------------------------- |
-| Spec           | a passing challenge verdict bound to the spec's content hash                                              |
-| Build          | a passing verification run orch executed itself, bound to the commit, its tree and the policy fingerprint |
-| Simplify       | both reports registered against a clean commit with a valid verification run                              |
-| Review         | every required verdict bound to one commit, which only clean base merges may follow; no blocking finding  |
-| Approve        | an approval bound to that commit, which only clean base merges may follow; verification still valid       |
-| PR             | only clean base merges since the approval; the verification policy unchanged                              |
-| CI             | the checks passed for the delivered head                                                                  |
-| Verified merge | the merged head is the verified commit; a second read confirms the merge                                  |
+| Step           | orch requires before progress                                                                                                                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec           | a passing challenge verdict bound to the spec's content hash                                                                                                                                                                                              |
+| Build          | a passing verification run orch executed itself, bound to the commit, its tree and the policy fingerprint                                                                                                                                                 |
+| Simplify       | both reports registered against a clean commit with a valid verification run                                                                                                                                                                              |
+| Review         | every required verdict bound to one commit, which only clean base merges may follow; no blocking finding                                                                                                                                                  |
+| Approve        | an approval bound to that commit, which only clean base merges may follow; verification still valid                                                                                                                                                       |
+| PR             | only clean base merges since the approval; the verification policy unchanged                                                                                                                                                                              |
+| CI             | the checks passed for the delivered head                                                                                                                                                                                                                  |
+| Verified merge | the merged head is the verified commit; a second read confirms the merge; where the repository sets a review check (`humanReview` in `factory.json`), its answer for the verified commit does not ask for a person, or the merge is the dashboard's Merge |
 
 Not every ticket takes this path: CI-authoritative verification (orch's own repository) runs pr
 and ci before review, a fast job runs only build, pr and ci, UI reviewers join by file pattern,
@@ -429,7 +431,9 @@ slide.
      PRs and CI. The controller and its record stay local; there is no hosted service and no
      telemetry.
    - Follow-up, "Does it merge by itself?": only where merging is enabled for that repository;
-     otherwise it stops at a ready PR with CI passing.
+     otherwise it stops at a ready PR with CI passing. Where the repository's own review check
+     asks for a person (or has no answer for the verified commit), only Merge on the dashboard
+     merges it, whatever the setting.
    - Live evidence: Repos (`#/repos`) shows each repository and whether merging is enabled.
 3. **`using-orch`** (1.5 min). Say: "My part is three steps: file the ticket, run `orch start`,
    inspect the result. When a job stops, it tells me why and what I can do."
@@ -451,6 +455,8 @@ slide.
    verification must run, review applies to a commit, and policy changes need a person."
    - Follow-up, "Can it delete a failing test?": in a full job that is flagged for the reviewers,
      not refused. Code checks that the judgments exist, not that they are right.
+   - Follow-up, "When does a person merge?": when the repository's review check holds the change
+     for a person; the People panel says so, and the job stops for Merge on the dashboard.
    - Live evidence: a job's Verification tab: the command, exit code, commit and policy of each
      run.
 6. **`what-it-records`** (1.5 min). Say: "Every question you might ask about a merged change has a
@@ -473,6 +479,9 @@ slide.
    - Follow-up, "Why no merge queue support?": a merge queue tests integration earlier; orch
      compares the merged tree afterwards and records a mismatch.
    - Follow-up, "Can someone bypass it?": yes: a direct merge on GitHub follows GitHub's rules.
+   - Follow-up, "Can a repository keep a person in the loop?": yes: a review check in
+     `factory.json` (`humanReview`); when its answer for the verified commit asks for a person, or
+     none is recorded, orch leaves the merge to Merge on the dashboard.
 10. **`landscape`** (1 min). Say: "Each tool puts the delivery decision somewhere: in GitHub's
     rules, in a merge queue, in an agent. orch checks the evidence and the verified head."
     - Follow-up, "Who coordinates in each, and what counts as delivered?": the table "Operating
@@ -483,6 +492,9 @@ slide.
       which restates docs/landscape.md.
     - Follow-up, "Did you run them?": no. Nothing was run or benchmarked; docs/landscape.md gives
       each tool's basis (demonstrated, documented, claimed).
+    - Follow-up, "Does orch always merge unattended?": no. The design-choice line names the one
+      exception: a repository's own review check can leave a change for a person's Merge on the
+      dashboard.
     - Live evidence: `docs/landscape.md`, "Named comparisons", linked from the slide.
 12. **`what-changes`** (1 min). Say the closing question: "Which parts of our delivery workflow
     would we be comfortable handing off, and what evidence would we need?"

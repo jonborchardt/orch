@@ -767,6 +767,9 @@ describe('Tour: the Landscape group (ticket 0394)', () => {
     expect(section.querySelector('[data-line="design-choice"]')).toHaveTextContent(
       /^The design choice in orch:/,
     );
+    expect(section.querySelector('[data-line="design-choice"]')).toHaveTextContent(
+      /exception is a repository's own review check: .* waits for Merge on the dashboard\./,
+    );
   });
 
   it('makes none of the claims never made (AC6, AC7)', async () => {
@@ -1019,6 +1022,9 @@ describe('Tour: the opening slides (ticket 0392)', () => {
       ['codeGate', 'orch'],
       ['humanDecision', 'People'],
     ]);
+    expect(main.querySelector('[data-authority="People"]')?.textContent).toMatch(
+      /merge a change the repository's review check holds for a person/,
+    );
     const rules = [...main.querySelectorAll('[data-rule]')].map((e) => e.textContent);
     expect(rules).toHaveLength(3);
     rules.forEach((text, i) => {
@@ -1322,8 +1328,10 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
     const lists = [...slide(main).querySelectorAll('ul')].map((ul) =>
       [...ul.children].map((li) => li.textContent),
     );
-    expect(lists.map((l) => l.length)).toEqual([2, 3, 5]);
+    expect(lists.map((l) => l.length)).toEqual([3, 3, 5]);
     expect(lists[0]?.[0]).toMatch(/applies to the PR commit it is about to merge/);
+    expect(lists[0]?.[2]).toMatch(/review check in factory\.json/);
+    expect(lists[0]?.[2]).toMatch(/only Merge on the dashboard merges the change/);
     expect(lists[1]).toContain('orch records the merge outcome');
     expect(lists[1]?.[2]).toMatch(/^a merge queue checks integration earlier/);
     expect(lists[2]?.slice(0, 3)).toEqual([
