@@ -111,6 +111,26 @@ describe('whatNeedsYou', () => {
       expect(plainMarkdown('a \\ b')).toBe('a \\\\ b');
     });
 
+    it('folds a lone carriage return: no line of the reason starts a Markdown block', () => {
+      expect(plainMarkdown('title\r===\r---\r- item\r\r\n\nend')).toBe('title === --- - item end');
+      expect(plainMarkdown('a\rb')).not.toMatch(/[\r\n]/);
+      expect(r(false, 0, true, { required: true, reason: 'x\r# heading' })).toBe(
+        'Review required by this repository: x \\# heading. Merge on the dashboard.',
+      );
+    });
+
+    it('mentions nobody: a zero-width joiner follows every @', () => {
+      expect(plainMarkdown('ask @alice and @acme/team, a@b.c')).toBe(
+        'ask @‍alice and @‍acme/team, a@‍b.c',
+      );
+      for (const text of [
+        r(false, 0, true, { required: true, reason: 'ask @alice' }),
+        humanReviewMarkdown({ required: true, reason: 'ask @acme/team' }),
+      ]) {
+        expect(text).not.toMatch(/@[A-Za-z0-9]/);
+      }
+    });
+
     it('humanReviewMarkdown: the receipt line', () => {
       expect(humanReviewMarkdown(null)).toBe('not declared');
       expect(humanReviewMarkdown({ required: false, reason: 'ok' })).toBe('not required');

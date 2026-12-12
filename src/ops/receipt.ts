@@ -33,6 +33,7 @@ import { acceptanceEntries, listReviews, mergeEvidence, recordedMerge } from '..
 import type { Job, VerificationRun } from '../storage/schema.ts';
 import { listChecks, listRuns } from '../storage/verification.ts';
 import { mergedHead } from './merge-view.ts';
+import { ghCwd } from './repo.ts';
 import { humanReviewFor, testCountItems, testScan } from './verify.ts';
 
 export interface Receipt {
@@ -241,13 +242,6 @@ export function verifiedRun(
 }
 
 /**
- * Where the job's policy is read from Git: its worktree, else the initiating checkout, as the
- * merge reads it (`ghCwd`).
- */
-const reviewCwd = (job: Pick<Job, 'worktreePath' | 'repoPath'>): string =>
-  job.worktreePath && existsSync(job.worktreePath) ? job.worktreePath : job.repoPath;
-
-/**
  * The review check's answer as every reading surface shows it: for the job's verified head
  * (`verifiedRun`), and stale when `currentHead` is another commit than the answer's. Read from
  * recorded events only; the merge gate reads the same helper (`humanReviewFor`).
@@ -272,7 +266,7 @@ export function humanReviewStatus(
   currentHead: string | null,
 ): HumanReviewStatus {
   const { verifiedHead } = verifiedRun(store, job, listRuns(store.db, job.id));
-  const fact = humanReviewFor(store, job, reviewCwd(job), verifiedHead);
+  const fact = humanReviewFor(store, job, ghCwd(job), verifiedHead);
   if (!fact) {
     return { declared: false, required: false, reason: null, head: null, stale: false, log: null };
   }
@@ -320,7 +314,7 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   const items = acceptanceEntries(store.db, job, merged ?? verifiedHead);
   const reviews = listReviews(store.db, job.id);
   const drawn = drawnModelsOf(eventsOfTypes(store.db, job.id, ['models.drawn']));
-  const review = humanReviewFor(store, job, reviewCwd(job), verifiedHead);
+  const review = humanReviewFor(store, job, ghCwd(job), verifiedHead);
   return {
     jobId: job.id,
     verifiedHead,

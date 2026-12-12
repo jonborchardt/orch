@@ -77,11 +77,11 @@ import { inferCauses } from './causes.ts';
 import { dispatchJob } from './dispatch.ts';
 import { configPath, loadConfig } from './factory.ts';
 import { gradedReadiness } from './init.ts';
-import { ghCwd, observePr, writeReceipt } from './github.ts';
+import { observePr, writeReceipt } from './github.ts';
 import { receiptFailure } from './merge-view.ts';
 import { overlapOf } from './overlap.ts';
 import { type LeaseMode, withLease } from './lease.ts';
-import { jobRepository, requireIdentityAt } from './repo.ts';
+import { ghCwd, jobRepository, requireIdentityAt } from './repo.ts';
 import { humanReviewFor, policyAt } from './verify.ts';
 import { dropWorktree, integrateBase, type IntegrateResult } from './worktree.ts';
 

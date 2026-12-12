@@ -80,8 +80,10 @@ it('lists the recorded person step in what the job needs', async () => {
   expect(out).toEqual([expect.objectContaining({ jobId: id, error: null })]);
   const body = smtp.messages.at(-1)?.body.replace(/\r\n/g, '\n') ?? '';
   const needs = body.slice(0, body.indexOf('Job:')).split('\n');
-  expect(next).toContain(`merge job ${id}'s PR with Merge on the dashboard`);
-  expect(next).toContain('review check asked for a person. ' + reason);
+  expect(next).not.toBeNull();
   expect(needs).toContain('Factory controller stopped it: human-review-required');
-  expect(needs.some((l) => l.includes(next ?? 'none'))).toBe(true);
+  // The mail's own text, written out here rather than rebuilt from `personMergeStep`.
+  const step = needs.find((l) => l.includes('Merge on the dashboard'));
+  expect(step).toContain(`merge job ${id}'s PR with Merge on the dashboard`);
+  expect(step).toContain(`review check asked for a person. ${reason}`);
 }, 120_000);

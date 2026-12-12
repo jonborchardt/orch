@@ -249,8 +249,9 @@ export function JobDetail({
               )}
               {detail.humanReview?.mergeWaits && (
                 <Typography data-testid="human-review-wait">
-                  The merge waits for a person (use Merge): this repository&apos;s review check
-                  says: {detail.humanReview.reason}
+                  The merge waits for a person (use Merge)
+                  {detail.humanReview.reason &&
+                    `: this repository's review check says: ${detail.humanReview.reason}`}
                 </Typography>
               )}
               {detail.flake && <FlakeText flake={detail.flake} />}
@@ -812,10 +813,9 @@ function HumanReviewLine({
   if (!r?.declared) return null;
   return (
     <Typography component="div" data-testid={testid}>
-      <b>Human review:</b> {r.required ? `required — ${r.reason ?? ''}` : 'not required'}
-      {r.stale && r.head && (
-        <> (recorded for {commitRef(detail)(r.head, 10)}, not the current head)</>
-      )}
+      <b>Human review:</b>{' '}
+      {r.required ? `required${r.reason ? ` — ${r.reason}` : ''}` : 'not required'}
+      {r.stale && r.head && <> (recorded for {commitRef(detail)(r.head)}, not the current head)</>}
       {log && r.log && (
         <>
           {' '}

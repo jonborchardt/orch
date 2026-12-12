@@ -5873,6 +5873,14 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     expect(screen.queryByTestId('summary-human-review')).toBeNull();
     cleanup();
 
+    // Required with no reason (the type allows null): no dangling dash or colon.
+    await view(reviewed({ reason: null, mergeWaits: true }));
+    expect(screen.getByTestId('summary-human-review').textContent).toBe('Human review: required');
+    expect(screen.getByTestId('human-review-wait').textContent).toBe(
+      'The merge waits for a person (use Merge)',
+    );
+    cleanup();
+
     // A view from before the field existed shows nothing either.
     await view(history());
     expect(screen.queryByTestId('summary-human-review')).toBeNull();

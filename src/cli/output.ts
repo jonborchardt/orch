@@ -2,6 +2,7 @@
 import { OrchError } from '../core/errors.ts';
 import { flakeLabel } from '../core/flake.ts';
 import { displayPaths } from '../core/paths.ts';
+import { oneLine } from '../core/pr-body.ts';
 import { ticketKey } from '../core/tickets.ts';
 import type { FactoryRow } from '../ops/dispatch.ts';
 import type { Plan, Step } from '../ops/factory.ts';
@@ -182,11 +183,10 @@ export function formatPlan(plan: Plan): string {
 
 /** "required — <reason>" (the command's words on one line) or "not required"; stale is said. */
 function humanReviewRow(r: Plan['humanReview']): [string, string] {
-  const reason = (r.reason ?? '').split(/\s*\r?\n\s*/).join(' ');
   return [
     'Human review',
-    (r.required ? `required — ${reason}` : 'not required') +
-      (r.stale ? ` (recorded for ${(r.head ?? '').slice(0, 7)}, not the current head)` : ''),
+    (r.required ? `required — ${oneLine(r.reason ?? '')}` : 'not required') +
+      (r.stale ? ` (recorded for ${(r.head ?? '').slice(0, 8)}, not the current head)` : ''),
   ];
 }
 

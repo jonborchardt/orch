@@ -35,17 +35,24 @@ export function prHeaderLine(facts: {
     .join(' · ');
 }
 
+/** Text on one line: every run of line breaks (LF, CRLF, or a lone CR) becomes one space. */
+export function oneLine(text: string): string {
+  return text
+    .split(/\s*[\r\n]+\s*/)
+    .filter(Boolean)
+    .join(' ');
+}
+
 /**
  * Text orch did not write (the review command's stdout) as one line of Markdown that renders as
- * the same characters: newlines folded, and every character Markdown or HTML reads as syntax
- * backslash-escaped.
+ * the same characters: line breaks folded, every character Markdown or HTML reads as syntax
+ * backslash-escaped, and a zero-width joiner after each `@` so GitHub notifies nobody (a
+ * backslash does not stop a mention).
  */
 export function plainMarkdown(text: string): string {
-  return text
-    .split(/\s*\r?\n\s*/)
-    .filter(Boolean)
-    .join(' ')
-    .replace(/[\\`*_[\]<>&~|!#$]/g, '\\$&');
+  return oneLine(text)
+    .replace(/[\\`*_[\]<>&~|!#$]/g, '\\$&')
+    .replace(/@/g, '@‍');
 }
 
 /** "required — <reason>", "not required", or "not declared", as Markdown. */

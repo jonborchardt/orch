@@ -315,7 +315,11 @@ describe('formatPlan', () => {
     ).toEqual(['Human review:  required — Guarded paths: infra/x']);
     expect(review({ reason: 'ok' })).toEqual(['Human review:  not required']);
     expect(review({ reason: 'ok', head: 'abcdef0123', stale: true })).toEqual([
-      'Human review:  not required (recorded for abcdef0, not the current head)',
+      'Human review:  not required (recorded for abcdef01, not the current head)',
+    ]);
+    // A lone carriage return would move the terminal's cursor to the start of the line.
+    expect(review({ required: true, reason: 'Guarded paths:\rinfra/x\r\n' })).toEqual([
+      'Human review:  required — Guarded paths: infra/x',
     ]);
     expect(formatPlan(plan({}))).not.toContain('Human review');
   });
