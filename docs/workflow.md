@@ -1553,7 +1553,65 @@ run is not covered locally; only CI and the reviewers see it.
 It takes `command`, `args`, `cwd` (default `.`), and `timeoutMs` (default ten minutes) with the
 same rules as `verification.regression`, and no other key. It joins the fingerprint only when set;
 adding it is a policy change, and removing it or changing its `command` or `args` is listed as
-`weakened`. It is parsed but not yet acted on: nothing runs the command and no merge rule reads it.
+`weakened`.
+
+`orch verify` runs it after the required checks pass (and after a bug job's regression evidence is
+recorded and accepted), under the same verification lock, and records the answer as a
+`verification.human-review` job event. No merge rule reads the answer yet.
+
+|                                              |                                                                                                                                                                                                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where it runs                                | The job's worktree, at the clean head being verified, started like a check (no shell, executable resolved on `PATH`, timeout enforced)                                                                                                                                                      |
+| What it is told                              | Two environment variables added to the inherited environment, and no others: `ORCH_REVIEW_BASE` (the merge-base commit) and `ORCH_REVIEW_BASE_BRANCH` (the base branch name). The head is `HEAD`; the command computes its own diff, e.g. `git diff --name-only "$ORCH_REVIEW_BASE"...HEAD` |
+| Exit 0                                       | No person is required for this head                                                                                                                                                                                                                                                         |
+| Any other exit, a timeout, or a launch error | A person is required. It fails closed                                                                                                                                                                                                                                                       |
+| Its output                                   | The first lines of stdout (20 lines, 2000 characters) are the reason shown to the person. The full output, scrubbed and capped like a check log, is saved as `verification/<run>/human-review.log`                                                                                          |
+| What it may do                               | Anything read-only a check may do. It must leave the worktree clean                                                                                                                                                                                                                         |
+
+The event carries `run`, `required`, `exitCode`, `failure` (`timeout`, `launch-error`, `dirty`,
+`head-moved`, `no-merge-base`, or null), `reason`, `head`, `tree`, `fingerprint`, and `log`;
+`orch verify --json` shows the same object as `humanReview`. The rules (`humanReviewAnswer` in
+`src/core/human-review.ts`):
+
+- **It never fails the run.** The checks passed; the answer only says who merges. A command that
+  cannot start, times out, exits non-zero, moves `HEAD`, or leaves the worktree dirty records
+  `required` with a reason that says which. `orch` does not clean a worktree the command dirtied:
+  restore it with `git checkout HEAD -- .` and remove the untracked files, since every later gate
+  asks for a clean tree.
+- **One answer per head.** The command runs once per head, tree, and policy fingerprint. A
+  verification reused for an unchanged head returns the recorded answer and runs nothing, so a
+  command that asks an agent is asked once. A valid run without a recorded answer (recorded before
+  orch ran the command, or interrupted before the event) has none.
+- **A change cannot answer for itself.** When the job's diff against the merge base touches a
+  repository path the command names (the same set as for checks, `policyScriptPaths`), the answer
+  is `required` with the reason `this change edits the review check itself`, whatever the command
+  returned.
+- It runs for a fast job exactly as for a full one. It does not run for a failed run, or where no
+  run is made for the head (`base-merge-ci`).
+
+A path rule is about fifteen lines and needs no dependency:
+
+```js
+// scripts/needs-human.mjs
+import { execFileSync } from 'node:child_process';
+const base = process.env.ORCH_REVIEW_BASE;
+const changed = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], { encoding: 'utf8' })
+  .split('\n')
+  .filter(Boolean);
+const guarded = [/^src\/storage\//, /^drizzle\//, /^src\/core\/workflow\.ts$/, /^infra\//];
+const hits = changed.filter((f) => guarded.some((r) => r.test(f)));
+if (hits.length > 0) {
+  console.log(`Changes to guarded paths: ${hits.slice(0, 5).join(', ')}`);
+  process.exit(1);
+}
+```
+
+A size rule (`git diff --shortstat` over a threshold) or a rule on a dependency manifest is the
+same few lines. A repository may also start a headless reviewer and exit non-zero on its verdict;
+then it owns the prompt, the model, the cost, and the timeout. `orch` starts no agent for this.
+Such a command inherits `ORCH_SESSION` and `ORCH_JOB` from the controller, its timeout is capped
+by `MAX_TIMEOUT_MS` (one hour), and the machine-wide verification lock is held while it runs, so
+no other job verifies meanwhile.
 
 ### Bug-fix regression evidence
 

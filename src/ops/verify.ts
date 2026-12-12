@@ -35,6 +35,12 @@ import {
   HISTORY_DAYS,
 } from '../core/flake-history.ts';
 import {
+  HUMAN_REVIEW_EVENT,
+  humanReviewAnswer,
+  type HumanReviewOutcome,
+  type HumanReviewRecord,
+} from '../core/human-review.ts';
+import {
   displayPath,
   canonicalPath,
   jobArtifactDir,
@@ -89,7 +95,7 @@ import {
 } from '../git/worktree.ts';
 import { requiredChecksOf } from '../integrations/github.ts';
 import type { Store } from '../storage/client.ts';
-import { latestEventsByJob } from '../storage/events.ts';
+import { eventsOfTypes, latestEventsByJob } from '../storage/events.ts';
 import {
   type Auth,
   authorize,
@@ -433,6 +439,11 @@ export interface VerifyResult {
    * false (no run is valid for HEAD), and `hint` says so. Absent otherwise.
    */
   skipped?: SkippedRun;
+  /**
+   * The answer of the policy's `humanReview` command for this head, tree, and policy (on reuse,
+   * the one recorded); absent when the policy has no such command or none was recorded.
+   */
+  humanReview?: HumanReviewRecord;
 }
 
 export interface RegressionView {
@@ -489,13 +500,27 @@ export function runCheck(
   wtPath: string,
   logFile: string,
 ): CheckResult {
+  return execCheck(spec, wtPath, logFile).result;
+}
+
+/** `runCheck`, plus the scrubbed stdout as saved; `env` replaces the inherited environment. */
+function execCheck(
+  spec: VerificationCheckSpec,
+  wtPath: string,
+  logFile: string,
+  env?: NodeJS.ProcessEnv,
+): { result: CheckResult; stdout: string } {
   const startedAt = now();
   const t0 = Date.now();
   let r;
   let cwd: string | undefined;
   try {
     cwd = resolveCwd(wtPath, spec.cwd);
-    r = spawnCommand(spec.command, spec.args, { cwd, timeout: spec.timeoutMs });
+    r = spawnCommand(spec.command, spec.args, {
+      cwd,
+      timeout: spec.timeoutMs,
+      ...(env ? { env } : {}),
+    });
   } catch (err) {
     r = { status: null, stdout: '', stderr: '', signal: null, error: (err as Error).message };
   }
@@ -540,7 +565,7 @@ export function runCheck(
   const skipped =
     counts?.skipped ??
     (spec.skipPattern === undefined ? null : countMatchingLines(both, spec.skipPattern));
-  return {
+  const result: CheckResult = {
     testsPassed: counts?.passed ?? null,
     testsFailed: counts?.failed ?? null,
     testsSkipped: skipped,
@@ -560,6 +585,7 @@ export function runCheck(
         ? `process tree not fully terminated: ${describeCleanup(r.cleanup)}`
         : null),
   };
+  return { result, stdout: out.text };
 }
 
 function describeCleanup(c: NonNullable<ToolResult['cleanup']>): string {
@@ -630,6 +656,7 @@ export function verifyJob(
   // evidence every gate would accept, so return it without taking the lock or running again.
   if (status.valid && status.run) {
     const r = latestRegression(store.db, id, wt.head, eff.fingerprint);
+    const review = recordedReview(store, id, wt.head, status.run.tree, eff.fingerprint);
     return {
       jobId: id,
       status: 'passed',
@@ -641,6 +668,7 @@ export function verifyJob(
       reused: true,
       regression: r ? regressionView(r) : null,
       rerun: null,
+      ...(review ? { humanReview: review } : {}),
     };
   }
   // Only where the delivery gate is the one that asks: build, simplify, and approve completions
@@ -800,6 +828,11 @@ function runPolicy(
       : null;
   const refused =
     finished.status === 'passed' ? regressionRefusal(store, job, eff, wt.head, tree) : null;
+  // After the regression evidence is recorded, so the command cannot touch the tree before it.
+  const review =
+    finished.status === 'passed' && !refused
+      ? runHumanReview(store, job, auth, wt, eff, run.run.id, tree)
+      : undefined;
   fileFlakes(store, job, auth, finished);
   const first = checks.find((c) => c.required && c.status !== 'passed' && c.status !== 'pending');
   const behind = wt.behind ?? 0;
@@ -825,8 +858,84 @@ function runPolicy(
     reused: false,
     regression,
     rerun: null,
+    ...(review ? { humanReview: review } : {}),
   };
   return { result, failed: first, load };
+}
+
+/** The answer recorded for this head, tree, and policy, if one was. */
+function recordedReview(
+  store: Store,
+  id: string,
+  head: string,
+  tree: string,
+  fingerprint: string,
+): HumanReviewRecord | undefined {
+  return eventsOfTypes(store.db, id, [HUMAN_REVIEW_EVENT])
+    .map((e) => e.payload as unknown as HumanReviewRecord)
+    .find((p) => p.head === head && p.tree === tree && p.fingerprint === fingerprint);
+}
+
+/**
+ * The policy's `humanReview` command, after the run passed and under the same lock: once per
+ * head, tree, and policy, in the worktree, told the merge base and the base branch. Its answer is
+ * a job event and never changes the run; anything but a clean exit 0 says a person is required
+ * (`humanReviewAnswer`). A tree it dirtied is left as it is: nothing here deletes work.
+ */
+function runHumanReview(
+  store: Store,
+  job: Job,
+  auth: Auth,
+  wt: Tree,
+  eff: EffectivePolicy,
+  runId: number,
+  tree: string,
+): HumanReviewRecord | undefined {
+  const spec = eff.policy.humanReview;
+  if (!spec) return undefined;
+  const recorded = recordedReview(store, job.id, wt.head, tree, eff.fingerprint);
+  if (recorded) return recorded;
+  const base = eff.mergeBase;
+  // Without rename detection, so a renamed script is listed under both of its paths.
+  const changes = base ? changesBetween(wt.path, base, wt.head, false) : null;
+  let outcome: HumanReviewOutcome = { exitCode: null, failure: 'no-merge-base', stdout: '' };
+  let log: string | null = null;
+  if (base && changes) {
+    log = `verification/${String(runId)}/human-review.log`;
+    const { result, stdout } = execCheck(
+      { ...spec, id: 'human-review', required: true },
+      wt.path,
+      path.join(jobArtifactDir(job.id, store.paths), ...log.split('/')),
+      { ...process.env, ORCH_REVIEW_BASE: base, ORCH_REVIEW_BASE_BRANCH: job.baseBranch },
+    );
+    const dirty = dirtyFiles(wt.path);
+    const failure: Pick<HumanReviewOutcome, 'failure' | 'detail'> =
+      tryGit(wt.path, 'rev-parse', 'HEAD') !== wt.head
+        ? { failure: 'head-moved' }
+        : dirty.length > 0
+          ? { failure: 'dirty', detail: dirty.slice(0, 5).join(', ') }
+          : result.status === 'timed-out'
+            ? { failure: 'timeout', detail: `after ${String(spec.timeoutMs)} ms` }
+            : result.status === 'error'
+              ? { failure: 'launch-error', detail: result.error ?? undefined }
+              : { failure: null };
+    outcome = { exitCode: result.exitCode, stdout, ...failure };
+  }
+  const answer = humanReviewAnswer(
+    (changes ?? []).map((c) => c.path),
+    spec,
+    outcome,
+  );
+  const record: HumanReviewRecord = {
+    run: runId,
+    ...answer,
+    head: wt.head,
+    tree,
+    fingerprint: eff.fingerprint,
+    log,
+  };
+  recordEvent(store, job.id, { token: auth.token }, HUMAN_REVIEW_EVENT, { ...record });
+  return record;
 }
 
 /**
