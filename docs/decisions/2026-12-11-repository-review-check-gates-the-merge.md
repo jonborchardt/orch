@@ -56,5 +56,6 @@ skips the gate.
 change it should have caught lets `orch` merge as before; a repository without the key is not
 gated at all.
 
-**Left out.** Showing the answer and the block on the dashboard (ticket 0472), and adding the
-key to this repository's own `factory.json`.
+**Left out.** Adding the key to this repository's own `factory.json`. Showing the answer and the
+block (ticket 0472) has since shipped: see
+[Human-review command](../workflow.md#human-review-command).

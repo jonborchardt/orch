@@ -137,8 +137,8 @@ the dashboard: the running queue then takes it again before the next ready ticke
 when its own condition changes ([Taking a passed-over ticket again](#taking-a-passed-over-ticket-again)). The queue takes the next ready
 ticket, and the end-of-session summary lists the passed-over ticket
 with its next step. So is a completed job whose merge only a person can unblock (`personMergeStep`
-in `src/core/workflow.ts`): `workflow-changed` (next step: Merge on the dashboard),
-`not-authorized`, `head-changed`, `pr-closed`, `pr-draft`, `second-conflict`, and `base-moving`
+in `src/core/workflow.ts`): `workflow-changed` and `human-review-required` (next step: Merge on
+the dashboard), `not-authorized`, `head-changed`, `pr-closed`, `pr-draft`, `second-conflict`, and `base-moving`
 (decision 2026-11-23-queue-passes-over-person-merge-blocks). So is every other ticket that ends `blocked`
 or `refused` for a reason of its own, such as a merge that left a checklist box open
 (`ticket-open`; next step: one dashboard link per way to finish it, `#/tickets/<id>?finish=split`,
@@ -640,10 +640,10 @@ Stop codes `src/ops/run.ts` can write:
 - any `blocked` code `mergeJob` returns (`MERGE_BLOCKS` in `src/core/workflow.ts`): `no-pr`,
   `not-completed`, `wrong-completion`, `no-ci-evidence`, `superseded`, `wrong-repository`,
   `wrong-base`, `wrong-head-branch`, `pr-closed`, `pr-draft`, `head-changed`,
-  `awaiting-acceptance`, `workflow-changed`,
+  `awaiting-acceptance`, `workflow-changed`, `human-review-required`,
   `not-authorized`, `conflict`, `second-conflict`, `reland-refused`, `base-moving`,
   `reopen-refused`, `github-refused`. Those only a person can lift (`awaiting-acceptance`, `workflow-changed`,
-  `not-authorized`, `head-changed`, `pr-closed`, `pr-draft`, `second-conflict`, `base-moving`) come with outcome `needs-human` and that person's step as `next`;
+  `human-review-required`, `not-authorized`, `head-changed`, `pr-closed`, `pr-draft`, `second-conflict`, `base-moving`) come with outcome `needs-human` and that person's step as `next`;
   the rest with `blocked`;
 - `merge-blocked`, the fallback when `mergeJob` blocks without a code.
 
@@ -713,6 +713,11 @@ it. Artifacts and acceptance evidence are stored unchanged.
   `.github/workflows/` by GitHub's file list for the PR (or GitHub could not give the complete
   list), so it changed what CI runs; a person
   reviews the workflow change and clicks Merge on the dashboard. No setting lifts this.
+- `blocked` / `human-review-required`: the repository's `humanReview` command asked for a person
+  at the verified head, or the policy declares the command and no answer is recorded for that
+  head ([workflow.md](workflow.md#human-review-command)). A person reads the reason (job page,
+  `orch factory status <job>`, the PR body) and clicks Merge on the dashboard. The user's
+  `mergeRepos` opt-in does not lift it; the controller reports it as `needs-human` with that step.
 - `blocked` / `github-refused`: branch protection or a repository setting refused the merge; gh's
   message is recorded on `pr.merged` with `ok: false`. When the message looks transient, the
   controller (not `orch job merge`) tries again on the backoff schedule first.

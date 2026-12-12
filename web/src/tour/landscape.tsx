@@ -423,7 +423,9 @@ export const LANDSCAPE: TourSlide[] = [
         <Typography sx={{ my: 2, maxWidth: measure }} data-line="design-choice">
           <strong>The design choice in orch:</strong> The controller advances work after checking
           the evidence each stage requires. That gives it enough information to merge eligible
-          changes unattended and leave a record of why they advanced.
+          changes unattended and leave a record of why they advanced. The exception is a
+          repository's own review check: when it asks for a person, the change waits for Merge on
+          the dashboard.
         </Typography>
         <AnalysisLink />
       </>

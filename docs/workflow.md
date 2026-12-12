@@ -463,8 +463,9 @@ header line (`prHeaderLine` in `src/core/pr-body.ts`) is the ticket key, the job
 verified commit, and the diff size against the base from `git diff --numstat`, such as
 "**Ticket 0452** · job `job-e5c8d444` · verified at `602e1ef` · 3 files, +212/−18"; a part Git or
 the job cannot answer is left out. `whatNeedsYou` in `src/core/pr-body.ts` gives the one
-sentence under `## What needs you`: merged, then unaccepted items, then the merge opt-in
-(`mergeRepos`), else nothing needed. In the body the receipt sits in one `<details>` block, so
+sentence under `## What needs you`: merged, then a review required by the repository's
+`humanReview` command (with the acceptance sentence appended when items are unaccepted), then
+unaccepted items, then a merge left to a person (no `mergeRepos` opt-in), else nothing needed. In the body the receipt sits in one `<details>` block, so
 GitHub shows it collapsed under its `<summary>`: the receipt's one-line summary (`receiptSummary`, from the same facts), such as
 "Merge receipt: verified `602e1ef`, 4 checks passed, 3 review rounds, merged as `75ef908`", its
 SHAs written as `<code>`. The line counts the passed checks (`3 of 4 checks passed` when not all
