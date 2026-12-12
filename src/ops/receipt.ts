@@ -328,10 +328,11 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   const reviews = listReviews(store.db, job.id);
   const drawn = drawnModelsOf(eventsOfTypes(store.db, job.id, ['models.drawn']));
   const review = humanReviewFor(store, job, ghCwd(job), verifiedHead);
+  const shown = shownSkip(skip, atHead);
   return {
     jobId: job.id,
     verifiedHead,
-    skipped: shownSkip(skip, atHead) && skipLine(job, skip),
+    skipped: shown && skipLine(job, shown),
     checks: run
       ? listChecks(store.db, run.id).map((c) => ({
           id: c.checkId,
