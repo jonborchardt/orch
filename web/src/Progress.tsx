@@ -341,26 +341,36 @@ function flowPosition(
   return { at: -1, state: 'not-started', words: label };
 }
 
+/** The one line a closed ticket's Flow folds to (the ticket page opens it to the diagram). */
+export function closedFlowLine(status: TicketStatus, stateLabel: string): string {
+  return status === 'done'
+    ? 'Flow: all stages done'
+    : flowPosition(status, stateLabel, undefined).words;
+}
+
 /**
  * The ticket's pipeline as an ordered list with its current step highlighted
  * (`aria-current="step"`). `stateLabel` is `ticketState(...).label`, `job` the ticket's board row;
- * an open ticket is back in the queue, so its last job says nothing about it.
+ * an open ticket is back in the queue, so its last job says nothing about it. `folded`: the
+ * caller already shows the "no current step" sentence, so it is not repeated here.
  */
 export function TicketFlow({
   status,
   stateLabel,
   job,
+  folded = false,
 }: {
   status: TicketStatus;
   stateLabel: string;
   job: BoardRow | undefined;
+  folded?: boolean;
 }) {
   const color = useStepColor();
   const row = status === 'open' ? undefined : job;
   const { at, state, words } = flowPosition(status, stateLabel, row);
   return (
     <>
-      {at === -1 && <Typography color="text.secondary">{words}</Typography>}
+      {at === -1 && !folded && <Typography color="text.secondary">{words}</Typography>}
       <Box
         component="ol"
         aria-label="Ticket flow"
