@@ -541,7 +541,7 @@ Build order. Each part is safe to merge alone; only step 5 makes the mode reacha
 | 1    | 0481   | The session record holds a list of Claude children, each with its own lease keeper; one child, behaviour unchanged                                       | 0458       | A refactor: never a second child, output identical for one, older records still read.                 |
 | 2    | 0482   | Scenario invariants and crash tests for N tickets in flight and N Claude children, on records tests write                                                | 0481       | Tests and harness only; the invariants report what they do today at today's limits.                   |
 | 3    | 0483   | The child slot rule for N children and a controller loop that runs several at once, with stop, resume, status, limits, and crash recovery; not reachable | 0481, 0482 | No setting exists and every command passes a child limit of 1; only a test passes more.               |
-| 4    | 0484   | `orch metrics` groups the by-company values by the number of live Claude children and accepts `maxJobsInFlight` above 2                                  | 0458       | Read-only values from existing records; nothing is written.                                           |
+| 4    | 0484   | `orch metrics` groups the by-company values by the number of live Claude children and accepts `--max-in-flight` above 2                                  | 0458       | Read-only values from existing records; nothing is written.                                           |
 | 5    | 0485   | The `maxChildren` setting and admission with a child alive; N children on one repository become reachable, opt-in                                        | 0483, 0484 | Stop, resume, status, crash recovery, the tests, and the metrics are already in; both defaults are 1. |
 | 6    | 0486   | Evaluate N children on one repository against the same number of children over separate repositories, and decide the default                             | 0485       | A report and a decision; no code.                                                                     |
 
@@ -550,9 +550,9 @@ Step 6 applies the judging rule and the minimum sample of
 to the `orch metrics` values of ticket 0454 (`failureByCompany`, `deliveredByCompany`,
 `sharedBaseCost`), split by number of live children by step 4.
 
-Tickets 0481 and 0482 are chores and enter the queue once this design is merged. Tickets 0483,
-0484, and 0485 were filed by an agent as features, and 0486 is the sixth ticket this job filed,
-so all four are held as questions until a person releases each:
+Tickets 0481 and 0482 are open chores filed by this job, blocked by 0458 until this design
+merges. Tickets 0483, 0484, and 0485 were filed by an agent as features, and 0486 is the sixth
+ticket this job filed, so all four are held as questions until a person releases each:
 
 ```sh
 orch ticket edit 0483 --type feature
