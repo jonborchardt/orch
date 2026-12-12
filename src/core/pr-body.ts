@@ -52,7 +52,7 @@ export function oneLine(text: string): string {
 export function plainMarkdown(text: string): string {
   return oneLine(text)
     .replace(/[\\`*_[\]<>&~|!#$]/g, '\\$&')
-    .replace(/@/g, '@‍');
+    .replace(/@/g, '@\u200D');
 }
 
 /** "required — <reason>", "not required", or "not declared", as Markdown. */

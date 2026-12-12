@@ -5907,9 +5907,16 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     const wait = screen.getByTestId('human-review-wait');
     expect(wait).toHaveTextContent('The merge waits for a person');
     expect(wait).toHaveTextContent('Guarded paths: infra/x');
+    // A long reason is clamped at the top of the page (round-2 finding 1); the tab shows it all.
+    expect(wait).toHaveStyle({ overflow: 'hidden' });
+    expect(screen.getByTestId('summary-human-review').firstElementChild).toHaveStyle({
+      overflow: 'hidden',
+    });
     await tab(/^Verification/);
     const line = screen.getByTestId('verification-human-review');
     expect(line).toHaveTextContent('Human review: required — Guarded paths: infra/x');
+    expect(line).toHaveStyle({ whiteSpace: 'pre-line' });
+    expect(line.firstElementChild).not.toHaveStyle({ overflow: 'hidden' });
     const link = within(line).getByRole('link', { name: reviewLog });
     expect(link).toHaveAttribute('href', `/api/jobs/job-00000003/artifacts/${reviewLog}`);
     external(link);

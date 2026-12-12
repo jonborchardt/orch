@@ -248,7 +248,7 @@ export function JobDetail({
                 </Typography>
               )}
               {detail.humanReview?.mergeWaits && (
-                <Typography data-testid="human-review-wait">
+                <Typography data-testid="human-review-wait" sx={FEW_LINES}>
                   The merge waits for a person (use Merge)
                   {detail.humanReview.reason &&
                     `: this repository's review check says: ${detail.humanReview.reason}`}
@@ -798,7 +798,9 @@ function VerificationLine({ detail }: { detail: JobDetailView }) {
 /**
  * The repository's review check, as the server read it: "Human review: required — <reason>" or
  * "Human review: not required"; nothing when the repository declares no command. The reason is
- * the command's own output and stays a text node. `log` adds the link to the command's log.
+ * the command's own output and stays a text node. `log` adds the link to the command's log and
+ * shows the reason in full with its line breaks; without it the reason is clamped to a few lines
+ * (it can be 20), and the stale note follows on its own line so the clamp never hides it.
  */
 function HumanReviewLine({
   detail,
@@ -812,9 +814,15 @@ function HumanReviewLine({
   const r = detail.humanReview;
   if (!r?.declared) return null;
   return (
-    <Typography component="div" data-testid={testid}>
-      <b>Human review:</b>{' '}
-      {r.required ? `required${r.reason ? ` — ${r.reason}` : ''}` : 'not required'}
+    <Typography
+      component="div"
+      data-testid={testid}
+      sx={log ? { whiteSpace: 'pre-line' } : undefined}
+    >
+      <Box component="span" sx={log ? undefined : FEW_LINES}>
+        <b>Human review:</b>{' '}
+        {r.required ? `required${r.reason ? ` — ${r.reason}` : ''}` : 'not required'}
+      </Box>
       {r.stale && r.head && <> (recorded for {commitRef(detail)(r.head)}, not the current head)</>}
       {log && r.log && (
         <>
@@ -839,6 +847,15 @@ function DeliveryLine({ detail }: { detail: JobDetailView }) {
 }
 
 const ONE_LINE = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+
+/** At most three lines of text orch did not write; the rest is cut with an ellipsis. */
+const FEW_LINES = {
+  overflowWrap: 'anywhere',
+  overflow: 'hidden',
+  display: '-webkit-box',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: 3,
+} as const;
 
 /**
  * Every loaded event, newest first: its type, then the rest of its summary line as the handle of
