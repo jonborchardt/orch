@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertStageOwns, checkArtifact, ruleFor } from '../src/core/artifact-rules.ts';
+import {
+  ACCESSIBILITY_HEADING,
+  assertStageOwns,
+  checkArtifact,
+  missingBuildHeadings,
+  ruleFor,
+} from '../src/core/artifact-rules.ts';
 import { ValidationError } from '../src/core/errors.ts';
 import { jobWorktreeDir, repoSlug } from '../src/core/paths.ts';
 import { fixture, homePaths } from './helpers.ts';
@@ -134,5 +140,20 @@ describe('worktree paths', () => {
     expect(repoSlug('///')).toBe('repo');
     const dir = jobWorktreeDir('job-1', 'github.com/o/r', homePaths('/home'));
     expect(dir.split(/[\\/]/).slice(-3)).toEqual(['worktrees', 'github.com-o-r', 'job-1']);
+  });
+
+  it('build.md needs the accessibility checks only when the accessibility reviewer runs', () => {
+    const always = ['security', 'correctness', 'code-quality'];
+    const ui = [...always, 'ui-design', 'ux', 'accessibility'];
+    const build = fixture('build.md');
+    expect(missingBuildHeadings(build, ui)).toEqual([ACCESSIBILITY_HEADING]);
+    expect(missingBuildHeadings(build, always)).toEqual([]);
+    expect(missingBuildHeadings(build, [])).toEqual([]);
+    expect(missingBuildHeadings(`${build}\n#### ACCESSIBILITY CHECKS\nnone\n`, ui)).toEqual([]);
+    expect(missingBuildHeadings(`${build}\n## Accessibility checks\n`, ui)).toEqual([]);
+    // Prose that only mentions the words is not the heading.
+    expect(missingBuildHeadings(`${build}\nAccessibility checks: none\n`, ui)).toEqual([
+      ACCESSIBILITY_HEADING,
+    ]);
   });
 });

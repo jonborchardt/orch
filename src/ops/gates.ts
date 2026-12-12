@@ -4,10 +4,15 @@
  * HEAD it describes; a stage completes only while HEAD is still that commit. Storage alone cannot know Git, so the
  * CLI routes these three mutations through here.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { acceptanceFile, isAcceptancePath } from '../core/acceptance.ts';
+import {
+  ACCESSIBILITY_CHECKS,
+  ACCESSIBILITY_HEADING,
+  missingBuildHeadings,
+} from '../core/artifact-rules.ts';
 import { NotFoundError, ValidationError, WorkflowError } from '../core/errors.ts';
 import {
   attributedFindings,
@@ -16,6 +21,7 @@ import {
   type FindingAnswer,
 } from '../core/findings.ts';
 import { jobArtifactDir } from '../core/paths.ts';
+import { reviewersForFiles, ROLES } from '../core/roles.ts';
 import { baseRef, blobAt, hashFile } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
 import { containsRef, editedMerges, parseNameStatus } from '../git/worktree.ts';
@@ -66,6 +72,9 @@ import {
 import type { Artifact, Job, Review, Ticket } from '../storage/schema.ts';
 import { getTicket, listTicketEvents } from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
+// A cycle with factory.ts (which imports this module): `loadConfig` is used only inside a
+// function body.
+import { loadConfig } from './factory.ts';
 import { withLease } from './lease.ts';
 
 import {
@@ -99,6 +108,31 @@ function requireSensitiveSection(store: Store, job: Job, info: Tree, rel: string
       `${rel}: the Sensitive changes section does not mention ${missing.join(', ')}`,
     );
   }
+}
+
+/**
+ * A full job whose plan runs the accessibility reviewer registers build.md only with the
+ * builder's measurable checks under ACCESSIBILITY_HEADING. The reviewers come from the rule
+ * `planJob` uses, on the committed diff and the user's `uiPatterns`; the per-call `--ui|--no-ui`
+ * of `orch factory next` is not stored, so it is not seen here
+ * (decision 2026-12-12-build-carries-accessibility-checks).
+ */
+function requireBuildHeadings(store: Store, job: Job, info: Tree): void {
+  if (job.mode !== 'full') return;
+  const { reviewers } = reviewersForFiles(ROLES, info.changedFiles, loadConfig(store).uiPatterns);
+  const file = join(jobArtifactDir(job.id, store.paths), 'build.md');
+  // A missing file is registerArtifact's to refuse.
+  if (!existsSync(file)) return;
+  const missing = missingBuildHeadings(
+    readFileSync(file, 'utf8'),
+    reviewers.map((r) => r.name),
+  );
+  if (missing.length === 0) return;
+  throw new ValidationError(
+    `build.md needs a "${ACCESSIBILITY_HEADING}" section: this job's diff renders UI, so the ` +
+      `accessibility reviewer runs. Record under it ${ACCESSIBILITY_CHECKS}; write a check that ` +
+      'does not apply as not applicable, with why.',
+  );
 }
 
 /**
@@ -316,6 +350,7 @@ function register(store: Store, job: Job, relPath: string, opts: RegisterOptions
   } else if (CODE_EVIDENCE.test(rel)) {
     info = requireWorktree(job, rel);
     requireClean(info, `${rel} must describe a committed state.`);
+    if (rel === 'build.md') requireBuildHeadings(store, job, info);
   } else if (SUMMARIES.test(rel)) {
     info = worktreeOf(job);
     if (info?.baseRef) requireSensitiveSection(store, job, info, rel);
