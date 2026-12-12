@@ -115,7 +115,22 @@ export const theme = createTheme({
   components: {
     MuiTable: { defaultProps: { size: 'small' } },
     MuiTableCell: { styleOverrides: { root: { padding: '4px 8px' } } },
-    MuiChip: { defaultProps: { size: 'small' } },
+    MuiChip: {
+      defaultProps: { size: 'small' },
+      styleOverrides: {
+        // A chip's text changes colour at once when it turns filled or outlined, so its background
+        // must too: fading it leaves white text on a near-white chip, about 1.1:1, for the fade.
+        root: ({ theme: t }) => ({ transition: t.transitions.create('box-shadow') }),
+      },
+    },
+    MuiAppBar: {
+      styleOverrides: {
+        // The bar is grey (#f5f5f5 in light), where an outlined chip's text in its role's colour
+        // is 2.9:1 (warning) or 4.2:1 (primary). Its text is the bar's own text colour, 14:1 or
+        // more in both schemes; the border keeps the role's colour.
+        root: ({ theme: t }) => ({ '& .MuiChip-outlined': { color: t.vars.palette.text.primary } }),
+      },
+    },
     MuiButton: { defaultProps: { size: 'small' } },
     MuiTextField: { defaultProps: { size: 'small' } },
   },

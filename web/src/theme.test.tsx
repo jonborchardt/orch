@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import type { Palette, Theme } from '@mui/material';
+import { AppBar, Chip, type Palette, type Theme, ThemeProvider } from '@mui/material';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { STATE } from './format.ts';
@@ -82,6 +83,23 @@ describe('dashboard theme', () => {
     expect(theme.components?.MuiTextField?.defaultProps?.size).toBe('small');
     expect(theme.components?.MuiTable?.defaultProps?.size).toBe('small');
     expect(theme.components?.MuiTableCell?.styleOverrides?.root).toEqual({ padding: '4px 8px' });
+  });
+
+  // Ticket 0477: a chip that turns filled or outlined changes its text colour at once. A fading
+  // background left white text on a near-white chip (1.13:1), and a zero count's outlined chip
+  // wore its role's colour on the grey bar (warning 2.85:1). e2e/dashboard.spec.ts has the ratios.
+  it('changes a chip background at once, and gives an outlined chip in the app bar the text colour', () => {
+    render(
+      <ThemeProvider theme={theme}>
+        <AppBar color="default">
+          <Chip data-testid="chip" label="0 stale" color="warning" variant="outlined" />
+        </AppBar>
+      </ThemeProvider>,
+    );
+    const style = getComputedStyle(screen.getByTestId('chip'));
+    expect(style.transition).toContain('box-shadow');
+    expect(style.transition).not.toContain('background-color');
+    expect(style.color).toBe('rgba(0, 0, 0, 0.87)');
   });
 
   it('maps the four job states to the colours they have always had', () => {

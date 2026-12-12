@@ -236,6 +236,11 @@ for one `h2` and no skipped heading level, works Next, the navigator and present
 and Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
 the final review and the walkthrough.
 
+The same spec runs axe on the app bar of the job board at 800 pixels wide, in both themes, under
+All repositories and under each repository, so every Summary chip is scanned filled and outlined,
+and checks that a chip's background does not fade (`MuiChip` and `MuiAppBar` in
+`web/src/theme.ts`).
+
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, the user's `mergeRepos`, and paused repositories, from `GET /api/repos/overview` (`reposOverview` in
 `src/server/home.ts`). It runs Git for every repository, so it loads when the section opens and

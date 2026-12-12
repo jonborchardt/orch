@@ -1412,7 +1412,8 @@ test('tour: every slide has one h2 and skips no heading level', async ({ page })
 });
 
 // Ticket 0396: axe finds no WCAG 2.2 A or AA violation on any slide, in either theme. Scoped to
-// `main`, the Tour's own content: the app bar belongs to the dashboard shell.
+// `main`, the Tour's own content: the app bar belongs to the dashboard shell and has its own scan
+// below.
 //
 // The scan runs with motion removed. Axe reads a colour as it is at that instant, and a control
 // that is changing state has no settled colour: Previous, leaving its disabled grey on the second
@@ -1421,6 +1422,7 @@ test('tour: every slide has one h2 and skips no heading level', async ({ page })
 // animation left. Nothing a rule looks at is excluded.
 const NO_MOTION =
   '*, *::before, *::after { transition: none !important; animation: none !important; }';
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 for (const scheme of ['light', 'dark'] as const) {
   test(`tour ${scheme}: axe finds no WCAG A or AA violation on any slide`, async ({ page }) => {
     test.setTimeout(180_000);
@@ -1437,7 +1439,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))');
       const { violations } = await new AxeBuilder({ page })
         .include('main')
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .withTags(WCAG_TAGS)
         .analyze();
       for (const v of violations) {
         for (const n of v.nodes)
@@ -1461,6 +1463,62 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(found).toEqual([]);
   });
 }
+
+// Ticket 0477: axe on the app bar, the whole banner with nothing excluded, in both themes. A
+// Summary chip is filled where its count is not zero and outlined at zero, so the bar is scanned
+// under All repositories and under each repository the control offers, and the test fails unless
+// every coloured chip was scanned at zero somewhere. Each scan follows a reload, so the counts on
+// screen are that repository's own and never the previous one's while a fetch is out.
+const ZERO_CHIPS = ['0 running', '0 stale', '0 need human', '0 failed'];
+for (const scheme of ['light', 'dark'] as const) {
+  test(`app bar ${scheme}: axe finds no WCAG A or AA violation, chips filled and outlined`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.goto('/#/jobs');
+    const chips = page.getByLabel('Summary').getByRole('button');
+    await expect(chips.first()).toHaveText(/^\d+ /);
+    const repos = await page.getByLabel('Repository').locator('option').allTextContents();
+    expect(repos.length).toBeGreaterThan(1);
+    const found: string[] = [];
+    const seen = new Set<string>();
+    for (const repo of repos) {
+      await page.getByLabel('Repository').selectOption({ label: repo });
+      await page.reload();
+      await page.addStyleTag({ content: NO_MOTION });
+      await expect(chips.first()).toHaveText(/^\d+ /);
+      await expect(page.getByLabel('Repository').locator('option:checked')).toHaveText(repo);
+      for (const label of await chips.allTextContents()) seen.add(label);
+      await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))');
+      const { violations } = await new AxeBuilder({ page })
+        .include('header')
+        .withTags(WCAG_TAGS)
+        .analyze();
+      for (const v of violations) {
+        for (const n of v.nodes)
+          found.push(`${repo}: ${v.id}: ${n.html} (${n.failureSummary ?? ''})`);
+      }
+    }
+    expect(found).toEqual([]);
+    expect(
+      ZERO_CHIPS.filter((label) => !seen.has(label)),
+      'chips never scanned outlined',
+    ).toEqual([]);
+  });
+}
+
+// Ticket 0477: a chip turns filled or outlined when its count crosses zero. Its text takes the new
+// colour at once, so a background that fades leaves white text on a near-white chip for the
+// length of the fade (axe read 1.13:1). Motion is left on here: this reads the property itself.
+test('app bar: a Summary chip changes its background at once, with its text', async ({ page }) => {
+  await page.goto('/#/jobs');
+  const chips = page.getByLabel('Summary').getByRole('button');
+  await expect(chips.first()).toHaveText(/^\d+ /);
+  for (const chip of await chips.all())
+    await expect(chip).not.toHaveCSS('transition-property', /background-color|all/);
+});
 
 // Ticket 0396: the progress bar slides to its new length, except for a reader who asked for
 // reduced motion.
