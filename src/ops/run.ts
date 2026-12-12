@@ -1189,7 +1189,7 @@ function stepMerge(run: Run, e: Entry, jobId: string, m: NonNullable<Entry['merg
   const refuse = (code: StopCode, reason: string): void => {
     // A refusal only a person can lift waits for that person, like an escalation (decision
     // 2026-11-23-queue-passes-over-person-merge-blocks).
-    const person = personMergeStep(code, jobId, key);
+    const person = personMergeStep(code, jobId, key, reason);
     if (person !== null) {
       out(run, e, 'needs-human', reason, jobId, person, code);
       return;

@@ -1,7 +1,8 @@
 /**
  * The repository's `humanReview` command (factory.json): whether a person is required for a head,
  * decided from what the command did. Pure; `src/ops/verify.ts` runs the command and records the
- * answer as a `verification.human-review` job event. Nothing decides from it yet.
+ * answer as a `verification.human-review` job event; `mergeDecision` refuses a merge that is not a
+ * person's click when it says `required` (decision 2026-12-11-repository-review-check-gates-the-merge).
  */
 import { policyScriptPaths } from './sensitive.ts';
 
