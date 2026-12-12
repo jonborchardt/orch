@@ -247,6 +247,13 @@ export function JobDetail({
                   <b>Next:</b> <PrText text={next} pr={detail.links.pr} />
                 </Typography>
               )}
+              {detail.humanReview?.mergeWaits && (
+                <Typography data-testid="human-review-wait" sx={FEW_LINES}>
+                  The merge waits for a person (use Merge)
+                  {detail.humanReview.reason &&
+                    `: this repository's review check says: ${detail.humanReview.reason}`}
+                </Typography>
+              )}
               {detail.flake && <FlakeText flake={detail.flake} />}
             </Box>
             {detail.resume?.command && (
@@ -399,6 +406,7 @@ export function JobDetail({
             <Stack spacing={0.5} data-testid="overview-summary">
               <ReviewsLine detail={detail} />
               <VerificationLine detail={detail} />
+              <HumanReviewLine detail={detail} testid="summary-human-review" />
               <DeliveryLine detail={detail} />
             </Stack>
             {job.description && <Request text={job.description} />}
@@ -787,6 +795,45 @@ function VerificationLine({ detail }: { detail: JobDetailView }) {
   );
 }
 
+/**
+ * The repository's review check, as the server read it: "Human review: required — <reason>" or
+ * "Human review: not required"; nothing when the repository declares no command. The reason is
+ * the command's own output and stays a text node. `log` adds the link to the command's log and
+ * shows the reason in full with its line breaks; without it the reason is clamped to a few lines
+ * (it can be 20), and the stale note follows on its own line so the clamp never hides it.
+ */
+function HumanReviewLine({
+  detail,
+  testid,
+  log = false,
+}: {
+  detail: JobDetailView;
+  testid: string;
+  log?: boolean;
+}) {
+  const r = detail.humanReview;
+  if (!r?.declared) return null;
+  return (
+    <Typography
+      component="div"
+      data-testid={testid}
+      sx={log ? { whiteSpace: 'pre-line' } : undefined}
+    >
+      <Box component="span" sx={log ? undefined : FEW_LINES}>
+        <b>Human review:</b>{' '}
+        {r.required ? `required${r.reason ? ` — ${r.reason}` : ''}` : 'not required'}
+      </Box>
+      {r.stale && r.head && <> (recorded for {commitRef(detail)(r.head)}, not the current head)</>}
+      {log && r.log && (
+        <>
+          {' '}
+          <LogRef path={r.log} href={detail.links.logs[r.log]} />
+        </>
+      )}
+    </Typography>
+  );
+}
+
 /** The recorded PR, its phase, and the CI line verbatim; nothing before a PR exists. */
 function DeliveryLine({ detail }: { detail: JobDetailView }) {
   const { job, links } = detail;
@@ -800,6 +847,15 @@ function DeliveryLine({ detail }: { detail: JobDetailView }) {
 }
 
 const ONE_LINE = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+
+/** At most three lines of text orch did not write; the rest is cut with an ellipsis. */
+const FEW_LINES = {
+  overflowWrap: 'anywhere',
+  overflow: 'hidden',
+  display: '-webkit-box',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: 3,
+} as const;
 
 /**
  * Every loaded event, newest first: its type, then the rest of its summary line as the handle of
@@ -1370,11 +1426,13 @@ function Verification({ detail }: { detail: JobDetailView }) {
       {detail.verificationSkip}
     </Alert>
   );
+  const review = <HumanReviewLine detail={detail} testid="verification-human-review" log />;
   if (!detail.plan) {
     return (
       <Stack spacing={2}>
         <Typography color="text.secondary">Plan unavailable.</Typography>
         {skip}
+        {review}
       </Stack>
     );
   }
@@ -1443,6 +1501,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
         <Typography color="text.secondary">No worktree; nothing verified.</Typography>
       )}
       {skip}
+      {review}
       {earlier.length > 0 && (
         <EarlierRuns runs={earlier} logs={detail.links.logs} commit={commit} />
       )}

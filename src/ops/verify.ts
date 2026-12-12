@@ -876,6 +876,47 @@ function recordedReview(
   );
 }
 
+/** The recorded answer for one head: who must merge, why, and where the command's log is. */
+export interface HumanReviewFact {
+  required: boolean;
+  reason: string;
+  /** The head the answer was recorded for; null when none was (`required`, fail closed). */
+  head: string | null;
+  log: string | null;
+}
+
+/**
+ * The answer of the repository's `humanReview` command for `head`, from what `orch verify`
+ * recorded; the command never runs here. The policy is the one the job's latest verification run
+ * was judged by. Null only when it declares no command; declared with no answer for `head` is
+ * `required` (decision 2026-12-11-repository-review-check-gates-the-merge). The one reader behind
+ * the merge gate and every surface that shows the answer.
+ */
+export function humanReviewFor(
+  store: Store,
+  job: Pick<Job, 'id' | 'policy'>,
+  cwd: string,
+  head: string | null,
+): HumanReviewFact | null {
+  const run = latestRun(store.db, job.id)?.run;
+  const policy = job.policy ?? (run?.policyHead ? policyAt(cwd, run.policyHead) : null);
+  const answers = humanReviewRecords(store, job.id).filter(
+    (p) => p.fingerprint === run?.configFingerprint,
+  );
+  // An answer under this policy proves the command was declared, even when `git show` now fails
+  // (which `policyAt` reads as an empty policy).
+  if (!policy?.humanReview && answers.length === 0) return null;
+  const answer = answers.find((p) => p.head === head);
+  return answer
+    ? { required: answer.required, reason: answer.reason, head: answer.head, log: answer.log }
+    : {
+        required: true,
+        reason: 'the review check has not run for this head',
+        head: null,
+        log: null,
+      };
+}
+
 /** Every `humanReview` answer recorded on the job, newest first. */
 export function humanReviewRecords(store: Store, id: string): HumanReviewRecord[] {
   return eventsOfTypes(store.db, id, [HUMAN_REVIEW_EVENT]).map(

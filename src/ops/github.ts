@@ -76,6 +76,7 @@ import { completeCi, deliverableRefusal, type DeliveryPass, deliveryGate } from 
 // function bodies, and `prStatus`'s completed-job branch must record as Refresh PR does.
 import { mergeAuthorized, refreshAs, type RefreshResult } from './merge.ts';
 import { buildReceipt, receiptMarkdown, receiptSummary, skippedRunFor } from './receipt.ts';
+import { ghCwd } from './repo.ts';
 import { type Tree, worktreeOf } from './tree.ts';
 import { cap, effectivePolicy } from './verify.ts';
 
@@ -240,11 +241,6 @@ export interface PrStatusResult {
   recorded: boolean;
   /** What a refresh found and recorded, in words (`refreshAs`); absent for a plain read. */
   message?: string;
-}
-
-/** Where `gh` reads a job's PR from: its worktree, else the initiating checkout. */
-export function ghCwd(job: Pick<Job, 'worktreePath' | 'repoPath'>): string {
-  return job.worktreePath && existsSync(job.worktreePath) ? job.worktreePath : job.repoPath;
 }
 
 /** Record a PR the caller already read as `pr.observed`; never reads it again. */
@@ -1005,6 +1001,7 @@ export function writeReceipt(store: Store, job: Job, cwd: string): string | null
       merged: job.prState === 'merged',
       unaccepted: unaccepted(receipt.acceptance?.items ?? []).length,
       mergeAuthorized: mergeAuthorized(store, job.repo),
+      humanReview: receipt.humanReview,
     });
     const body = `${header}\n\n## What needs you\n\n${needs}\n\n${pr}\n\n<details>\n<summary>${summary}</summary>\n\n${receiptMarkdown(receipt)}\n</details>\n`;
     mkdirSync(join(dir, 'ci'), { recursive: true });

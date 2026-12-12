@@ -1623,6 +1623,23 @@ Such a command inherits `ORCH_SESSION` and `ORCH_JOB` from the controller, its t
 by `MAX_TIMEOUT_MS` (one hour), and the machine-wide verification lock is held while it runs, so
 no other job verifies meanwhile.
 
+The same recorded answer (`humanReviewFor` in `src/ops/verify.ts`, the reader the merge uses) is
+shown wherever a person looks at the job, and only when the policy declares the command:
+
+- `orch factory status <job>` prints `Human review:  required — <reason>` or `not required`
+  (`humanReview` in `--json`), and the dashboard's job page shows the same line.
+- The published PR body's `## What needs you` says
+  `Review required by this repository: <reason>. Merge on the dashboard.`, before any other
+  sentence except `Nothing: merged.`, followed by the acceptance sentence when items are
+  unaccepted.
+- The merge receipt carries one line, `- Human review: required — <reason>`, `not required`, or
+  `not declared`, for the verified head.
+- The status mail of a job the controller stopped lists the person step the stop recorded.
+
+The reason is the command's output, so it is never rendered: plain text on the dashboard and the
+CLI, folded to one line with Markdown and HTML characters escaped and no `@` mention in the PR body
+and receipt.
+
 ### Bug-fix regression evidence
 
 `verification.regression` is an optional command that proves a bug job's fix:

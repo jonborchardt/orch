@@ -380,3 +380,11 @@ export function inRepositoryAt(path: string): (row: { repo: string; repoPath: st
     (info.remote !== undefined && row.repo === info.remote) ||
     (key !== undefined && keyOf(row.repoPath) === key);
 }
+
+/**
+ * Where `gh` reads a job's PR from, and where its policy is read from Git: its worktree, else
+ * the initiating checkout. One rule, so the merge gate and every reader agree.
+ */
+export function ghCwd(job: Pick<Job, 'worktreePath' | 'repoPath'>): string {
+  return job.worktreePath && existsSync(job.worktreePath) ? job.worktreePath : job.repoPath;
+}
