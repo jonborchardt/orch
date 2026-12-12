@@ -2378,9 +2378,7 @@ function keepChildLease(
   log: (line: string) => void,
   at = Date.now(),
 ): void {
-  // By value: the refused child is the same process, whatever object the record holds for it.
-  const r = keep.refused;
-  if (r !== null && r.pid === child.pid && r.startedAt === child.startedAt) return;
+  if (keep.refused === child) return;
   const { jobId } = child;
   if (at - keep.at < LEASE_RENEW_EVERY_MS) return;
   try {
