@@ -114,7 +114,7 @@ Every failure path ends in a bounded loop or with a person. Stages, who works in
 | Stage      | Who                                                   | Produces                                                   | `orch` requires before the next stage                                                                                                                                                    |
 | ---------- | ----------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spec`     | `factory-spec-writer`, then `factory-spec-challenger` | `spec.md`, `spec-review-N.md`                              | Goal, Scope, Acceptance criteria; the latest challenge says `VERDICT: PASS` for the current `spec.md`                                                                                    |
-| `build`    | `factory-builder`                                     | commits, an `orch verify` run, `build.md`                  | clean worktree; a passing verification run for HEAD; `build.md` registered against that HEAD                                                                                             |
+| `build`    | `factory-builder`                                     | commits, an `orch verify` run, `build.md`                  | clean worktree; a passing verification run for HEAD; `build.md` registered against that HEAD, with `Accessibility checks` when the accessibility reviewer runs                           |
 | `simplify` | `factory-simplifier`, then `factory-builder`          | `round-N/simplify-review.md`, fixes, `round-N/simplify.md` | both files registered; `simplify.md` against a clean, verified HEAD                                                                                                                      |
 | `review`   | 3 reviewers (6 for UI changes)                        | `round-N/review-*.md`, `consolidated.md`                   | all three always-on verdicts recorded against the HEAD `simplify.md` (or, without one, `build.md`) describes, or one that follows it by clean base merges only; `BLOCKING: 0` to advance |
 | `approve`  | `factory-approver`                                    | `decision.md`                                              | `DECISION: APPROVE` for the current HEAD; no blocking findings; verification still valid. A scope gap (`REWORK-BUILD`, `REWORK-SPEC`) goes back to `build` or `spec` once on its own     |
@@ -326,17 +326,23 @@ Required artifacts, relative to the job's artifact directory and registered with
 Registration checks the file is inside the artifact directory (no absolute paths or `..`), is
 `.md`, exists, is non-empty, and has the structure its path requires (`src/core/artifact-rules.ts`):
 
-| Artifact                      | Required headings                | Marker line (exactly once)                                        |
-| ----------------------------- | -------------------------------- | ----------------------------------------------------------------- |
-| `spec.md`                     | Goal, Scope, Acceptance criteria |                                                                   |
-| `spec-review-1.md` to `-3.md` | Findings                         | `VERDICT: PASS` or `CHANGES`                                      |
-| `build.md`                    | Summary, Validation              |                                                                   |
-| `round-N/simplify-review.md`  | Findings                         |                                                                   |
-| `round-N/simplify.md`         | Applied, Declined, Validation    |                                                                   |
-| `round-N/review-<name>.md`    | Findings                         | `VERDICT: PASS` or `CHANGES`                                      |
-| `round-N/consolidated.md`     | Findings                         | `BLOCKING: <count>`                                               |
-| `decision.md`                 | Rationale                        | `DECISION: APPROVE`, `ESCALATE`, `REWORK-BUILD`, or `REWORK-SPEC` |
-| `pr.md`                       | Validation, Known limitations    |                                                                   |
+| Artifact                      | Required headings                                                              | Marker line (exactly once)                                        |
+| ----------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `spec.md`                     | Goal, Scope, Acceptance criteria                                               |                                                                   |
+| `spec-review-1.md` to `-3.md` | Findings                                                                       | `VERDICT: PASS` or `CHANGES`                                      |
+| `build.md`                    | Summary, Validation; Accessibility checks when the accessibility reviewer runs |                                                                   |
+| `round-N/simplify-review.md`  | Findings                                                                       |                                                                   |
+| `round-N/simplify.md`         | Applied, Declined, Validation                                                  |                                                                   |
+| `round-N/review-<name>.md`    | Findings                                                                       | `VERDICT: PASS` or `CHANGES`                                      |
+| `round-N/consolidated.md`     | Findings                                                                       | `BLOCKING: <count>`                                               |
+| `decision.md`                 | Rationale                                                                      | `DECISION: APPROVE`, `ESCALATE`, `REWORK-BUILD`, or `REWORK-SPEC` |
+| `pr.md`                       | Validation, Known limitations                                                  |                                                                   |
+
+On a full job whose committed diff makes the plan run the accessibility reviewer (the same
+`uiPatterns` test `planJob` uses), `build.md` also needs `Accessibility checks`: the builder's
+axe or Playwright scan, contrast ratios, accessible names, and keyboard focus for what the diff
+adds (decision
+[2026-12-12-build-carries-accessibility-checks](decisions/2026-12-12-build-carries-accessibility-checks.md)).
 
 Headings match case-insensitively at any level. The marker is stored on the artifact row and the
 workflow reads it: `review record --verdict pass` is refused if the file says `CHANGES`, and

@@ -21,13 +21,12 @@ import { displayPath, jobArtifactDir } from '../core/paths.ts';
 import { COVERAGE_HEADING, coverageLine, type SensitiveReport } from '../core/sensitive.ts';
 import { CHECKLIST_DELIMITER, openChecklist, ticketKey, waitToIntegrate } from '../core/tickets.ts';
 import {
-  detectUi,
   drawnModelsOf,
   fallbacksOf,
   type FactoryConfig,
   parseConfig,
   resolveRoles,
-  reviewersFor,
+  reviewersForFiles,
   type Role,
 } from '../core/roles.ts';
 import {
@@ -458,8 +457,7 @@ function reviewersForJob(
   uiOverride: boolean | undefined,
 ): { ui: boolean; reviewers: Role[] } {
   const files = worktree ? [...worktree.changedFiles, ...worktree.dirty] : [];
-  const ui = uiOverride ?? detectUi(files, config.uiPatterns);
-  return { ui, reviewers: reviewersFor(roles, ui) };
+  return reviewersForFiles(roles, files, config.uiPatterns, uiOverride);
 }
 
 export interface PlanOptions {
