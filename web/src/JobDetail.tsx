@@ -691,7 +691,10 @@ function Request({ text }: { text: string }) {
       </Typography>
       <Box id={id}>
         {/* ponytail: cut by line, so a cut inside a code fence or list renders as far as it got. */}
-        <Markdown text={open || !long ? text : lines.slice(0, REQUEST_LINES).join('\n')} />
+        <Markdown
+          text={open || !long ? text : lines.slice(0, REQUEST_LINES).join('\n')}
+          level={2}
+        />
       </Box>
       {long && (
         <Button
