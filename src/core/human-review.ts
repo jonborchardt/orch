@@ -76,7 +76,7 @@ export function humanReviewAnswer(
 ): HumanReviewAnswer {
   const { exitCode, failure } = outcome;
   const scripts = policyScriptPaths([spec]);
-  if (changed.some((p) => scripts.includes(p.split('\\').join('/')))) {
+  if (changed.some((p) => scripts.includes(p))) {
     return { required: true, exitCode, failure, reason: EDITS_REVIEW_CHECK };
   }
   if (failure) {

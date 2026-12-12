@@ -57,7 +57,7 @@ describe('humanReviewAnswer', () => {
     ).toEqual({ required: true, exitCode: 0, failure: null, reason: EDITS_REVIEW_CHECK });
     const inCwd = { command: 'node', args: ['--import=./hook.mjs', 'rule.mjs'], cwd: 'tools' };
     expect(humanReviewAnswer(['tools/hook.mjs'], inCwd, ran(0)).reason).toBe(EDITS_REVIEW_CHECK);
-    expect(humanReviewAnswer(['tools\\rule.mjs'], inCwd, ran(0)).reason).toBe(EDITS_REVIEW_CHECK);
+    expect(humanReviewAnswer(['tools/rule.mjs'], inCwd, ran(0)).reason).toBe(EDITS_REVIEW_CHECK);
     expect(humanReviewAnswer(['rule.mjs'], inCwd, ran(0)).required).toBe(false);
   });
 

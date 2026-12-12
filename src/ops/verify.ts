@@ -656,6 +656,7 @@ export function verifyJob(
   // evidence every gate would accept, so return it without taking the lock or running again.
   if (status.valid && status.run) {
     const r = latestRegression(store.db, id, wt.head, eff.fingerprint);
+    const review = recordedReview(store, id, wt.head, status.run.tree, eff.fingerprint);
     return {
       jobId: id,
       status: 'passed',
@@ -667,7 +668,7 @@ export function verifyJob(
       reused: true,
       regression: r ? regressionView(r) : null,
       rerun: null,
-      ...reviewField(recordedReview(store, id, wt.head, status.run.tree, eff.fingerprint)),
+      ...(review ? { humanReview: review } : {}),
     };
   }
   // Only where the delivery gate is the one that asks: build, simplify, and approve completions
@@ -857,13 +858,10 @@ function runPolicy(
     reused: false,
     regression,
     rerun: null,
-    ...reviewField(review),
+    ...(review ? { humanReview: review } : {}),
   };
   return { result, failed: first, load };
 }
-
-const reviewField = (r: HumanReviewRecord | undefined): { humanReview?: HumanReviewRecord } =>
-  r ? { humanReview: r } : {};
 
 /** The answer recorded for this head, tree, and policy, if one was. */
 function recordedReview(
