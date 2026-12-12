@@ -85,9 +85,7 @@ describe('dashboard theme', () => {
     expect(theme.components?.MuiTableCell?.styleOverrides?.root).toEqual({ padding: '4px 8px' });
   });
 
-  // Ticket 0477: a chip that turns filled or outlined changes its text colour at once. A fading
-  // background left white text on a near-white chip (1.13:1), and a zero count's outlined chip
-  // wore its role's colour on the grey bar (warning 2.85:1). e2e/dashboard.spec.ts has the ratios.
+  // Ticket 0477: the chip transition and app-bar outlined text colour, see theme.ts.
   it('changes a chip background at once, and gives an outlined chip in the app bar the text colour', () => {
     render(
       <ThemeProvider theme={theme}>
