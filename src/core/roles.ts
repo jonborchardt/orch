@@ -519,6 +519,20 @@ export function detectUi(files: readonly string[], patterns: readonly string[]):
   });
 }
 
+/**
+ * Whether a job's change renders and its reviewers, from its changed files and the user's
+ * `uiPatterns`, or the forced `uiOverride`. The one rule the plan and the build.md gate share.
+ */
+export function reviewersForFiles(
+  roles: readonly Role[],
+  files: readonly string[],
+  uiPatterns: readonly string[],
+  uiOverride?: boolean,
+): { ui: boolean; reviewers: Role[] } {
+  const ui = uiOverride ?? detectUi(files, uiPatterns);
+  return { ui, reviewers: reviewersFor(roles, ui) };
+}
+
 /** Reviewers for a round: the always-on ones plus UI reviewers when the change renders. */
 export function reviewersFor(roles: readonly Role[], ui: boolean): Role[] {
   return roles.filter((r) => r.kind === 'review' && (ui || !r.ui));

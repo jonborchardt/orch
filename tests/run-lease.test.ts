@@ -8,13 +8,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { ClaudeChild, LaunchInput } from '../src/integrations/claude-session.ts';
 import {
-  keepChildLease,
+  keepChildLeases,
   LEASE_RENEW_EVERY_MS,
-  type LeaseKeep,
+  type LeaseKeeps,
   RUNNER_SESSION,
   startSession,
 } from '../src/ops/run.ts';
-import type { RunnerSession } from '../src/ops/runner-state.ts';
+import type { RunnerChild, RunnerSession } from '../src/ops/runner-state.ts';
 import { listEvents } from '../src/storage/events.ts';
 import { claimJob, createJob, getJob } from '../src/storage/jobs.ts';
 import { type Job, jobs } from '../src/storage/schema.ts';
@@ -107,7 +107,7 @@ describe('controller: the running child keeps its lease', () => {
   });
 });
 
-describe('keepChildLease: the heartbeat step', () => {
+describe('keepChildLeases: the heartbeat step', () => {
   const T = Date.now();
   const runnerJob = () => {
     const job = createJob(store, {
@@ -121,33 +121,30 @@ describe('keepChildLease: the heartbeat step', () => {
     setLease(job.id, new Date(T + 60_000).toISOString());
     return getJob(store.db, job.id);
   };
-  const session = (
-    jobId: string,
-    child: Omit<NonNullable<RunnerSession['child']>, 'jobId'> | null,
-  ) =>
+  const session = (jobId: string, child: Omit<RunnerChild, 'jobId'> | null) =>
     ({
       inFlight: [{ ticketId: 1, pick: null, jobId }],
-      child: child === null ? null : { ...child, jobId },
+      children: child === null ? [] : [{ ...child, jobId }],
     }) as RunnerSession;
-  const fresh = (): LeaseKeep => ({ jobId: null, at: 0, refused: null });
+  const fresh = (): LeaseKeeps => new Map();
 
   it('renews at most once per interval (AC2)', () => {
     const job = runnerJob();
     const s = session(job.id, { pid: 1, startedAt: 'x' });
     const keep = fresh();
-    keepChildLease(store, s, keep, () => undefined, T);
+    keepChildLeases(store, s, keep, () => undefined, T);
     const once = getJob(store.db, job.id);
     expect(once.revision).toBe(job.revision + 1);
     setLease(job.id, new Date(T + 60_000).toISOString());
-    keepChildLease(store, s, keep, () => undefined, T + LEASE_RENEW_EVERY_MS - 1);
+    keepChildLeases(store, s, keep, () => undefined, T + LEASE_RENEW_EVERY_MS - 1);
     expect(getJob(store.db, job.id).revision).toBe(once.revision);
-    keepChildLease(store, s, keep, () => undefined, T + LEASE_RENEW_EVERY_MS);
+    keepChildLeases(store, s, keep, () => undefined, T + LEASE_RENEW_EVERY_MS);
     expect(getJob(store.db, job.id).revision).toBe(once.revision + 1);
   });
 
   it('does nothing once the child has exited (AC3)', () => {
     const job = runnerJob();
-    keepChildLease(store, session(job.id, null), fresh(), () => undefined, T);
+    keepChildLeases(store, session(job.id, null), fresh(), () => undefined, T);
     expect(getJob(store.db, job.id)).toEqual(job);
   });
 
@@ -160,11 +157,42 @@ describe('keepChildLease: the heartbeat step', () => {
     store.db.update(jobs).set({ ownerToken: null }).where(eq(jobs.id, job.id)).run();
     const refused = getJob(store.db, job.id);
     const log = (l: string) => lines.push(l);
-    keepChildLease(store, s, keep, log, T);
-    keepChildLease(store, s, keep, log, T + 10 * LEASE_RENEW_EVERY_MS);
+    keepChildLeases(store, s, keep, log, T);
+    keepChildLeases(store, s, keep, log, T + 10 * LEASE_RENEW_EVERY_MS);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/lease not renewed: Job is not claimed/);
     expect(getJob(store.db, job.id)).toEqual(refused);
-    expect(keep.refused).toBe(s.child);
+    expect(keep.get(job.id)?.refused).toBe(s.children[0]);
+  });
+
+  it('two children: each lease is renewed, and a refusal on one never stops the other (ticket 0481)', () => {
+    const [a, b] = [runnerJob(), runnerJob()];
+    const s = {
+      inFlight: [a, b].map((j, i) => ({ ticketId: i + 1, pick: null, jobId: j.id })),
+      children: [a, b].map((j, i) => ({ pid: i + 1, startedAt: 'x', jobId: j.id })),
+    } as RunnerSession;
+    const keep = fresh();
+    const lines: string[] = [];
+    const log = (l: string) => lines.push(l);
+    keepChildLeases(store, s, keep, log, T);
+    expect(getJob(store.db, a.id).revision).toBe(a.revision + 1);
+    expect(getJob(store.db, b.id).revision).toBe(b.revision + 1);
+    expect(lines).toEqual([]);
+
+    // A's row can no longer be renewed (exit 4); both leases are near their end again.
+    store.db.update(jobs).set({ ownerToken: null }).where(eq(jobs.id, a.id)).run();
+    for (const j of [a, b]) setLease(j.id, new Date(T + 60_000).toISOString());
+    const refused = getJob(store.db, a.id);
+    const later = T + LEASE_RENEW_EVERY_MS;
+    keepChildLeases(store, s, keep, log, later);
+    expect(getJob(store.db, b.id).revision).toBe(b.revision + 2);
+    setLease(b.id, new Date(T + 60_000).toISOString());
+    keepChildLeases(store, s, keep, log, later + LEASE_RENEW_EVERY_MS);
+    expect(getJob(store.db, b.id).revision).toBe(b.revision + 3);
+    expect(getJob(store.db, a.id)).toEqual(refused);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(`job ${a.id}: lease not renewed`);
+    expect(keep.get(a.id)?.refused).toEqual(s.children[0]);
+    expect(keep.get(b.id)?.refused).toBeNull();
   });
 });

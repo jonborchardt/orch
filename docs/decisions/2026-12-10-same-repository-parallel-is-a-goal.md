@@ -96,6 +96,11 @@ minimum nothing is judged. The 20 is the threshold the 2026-12-05 record already
 the size of the differences that decided it (1 to 3 events). Both are this record's figures, and
 the design ticket (0458) may revise them, with its reason, before a result is judged.
 
+**Note, 2026-12-12.** The design is [parallel-children.md](../parallel-children.md), decision
+[2026-12-12-n-children-on-one-repository](2026-12-12-n-children-on-one-repository.md). It keeps
+the list under "What stays" and does not revise the minimum sample or the "not shown" threshold.
+Behaviour is unchanged until its build lands.
+
 ## Why the 2026-12-05 result does not block this
 
 The 2026-12-05 result does not show that concurrency cost assurance. From

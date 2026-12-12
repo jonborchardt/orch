@@ -12,7 +12,11 @@ import { FACTORY_HELP } from '../src/cli/factory.ts';
 import { JOB_HELP } from '../src/cli/job.ts';
 import { runInstall } from '../src/cli/install.ts';
 import { TICKET_HELP } from '../src/cli/ticket.ts';
-import { checkArtifact } from '../src/core/artifact-rules.ts';
+import {
+  ACCESSIBILITY_HEADING,
+  checkArtifact,
+  needsAccessibilitySection,
+} from '../src/core/artifact-rules.ts';
 import { installRoot } from '../src/core/paths.ts';
 import { CAUSES, INTERVENTION_CLASSES } from '../src/core/intervention.ts';
 import { COVERAGE_HEADING, coverageReasons } from '../src/core/sensitive.ts';
@@ -317,6 +321,8 @@ describe('skill', () => {
     expect(checkArtifact('spec.md', template('spec.md'))).toBeNull();
     expect(checkArtifact('spec-review-1.md', template('spec-review-N.md'))).toBe('pass');
     expect(checkArtifact('build.md', template('build.md'))).toBeNull();
+    // The template carries the section a job whose plan runs the accessibility reviewer needs.
+    expect(needsAccessibilitySection(template('build.md'), ['accessibility'])).toBe(false);
     expect(
       checkArtifact('round-1/simplify-review.md', template('round-N/simplify-review.md')),
     ).toBeNull();
@@ -390,6 +396,26 @@ describe('skill', () => {
     const skill = readFileSync(join(skillDir, 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
     expect(skill).toContain('factory-fast-builder');
     expect(skill).toContain('orch ticket reopen');
+  });
+
+  it('the builder makes the accessibility checks before the first review (ticket 0480)', () => {
+    const text = readFileSync(join(agentsDir, 'factory-builder.md'), 'utf8').replace(/\s+/g, ' ');
+    for (const phrase of [
+      'plan.ui',
+      'when the project has one',
+      '4.5:1',
+      '3:1',
+      'distinct',
+      'keyboard focus is after each action',
+      'inside this build visit',
+      'before `build.md` is written',
+      `## ${ACCESSIBILITY_HEADING}`,
+      'not applicable',
+    ]) {
+      expect(text, phrase).toContain(phrase);
+    }
+    const reference = readFileSync(join(skillDir, 'reference.md'), 'utf8');
+    expect(reference).toContain(`## ${ACCESSIBILITY_HEADING}`);
   });
 
   it('a bug without a deterministic red escalates naming the reclassification (ticket 0270)', () => {

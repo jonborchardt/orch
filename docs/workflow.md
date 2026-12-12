@@ -114,7 +114,7 @@ Every failure path ends in a bounded loop or with a person. Stages, who works in
 | Stage      | Who                                                   | Produces                                                   | `orch` requires before the next stage                                                                                                                                                    |
 | ---------- | ----------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spec`     | `factory-spec-writer`, then `factory-spec-challenger` | `spec.md`, `spec-review-N.md`                              | Goal, Scope, Acceptance criteria; the latest challenge says `VERDICT: PASS` for the current `spec.md`                                                                                    |
-| `build`    | `factory-builder`                                     | commits, an `orch verify` run, `build.md`                  | clean worktree; a passing verification run for HEAD; `build.md` registered against that HEAD                                                                                             |
+| `build`    | `factory-builder`                                     | commits, an `orch verify` run, `build.md`                  | clean worktree; a passing verification run for HEAD; `build.md` registered against that HEAD, with `Accessibility checks` when the accessibility reviewer runs                           |
 | `simplify` | `factory-simplifier`, then `factory-builder`          | `round-N/simplify-review.md`, fixes, `round-N/simplify.md` | both files registered; `simplify.md` against a clean, verified HEAD                                                                                                                      |
 | `review`   | 3 reviewers (6 for UI changes)                        | `round-N/review-*.md`, `consolidated.md`                   | all three always-on verdicts recorded against the HEAD `simplify.md` (or, without one, `build.md`) describes, or one that follows it by clean base merges only; `BLOCKING: 0` to advance |
 | `approve`  | `factory-approver`                                    | `decision.md`                                              | `DECISION: APPROVE` for the current HEAD; no blocking findings; verification still valid. A scope gap (`REWORK-BUILD`, `REWORK-SPEC`) goes back to `build` or `spec` once on its own     |
@@ -326,17 +326,23 @@ Required artifacts, relative to the job's artifact directory and registered with
 Registration checks the file is inside the artifact directory (no absolute paths or `..`), is
 `.md`, exists, is non-empty, and has the structure its path requires (`src/core/artifact-rules.ts`):
 
-| Artifact                      | Required headings                | Marker line (exactly once)                                        |
-| ----------------------------- | -------------------------------- | ----------------------------------------------------------------- |
-| `spec.md`                     | Goal, Scope, Acceptance criteria |                                                                   |
-| `spec-review-1.md` to `-3.md` | Findings                         | `VERDICT: PASS` or `CHANGES`                                      |
-| `build.md`                    | Summary, Validation              |                                                                   |
-| `round-N/simplify-review.md`  | Findings                         |                                                                   |
-| `round-N/simplify.md`         | Applied, Declined, Validation    |                                                                   |
-| `round-N/review-<name>.md`    | Findings                         | `VERDICT: PASS` or `CHANGES`                                      |
-| `round-N/consolidated.md`     | Findings                         | `BLOCKING: <count>`                                               |
-| `decision.md`                 | Rationale                        | `DECISION: APPROVE`, `ESCALATE`, `REWORK-BUILD`, or `REWORK-SPEC` |
-| `pr.md`                       | Validation, Known limitations    |                                                                   |
+| Artifact                      | Required headings                                                              | Marker line (exactly once)                                        |
+| ----------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `spec.md`                     | Goal, Scope, Acceptance criteria                                               |                                                                   |
+| `spec-review-1.md` to `-3.md` | Findings                                                                       | `VERDICT: PASS` or `CHANGES`                                      |
+| `build.md`                    | Summary, Validation; Accessibility checks when the accessibility reviewer runs |                                                                   |
+| `round-N/simplify-review.md`  | Findings                                                                       |                                                                   |
+| `round-N/simplify.md`         | Applied, Declined, Validation                                                  |                                                                   |
+| `round-N/review-<name>.md`    | Findings                                                                       | `VERDICT: PASS` or `CHANGES`                                      |
+| `round-N/consolidated.md`     | Findings                                                                       | `BLOCKING: <count>`                                               |
+| `decision.md`                 | Rationale                                                                      | `DECISION: APPROVE`, `ESCALATE`, `REWORK-BUILD`, or `REWORK-SPEC` |
+| `pr.md`                       | Validation, Known limitations                                                  |                                                                   |
+
+On a full job whose committed diff makes the plan run the accessibility reviewer (the same
+`uiPatterns` test `planJob` uses), `build.md` also needs `Accessibility checks`: the builder's
+axe or Playwright scan, contrast ratios, accessible names, and keyboard focus for what the diff
+adds (decision
+[2026-12-12-build-carries-accessibility-checks](decisions/2026-12-12-build-carries-accessibility-checks.md)).
 
 Headings match case-insensitively at any level. The marker is stored on the artifact row and the
 workflow reads it: `review record --verdict pass` is refused if the file says `CHANGES`, and
@@ -473,10 +479,13 @@ did) and the rounds that have a review row, and names the merge only once it is 
 `pr.md` itself is never edited.
 A `pr.md` that is not registered, or whose file no longer matches its registered hash, is never
 published: the result is `receipt: failed` with an error naming the drift, and the PR body stays
-as it was. The receipt write after a merge skips it the same way, and records the refusal as a
-`receipt.failed` event (`reason`, `source`: `merge`, `refresh-pr`, or `retry`): the merge stays
-recorded, `orch job show` prints `receiptFailed`, the dashboard's Git tab shows an alert, and the
-status mail lists it. Once the cause is fixed (for drift, `orch job artifact resync <id> pr.md`),
+as it was. The receipt write after a merge skips it the same way. Every failed write, this
+completion write included (drift, or GitHub refusing the edit), is recorded as a
+`receipt.failed` event (`reason`, `source`: `complete`, `merge`, `refresh-pr`, or `retry`): the
+completion or merge stays recorded, `orch job show` prints `receiptFailed`, the dashboard's Git
+tab shows an alert, the PR tab shows the draft instead of the unpublished body, and the
+status mail lists it. A later write that succeeds (the merge's own, for a completion failure)
+records `receipt.written` and clears it. Once the cause is fixed (for drift, `orch job artifact resync <id> pr.md`),
 `orch job receipt <id>` writes the PR body again and records `receipt.written`, or records another
 `receipt.failed` and exits 1; it is refused until the merge is recorded.
 The PR state can be updated later (ready → merged, `orch gh pr status`) without changing the
@@ -766,13 +775,15 @@ boundaries it also holds `wait` (start and end of each limit, outage, checkout, 
 `take`, and `admission` lines (decision
 [2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)).
 `runner.json` holds what the session was asked to do, the tickets in flight (`inFlight`, in
-admission order, each `{ ticketId, pick, jobId }`; at most two, under CI overlap), and the child PID with the
-job it was started for (`child.jobId`); a record an older `orch` wrote with scalar `ticketId`,
-`pick`, and `jobId` reads as one entry. Everything else `orch status` prints is read from the job
+admission order, each `{ ticketId, pick, jobId }`; at most two, under CI overlap), and the Claude
+children that have not exited (`children`, each `{ pid, startedAt, jobId }` with the job it was
+started for; zero or one, since nothing starts a second); a record an older `orch` wrote with one
+`child` field reads as a list of zero or one, and one with scalar `ticketId`, `pick`, and `jobId`
+reads as one entry. Everything else `orch status` prints is read from the job
 row. After a crash, `orch resume` takes each ticket in flight again (`runLoop`), uncounted, which
 continues the same job or
-finishes the same merge, and then goes on as the session was configured. It refuses while the
-recorded child PID is alive and is still the child: `childIdentity` (`src/ops/runner-state.ts`)
+finishes the same merge, and then goes on as the session was configured. It refuses while a
+recorded child PID is alive and is still the child, checked for each recorded child: `childIdentity` (`src/ops/runner-state.ts`)
 reads the OS start time of the process at that PID (`processStartMs` in `src/core/exec.ts`:
 `Win32_Process.CreationDate` on Windows, `ps -o lstart=` elsewhere) and compares it with the
 recorded `startedAt`. Inside the window (10 s before to 60 s after) it is the original child and

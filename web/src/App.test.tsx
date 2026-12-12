@@ -5947,6 +5947,53 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     expect(bare.textContent).toBe('Human review: required — Guarded paths: infra/x');
     expect(within(bare).queryByRole('link')).toBeNull();
   });
+
+  it('a clamped reason is focusable with the whole text in a tooltip; the tab line wraps long tokens (ticket 0479)', async () => {
+    const reason = '**x** <b>y</b> ' + 'a'.repeat(300);
+    await view(reviewed({ reason, mergeWaits: true }));
+    const clamped = must(
+      screen.getByTestId('summary-human-review').firstElementChild as HTMLElement | null,
+    );
+    const wait = screen.getByTestId('human-review-wait');
+    for (const [el, full] of [
+      [clamped, `Human review: required — ${reason}`],
+      [
+        wait,
+        `The merge waits for a person (use Merge): this repository's review check says: ${reason}`,
+      ],
+    ] as const) {
+      expect(el).toHaveStyle({ overflow: 'hidden' });
+      expect(el).toHaveAttribute('tabindex', '0');
+      expect(el).not.toHaveAttribute('aria-label');
+      fireEvent.mouseOver(el);
+      const tip = await screen.findByRole('tooltip');
+      expect(tip.textContent).toBe(full);
+      expect(tip.querySelector('strong, a, b')).toBeNull();
+      expect(el).toHaveAttribute('aria-describedby', tip.id);
+      fireEvent.mouseLeave(el);
+      await waitFor(() => {
+        expect(screen.queryByRole('tooltip')).toBeNull();
+      });
+    }
+    await tab(/^Verification/);
+    const line = getComputedStyle(screen.getByTestId('verification-human-review'));
+    expect(line.overflowWrap).toBe('anywhere');
+    expect(line.whiteSpace).toBe('pre-line');
+    cleanup();
+
+    // Nothing to reveal: no tab stop. A check that asks for nobody shows no wait line.
+    for (const over of [
+      { reason: null, mergeWaits: true },
+      { required: false, reason: 'ok' },
+    ]) {
+      await view(reviewed(over));
+      expect(screen.getByTestId('summary-human-review').querySelector('[tabindex]')).toBeNull();
+      const line = screen.queryByTestId('human-review-wait');
+      expect(line === null).toBe(!over.mergeWaits);
+      expect(line?.hasAttribute('tabindex') ?? false).toBe(false);
+      cleanup();
+    }
+  });
 });
 
 describe('prParts (R6)', () => {

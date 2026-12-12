@@ -64,6 +64,7 @@ import {
   authorize,
   getJob,
   recordCi,
+  recordCompletionReceiptFailure,
   recordEvent,
   recordPr,
   recordPrReady,
@@ -942,6 +943,8 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
     if (updated.stage === 'completed') {
       receiptError = writeReceipt(store, updated, tree.path);
       receipt = receiptError === null ? 'updated' : 'failed';
+      // The lease is released by now; without the event the unpublished body reads as published.
+      if (receiptError !== null) recordCompletionReceiptFailure(store, id, receiptError);
     }
   } else {
     updated = getJob(store.db, id);

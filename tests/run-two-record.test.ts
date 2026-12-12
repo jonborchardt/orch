@@ -20,7 +20,7 @@ describe('a session record with two tickets in flight', () => {
     const b = dispatched('Second');
     const startedAt = new Date().toISOString();
     // The recorded child is this process: alive, so only its start time tells whose PID it is.
-    interrupted([a, b], { child: { pid: process.pid, startedAt, jobId: b.jobId } });
+    interrupted([a, b], { children: [{ pid: process.pid, startedAt, jobId: b.jobId }] });
     for (const id of [a.jobId, b.jobId]) claimJob(store, id, { session: RUNNER_SESSION });
     const at = Date.parse(startedAt);
 
@@ -44,7 +44,7 @@ describe('a session record with two tickets in flight', () => {
       expect(job(id)).toMatchObject({ ownerSession: null, ownerToken: null, stage: 'spec' });
     }
     expect(session().finished).not.toBeNull();
-    expect(session().child).toBeNull();
+    expect(session().children).toEqual([]);
   });
 
   it('orch status lists both entries in admission order and says which has the child (AC7)', () => {
@@ -57,7 +57,7 @@ describe('a session record with two tickets in flight', () => {
       .where(eq(jobs.id, a.jobId))
       .run();
     interrupted([a, b], {
-      child: { pid: DEAD_PID, startedAt: new Date().toISOString(), jobId: b.jobId },
+      children: [{ pid: DEAD_PID, startedAt: new Date().toISOString(), jobId: b.jobId }],
     });
 
     const status = runnerStatus(store);

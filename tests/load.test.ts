@@ -48,7 +48,7 @@ function session(pid: number, jobId: string, child: number | null): RunnerSessio
     repo: null,
     ticket: null,
     inFlight: [{ ticketId: 1, pick: null, jobId }],
-    child: child === null ? null : { pid: child, startedAt: at, jobId },
+    children: child === null ? [] : [{ pid: child, startedAt: at, jobId }],
     results: [],
     skipped: [],
     finished: null,
@@ -120,5 +120,30 @@ describe('startLoad', () => {
     // A live child whose job row cannot be read is unknown, not absent.
     writeSession(store.paths, session(process.pid, 'job-gone', process.pid), 'd');
     expect(otherChildRepos(store, mine)).toEqual(['github.com/acme/beta', null]);
+  });
+
+  it('counts both live children of one record, and names the other one from each (ticket 0481)', () => {
+    const { store, job } = fresh();
+    const mine = job('github.com/acme/alpha');
+    const other = job('github.com/acme/beta');
+    const dead = job('github.com/acme/gamma');
+    const at = new Date().toISOString();
+    writeSession(
+      store.paths,
+      {
+        ...session(process.pid, mine, null),
+        children: [
+          { pid: process.pid, startedAt: at, jobId: mine },
+          { pid: process.ppid, startedAt: at, jobId: other },
+          { pid: DEAD, startedAt: at, jobId: dead },
+        ],
+      },
+      'a',
+    );
+    expect(startLoad(store, mine, 0).end().start).toMatchObject({
+      claudeChildren: 2,
+      otherChildRepos: ['github.com/acme/beta'],
+    });
+    expect(otherChildRepos(store, other)).toEqual(['github.com/acme/alpha']);
   });
 });

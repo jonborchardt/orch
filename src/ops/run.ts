@@ -113,6 +113,7 @@ import {
   interruptedRefusal,
   readSession,
   requestStop,
+  type RunnerChild,
   type RunnerLock,
   type RunnerSession,
   type RunnerSlot,
@@ -697,7 +698,8 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
   const { store, session } = run;
   run.assertOwned();
   // One child slot: `runLoop` is the only caller, and it awaits each session to its exit.
-  if (session.child !== null) throw new Error('unreachable: a Claude child is already running');
+  if (session.children.length > 0)
+    throw new Error('unreachable: a Claude child is already running');
   // Claim under the controller's name and make sure the worktree exists: the child's own
   // `orch factory resume` then renews this claim instead of meeting a foreign lease.
   const resumed = resumeFactoryJob(store, job.id, {
@@ -732,7 +734,8 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
       run.log(`  claude: ${line}`);
     },
   });
-  session.child = { pid: child.pid, startedAt: child.startedAt, jobId: job.id };
+  const recorded: RunnerChild = { pid: child.pid, startedAt: child.startedAt, jobId: job.id };
+  session.children.push(recorded);
   let exit: ChildExit | undefined;
   let stopped = false;
   let lost: LostLockError | null = null;
@@ -767,7 +770,7 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
     await Promise.race([child.done, run.pause(run.pollMs)]);
   }
   if (lost !== null) throw lost;
-  session.child = null;
+  session.children = session.children.filter((c) => c !== recorded);
   run.exited = job.id;
   run.save();
   return { exit, stopped, pid: child.pid, sessionId };
@@ -917,7 +920,7 @@ async function waitOut(
 }
 
 /** What a limit or outage wait is for, as `runner.json` and the session log say it. */
-const LIMIT_WAIT_REASONS = {
+export const LIMIT_WAIT_REASONS = {
   outage: 'the next try at reaching the Claude API',
   rate: 'the next try after a rate limit',
   limit: 'the usage limit to reset',
@@ -2102,7 +2105,7 @@ function admitting(run: Run): boolean {
     inFlight: run.entries.length,
     job: jobId === null || rest.length > 0 ? null : getJob(store.db, jobId),
     lastCi: e?.ci?.last ?? null,
-    childAlive: session.child !== null,
+    childAlive: session.children.length > 0,
     waiting: session.wait !== null,
     stop: {
       next: stopRequests(store.paths, run.slot).next,
@@ -2352,39 +2355,39 @@ function waitingOf(
 /** At most one lease renewal attempt per job in this long (ticket 0177). */
 export const LEASE_RENEW_EVERY_MS = 3 * 60_000;
 
-/** The heartbeat's memory of its last renewal attempt and of the child that was refused one. */
+/**
+ * The heartbeat's memory, for one child's job, of its last renewal attempt and of the child that
+ * was refused one.
+ */
 export interface LeaseKeep {
-  jobId: string | null;
   at: number;
-  refused: RunnerSession['child'];
+  refused: RunnerChild | null;
 }
 
 /**
- * While the controller's child runs, keep its job's lease live (ticket 0177): a long foreground
+ * While a child of the controller runs, keep its job's lease live (ticket 0177): a long foreground
  * subagent runs no `orch` command, so nothing else renews it. Only a job `orch-runner` holds,
  * renewed as the row's current owner at its revision, so a claim landing in between fails with
- * exit 4 instead of being overwritten; that refusal ends renewals for this child. Never throws.
+ * exit 4 instead of being overwritten; that refusal ends renewals for this child. Called once per
+ * recorded child, each with its own `keep`. Never throws.
  */
-export function keepChildLease(
+function keepChildLease(
   store: Store,
-  session: RunnerSession,
+  child: RunnerChild,
   keep: LeaseKeep,
   log: (line: string) => void,
   at = Date.now(),
 ): void {
-  const { child } = session;
-  if (child === null || keep.refused === child) return;
+  if (keep.refused === child) return;
   const { jobId } = child;
-  if (keep.jobId === jobId && at - keep.at < LEASE_RENEW_EVERY_MS) return;
+  if (at - keep.at < LEASE_RENEW_EVERY_MS) return;
   try {
     const job = getJob(store.db, jobId);
     if (job.ownerSession !== RUNNER_SESSION || job.leaseExpiresAt === null) return;
     if (Date.parse(job.leaseExpiresAt) - at > (job.leaseMinutes * 60_000) / 2) return;
-    keep.jobId = jobId;
     keep.at = at;
     renewLease(store, jobId, { token: job.ownerToken ?? undefined, expectRevision: job.revision });
   } catch (err) {
-    keep.jobId = jobId;
     keep.at = at;
     if (err instanceof OwnershipError) keep.refused = child;
     try {
@@ -2392,6 +2395,27 @@ export function keepChildLease(
     } catch {
       // the heartbeat never throws
     }
+  }
+}
+
+/** The heartbeat's keeps, one per child's job. */
+export type LeaseKeeps = Map<string, LeaseKeep>;
+
+/**
+ * The heartbeat step: `keepChildLease` for each recorded child, each with the keep of its own
+ * job, so a refusal and the renewal clock of one never reach another. Never throws.
+ */
+export function keepChildLeases(
+  store: Store,
+  session: RunnerSession,
+  keeps: LeaseKeeps,
+  log: (line: string) => void,
+  at = Date.now(),
+): void {
+  for (const child of session.children) {
+    let keep = keeps.get(child.jobId);
+    if (keep === undefined) keeps.set(child.jobId, (keep = { at: 0, refused: null }));
+    keepChildLease(store, child, keep, log, at);
   }
 }
 
@@ -2509,15 +2533,15 @@ async function drive(
   entry(resuming ? 'resume' : 'start');
   if (inFlight.ignored !== null) run.log(inFlight.ignored);
   session.pid = process.pid;
-  session.child = null;
+  session.children = [];
   session.wait = null;
   run.save();
   // Never throws: after a lost lock it writes nothing, and the main flow stops at its next check.
-  const keep: LeaseKeep = { jobId: null, at: 0, refused: null };
+  const keeps: LeaseKeeps = new Map();
   const beat = setInterval(() => {
     if (!lock.owned()) return;
     write();
-    keepChildLease(store, session, keep, run.log);
+    keepChildLeases(store, session, keeps, run.log);
   }, opts.beatMs ?? BEAT_MS);
   beat.unref();
 
@@ -2704,7 +2728,7 @@ export async function startSession(
       ticket: input.ticket ?? null,
       ...(input.fast === true && input.mode === 'ticket' ? { fast: true } : {}),
       inFlight: [],
-      child: null,
+      children: [],
       results: [],
       skipped: [],
       finished: null,
@@ -2784,9 +2808,8 @@ export async function resumeSession(
       );
     }
     if (!input.force) {
-      const identity = childIdentity(session, opts.startTime);
-      if (identity === 'original' || identity === 'unknown')
-        throw new ValidationError(orphanRefusal(session, identity, 'orch resume'));
+      const left = orphans(session, opts.startTime);
+      if (left.length > 0) throw new ValidationError(orphanRefusal(left, 'orch resume'));
     }
     session.id ??= randomUUID(); // a record written before ids gets one, kept from here on
     const summary = await drive(store, release, session, true, opts, slot, input.handoff === true);
@@ -2796,27 +2819,48 @@ export async function resumeSession(
   }
 }
 
-/** Why resume or stop refuses while the dead controller's child may still run, and what to do. */
-function orphanRefusal(
-  session: RunnerSession,
-  identity: 'original' | 'unknown',
-  rerun: string,
-): string {
-  const pid = String(session.child?.pid ?? '?');
+/** A recorded child of a dead controller that may still run, with what the OS said of its PID. */
+interface Orphan {
+  child: RunnerChild;
+  identity: 'original' | 'unknown';
+}
+
+/** The recorded children resume and stop refuse for (`childIdentity`). Never signals a process. */
+function orphans(session: RunnerSession, startTime?: (pid: number) => number | null): Orphan[] {
+  return session.children.flatMap((child) => {
+    const identity = childIdentity(child, startTime);
+    return identity === 'original' || identity === 'unknown' ? [{ child, identity }] : [];
+  });
+}
+
+/**
+ * Why resume or stop refuses while a dead controller's children may still run, and what to do:
+ * each one's job, PID, and recorded start. `left` is not empty.
+ */
+function orphanRefusal(left: Orphan[], rerun: string): string {
+  const pids = left.map((o) => String(o.child.pid)).join(',');
   const inspect =
     process.platform === 'win32'
-      ? `Get-Process -Id ${pid} | Select-Object Id,StartTime,Path`
-      : `ps -o pid,lstart,command -p ${pid}`;
+      ? `Get-Process -Id ${pids} | Select-Object Id,StartTime,Path`
+      : `ps -o pid,lstart,command -p ${pids}`;
+  const many = left.length > 1;
   return (
-    `The Claude process the interrupted controller started on job ${session.child?.jobId ?? '?'} ` +
-    `(PID ${pid}, recorded start ${session.child?.startedAt ?? '?'}) ` +
-    (identity === 'original'
-      ? 'is still running: the process at that PID started then (identity confirmed). '
-      : 'may still be running: the start time of the process at that PID could not be read ' +
-        '(identity unknown). ') +
-    `orch does not signal a PID it only read from a file. Inspect it with: ${inspect}. ` +
-    `If it is that Claude process, wait for it to exit or end it yourself, then run ${rerun} ` +
-    'again. Only if it is another program, run orch resume --force.'
+    left
+      .map(
+        ({ child, identity }) =>
+          `The Claude process the interrupted controller started on job ${child.jobId} ` +
+          `(PID ${String(child.pid)}, recorded start ${child.startedAt}) ` +
+          (identity === 'original'
+            ? 'is still running: the process at that PID started then (identity confirmed). '
+            : 'may still be running: the start time of the process at that PID could not be read ' +
+              '(identity unknown). '),
+      )
+      .join('') +
+    `orch does not signal a PID it only read from a file. Inspect ${many ? 'them' : 'it'} with: ${inspect}. ` +
+    (many
+      ? 'If they are those Claude processes, wait for them to exit or end them yourself, '
+      : 'If it is that Claude process, wait for it to exit or end it yourself, ') +
+    `then run ${rerun} again. Only if it is another program, run orch resume --force.`
   );
 }
 
@@ -2902,9 +2946,8 @@ export function stopSession(
     };
   }
   if (session === null) throw new Error('unreachable: an open session exists');
-  const identity = childIdentity(session, startTime);
-  if (identity === 'original' || identity === 'unknown')
-    throw new ValidationError(orphanRefusal(session, identity, 'orch stop'));
+  const left = orphans(session, startTime);
+  if (left.length > 0) throw new ValidationError(orphanRefusal(left, 'orch stop'));
   const release = acquireRunnerLock(paths, slot);
   let kept: string | null = null;
   try {
@@ -2915,7 +2958,7 @@ export function stopSession(
       kept ??= problem;
     }
     const reason = DISCARDED_REASON;
-    writeSession(paths, { ...session, child: null, finished: { at: now(), reason } }, slot);
+    writeSession(paths, { ...session, children: [], finished: { at: now(), reason } }, slot);
     appendSessionLog(paths, slot, release, {
       kind: 'end',
       session,
@@ -2950,7 +2993,7 @@ export interface InFlightStatus {
   status: Job['status'] | null;
   /** What the ticket is waiting on. */
   waiting: 'agent' | 'ci' | 'merge' | 'human' | null;
-  /** The recorded Claude child, on the entry it was started for; null on any other. */
+  /** The recorded Claude child of this entry (the one started for its job); null without one. */
   childPid: number | null;
   childAlive: boolean;
 }
@@ -3043,7 +3086,7 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
   const stop = stopRequests(store.paths, slot.key);
   const session = slot.session?.finished === null ? slot.session : null;
   const entries = session?.inFlight ?? [];
-  const child = session?.child ?? null;
+  const children = session?.children ?? [];
   const slots: SlotEntry[] = [];
   const inFlight = entries.map((entry): InFlightStatus => {
     let job: Job | null = null;
@@ -3053,8 +3096,10 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
       /* the record names a job this database does not have */
     }
     if (job !== null) slots.push(slotEntry(store, job));
-    // One child: with one entry it is that entry's, as it always was shown.
-    const has = child !== null && (entries.length === 1 || child.jobId === entry.jobId);
+    // The entry's own child; with one entry a child is that entry's, as it always was shown.
+    const child =
+      children.find((c) => c.jobId === entry.jobId) ??
+      (entries.length === 1 ? children[0] : undefined);
     return {
       ticket: ticketKey(entry.ticketId),
       pick: entry.pick,
@@ -3072,8 +3117,8 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
               : job.stage === 'ci'
                 ? 'ci'
                 : 'agent',
-      childPid: has ? child.pid : null,
-      childAlive: has && session !== null && childMayBeAlive(session),
+      childPid: child?.pid ?? null,
+      childAlive: child !== undefined && childMayBeAlive(child),
     };
   });
   // The entry with the child, else the one the switching rule gives the slot next, else the first.

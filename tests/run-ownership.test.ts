@@ -38,7 +38,7 @@ function slept(slot?: string): void {
     repo: null,
     ticket: null,
     inFlight: [],
-    child: null,
+    children: [],
     results: [],
     skipped: [],
     finished: null,

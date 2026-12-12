@@ -168,6 +168,10 @@ export function JobDetail({
   const tab = resolveTab(detail, selected);
   const consolidatedRounds = detail.rounds.filter((r) => r.consolidated !== null).reverse();
   const next = nextAction(detail);
+  const reviewReason = detail.humanReview?.reason;
+  const reviewWait = `The merge waits for a person (use Merge)${
+    reviewReason ? `: this repository's review check says: ${reviewReason}` : ''
+  }`;
   const lease = leaseText(job);
   const content = (path: string | null | undefined) =>
     path && detail.contents[path] !== undefined ? (
@@ -248,11 +252,15 @@ export function JobDetail({
                 </Typography>
               )}
               {detail.humanReview?.mergeWaits && (
-                <Typography data-testid="human-review-wait" sx={FEW_LINES}>
-                  The merge waits for a person (use Merge)
-                  {detail.humanReview.reason &&
-                    `: this repository's review check says: ${detail.humanReview.reason}`}
-                </Typography>
+                <Tooltip describeChild title={reviewReason ? reviewWait : ''}>
+                  <Typography
+                    data-testid="human-review-wait"
+                    sx={reviewReason ? REVEALED_LINES : FEW_LINES}
+                    tabIndex={reviewReason ? 0 : undefined}
+                  >
+                    {reviewWait}
+                  </Typography>
+                </Tooltip>
               )}
               {detail.flake && <FlakeText flake={detail.flake} />}
             </Box>
@@ -816,16 +824,24 @@ function HumanReviewLine({
 }) {
   const r = detail.humanReview;
   if (!r?.declared) return null;
+  const text = r.required ? `required${r.reason ? ` — ${r.reason}` : ''}` : 'not required';
+  // A clamped reason is reachable by keyboard and shown whole in a tooltip (ticket 0479).
+  const reveal = !log && r.required && !!r.reason;
   return (
     <Typography
       component="div"
       data-testid={testid}
-      sx={log ? { whiteSpace: 'pre-line' } : undefined}
+      sx={log ? { whiteSpace: 'pre-line', overflowWrap: 'anywhere' } : undefined}
     >
-      <Box component="span" sx={log ? undefined : FEW_LINES}>
-        <b>Human review:</b>{' '}
-        {r.required ? `required${r.reason ? ` — ${r.reason}` : ''}` : 'not required'}
-      </Box>
+      <Tooltip describeChild title={reveal ? `Human review: ${text}` : ''}>
+        <Box
+          component="span"
+          sx={log ? undefined : reveal ? REVEALED_LINES : FEW_LINES}
+          tabIndex={reveal ? 0 : undefined}
+        >
+          <b>Human review:</b> {text}
+        </Box>
+      </Tooltip>
       {r.stale && r.head && <> (recorded for {commitRef(detail)(r.head)}, not the current head)</>}
       {log && r.log && (
         <>
@@ -859,6 +875,9 @@ const FEW_LINES = {
   WebkitBoxOrient: 'vertical',
   WebkitLineClamp: 3,
 } as const;
+
+/** FEW_LINES on a focusable element whose tooltip holds the whole text. */
+const REVEALED_LINES = { ...FEW_LINES, cursor: 'help' } as const;
 
 /**
  * Every loaded event, newest first: its type, then the rest of its summary line as the handle of

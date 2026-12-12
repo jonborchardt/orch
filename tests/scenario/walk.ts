@@ -150,7 +150,7 @@ async function apply(w: World, step: Step, check?: Check): Promise<Applied> {
     return broke === null ? { kind: 'ok' } : { kind: 'failed', invariant: broke, message: broke };
   } catch (err) {
     if (err instanceof OrchError) return { kind: 'refused', why: err.message };
-    const found = [...checkInvariants(w.store), ...w.s.watch.found];
+    const found = [...checkInvariants(w.store, w.s.limits), ...w.s.watch.found];
     const broken = [...new Set(found.map((v) => v.invariant))].sort();
     // `scenario()` appends every call it numbered, refused ones too; the caller prints the steps.
     const [message = ''] = String(err).split(HISTORY);
@@ -307,6 +307,21 @@ const TWO_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unknow
 };
 
 /**
+ * What a walk offers besides `TWO_OFFERS`, when asked to (`WalkOptions.n`, ticket 0482): a session
+ * record with three tickets in flight and two recorded children. Only for a world whose scenario
+ * checks at limits that allow it (`scenario(store, repo, { inFlight: 3, children: 2 })`).
+ */
+const three = (f: Facts): unknown[] | null => {
+  if (f.tickets < 3) return null;
+  // Which two get the children turns with the draw.
+  const first = int(f, 3);
+  return [0, 1, 2].map((n) => ({ t: (first + n) % 3 }));
+};
+const N_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unknown[] | null }>> = {
+  nEntries: { w: 6, args: three },
+};
+
+/**
  * What a walk offers besides, when asked to (`WalkOptions.admit`, ticket 0289): a queue pass with
  * `maxJobsInFlight` at 2, which may admit a second ticket. Apart, so the seeds on record keep
  * their walks.
@@ -335,6 +350,7 @@ const ENDING_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unk
 export const POOL = [
   ...Object.keys(OFFERS),
   ...Object.keys(TWO_OFFERS),
+  ...Object.keys(N_OFFERS),
   ...Object.keys(ADMIT_OFFERS),
   ...Object.keys(ENDING_OFFERS),
 ] as OpName[];
@@ -343,6 +359,12 @@ export const POOL = [
  * how a second ticket gets there (`admit`, ticket 0289).
  */
 export const TWO_IN_FLIGHT = ['resume', 'stop', 'stop-next', 'admit'] as const;
+
+/**
+ * What is done to a session with three tickets in flight and two recorded children, on a record
+ * a test writes (ticket 0482, docs/parallel-children.md "Invariants and tests first").
+ */
+export const N_IN_FLIGHT = ['resume', 'stop'] as const;
 
 /**
  * An entry's harness operations; or why it has none yet and the ticket that adds them; or why it
@@ -423,6 +445,14 @@ export const COVERAGE = {
     // ci-authority job in its pre-review ci pass (ticket 0353).
     admit: { ops: ['overlapPass'] },
   },
+  /**
+   * `N_IN_FLIGHT` above: each on a record `nEntries` wrote, with I10 to I15 at limits of 3 in
+   * flight and 2 children after every step (n.test.ts).
+   */
+  nInFlight: {
+    resume: { ops: ['nEntries', 'resumePass'] },
+    stop: { ops: ['nEntries', 'stop'] },
+  },
   /** `CORRECTIVE_OUTCOMES` in core/corrective-tickets.ts: the decision each stop records. */
   correctiveOutcomes: {
     // A pass that stops a job records one decision per unresolved cause; one job is below the threshold.
@@ -466,6 +496,7 @@ const weighted = (offers: typeof OFFERS) =>
   (Object.keys(offers) as OpName[]).flatMap((op) => Array<OpName>(offers[op]?.w ?? 0).fill(op));
 const WEIGHTED = weighted(OFFERS);
 const WEIGHTED_TWO = [...WEIGHTED, ...weighted(TWO_OFFERS)];
+const WEIGHTED_N = [...WEIGHTED_TWO, ...weighted(N_OFFERS)];
 const WEIGHTED_ADMIT = [...WEIGHTED_TWO, ...weighted(ADMIT_OFFERS)];
 const WEIGHTED_ENDINGS = weighted(ENDING_OFFERS);
 
@@ -483,6 +514,8 @@ export interface WalkOptions {
   steer?: boolean;
   /** true: offer the two-in-flight operations as well (`TWO_OFFERS`). */
   two?: boolean;
+  /** true: offer the two-in-flight operations and the three-entry record (`N_OFFERS`). */
+  n?: boolean;
   /** true: offer the CI-overlap queue pass as well (`ADMIT_OFFERS`). */
   admit?: boolean;
   /** true: offer the passes that meet a run-ending condition as well (`ENDING_OFFERS`). */
@@ -512,9 +545,10 @@ export async function walk(seed: number, w: World, o: WalkOptions = {}): Promise
       tickets: ticketIds(w.store).length,
       jobs: jobIds(w.store),
     };
-    const base = o.admit ? WEIGHTED_ADMIT : o.two ? WEIGHTED_TWO : WEIGHTED;
+    const base = o.admit ? WEIGHTED_ADMIT : o.n ? WEIGHTED_N : o.two ? WEIGHTED_TWO : WEIGHTED;
     const op = pick(f, o.endings ? [...base, ...WEIGHTED_ENDINGS] : base);
-    const offer = OFFERS[op] ?? TWO_OFFERS[op] ?? ADMIT_OFFERS[op] ?? ENDING_OFFERS[op];
+    const offer =
+      OFFERS[op] ?? TWO_OFFERS[op] ?? N_OFFERS[op] ?? ADMIT_OFFERS[op] ?? ENDING_OFFERS[op];
     const args = offer?.args(f) ?? null;
     if (args === null || args.some((a) => a === null || (Array.isArray(a) && a.includes(null))))
       continue;

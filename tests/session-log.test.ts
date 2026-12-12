@@ -99,7 +99,7 @@ function killedRun(id: string | undefined): void {
     repo: null,
     ticket: null,
     inFlight: [],
-    child: null,
+    children: [],
     results: [
       {
         ticketId: 9999,

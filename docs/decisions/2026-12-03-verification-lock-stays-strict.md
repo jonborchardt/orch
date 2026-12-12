@@ -45,3 +45,8 @@ Any one of these, over a window of at least 100 verification runs with wait and 
   and failing at least twice as often as the runs with no other child at start or end (start and
   end `<= 1`): the buildable form of option 2 would then reach the runs that fail. In this report
   the figures are 6 runs, 6 of 74 (8.1%), failing 2 of 6 against 3 of 68.
+
+**Note, 2026-12-12.** The design of N Claude children on one repository restates how these
+conditions read with N children ([parallel-children.md](../parallel-children.md#8-verification),
+ticket 0458). Nothing here is changed by it: the lock stays one run at a time, the conditions
+stand as written, and behaviour is unchanged until that design's build lands.

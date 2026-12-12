@@ -211,7 +211,21 @@ on it; ticket 0352) are offered only to a walk asked for them (`{ two: true }`, 
 the fixed seeds walk what they always did; `tests/scenario/two.test.ts` walks its own seeds with
 them and takes the same `ORCH_SCENARIO_SWEEP`. The session watch (`watchSessions` in
 `invariants.ts`) looks after every operation and every controller step: no ticket in flight taken
-again (I11), no entry gone without its result (I12), no second Claude child alive (I13).
+again (I11), no entry gone without its result (I12), and no Claude child launched beyond the
+child limit, twice for one job, or for a job that is not in flight
+(`I13-children-within-the-limit-one-per-job`). It also holds no child launched during a limit or
+outage wait (`I15-no-launch-during-a-limit-wait`) and, in a test file that mocks
+`src/ops/merge.ts` through `tests/scenario/merge-watch.ts`, no two merge calls overlapping and
+none in a controller pass outside its step (`I14-one-merge-at-a-time`).
+
+The limits are a harness input (ticket 0482, [parallel-children.md](parallel-children.md)):
+`scenario(store, repo, limits)`, `watchSessions`, and `checkInvariants` take
+`{ inFlight, children }`, today's `{ 2, 1 }` by default, and
+`I10-session-holds-at-most-its-limit-in-flight` reads the first (never more than 4). A record
+with three entries and two recorded children (`nEntries`) is offered only to a walk asked for it
+(`{ n: true }`, `N_OFFERS`) in a world at limits of 3 and 2; `tests/scenario/n.test.ts` walks
+its own seeds, takes the same `ORCH_SCENARIO_SWEEP`, and holds the injected violation of each of
+I10, I13, I14, and I15. Production reads none of these limits and still starts one child.
 
 The queue passes that meet a condition the controller ends on (`limitPass`, `rebuiltPass`,
 `badConfigPass`, `refusedMergePass`; ticket 0317) are offered only to a walk asked for them
