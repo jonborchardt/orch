@@ -1005,6 +1005,7 @@ export function writeReceipt(store: Store, job: Job, cwd: string): string | null
       merged: job.prState === 'merged',
       unaccepted: unaccepted(receipt.acceptance?.items ?? []).length,
       mergeAuthorized: mergeAuthorized(store, job.repo),
+      humanReview: receipt.humanReview,
     });
     const body = `${header}\n\n## What needs you\n\n${needs}\n\n${pr}\n\n<details>\n<summary>${summary}</summary>\n\n${receiptMarkdown(receipt)}\n</details>\n`;
     mkdirSync(join(dir, 'ci'), { recursive: true });

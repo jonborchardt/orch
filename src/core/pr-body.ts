@@ -35,16 +35,51 @@ export function prHeaderLine(facts: {
     .join(' · ');
 }
 
-/** The one sentence on what the PR needs from a person; the first condition that holds wins. */
+/**
+ * Text orch did not write (the review command's stdout) as one line of Markdown that renders as
+ * the same characters: newlines folded, and every character Markdown or HTML reads as syntax
+ * backslash-escaped.
+ */
+export function plainMarkdown(text: string): string {
+  return text
+    .split(/\s*\r?\n\s*/)
+    .filter(Boolean)
+    .join(' ')
+    .replace(/[\\`*_[\]<>&~|!#$]/g, '\\$&');
+}
+
+/** "required — <reason>", "not required", or "not declared", as Markdown. */
+export function humanReviewMarkdown(
+  review: { required: boolean; reason: string } | null | undefined,
+): string {
+  if (!review) return 'not declared';
+  return review.required ? `required — ${plainMarkdown(review.reason)}` : 'not required';
+}
+
+/**
+ * What the PR needs from a person; the first condition that holds wins, except that a review the
+ * repository's `humanReview` command asked for also names the unaccepted items.
+ */
 export function whatNeedsYou(facts: {
   merged: boolean;
   unaccepted: number;
   mergeAuthorized: boolean;
+  /** The recorded answer for the verified head; null or absent when no command is declared. */
+  humanReview?: { required: boolean; reason: string } | null;
 }): string {
   if (facts.merged) return 'Nothing: merged.';
-  if (facts.unaccepted > 0) {
-    return `Accept ${plural(facts.unaccepted, 'item')} on the dashboard before the merge.`;
+  const accept =
+    facts.unaccepted > 0
+      ? `Accept ${plural(facts.unaccepted, 'item')} on the dashboard before the merge.`
+      : null;
+  if (facts.humanReview?.required) {
+    const reason = plainMarkdown(facts.humanReview.reason).replace(/\.+$/, '');
+    return (
+      `Review required by this repository: ${reason}. Merge on the dashboard.` +
+      (accept ? ` ${accept}` : '')
+    );
   }
+  if (accept) return accept;
   if (!facts.mergeAuthorized) {
     return 'The merge is left to a person for this repository: Merge on the dashboard.';
   }

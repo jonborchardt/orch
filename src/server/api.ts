@@ -55,12 +55,12 @@ import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView, receiptFailure } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
-import { skipLine, skippedRunFor, verifiedRun } from '../ops/receipt.ts';
+import { humanReviewStatus, skipLine, skippedRunFor, verifiedRun } from '../ops/receipt.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { finishOptions, jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
 import { ENDS, visits } from '../ops/usage.ts';
-import { currentFlakes, runFailures } from '../ops/verify.ts';
+import { currentFlakes, humanReviewRecords, runFailures } from '../ops/verify.ts';
 import { baseConflicts } from '../ops/worktree.ts';
 import { artifactsByJob, listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
@@ -936,7 +936,11 @@ function recordedLog(store: Store, id: string, rel: string): boolean {
   const run = /^verification\/(\d+)\//.exec(rel);
   if (run) {
     const d = runDetail(store.db, Number(run[1]));
-    return d?.run.jobId === id && d.checks.some((c) => c.outputPath === rel);
+    return (
+      d?.run.jobId === id &&
+      (d.checks.some((c) => c.outputPath === rel) ||
+        humanReviewRecords(store, id).some((r) => r.log === rel))
+    );
   }
   return eventsOfTypes(store.db, id, ['ci.observed']).some((e) => {
     const failures = e.payload['failures'];
@@ -1143,6 +1147,9 @@ export function detail(store: Store, id: string): JobDetailView {
     skippedRunFor(store, id, plan?.worktree?.head ?? job.ciHead);
   const drawn = drawnModelsOf(eventsOfTypes(store.db, id, ['models.drawn']));
   const verified = verifiedRun(store, job, verificationRuns).run;
+  const phase = prPhase(job, ci.completion, ci.outcome);
+  // The plan's value when there is one: the policy is read from Git once per call.
+  const review = plan?.humanReview ?? humanReviewStatus(store, job, job.ciHead);
   return {
     job: safeJob(job),
     models:
@@ -1170,7 +1177,11 @@ export function detail(store: Store, id: string): JobDetailView {
     // Uncapped, oldest first: the first stage survives any number of later events.
     timeline: timelineOf(eventsOfTypes(store.db, id, TIMELINE_TYPES).reverse()),
     flake: plan ? plan.flake : (currentFlakes(store).get(id) ?? null),
-    prPhase: prPhase(job, ci.completion, ci.outcome),
+    prPhase: phase,
+    humanReview: {
+      ...review,
+      mergeWaits: review.declared && review.required && phase === 'ready-to-merge',
+    },
     actions,
     choices: human?.choices ?? null,
     needed: human?.needed ?? null,
@@ -1194,6 +1205,7 @@ export function detail(store: Store, id: string): JobDetailView {
       logs: logLinks(id, [
         ...verificationRuns.flatMap((r) => r.checks.map((c) => c.outputPath)),
         ...ci.failures.map((f) => f.log),
+        review.log,
       ]),
     },
     session: sessionView(events),

@@ -15,6 +15,7 @@ import type {
 import type { DashboardAction } from '../ops/actions.ts';
 import type { Plan } from '../ops/factory.ts';
 import type { MergeView } from '../ops/merge-view.ts';
+import type { HumanReviewStatus } from '../ops/receipt.ts';
 import type { FinishOption, TicketFinish } from '../ops/tickets.ts';
 import type { RunFailure, VerificationStatus } from '../ops/verify.ts';
 import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
@@ -301,6 +302,14 @@ export interface JobDetailView {
    * it is optional only so a view built before the field existed (a test fixture) still types.
    */
   verificationSkip?: string | null;
+  /**
+   * The answer of the repository's `humanReview` command for the job's verified head
+   * (`humanReviewStatus` in `src/ops/receipt.ts`), and `mergeWaits`: the answer asks for a
+   * person and the PR is ready to merge, so the merge waits for the dashboard's Merge. `reason`
+   * is the command's own output: plain text, never Markdown. `detail()` always sets it;
+   * optional like `verificationSkip`.
+   */
+  humanReview?: HumanReviewStatus & { mergeWaits: boolean };
   /** The id of the run that line names (the run that stands for the head); null without one. */
   verificationSkipRun?: number | null;
   blocker: Blocker | null;

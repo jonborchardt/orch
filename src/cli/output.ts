@@ -152,6 +152,7 @@ export function formatPlan(plan: Plan): string {
       ['Stage', plan.stage + round],
       ['Status', plan.status],
       ['PR', pr + ci],
+      ...(plan.humanReview.declared ? [humanReviewRow(plan.humanReview)] : []),
     ]),
     '',
     ...notices(plan),
@@ -177,6 +178,16 @@ export function formatPlan(plan: Plan): string {
   plan.commands.forEach((c, i) => out.push(`  ${String(i + 1)}. ${c}`));
   out.push('', `Details: orch factory status ${plan.jobId} --json`);
   return out.join('\n');
+}
+
+/** "required — <reason>" (the command's words on one line) or "not required"; stale is said. */
+function humanReviewRow(r: Plan['humanReview']): [string, string] {
+  const reason = (r.reason ?? '').split(/\s*\r?\n\s*/).join(' ');
+  return [
+    'Human review',
+    (r.required ? `required — ${reason}` : 'not required') +
+      (r.stale ? ` (recorded for ${(r.head ?? '').slice(0, 7)}, not the current head)` : ''),
+  ];
 }
 
 /** The plan's notices, one `[kind] text` line each, and how to acknowledge them; [] when none. */

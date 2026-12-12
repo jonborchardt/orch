@@ -247,6 +247,12 @@ export function JobDetail({
                   <b>Next:</b> <PrText text={next} pr={detail.links.pr} />
                 </Typography>
               )}
+              {detail.humanReview?.mergeWaits && (
+                <Typography data-testid="human-review-wait">
+                  The merge waits for a person (use Merge): this repository&apos;s review check
+                  says: {detail.humanReview.reason}
+                </Typography>
+              )}
               {detail.flake && <FlakeText flake={detail.flake} />}
             </Box>
             {detail.resume?.command && (
@@ -399,6 +405,7 @@ export function JobDetail({
             <Stack spacing={0.5} data-testid="overview-summary">
               <ReviewsLine detail={detail} />
               <VerificationLine detail={detail} />
+              <HumanReviewLine detail={detail} testid="summary-human-review" />
               <DeliveryLine detail={detail} />
             </Stack>
             {job.description && <Request text={job.description} />}
@@ -783,6 +790,38 @@ function VerificationLine({ detail }: { detail: JobDetailView }) {
       <b>Verification:</b>{' '}
       <Chip label={v.run.status} color={v.valid || stands(detail, v.run) ? 'success' : 'default'} />{' '}
       at {commitRef(detail)(v.run.head, 10)}, {v.valid ? 'valid for HEAD' : validity(detail, v)}
+    </Typography>
+  );
+}
+
+/**
+ * The repository's review check, as the server read it: "Human review: required — <reason>" or
+ * "Human review: not required"; nothing when the repository declares no command. The reason is
+ * the command's own output and stays a text node. `log` adds the link to the command's log.
+ */
+function HumanReviewLine({
+  detail,
+  testid,
+  log = false,
+}: {
+  detail: JobDetailView;
+  testid: string;
+  log?: boolean;
+}) {
+  const r = detail.humanReview;
+  if (!r?.declared) return null;
+  return (
+    <Typography component="div" data-testid={testid}>
+      <b>Human review:</b> {r.required ? `required — ${r.reason ?? ''}` : 'not required'}
+      {r.stale && r.head && (
+        <> (recorded for {commitRef(detail)(r.head, 10)}, not the current head)</>
+      )}
+      {log && r.log && (
+        <>
+          {' '}
+          <LogRef path={r.log} href={detail.links.logs[r.log]} />
+        </>
+      )}
     </Typography>
   );
 }
@@ -1370,11 +1409,13 @@ function Verification({ detail }: { detail: JobDetailView }) {
       {detail.verificationSkip}
     </Alert>
   );
+  const review = <HumanReviewLine detail={detail} testid="verification-human-review" log />;
   if (!detail.plan) {
     return (
       <Stack spacing={2}>
         <Typography color="text.secondary">Plan unavailable.</Typography>
         {skip}
+        {review}
       </Stack>
     );
   }
@@ -1443,6 +1484,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
         <Typography color="text.secondary">No worktree; nothing verified.</Typography>
       )}
       {skip}
+      {review}
       {earlier.length > 0 && (
         <EarlierRuns runs={earlier} logs={detail.links.logs} commit={commit} />
       )}

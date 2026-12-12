@@ -13,7 +13,7 @@ import {
   decisionsOf,
 } from '../core/acceptance.ts';
 import { jobArtifactDir } from '../core/paths.ts';
-import { type DiffSize, plural } from '../core/pr-body.ts';
+import { type DiffSize, humanReviewMarkdown, plural } from '../core/pr-body.ts';
 import { type DrawnModels, drawnModelsOf, ROLES } from '../core/roles.ts';
 import {
   classifyChanges,
@@ -33,7 +33,7 @@ import { acceptanceEntries, listReviews, mergeEvidence, recordedMerge } from '..
 import type { Job, VerificationRun } from '../storage/schema.ts';
 import { listChecks, listRuns } from '../storage/verification.ts';
 import { mergedHead } from './merge-view.ts';
-import { testCountItems, testScan } from './verify.ts';
+import { humanReviewFor, testCountItems, testScan } from './verify.ts';
 
 export interface Receipt {
   jobId: string;
@@ -82,6 +82,11 @@ export interface Receipt {
     items: Pick<AcceptanceEntry, 'id' | 'kind' | 'instruction' | 'state'>[];
     decisions: AcceptanceDecision[];
   } | null;
+  /**
+   * The answer of the repository's `humanReview` command recorded for `verifiedHead`
+   * (`humanReviewFor`); null when the policy declares no command.
+   */
+  humanReview: { required: boolean; reason: string } | null;
   /** The recorded merge evidence; a field an older event did not record is null. */
   merge: {
     head: string | null;
@@ -235,6 +240,46 @@ export function verifiedRun(
   return { verifiedHead, skip, atHead, run };
 }
 
+/**
+ * Where the job's policy is read from Git: its worktree, else the initiating checkout, as the
+ * merge reads it (`ghCwd`).
+ */
+const reviewCwd = (job: Pick<Job, 'worktreePath' | 'repoPath'>): string =>
+  job.worktreePath && existsSync(job.worktreePath) ? job.worktreePath : job.repoPath;
+
+/**
+ * The review check's answer as every reading surface shows it: for the job's verified head
+ * (`verifiedRun`), and stale when `currentHead` is another commit than the answer's. Read from
+ * recorded events only; the merge gate reads the same helper (`humanReviewFor`).
+ */
+export interface HumanReviewStatus {
+  /** The policy the job was verified under declares the `humanReview` command. */
+  declared: boolean;
+  required: boolean;
+  /** The command's own words, untrusted: plain text only. Null when not declared. */
+  reason: string | null;
+  /** The head the answer was recorded for; null without an answer. */
+  head: string | null;
+  /** An answer exists and the current head is another commit. */
+  stale: boolean;
+  /** The command's log, relative to the job's artifact directory. */
+  log: string | null;
+}
+
+export function humanReviewStatus(
+  store: Store,
+  job: Job,
+  currentHead: string | null,
+): HumanReviewStatus {
+  const { verifiedHead } = verifiedRun(store, job, listRuns(store.db, job.id));
+  const fact = humanReviewFor(store, job, reviewCwd(job), verifiedHead);
+  if (!fact) {
+    return { declared: false, required: false, reason: null, head: null, stale: false, log: null };
+  }
+  const stale = fact.head !== null && currentHead !== null && currentHead !== fact.head;
+  return { declared: true, ...fact, stale };
+}
+
 export function buildReceipt(store: Store, job: Job): Receipt {
   const { verifiedHead, skip, atHead, run } = verifiedRun(
     store,
@@ -275,6 +320,7 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   const items = acceptanceEntries(store.db, job, merged ?? verifiedHead);
   const reviews = listReviews(store.db, job.id);
   const drawn = drawnModelsOf(eventsOfTypes(store.db, job.id, ['models.drawn']));
+  const review = humanReviewFor(store, job, reviewCwd(job), verifiedHead);
   return {
     jobId: job.id,
     verifiedHead,
@@ -312,6 +358,7 @@ export function buildReceipt(store: Store, job: Job): Receipt {
     diff: verifiedHead && base ? diffSizeBetween(job.repoPath, base, verifiedHead) : null,
     sensitive,
     coverage,
+    humanReview: review && { required: review.required, reason: review.reason },
     decisions: decisions(store, job.id),
     acceptance:
       items.length === 0
@@ -406,6 +453,7 @@ export function receiptMarkdown(r: Receipt): string {
     `- Review rounds ${String(r.round)}/${String(r.maxRounds)}, CI repairs ` +
       `${String(r.ciRepairs)}/${String(r.maxCiRepairs)}, CI re-runs ${String(r.ciReruns)}`,
     `- Sensitive changes: ${sensitive}`,
+    `- Human review: ${humanReviewMarkdown(r.humanReview)}`,
     '',
     `### ${COVERAGE_HEADING}`,
     '',

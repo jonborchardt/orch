@@ -5825,6 +5825,95 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Plan unavailable.');
     expect(screen.getByTestId('verification-skip')).toHaveTextContent(skip);
   });
+
+  // Ticket 0472: the repository's review check, as the server read it.
+  const reviewLog = 'verification/12/human-review.log';
+  const reviewed = (over: Partial<NonNullable<JobDetailView['humanReview']>>): JobDetailView => {
+    const d = history();
+    return {
+      ...d,
+      humanReview: {
+        declared: true,
+        required: true,
+        reason: 'Guarded paths: infra/x',
+        head: c3,
+        stale: false,
+        log: reviewLog,
+        mergeWaits: false,
+        ...over,
+      },
+      links: {
+        ...d.links,
+        logs: { ...d.links.logs, [reviewLog]: `/api/jobs/${d.job.id}/artifacts/${reviewLog}` },
+      },
+    };
+  };
+
+  it('Overview says whether the review check asks for a person, only when declared (ticket 0472)', async () => {
+    await view(reviewed({}));
+    expect(screen.getByTestId('summary-human-review').textContent).toBe(
+      'Human review: required — Guarded paths: infra/x',
+    );
+    expect(screen.queryByTestId('human-review-wait')).toBeNull();
+    cleanup();
+
+    await view(reviewed({ required: false, reason: 'ok' }));
+    expect(screen.getByTestId('summary-human-review').textContent).toBe(
+      'Human review: not required',
+    );
+    cleanup();
+
+    await view(reviewed({ stale: true }));
+    expect(screen.getByTestId('summary-human-review')).toHaveTextContent(
+      `Human review: required — Guarded paths: infra/x (recorded for ${c3.slice(0, 8)}, not the current head)`,
+    );
+    cleanup();
+
+    await view(reviewed({ declared: false, required: false, reason: null, head: null, log: null }));
+    expect(screen.queryByTestId('summary-human-review')).toBeNull();
+    cleanup();
+
+    // A view from before the field existed shows nothing either.
+    await view(history());
+    expect(screen.queryByTestId('summary-human-review')).toBeNull();
+    await tab(/^Verification/);
+    expect(screen.queryByTestId('verification-human-review')).toBeNull();
+  });
+
+  it('the reason is plain text: no Markdown or HTML of the command reaches the page (ticket 0472)', async () => {
+    const reason = '**x** <b>y</b> [l](http://evil.test)';
+    await view(reviewed({ reason, mergeWaits: true }));
+    for (const id of ['summary-human-review', 'human-review-wait']) {
+      const el = screen.getByTestId(id);
+      expect(el).toHaveTextContent(reason);
+      expect(el.querySelector('strong, a')).toBeNull();
+      // The label is the line's only bold element.
+      expect([...el.querySelectorAll('b')].map((b) => b.textContent)).toEqual(
+        id === 'summary-human-review' ? ['Human review:'] : [],
+      );
+    }
+  });
+
+  it('Verification tab: the same line with a link to the log; the status box says the merge waits (ticket 0472)', async () => {
+    await view(reviewed({ mergeWaits: true }));
+    const wait = screen.getByTestId('human-review-wait');
+    expect(wait).toHaveTextContent('The merge waits for a person');
+    expect(wait).toHaveTextContent('Guarded paths: infra/x');
+    await tab(/^Verification/);
+    const line = screen.getByTestId('verification-human-review');
+    expect(line).toHaveTextContent('Human review: required — Guarded paths: infra/x');
+    const link = within(line).getByRole('link', { name: reviewLog });
+    expect(link).toHaveAttribute('href', `/api/jobs/job-00000003/artifacts/${reviewLog}`);
+    external(link);
+    cleanup();
+
+    // No recorded log: the line without a link. Without a plan the line still shows.
+    await view({ ...reviewed({ log: null }), plan: null, planError: 'no worktree' });
+    await tab(/^Verification/);
+    const bare = screen.getByTestId('verification-human-review');
+    expect(bare.textContent).toBe('Human review: required — Guarded paths: infra/x');
+    expect(within(bare).queryByRole('link')).toBeNull();
+  });
 });
 
 describe('prParts (R6)', () => {

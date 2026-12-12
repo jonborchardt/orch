@@ -597,7 +597,14 @@ blocking count when above zero; `No review round yet` before round 1; absent for
 `valid for HEAD` or `stale: <reason>` from `plan.verification`; when the plan has no run (the
 worktree is gone, or there is no plan), the status and commit of the run that stands for the
 verified head (`verifiedRun`, the merge receipt's rule: `ciHead`, else the newest passed run's
-head); `Not verified yet` only with neither. **Delivery**, only once a PR is recorded, is the PR
+head); `Not verified yet` only with neither. **Human review**, only when the repository's policy
+declares the `humanReview` command, is `required — <reason>` or `not required`: the answer
+recorded for the verified head (`humanReview` on the job read model, from `humanReviewStatus` in
+`src/ops/receipt.ts`; never computed in the browser), with the head it was recorded for when the
+current head is another commit. The reason is the command's own output and is shown as plain
+text. The Verification tab shows the same line with a link to the command's log, and when the
+answer is `required` and the PR is ready with CI passing (`mergeWaits`), the status box says the
+merge waits for a person and why. **Delivery**, only once a PR is recorded, is the PR
 link, the PR phase chip, and the CI line verbatim. The **Timeline** sits behind a
 `Timeline: N steps` control, open on a job in flight and closed at first on a completed or
 cancelled one. Last, in muted text under **For the agent session**, come the plan's next
