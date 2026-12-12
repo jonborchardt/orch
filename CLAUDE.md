@@ -91,9 +91,9 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   both `orch job merge` and the dashboard's Merge (decision 2026-11-20-orch-job-merge). Its rule
   is the pure `mergeDecision` in `core/workflow.ts`, fed GitHub's fresh answer; add a merge
   condition there, never in a caller or a skill. One of its conditions is `human-review-required`:
-  the repository's `humanReview` answer recorded for the verified head asks for a person (or is
-  missing where the policy declares the command), which only the dashboard's Merge lifts, never
-  `mergeRepos` or a flag; `look()` reads the stored answer and never runs the command (decision
+  the repository's `humanReview` answer recorded for the verified head asks for a person, or is
+  missing where the policy declares the command; `look()` reads the stored answer and never runs
+  the command (decision
   [2026-12-11-repository-review-check-gates-the-merge](docs/decisions/2026-12-11-repository-review-check-gates-the-merge.md)). A merge counts only once a second read of the PR
   says MERGED, and `recordMerge` in `storage/jobs.ts` writes the evidence and the ticket's
   completion in one transaction. Callers other than the dashboard need the repository in the

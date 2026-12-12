@@ -14,7 +14,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { unaccepted } from '../core/acceptance.ts';
-import { HUMAN_REVIEW_EVENT, type HumanReviewRecord } from '../core/human-review.ts';
 import { MergeConflictError, ToolError, ValidationError, WorkflowError } from '../core/errors.ts';
 import { displayPath } from '../core/paths.ts';
 import {
@@ -52,7 +51,7 @@ import {
 } from '../integrations/github.ts';
 import type { ReadinessGrade } from '../core/readiness.ts';
 import type { Store } from '../storage/client.ts';
-import { eventsOfTypes, latestEventsByJob } from '../storage/events.ts';
+import { latestEventsByJob } from '../storage/events.ts';
 import {
   acceptanceEntries,
   type Auth,
@@ -84,7 +83,7 @@ import { receiptFailure } from './merge-view.ts';
 import { overlapOf } from './overlap.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { jobRepository, requireIdentityAt } from './repo.ts';
-import { policyAt } from './verify.ts';
+import { humanReviewRecords, policyAt } from './verify.ts';
 import { dropWorktree, integrateBase, type IntegrateResult } from './worktree.ts';
 
 /** gh may take up to two minutes per call; the episode makes three. */
@@ -389,9 +388,9 @@ function look(store: Store, job: Job, input: MergeInput): Seen {
 function humanReviewFor(store: Store, job: Job, cwd: string): MergeFacts['humanReview'] {
   const run = latestRun(store.db, job.id)?.run;
   const policy = job.policy ?? (run?.policyHead ? policyAt(cwd, run.policyHead) : null);
-  const answers = eventsOfTypes(store.db, job.id, [HUMAN_REVIEW_EVENT])
-    .map((e) => e.payload as unknown as HumanReviewRecord)
-    .filter((p) => p.fingerprint === run?.configFingerprint);
+  const answers = humanReviewRecords(store, job.id).filter(
+    (p) => p.fingerprint === run?.configFingerprint,
+  );
   // An answer under this policy proves the command was declared, even when `git show` now fails
   // (which `policyAt` reads as an empty policy).
   if (!policy?.humanReview && answers.length === 0) return null;
