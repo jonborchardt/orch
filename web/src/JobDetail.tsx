@@ -11,7 +11,6 @@ import {
   Link,
   Paper,
   Stack,
-  SvgIcon,
   Tab,
   Table,
   TableBody,
@@ -57,18 +56,9 @@ import {
   verdictColor,
 } from './format.ts';
 import { type TabName, detailTabs, jobHref, newestConsolidated, resolveTab } from './tabs.ts';
-import { Remaining } from './TicketDetail.tsx';
+import { ExpandIcon, Remaining } from './TicketDetail.tsx';
 import { ticketHref, ticketKey } from './ticketState.ts';
 import { fonts, textSize, weight } from './theme.ts';
-
-/** Material's "expand more" chevron, for every accordion here; MUI rotates it when expanded. */
-function ExpandIcon() {
-  return (
-    <SvgIcon aria-hidden="true">
-      <path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" />
-    </SvgIcon>
-  );
-}
 
 /** What the detail page's own fetch is doing, for the app bar's shared indicator. */
 export type DetailActivity = 'loading' | 'refreshing' | 'idle';
