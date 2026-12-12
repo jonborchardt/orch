@@ -1675,6 +1675,21 @@ export function recordMailOutcome(store: Store, id: string, outcome: MailOutcome
   );
 }
 
+/**
+ * Record that the PR body write at CI completion failed (`receipt.failed`, source `complete`).
+ * The completion has already released the lease, so like `recordMailOutcome`: no owner check,
+ * revision, or lease change. Only `reconcileCi` calls it, after its own authorized completion.
+ */
+export function recordCompletionReceiptFailure(store: Store, id: string, reason: string): void {
+  store.db.transaction(
+    (tx) => {
+      getJob(tx, id);
+      appendEvent(tx, id, 'receipt.failed', { reason, source: 'complete' }, null, now());
+    },
+    { behavior: 'immediate' },
+  );
+}
+
 /** Longest posted notice; a note for the session, not a document. */
 export const NOTICE_MAX = 2000;
 /** Longest poster name (`--by`). */
