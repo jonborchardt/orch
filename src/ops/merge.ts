@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { unaccepted } from '../core/acceptance.ts';
+import { HUMAN_REVIEW_EVENT, type HumanReviewRecord } from '../core/human-review.ts';
 import { MergeConflictError, ToolError, ValidationError, WorkflowError } from '../core/errors.ts';
 import { displayPath } from '../core/paths.ts';
 import {
@@ -25,6 +26,7 @@ import {
   type MergeAssurance,
   type MergeBlock,
   mergeDecision,
+  type MergeFacts,
   mergedTreeVerdict,
   type MergeStep,
   type PrState,
@@ -50,7 +52,7 @@ import {
 } from '../integrations/github.ts';
 import type { ReadinessGrade } from '../core/readiness.ts';
 import type { Store } from '../storage/client.ts';
-import { latestEventsByJob } from '../storage/events.ts';
+import { eventsOfTypes, latestEventsByJob } from '../storage/events.ts';
 import {
   acceptanceEntries,
   type Auth,
@@ -71,7 +73,7 @@ import {
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { getTicket, type MergeSource, type TicketMergeOutcome } from '../storage/tickets.ts';
-import { listIntegrations } from '../storage/verification.ts';
+import { latestRun, listIntegrations } from '../storage/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { inferCauses } from './causes.ts';
 import { dispatchJob } from './dispatch.ts';
@@ -368,6 +370,7 @@ function look(store: Store, job: Job, input: MergeInput): Seen {
     isReland: predecessorsOf(store.db, job.id).length > 0,
     changesWorkflows: changesWorkflows(files, pr),
     byHuman: input.mode === 'dashboard',
+    humanReview: humanReviewFor(store, job, cwd),
     baseContained,
     baseReopens: baseReopens(store.db, job.id),
     baseMove,
@@ -375,6 +378,27 @@ function look(store: Store, job: Job, input: MergeInput): Seen {
     unaccepted: unaccepted(acceptanceEntries(store.db, job, job.ciHead)),
   });
   return { pr, step };
+}
+
+/**
+ * The answer of the repository's `humanReview` command for the verified head, from what
+ * `orch verify` recorded; the command never runs here. The policy is the one the job's latest
+ * verification run was judged by. Null only when it declares no command; declared with no answer
+ * for `ciHead` is `required` (decision 2026-12-11-repository-review-check-gates-the-merge).
+ */
+function humanReviewFor(store: Store, job: Job, cwd: string): MergeFacts['humanReview'] {
+  const run = latestRun(store.db, job.id)?.run;
+  const policy = job.policy ?? (run?.policyHead ? policyAt(cwd, run.policyHead) : null);
+  const answers = eventsOfTypes(store.db, job.id, [HUMAN_REVIEW_EVENT])
+    .map((e) => e.payload as unknown as HumanReviewRecord)
+    .filter((p) => p.fingerprint === run?.configFingerprint);
+  // An answer under this policy proves the command was declared, even when `git show` now fails
+  // (which `policyAt` reads as an empty policy).
+  if (!policy?.humanReview && answers.length === 0) return null;
+  const answer = answers.find((p) => p.head === job.ciHead);
+  return answer
+    ? { required: answer.required, reason: answer.reason }
+    : { required: true, reason: 'the review check has not run for this head' };
 }
 
 /** GitHub's file list for the PR, or null when GitHub could not give one. */

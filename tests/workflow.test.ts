@@ -23,6 +23,7 @@ import {
   MAX_ROUNDS_REASON,
   MERGE_BLOCKS,
   mergeDecision,
+  type MergeFacts,
   personMergeStep,
   reopenForBase,
   requiredArtifact,
@@ -1153,6 +1154,7 @@ describe('mergeDecision: workflow changes need a human', () => {
     baseReopens: { expected: 0, external: 0 },
     baseMove: 'external' as const,
     unaccepted: [],
+    humanReview: null,
   };
 
   it('blocks changesWorkflows without byHuman, after head-changed and before not-authorized', () => {
@@ -1208,6 +1210,106 @@ describe('mergeDecision: workflow changes need a human', () => {
   });
 });
 
+describe('mergeDecision: the repository review check asks for a person', () => {
+  const ok: LivePr = {
+    url: 'https://github.com/acme/alpha/pull/1',
+    state: 'OPEN',
+    isDraft: false,
+    repo: 'github.com/acme/alpha',
+    isCrossRepository: false,
+    baseRefName: 'main',
+    headRefName: 'factory/j',
+    headSha: 'abc',
+    mergeable: 'MERGEABLE',
+  };
+  const done = {
+    stage: 'completed' as const,
+    repo: 'github.com/acme/alpha',
+    baseBranch: 'main',
+    branch: 'factory/j',
+    ciStatus: 'passing' as const,
+    ciHead: 'abc',
+    supersededBy: null,
+  };
+  const facts: MergeFacts = {
+    completion: 'ci',
+    authorized: false,
+    isReland: false,
+    changesWorkflows: false,
+    byHuman: false,
+    baseContained: true,
+    baseReopens: { expected: 0, external: 0 },
+    baseMove: 'external',
+    unaccepted: [],
+    humanReview: null,
+  };
+  const asked = { required: true, reason: 'Guarded paths: infra/x' };
+  const merge = { step: 'merge', head: 'abc' };
+
+  it('null (no command declared) proceeds', () => {
+    expect(mergeDecision(done, ok, { ...facts, authorized: true })).toEqual(merge);
+  });
+
+  it('an answer that no person is required proceeds', () => {
+    const humanReview = { required: false, reason: 'ok' };
+    expect(mergeDecision(done, ok, { ...facts, authorized: true, humanReview })).toEqual(merge);
+  });
+
+  it('required and not by a human is human-review-required, with the reason', () => {
+    expect(mergeDecision(done, ok, { ...facts, humanReview: asked })).toEqual({
+      step: 'blocked',
+      code: 'human-review-required',
+      reason: "github.com/acme/alpha asks for a person's review: Guarded paths: infra/x",
+    });
+  });
+
+  it('required and by a human goes on to the next rule', () => {
+    const human = { ...facts, authorized: true, byHuman: true, humanReview: asked };
+    expect(mergeDecision(done, ok, human)).toEqual(merge);
+    expect(mergeDecision(done, { ...ok, mergeable: 'CONFLICTING' }, human)).toMatchObject({
+      step: 'reland',
+    });
+  });
+
+  it('the mergeRepos opt-in does not lift it', () => {
+    expect(
+      mergeDecision(done, ok, { ...facts, authorized: true, humanReview: asked }),
+    ).toMatchObject({ step: 'blocked', code: 'human-review-required' });
+  });
+
+  it('a missing answer is blocked with its own reason', () => {
+    const humanReview = { required: true, reason: 'the review check has not run for this head' };
+    expect(mergeDecision(done, ok, { ...facts, authorized: true, humanReview })).toMatchObject({
+      code: 'human-review-required',
+      reason: expect.stringContaining('the review check has not run for this head') as string,
+    });
+  });
+
+  it('earlier gates still win, for a human click too', () => {
+    for (const byHuman of [false, true]) {
+      const f = { ...facts, authorized: true, byHuman, humanReview: asked };
+      expect(mergeDecision(done, { ...ok, headSha: 'def' }, f)).toMatchObject({
+        code: 'head-changed',
+      });
+      expect(
+        mergeDecision(done, ok, { ...f, unaccepted: [{ id: 'shot', state: 'pending' }] }),
+      ).toMatchObject({
+        code: 'awaiting-acceptance',
+      });
+      expect(mergeDecision({ ...done, ciHead: null }, ok, f)).toMatchObject({
+        code: 'no-ci-evidence',
+      });
+    }
+    // After workflow-changed, before not-authorized.
+    expect(
+      mergeDecision(done, ok, { ...facts, changesWorkflows: true, humanReview: asked }),
+    ).toMatchObject({ code: 'workflow-changed' });
+    const at = (code: (typeof MERGE_BLOCKS)[number]) => MERGE_BLOCKS.indexOf(code);
+    expect(at('human-review-required')).toBe(at('workflow-changed') + 1);
+    expect(at('not-authorized')).toBe(at('human-review-required') + 1);
+  });
+});
+
 describe('mergeDecision: the verified head must contain the current base', () => {
   const ok: LivePr = {
     url: 'https://github.com/acme/alpha/pull/1',
@@ -1239,6 +1341,7 @@ describe('mergeDecision: the verified head must contain the current base', () =>
     baseReopens: { expected: 0, external: 0 },
     baseMove: 'external' as BaseMoveKind,
     unaccepted: [],
+    humanReview: null,
   };
   const moved = { ...facts, baseContained: false };
 
@@ -1432,6 +1535,7 @@ describe('personMergeStep: merge refusals only a person can lift', () => {
       [
         'awaiting-acceptance',
         'head-changed',
+        'human-review-required',
         'not-authorized',
         'pr-closed',
         'pr-draft',
@@ -1451,6 +1555,27 @@ describe('personMergeStep: merge refusals only a person can lift', () => {
     expect(personMergeStep('workflow-changed', 'job-1', '0001')).toContain(
       'Merge on the dashboard (orch ui)',
     );
+  });
+
+  it('names Merge on the dashboard, the job address, and the reason for human-review-required', () => {
+    const step = personMergeStep(
+      'human-review-required',
+      'job-1',
+      '0001',
+      'Guarded paths: infra/x',
+    );
+    expect(step).toContain('Merge on the dashboard');
+    expect(step).toContain('#/jobs/job-1');
+    expect(step).toContain("the repository's review check");
+    expect(step?.endsWith('Guarded paths: infra/x')).toBe(true);
+  });
+
+  it('a reason changes no other step', () => {
+    for (const code of MERGE_BLOCKS.filter((c) => c !== 'human-review-required')) {
+      expect(personMergeStep(code, 'job-1', '0001', 'some reason'), code).toBe(
+        personMergeStep(code, 'job-1', '0001'),
+      );
+    }
   });
 
   it('gives no step for any other code', () => {
