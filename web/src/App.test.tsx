@@ -1879,6 +1879,24 @@ describe('Job detail', () => {
     expect(document.querySelector('script')).toBeNull();
     expect(screen.getByText('VERDICT: CHANGES')).toHaveAttribute('data-marker', 'VERDICT');
   });
+
+  it('Markdown headings nest one level below their section, clamped at h6 (ticket 0476)', () => {
+    render(<Markdown text={'# A\n## B\n### C'} level={2} />);
+    expect(screen.getByRole('heading', { name: 'A', level: 3 })).toHaveClass('MuiTypography-h6');
+    expect(screen.getByRole('heading', { name: 'B', level: 4 })).toHaveClass(
+      'MuiTypography-subtitle1',
+    );
+    expect(screen.getByRole('heading', { name: 'C', level: 5 })).toHaveClass(
+      'MuiTypography-subtitle2',
+    );
+    cleanup();
+    render(<Markdown text={'# A\n## B'} />);
+    expect(screen.getByRole('heading', { name: 'A', level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'B', level: 3 })).toBeInTheDocument();
+    cleanup();
+    render(<Markdown text={'### C'} level={4} />);
+    expect(screen.getByRole('heading', { name: 'C', level: 6 })).toBeInTheDocument();
+  });
 });
 
 describe('Job detail: header', () => {
@@ -6367,7 +6385,8 @@ describe('Job detail: Overview summary (ticket 0016)', () => {
     ];
     await view(twoRounds({ job: { ...twoRounds().job, description: body.join('\n') } }));
     const request = screen.getByTestId('overview-request');
-    expect(within(request).getByRole('heading', { name: 'Problem' })).toBeInTheDocument();
+    // Under the Request's <h2>, a `##` heading is an <h4> (ticket 0476).
+    expect(within(request).getByRole('heading', { name: 'Problem', level: 4 })).toBeInTheDocument();
     expect(within(request).getByRole('listitem')).toHaveTextContent(/^first point$/);
     expect(request).not.toHaveTextContent('##');
     expect(request).not.toHaveTextContent('- first');

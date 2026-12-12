@@ -1022,7 +1022,7 @@ export function TicketDetail({
           </Stack>
           <Section title="Description">
             {t.body.trim() ? (
-              <Markdown text={t.body} />
+              <Markdown text={t.body} level={2} />
             ) : (
               <Typography color="text.secondary">No description.</Typography>
             )}
@@ -1267,7 +1267,10 @@ export function TicketDetail({
             id={`${foldId}-receipt`}
             summary={withCode(detail.receipt.summary.replace(/^Merge receipt:\s*/, ''))}
           >
-            <Markdown text={detail.receipt.markdown.replace(/^## Merge receipt\s*/, '')} />
+            <Markdown
+              text={detail.receipt.markdown.replace(/^## Merge receipt\s*/, '')}
+              level={2}
+            />
           </Fold>
         </Section>
       )}
