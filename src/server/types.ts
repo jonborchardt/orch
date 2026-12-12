@@ -272,6 +272,12 @@ export interface JobDetailView {
   artifacts: Artifact[];
   /** Markdown content of registered artifacts, keyed by relative path (size-capped). */
   contents: Record<string, string>;
+  /**
+   * The PR body the PR tab shows: the one published on GitHub (`ci/pr-body.md`, with the merge
+   * receipt) when it exists and no receipt failure is outstanding, else the registered `pr.md` as
+   * a draft; null without either.
+   */
+  prBody: { text: string; published: boolean } | null;
   rounds: RoundView[];
   /** The newest events, at most `TIMELINE_EVENTS` of them, oldest first. */
   events: Event[];

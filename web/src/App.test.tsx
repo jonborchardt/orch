@@ -230,6 +230,7 @@ function detail(over: Partial<JobDetailView> = {}): JobDetailView {
     contents: {
       'round-1/consolidated.md': `# C\n\n## Findings\n\n${longFindings}\n\nBLOCKING: 0\n`,
     },
+    prBody: null,
     rounds: [{ round: 1, reviews: [], consolidated: 'round-1/consolidated.md', blocking: 0 }],
     events: [],
     eventsCapped: false,
@@ -3629,6 +3630,47 @@ describe('PR phase, Merge, and Refresh PR', () => {
     const panel = screen.getByTestId('ci-panel');
     expect(panel).toHaveTextContent('CI passing @abcdef0');
     expect(panel).toHaveTextContent('Completed: required checks passed for abcdef0.');
+  });
+
+  it('shows the PR body the server supplied, labelled, with the receipt folded (ticket 0470)', async () => {
+    mockFetch();
+    const openPr = async (prBody: JobDetailView['prBody']) => {
+      cleanup();
+      data.detail = readyDetail({ prBody });
+      window.location.hash = '#/jobs/job-00000003';
+      mount();
+      await screen.findByRole('heading', { name: 'Gamma blocked' });
+      fireEvent.click(screen.getByRole('tab', { name: 'PR' }));
+      return must(document.querySelector<HTMLElement>('[role="tabpanel"]'));
+    };
+    const text =
+      'header\n\n## What needs you\n\nNothing.\n\n# The PR\n\n<details>\n' +
+      '<summary>Verified <code>abcdef0</code>, 3 checks</summary>\n\n' +
+      '## Merge receipt\n\nReceipt line.\n</details>\n';
+    let panel = await openPr({ text, published: true });
+    expect(within(panel).getByText('As published on GitHub')).toBeVisible();
+    expect(within(panel).queryByText('Draft: not yet published')).toBeNull();
+    const summary = within(panel).getByText(/^Verified/);
+    expect(summary).toHaveTextContent('Verified abcdef0, 3 checks');
+    expect(within(summary).getByText('abcdef0').tagName).toBe('CODE');
+    const details = must(summary.closest('details'));
+    expect(details.open).toBe(false);
+    expect(within(details).getByRole('heading', { name: 'Merge receipt' })).not.toBeVisible();
+    details.open = true;
+    expect(within(details).getByRole('heading', { name: 'Merge receipt' })).toBeVisible();
+    expect(within(details).getByText('Receipt line.')).toBeVisible();
+    for (const tag of ['<details>', '<summary>', '<code>'])
+      expect(panel).not.toHaveTextContent(tag);
+
+    panel = await openPr({ text: '# Local draft\n\nDraft text.\n', published: false });
+    expect(within(panel).getByText('Draft: not yet published')).toBeVisible();
+    expect(within(panel).getByText('Draft text.')).toBeVisible();
+    expect(within(panel).queryByText('As published on GitHub')).toBeNull();
+
+    panel = await openPr(null);
+    expect(within(panel).getByText('Not available (pr.md).')).toBeVisible();
+    expect(within(panel).queryByText('As published on GitHub')).toBeNull();
+    expect(within(panel).queryByText('Draft: not yet published')).toBeNull();
   });
 
   it('renders Merge and Refresh PR only when the server lists them', async () => {
