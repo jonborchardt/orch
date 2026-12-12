@@ -650,7 +650,16 @@ export function JobDetail({
               <Typography color="text.secondary">No PR recorded.</Typography>
             )}
             <CiPanel detail={detail} />
-            {content('pr.md')}
+            {detail.prBody ? (
+              <>
+                <Typography variant="caption" color="text.secondary">
+                  {detail.prBody.published ? 'As published on GitHub' : 'Draft: not yet published'}
+                </Typography>
+                <Markdown text={detail.prBody.text} />
+              </>
+            ) : (
+              <Typography color="text.secondary">Not available (pr.md).</Typography>
+            )}
           </Stack>
         )}
       </Box>

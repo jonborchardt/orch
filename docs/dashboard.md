@@ -821,6 +821,11 @@ all. On the board, a completed row's CI chip is secondary (outlined) beside its 
 is hidden when the outcome is `merged` and CI is passing or the merge came before CI finished; the
 detail's PR tab keeps the CI chip and line either way.
 
+Below them the PR tab shows the body `detail()` supplied in `prBody`: the one published on GitHub
+(`ci/pr-body.md`, with the merge receipt folded in a collapsed section) under "As published on
+GitHub" when that file exists and the job's latest receipt event is not `receipt.failed`, else
+the registered `pr.md` under "Draft: not yet published". The client only renders it.
+
 **Controls** reuse `src/ops/actions.ts`, which runs the same validated transitions as the CLI as a
 short-lived `dashboard` session and then releases the job. The detail API lists the actions the
 workflow allows in the current state (`allowedActions`) and the client renders only those; the

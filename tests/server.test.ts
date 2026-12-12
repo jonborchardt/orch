@@ -1894,6 +1894,41 @@ describe('recorded logs on the artifact route (todo 0019)', () => {
     // The same function the receipt builds on.
     expect(verifiedRun(own, getJob(own.db, c.id), listRuns(own.db, c.id)).run?.id).toBe(passed);
   });
+
+  it('supplies the PR body: the published one, else pr.md as a draft, else null (ticket 0470)', async () => {
+    const j = mk('pr body');
+    const body = async () =>
+      ((await (await get(`/api/jobs/${j.id}`)).json()) as JobDetailView).prBody;
+    expect(await body()).toBeNull();
+
+    const draft = '# Draft PR\n';
+    put(j.id, 'pr.md', draft);
+    upsertArtifact(own.db, {
+      jobId: j.id,
+      stage: 'pr',
+      round: 1,
+      path: 'pr.md',
+      bytes: draft.length,
+      sha256: '0'.repeat(64),
+      marker: null,
+      head: 'abcdef0123456789',
+      specSha256: null,
+      createdAt: new Date().toISOString(),
+    });
+    expect(await body()).toEqual({ text: draft, published: false });
+
+    const published = `header\n\n${draft}\n<details>\n<summary>Receipt</summary>\n\n## Merge receipt\n</details>\n`;
+    put(j.id, 'ci/pr-body.md', published);
+    expect(await body()).toEqual({ text: published, published: true });
+    // Still not a served artifact: the route keeps its registered-only rule.
+    expect((await get(`/api/jobs/${j.id}/artifacts/ci/pr-body.md`)).status).toBe(422);
+
+    // GitHub refused the edit: the file is not what GitHub shows.
+    recordEvent(own, j.id, { token: j.token }, 'receipt.failed', { reason: 'gh said no' });
+    expect(await body()).toEqual({ text: draft, published: false });
+    recordEvent(own, j.id, { token: j.token }, 'receipt.written', {});
+    expect(await body()).toEqual({ text: published, published: true });
+  });
 });
 
 describe('session log route (todo 0074)', () => {
