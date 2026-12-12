@@ -73,6 +73,7 @@ import { latestRun, listIntegrations } from '../storage/verification.ts';
 import { isPreReview } from './gates.ts';
 import { issue as ghIssue, isObservation, rerunsFor } from './github.ts';
 import { trackedTickets } from './flaky-tickets.ts';
+import { type HumanReviewStatus, humanReviewStatus } from './receipt.ts';
 import { jobRepository } from './repo.ts';
 import { controllerTakesCi } from './runner-state.ts';
 import { type TicketJobRequest, ticketJobRequest } from './tickets.ts';
@@ -221,6 +222,11 @@ export interface Plan {
     AcceptanceEntry,
     'id' | 'kind' | 'instruction' | 'target' | 'source' | 'state' | 'expected'
   >[];
+  /**
+   * The answer of the repository's `humanReview` command for the job's verified head, stale when
+   * the worktree HEAD (else `ci.head`) is another commit; read from recorded events, never run.
+   */
+  humanReview: HumanReviewStatus;
   /** Outside events for the session, read before acting on the step. */
   notices: Notice[];
   /** Command that acknowledges the posted messages shown; null when none or the job is finished. */
@@ -603,6 +609,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
     notices,
     noticeAck,
     waitingOn: waitingOn(store.db, job),
+    humanReview: humanReviewStatus(store, job, worktree?.head ?? job.ciHead),
     acceptance: acceptanceEntries(
       store.db,
       job,

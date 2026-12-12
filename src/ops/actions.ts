@@ -53,10 +53,10 @@ import {
 import { allTickets, getTicket } from '../storage/tickets.ts';
 import type { Event, Job, Ticket } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
-import { repoCheckout } from './repo.ts';
+import { ghCwd, repoCheckout } from './repo.ts';
 import { pauseMessage, setRepositoryPaused } from './tickets.ts';
 import { terminalAt } from './stats.ts';
-import { ghCwd, observePr, retriggerCi } from './github.ts';
+import { observePr, retriggerCi } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { acceptanceLines, acceptanceView, acceptItem, rejectItem } from './acceptance.ts';
 import { addArtifact } from './gates.ts';

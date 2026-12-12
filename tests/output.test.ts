@@ -129,6 +129,15 @@ describe('formatFactoryList', () => {
   });
 });
 
+const NO_REVIEW: Plan['humanReview'] = {
+  declared: false,
+  required: false,
+  reason: null,
+  head: null,
+  stale: false,
+  log: null,
+};
+
 function plan(over: Partial<Plan>): Plan {
   return {
     jobId: 'job-00000001',
@@ -173,6 +182,7 @@ function plan(over: Partial<Plan>): Plan {
     noticeAck: null,
     waitingOn: [],
     acceptance: [],
+    humanReview: NO_REVIEW,
     ...over,
   };
 }
@@ -293,6 +303,25 @@ describe('formatPlan', () => {
     expect(out.split('\n').filter((l) => l.startsWith('Flaky:'))).toEqual([
       `Flaky:   likely machine-wide flaky test (also failing in job-00000002, job-00000003): ${reason}; tracked as ticket 0412`,
     ]);
+  });
+
+  it('prints the review check answer only when the repository declares the command (ticket 0472)', () => {
+    const review = (over: Partial<Plan['humanReview']>): string[] =>
+      formatPlan(plan({ humanReview: { ...NO_REVIEW, declared: true, ...over } }))
+        .split('\n')
+        .filter((l) => l.startsWith('Human review:'));
+    expect(
+      review({ required: true, reason: 'Guarded paths:\ninfra/x', head: 'a'.repeat(40) }),
+    ).toEqual(['Human review:  required — Guarded paths: infra/x']);
+    expect(review({ reason: 'ok' })).toEqual(['Human review:  not required']);
+    expect(review({ reason: 'ok', head: 'abcdef0123', stale: true })).toEqual([
+      'Human review:  not required (recorded for abcdef01, not the current head)',
+    ]);
+    // A lone carriage return would move the terminal's cursor to the start of the line.
+    expect(review({ required: true, reason: 'Guarded paths:\rinfra/x\r\n' })).toEqual([
+      'Human review:  required — Guarded paths: infra/x',
+    ]);
+    expect(formatPlan(plan({}))).not.toContain('Human review');
   });
 
   it('shows (none), no PR, no agents, and the block reason for a human step', () => {

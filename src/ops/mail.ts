@@ -101,7 +101,8 @@ function neededOf(store: Store, job: Job): Needed | null {
         : { summary: 'The merge waits for a person', detail: null, next: accept })
     );
   }
-  const next: string[] = [...accept];
+  // A stopped job's recorded person step (`personMergeStep`) comes first.
+  const next: string[] = [...(blocker.next ? [blocker.next] : []), ...accept];
   let lead: string[] | undefined;
   if (state === 'blocked') {
     const actions = allowedActions(
