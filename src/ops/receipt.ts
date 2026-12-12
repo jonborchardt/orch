@@ -41,8 +41,9 @@ export interface Receipt {
   /** `job.ciHead`, else the head of the newest passing verification run. */
   verifiedHead: string | null;
   /**
-   * `skipLine` when `verifiedHead` was delivered without a local run of its own (`baseMergeSkip`);
-   * `checks` are then those of the run it names. Null otherwise.
+   * `skipLine` when `verifiedHead` was delivered without a local run of its own (`baseMergeSkip`)
+   * and no passed run is recorded at it since (`shownSkip`); `checks` are then those of the run it
+   * names. Null otherwise.
    */
   skipped: string | null;
   checks: { id: string; status: string; durationMs: number | null }[];
@@ -160,6 +161,17 @@ export function skippedRunFor(store: Store, jobId: string, head: string | null):
   return typeof integration === 'number' && typeof run === 'number' && fromHead && baseSha
     ? { integration, run, fromHead, head, baseSha }
     : null;
+}
+
+/**
+ * The skip the receipt and the job page show: `skip` while no passed run is recorded at its head
+ * (a later run at that head makes "no local run at the integrated head" false). Null otherwise.
+ */
+export function shownSkip(
+  skip: SkippedRun | null,
+  runs: readonly Pick<VerificationRun, 'head' | 'status'>[],
+): SkippedRun | null {
+  return skip && !runs.some((r) => r.status === 'passed' && r.head === skip.head) ? skip : null;
 }
 
 /**
@@ -319,7 +331,7 @@ export function buildReceipt(store: Store, job: Job): Receipt {
   return {
     jobId: job.id,
     verifiedHead,
-    skipped: skip && skipLine(job, skip),
+    skipped: shownSkip(skip, atHead) && skipLine(job, skip),
     checks: run
       ? listChecks(store.db, run.id).map((c) => ({
           id: c.checkId,

@@ -55,7 +55,13 @@ import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView, receiptFailure } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
-import { humanReviewStatus, skipLine, skippedRunFor, verifiedRun } from '../ops/receipt.ts';
+import {
+  humanReviewStatus,
+  shownSkip,
+  skipLine,
+  skippedRunFor,
+  verifiedRun,
+} from '../ops/receipt.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { finishOptions, jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
@@ -1142,9 +1148,12 @@ export function detail(store: Store, id: string): JobDetailView {
   // Uncapped: on a long job the push falls out of the timeline window (ticket 0079).
   const pushes = eventsOfTypes(store.db, id, ['branch.pushed']);
   // Before the push there is no event yet: the plan's skip, where the delivery gate accepts it.
-  const skipped =
+  // Not once a passed run is recorded at that head (`shownSkip`).
+  const skipped = shownSkip(
     (acceptsSkip(job.stage) ? plan?.verification?.skip : null) ??
-    skippedRunFor(store, id, plan?.worktree?.head ?? job.ciHead);
+      skippedRunFor(store, id, plan?.worktree?.head ?? job.ciHead),
+    verificationRuns,
+  );
   const drawn = drawnModelsOf(eventsOfTypes(store.db, id, ['models.drawn']));
   const verified = verifiedRun(store, job, verificationRuns).run;
   const phase = prPhase(job, ci.completion, ci.outcome);
