@@ -1015,17 +1015,13 @@ function companyGroups<T, V>(t: Tallies<T>, value: (g: T | undefined) => V): Com
   };
 }
 
-/** Live Claude children at one covered point: the other children, plus one for its own. */
-const liveAt = (others: unknown, own: boolean): number =>
-  (Array.isArray(others) ? others.length : 0) + (own ? 1 : 0);
+/** Other live Claude children at one covered point. */
+const others = (x: unknown): number => (Array.isArray(x) ? x.length : 0);
 
 /** A verification point has its own child when more children were alive than other ones. */
 const verifyLiveAt = (p: Partial<LoadPoint> | undefined): number => {
-  const others = liveAt(p?.otherChildRepos, false);
-  return liveAt(
-    p?.otherChildRepos,
-    typeof p?.claudeChildren === 'number' && p.claudeChildren > others,
-  );
+  const n = others(p?.otherChildRepos);
+  return n + (typeof p?.claudeChildren === 'number' && p.claudeChildren > n ? 1 : 0);
 };
 
 /**
@@ -1117,7 +1113,7 @@ function deliveredByCompany(
     covered += 1;
     const live = children.map((e) => {
       const p = e.payload['otherChildRepos'] as { start: unknown; end: unknown };
-      return Math.max(liveAt(p.start, true), liveAt(p.end, true));
+      return Math.max(others(p.start), others(p.end)) + 1;
     });
     for (const g of tallyOf(did, groups.reduce(most), Math.max(...live), tally)) {
       g.jobs += 1;
