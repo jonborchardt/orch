@@ -17,7 +17,8 @@ accepted, and no second Claude child is built ([report](ci-overlap-report.md), d
 [2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). The
 question of a second child was reopened on 2026-12-10 (decision
 [2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md);
-the design is [parallel-children.md](parallel-children.md), not built yet); see "What would justify a second Claude child later" below. Why you
+the design is [parallel-children.md](parallel-children.md), not built yet); see "What would
+justify a second Claude child later" below. Why you
 would or would not turn it on, and how, is in
 [operations.md](operations.md#running-two-tickets-at-once-ci-overlap); the first use on a
 repository is the watched run under "Go or no-go". Names of functions are
@@ -327,7 +328,8 @@ with its own Claude child, is a goal to be built, judged against the same number
 separate repositories and not against serial work (decision
 [2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md),
 ticket 0453). The list above and the reopening conditions of the 2026-12-05 decision no longer
-gate the design. The design is not on this page: it is [parallel-children.md](parallel-children.md) (ticket 0458). Until its build lands,
+gate the design. The design is not on this page: it is
+[parallel-children.md](parallel-children.md) (ticket 0458). Until its build lands,
 there is one Claude child per controller, as this page describes.
 
 ## Tickets

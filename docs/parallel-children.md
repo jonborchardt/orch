@@ -474,11 +474,9 @@ failing on a lock of the shared Git common directory. `maxChildren` goes back to
 is filed, and the mode is not used again until it is fixed.
 
 The default stays 1. Whether it changes is the evaluation's recommendation (step 6) for a person,
-by the judging rule and the minimum sample of
+by the judging rule, the minimum sample, and the "not shown" threshold of
 [2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md),
-which this design does not revise: at least 20 merged deliveries in each compared group at the
-same number of live children, at least 20 verification runs in each load group, and a difference
-of 3 events or fewer reads "not shown".
+which this design does not revise.
 
 ## One-job and one-child assumptions
 
@@ -567,12 +565,8 @@ Their dependencies are already recorded, so releasing them in any order keeps th
 
 ## What does not change
 
-No gate is skipped or relaxed, and no flag is added that skips one. Evidence stays pinned to one
-head: a job whose base moved delivers only after its branch contains the base and the checks
-passed on that head. Integration and merge stay serial per repository through `mergeJob`, the
-only caller of `mergePr`. Verification stays one run at a time for the installation. There is
-one controller per repository, in the foreground, and only it starts a Claude process, through
-`launchClaude`, one per job. Every wait and budget stays finite; this design adds two bounds and
-no wait of a new kind: at most 4 tickets in flight and 4 children, and at most L minus C session
-exits each time a job needs a child. Single-job operation stays supported and stays the default:
-`maxJobsInFlight` and `maxChildren` default to 1.
+What stays is the "What stays" lists of
+[2026-12-12-n-children-on-one-repository](decisions/2026-12-12-n-children-on-one-repository.md#what-stays)
+and
+[2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md),
+and verification at one run at a time for the installation ([8](#8-verification)).
