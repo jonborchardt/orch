@@ -1206,6 +1206,10 @@ renames (either side) a file under `.github/workflows/`, or names exactly `.gith
 could not answer, or the list is shorter than the PR's `changedFiles`; local Git is not consulted;
 only the dashboard's Merge, a human's click, proceeds; decision
 2026-11-22-workflow-changes-need-a-human-merge),
+`human-review-required` (the repository's `humanReview` command asked for a person at the verified
+head, or the policy declares the command and no answer is recorded for that head; the user's
+`mergeRepos` opt-in does not lift it, only the dashboard's Merge proceeds; see
+[Human-review command](#human-review-command)),
 `not-authorized`, `conflict` (only where re-landing was not asked for: the dashboard's Merge),
 `second-conflict`, `reland-refused`, `base-moving` (the base moved again after two external or
 six expected reopens, the reason names which; a person merges), `reopen-refused` (a moved base, but the job could not be reopened: another job holds
@@ -1557,7 +1561,13 @@ adding it is a policy change, and removing it or changing its `command` or `args
 
 `orch verify` runs it after the required checks pass (and after a bug job's regression evidence is
 recorded and accepted), under the same verification lock, and records the answer as a
-`verification.human-review` job event. No merge rule reads the answer yet.
+`verification.human-review` job event. The merge reads that answer and never runs the command.
+
+When it says a person is required, the merge is refused with `human-review-required` (see
+[Merging](#merging)). A policy that declares the command with no answer recorded for the verified
+head (a run older than the command, or a head delivered without a run under `base-merge-ci`) is
+refused the same way: missing evidence fails closed. The gate is only as good as the command
+(decision [2026-12-11-repository-review-check-gates-the-merge](decisions/2026-12-11-repository-review-check-gates-the-merge.md)).
 
 |                                              |                                                                                                                                                                                                                                                                                             |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

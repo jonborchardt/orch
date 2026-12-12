@@ -1178,6 +1178,7 @@ export const MERGE_BLOCKS = [
   'head-changed',
   'awaiting-acceptance',
   'workflow-changed',
+  'human-review-required',
   'not-authorized',
   'conflict',
   'second-conflict',
@@ -1197,6 +1198,9 @@ export type MergeBlock = (typeof MERGE_BLOCKS)[number];
 const PERSON_MERGE_STEPS = {
   'workflow-changed': (job: string) =>
     `merge job ${job}'s PR with Merge on the dashboard (orch ui): it changes .github/workflows/, so only a human click merges it`,
+  'human-review-required': (job: string, _key: string, reason = '') =>
+    `merge job ${job}'s PR with Merge on the dashboard (orch ui, http://127.0.0.1:${String(DEFAULT_PORT)}/#/jobs/${job}): ` +
+    `the repository's review check asked for a person. ${reason}`.trimEnd(),
   'not-authorized': (job: string, key: string) =>
     `job ${job}'s PR is ready and its CI passes; this repository leaves the merge to a person: ` +
     `Merge on the dashboard (orch ui, http://127.0.0.1:${String(DEFAULT_PORT)}/#/jobs/${job}). ` +
@@ -1216,17 +1220,25 @@ const PERSON_MERGE_STEPS = {
     `resolve job ${job}'s conflict with its base by hand (no third job is started), merge it, then orch ticket done ${key}`,
   'base-moving': (job: string, key: string) =>
     `the base kept moving while job ${job} was verified again (no further reopen is made); merge its PR by hand once its CI passes on the current base, then orch ticket done ${key}`,
-} satisfies Partial<Record<MergeBlock, (job: string, key: string) => string>>;
+} satisfies Partial<Record<MergeBlock, (job: string, key: string, reason?: string) => string>>;
 
 /** The dashboard address of a job's acceptance panel; the controller's step and the status mail link it. */
 export function acceptancePanelUrl(jobId: string, port: number = DEFAULT_PORT): string {
   return `http://127.0.0.1:${String(port)}/#/jobs/${jobId}?panel=acceptance`;
 }
 
-/** The step a person takes for a merge refused with `code`, or null when no person can lift it. */
-export function personMergeStep(code: string, jobId: string, ticketKey: string): string | null {
+/**
+ * The step a person takes for a merge refused with `code`, or null when no person can lift it.
+ * `reason` is the refusal's own; only `human-review-required` repeats it.
+ */
+export function personMergeStep(
+  code: string,
+  jobId: string,
+  ticketKey: string,
+  reason?: string,
+): string | null {
   return Object.hasOwn(PERSON_MERGE_STEPS, code)
-    ? PERSON_MERGE_STEPS[code as keyof typeof PERSON_MERGE_STEPS](jobId, ticketKey)
+    ? PERSON_MERGE_STEPS[code as keyof typeof PERSON_MERGE_STEPS](jobId, ticketKey, reason)
     : null;
 }
 
@@ -1446,6 +1458,12 @@ export interface MergeFacts {
   /** The merge is a human's dashboard click. */
   byHuman: boolean;
   /**
+   * The repository's human-review command, for the verified head: null when the policy declares
+   * none. A missing answer is `required` (decision
+   * 2026-12-11-repository-review-check-gates-the-merge).
+   */
+  humanReview: { required: boolean; reason: string } | null;
+  /**
    * GitHub's compare of the base with `ciHead`: true when the head contains the base's current
    * tip, false when the base moved past it, null when GitHub gave no usable answer.
    */
@@ -1585,6 +1603,12 @@ export function mergeDecision(
       'workflow-changed',
       'the PR changes .github/workflows/ (or that could not be checked), which decides what CI runs; ' +
         'only a human merges it (Merge on the dashboard)',
+    );
+  }
+  if (facts.humanReview?.required && !facts.byHuman) {
+    return blocked(
+      'human-review-required',
+      `${job.repo} asks for a person's review: ${facts.humanReview.reason}`,
     );
   }
   if (!facts.authorized) {

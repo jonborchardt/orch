@@ -294,6 +294,13 @@ the commit then goes to the draft PR and must pass CI before review and approval
 [docs/workflow.md](docs/workflow.md#verification-authority). A PR that changes
 `.github/workflows/` is merged only by a human's click on the dashboard.
 
+A repository can also say which changes need a person: an optional top-level `humanReview`
+command in `factory.json`, your own script, run by `orch verify` for each verified head. Exit 0
+lets `orch` merge as usual; anything else (or no recorded answer) leaves the merge to Merge on the
+dashboard, with the script's first output lines as the reason, even where you opted in to
+unattended merge. The gate is only as good as that command. Details:
+[docs/workflow.md](docs/workflow.md#human-review-command).
+
 The merge opt-in lives in your own `<config>/factory.json`, never in a repository. To keep `orch`
 off a repository's work, pause it: `orch repo pause` (or Pause on the dashboard's Repos tab) blocks
 every open ticket of it, also ones filed later, until `orch repo resume`. Pause stops only new
@@ -423,6 +430,9 @@ Optional email reports when a job needs a person or merged, and of each controll
   ready when `gh pr ready` failed (reported, not retried; Refresh PR records it afterwards). Fixing
   GitHub Actions itself (billing, runners, a workflow that never reports): `orch` escalates after
   two re-runs.
+- Merging a PR the repository's own `humanReview` command asked a person to look at: the
+  controller reports it as `needs-human` with the command's reason and goes on, and only Merge
+  in the dashboard merges it. It catches what that command catches, nothing more.
 - Accepting a verification policy a job proposed, or onboarding a repository that has none.
 - Deciding on an approver's `ESCALATE`, a review round at the limit that still counts a blocking finding, a
   spent CI repair budget, a second merge conflict, a PR closed or moved outside the job. The

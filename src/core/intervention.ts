@@ -87,6 +87,7 @@ const STOP_CAUSES: Record<string, Cause> = {
   'awaiting-acceptance': 'acceptance-item',
   'not-authorized': 'merge-authorization',
   'workflow-changed': 'merge-authorization',
+  'human-review-required': 'merge-authorization',
   conflict: 'merge-conflict',
   'second-conflict': 'merge-conflict',
   'base-moving': 'merge-conflict',

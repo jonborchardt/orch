@@ -123,6 +123,20 @@ describe('Home', () => {
     expect(person?.text).toMatch(/only a human click merges it/);
     expect(person?.href).toBe(`#/jobs/${merge}`);
     expect(ticket).toMatchObject({ text: 'in progress', href: `#/tickets/${t.key}`, finish: [] });
+
+    // A later stop for the repository's review check: its step repeats the stop's reason.
+    const stop = { stage: 'completed', status: 'completed', reason: 'Guarded paths: infra/x' };
+    appendEvent(
+      store.db,
+      merge,
+      'runner.stopped',
+      { code: 'human-review-required', ...stop },
+      'runner',
+      new Date().toISOString(),
+    );
+    const asked = (await get<HomeView>('/api/home')).needs.find((n) => n.ref === merge);
+    expect(asked?.text).toContain('Merge on the dashboard');
+    expect(asked?.text.endsWith('Guarded paths: infra/x')).toBe(true);
   });
 });
 

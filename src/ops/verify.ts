@@ -871,9 +871,16 @@ function recordedReview(
   tree: string,
   fingerprint: string,
 ): HumanReviewRecord | undefined {
-  return eventsOfTypes(store.db, id, [HUMAN_REVIEW_EVENT])
-    .map((e) => e.payload as unknown as HumanReviewRecord)
-    .find((p) => p.head === head && p.tree === tree && p.fingerprint === fingerprint);
+  return humanReviewRecords(store, id).find(
+    (p) => p.head === head && p.tree === tree && p.fingerprint === fingerprint,
+  );
+}
+
+/** Every `humanReview` answer recorded on the job, newest first. */
+export function humanReviewRecords(store: Store, id: string): HumanReviewRecord[] {
+  return eventsOfTypes(store.db, id, [HUMAN_REVIEW_EVENT]).map(
+    (e) => e.payload as unknown as HumanReviewRecord,
+  );
 }
 
 /**
