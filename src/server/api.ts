@@ -53,7 +53,7 @@ import {
 import { acceptanceView } from '../ops/acceptance.ts';
 import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
-import { mergeView } from '../ops/merge-view.ts';
+import { mergeView, receiptFailure } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
 import { skipLine, skippedRunFor, verifiedRun } from '../ops/receipt.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
@@ -960,6 +960,11 @@ export function artifactContent(store: Store, id: string, relPath: string): stri
   if (!registered && !recordedLog(store, id, relPath)) {
     throw new ValidationError(`Artifact ${relPath} is not registered for ${id}.`);
   }
+  return containedRead(store, id, relPath);
+}
+
+/** Reads a file of the job's artifact directory whose real path lies inside the real directory. */
+function containedRead(store: Store, id: string, relPath: string): string {
   const dir = jobArtifactDir(id, store.paths);
   let root: string;
   let file: string;
@@ -1080,6 +1085,23 @@ export function detail(store: Store, id: string): JobDetailView {
       /* missing on disk: shown as absent */
     }
   }
+  // What GitHub shows is ci/pr-body.md (`writeReceipt`), unless GitHub refused the edit.
+  let published: string | null = null;
+  if (!receiptFailure(store, id)) {
+    try {
+      const body = containedRead(store, id, 'ci/pr-body.md');
+      if (Buffer.byteLength(body) <= INLINE_LIMIT) published = body;
+    } catch {
+      /* never written: the draft below */
+    }
+  }
+  const draft = contents['pr.md'];
+  const prBody =
+    published !== null
+      ? { text: published, published: true }
+      : draft !== undefined
+        ? { text: draft, published: false }
+        : null;
   let plan = null;
   let planError: string | null = null;
   try {
@@ -1133,6 +1155,7 @@ export function detail(store: Store, id: string): JobDetailView {
     outcome: outcomeOf(state, job, ci.completion),
     artifacts,
     contents,
+    prBody,
     rounds: rounds(reviews, artifacts),
     events,
     eventsCapped: events.length >= TIMELINE_EVENTS,

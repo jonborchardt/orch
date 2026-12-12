@@ -5,7 +5,9 @@ import { fonts, textSize, weight } from './theme.ts';
 
 /**
  * Just enough Markdown for factory artifacts and ticket bodies: headings, bullet and numbered
- * lists, read-only task items (`- [ ]`, `- [x]`), fenced code, paragraphs, and the VERDICT / DECISION / BLOCKING marker lines. No HTML is ever interpreted.
+ * lists, read-only task items (`- [ ]`, `- [x]`), fenced code, paragraphs, and the VERDICT / DECISION / BLOCKING marker lines. The one HTML shape read is the block a PR body folds its receipt in:
+ * `<details>`, `<summary>…</summary>`, and `</details>`, each on its own line; it is shown closed,
+ * its inner lines as Markdown. No other HTML is ever interpreted.
  */
 export function Markdown({ text }: { text: string }) {
   const out: ReactNode[] = [];
@@ -36,6 +38,20 @@ export function Markdown({ text }: { text: string }) {
           {code.join('\n')}
         </Box>,
       );
+      continue;
+    }
+    const summary = /^<summary>(.*)<\/summary>\s*$/.exec(lines[i + 1] ?? '');
+    const close = line === '<details>' && summary ? lines.indexOf('</details>', i + 2) : -1;
+    if (summary && close > 0) {
+      push(
+        <Box component="details" sx={{ my: 1 }}>
+          <Box component="summary" sx={{ cursor: 'pointer' }}>
+            <Inline text={(summary[1] ?? '').replace(/<\/?code>/g, '`')} />
+          </Box>
+          <Markdown text={lines.slice(i + 2, close).join('\n')} />
+        </Box>,
+      );
+      i = close + 1;
       continue;
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
