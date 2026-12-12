@@ -14,6 +14,7 @@ import {
   SCOPE_GAP_REASON,
 } from '../src/core/workflow.ts';
 import { dashboardAction } from '../src/ops/actions.ts';
+import { verifiedRun } from '../src/ops/receipt.ts';
 import { board, detail, isLogPath } from '../src/server/api.ts';
 import { liveness, TIMELINE_EVENTS } from '../src/server/status.ts';
 import { blockerOf, ciView, type Evidence, resumeOf } from '../src/server/status.ts';
@@ -39,7 +40,7 @@ import {
   transitionJob,
 } from '../src/storage/jobs.ts';
 import { jobs } from '../src/storage/schema.ts';
-import { finishRun, recordCheck, startRun } from '../src/storage/verification.ts';
+import { finishRun, listRuns, recordCheck, startRun } from '../src/storage/verification.ts';
 import { seedDashboard, type SeededJobs } from './fixtures/dashboard.ts';
 import { orchAsync, tempDir, type TempStore, tempStore } from './helpers.ts';
 import { mainTranscript, U, user, writeAgent, writeSession } from './transcript-fixture.ts';
@@ -1846,6 +1847,52 @@ describe('recorded logs on the artifact route (todo 0019)', () => {
       [log(second, 'check')]: route(log(second, 'check')),
       [log(first, 'check')]: route(log(first, 'check')),
     });
+  });
+
+  it('names the verified run by the receipt rule, and only the roles of the job mode (ticket 0468)', () => {
+    const none = mk('verified none');
+    expect(detail(own, none.id).verifiedRun).toBeNull();
+    const full = Object.keys(detail(own, none.id).models ?? {});
+    expect(full).toContain('builder');
+    expect(full).not.toContain('fast-builder');
+    const fast = createJob(own, {
+      title: 'fast',
+      description: 'fast',
+      repo: 'github.com/acme/alpha',
+      repoPath,
+      baseBranch: 'main',
+      mode: 'fast',
+    });
+    expect(Object.keys(detail(own, fast.id).models ?? {})).toEqual(['fast-builder']);
+
+    const c = mk('verified C');
+    const auth = { token: c.token };
+    const record = (head: string, status: 'passed' | 'failed') => {
+      const { run } = startRun(own, c.id, {
+        ...auth,
+        head,
+        tree: 't',
+        dirty: [],
+        configFingerprint: 'fp',
+        policySource: 'baseline',
+        policyHead: null,
+        checks: [],
+      });
+      finishRun(own, c.id, auth, run.id, status);
+      return run.id;
+    };
+    const passed = record('aaaa1111', 'passed');
+    // Newer, failed, at another head: the latest run is not the verified one.
+    record('bbbb2222', 'failed');
+    own.db
+      .update(jobs)
+      .set({ stage: 'completed', status: 'completed', ciHead: 'aaaa1111' })
+      .where(eq(jobs.id, c.id))
+      .run();
+    const d = detail(own, c.id);
+    expect(d.verifiedRun).toEqual({ id: passed, status: 'passed', head: 'aaaa1111' });
+    // The same function the receipt builds on.
+    expect(verifiedRun(own, getJob(own.db, c.id), listRuns(own.db, c.id)).run?.id).toBe(passed);
   });
 });
 

@@ -3108,6 +3108,8 @@ describe('Job detail: reviews', () => {
     expect(screen.getByTestId('drawn-models')).toHaveTextContent(
       'Models drawn: builder opus, security fable (same as author: no)',
     );
+    // Ticket 0468: the server sends only the roles of the job's mode; nothing adds the other's.
+    expect(screen.getByTestId('drawn-models')).not.toHaveTextContent('fast-builder');
     fireEvent.click(screen.getByRole('tab', { name: 'Reviews (1 round)' }));
     expect(screen.getByText('blocking 1')).toBeInTheDocument();
     expect(screen.getByText('opus (same as author: yes)')).toBeInTheDocument();
@@ -6109,7 +6111,7 @@ describe('Job detail: Overview summary (ticket 0016)', () => {
     expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   };
 
-  it('reads Request, summary lines, Progress, Timeline, then the muted agent block (AC1)', async () => {
+  it('reads summary lines, Request, Progress, Timeline, then the muted agent block (AC1)', async () => {
     await view(twoRounds());
     const panel = screen.getByRole('tabpanel');
     const request = within(panel).getByTestId('overview-request');
@@ -6118,8 +6120,9 @@ describe('Job detail: Overview summary (ticket 0016)', () => {
     const progressSection = within(panel).getByTestId('progress-section');
     const timeline = within(progressSection).getByRole('table', { name: 'Timeline' });
     const agent = within(panel).getByRole('region', { name: 'For the agent session' });
-    before(request, summary);
-    before(summary, progressSection);
+    // Ticket 0468: the outcome lines come before the request.
+    before(summary, request);
+    before(request, progressSection);
     before(within(progressSection).getByRole('list', { name: 'Workflow steps' }), timeline);
     before(timeline, agent);
     expect(within(agent).getByRole('heading', { name: 'For the agent session' })).toBeVisible();
@@ -6165,7 +6168,100 @@ describe('Job detail: Overview summary (ticket 0016)', () => {
     expect(line('verification')).toHaveTextContent('Verification: Not verified yet');
     cleanup();
     await view(twoRounds({ plan: null, planError: 'no worktree' }));
-    expect(line('verification')).toBeNull();
+    expect(line('verification')).toHaveTextContent('Verification: Not verified yet');
+  });
+
+  it('falls back to the verified run when the plan has no run (ticket 0468)', async () => {
+    const verifiedRun = { id: 9, status: 'passed', head: 'fedcba9876543210' };
+    // Completed, worktree removed: the plan has no run of its own.
+    const done = { ...twoRounds().job, stage: 'completed', status: 'completed' } as const;
+    await view(
+      twoRounds({
+        job: done,
+        liveness: 'completed',
+        plan: verified(null, false, 'no worktree'),
+        verifiedRun,
+      }),
+    );
+    const v = must(line('verification'));
+    expect(v).toHaveTextContent(/^Verification: passed at fedcba9876$/);
+    expect(within(v).getByText('passed').closest('.MuiChip-root')).toHaveClass(
+      'MuiChip-colorSuccess',
+    );
+    cleanup();
+    await view(twoRounds({ plan: null, planError: 'no worktree', verifiedRun }));
+    expect(line('verification')).toHaveTextContent('Verification: passed at fedcba9876');
+    cleanup();
+    await view(twoRounds({ plan: verified(null, false, 'none'), verifiedRun: null }));
+    expect(line('verification')).toHaveTextContent('Verification: Not verified yet');
+  });
+
+  it('says no Next on a merged job, and keeps it while a merge is still to do (ticket 0468)', async () => {
+    const pr = 'https://github.com/acme/alpha/pull/7';
+    const done = (prPhase: JobDetailView['prPhase']) =>
+      twoRounds({
+        job: { ...twoRounds().job, stage: 'completed', status: 'completed', prUrl: pr },
+        liveness: 'completed',
+        prPhase,
+        ci: noCi({ guidance: 'Merge the PR on GitHub.' }),
+      });
+    await view(done('merged'));
+    expect(screen.queryByTestId('status-next')).toBeNull();
+    cleanup();
+    await view(done('ready-to-merge'));
+    expect(screen.getByTestId('status-next')).toHaveTextContent('Next: Merge the PR on GitHub.');
+  });
+
+  it('renders the Request as Markdown, cut behind Show all when long (ticket 0468)', async () => {
+    const body = [
+      '## Problem',
+      '',
+      '- first point',
+      ...Array.from({ length: 12 }, (_, i) => `line ${String(i)}`),
+    ];
+    await view(twoRounds({ job: { ...twoRounds().job, description: body.join('\n') } }));
+    const request = screen.getByTestId('overview-request');
+    expect(within(request).getByRole('heading', { name: 'Problem' })).toBeInTheDocument();
+    expect(within(request).getByRole('listitem')).toHaveTextContent(/^first point$/);
+    expect(request).not.toHaveTextContent('##');
+    expect(request).not.toHaveTextContent('- first');
+    expect(request).toHaveTextContent('line 4');
+    expect(request).not.toHaveTextContent('line 5');
+    const toggle = within(request).getByRole('button', { name: /^Show all/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById(must(toggle.getAttribute('aria-controls')))).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(request).toHaveTextContent('line 11');
+    expect(toggle).toHaveTextContent('Show less');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    cleanup();
+    // A short request has nothing to open.
+    await view(twoRounds());
+    expect(
+      within(screen.getByTestId('overview-request')).queryByRole('button'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('folds the Timeline and drops the agent block on a completed job (ticket 0468)', async () => {
+    await view(twoRounds({ liveness: 'completed' }));
+    expect(screen.queryByRole('table', { name: 'Timeline' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'For the agent session' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Timeline: 3 steps' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('table', { name: 'Timeline' })).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open Reviews tab: Review round 2 passed' }),
+    );
+    expect(screen.getByRole('tab', { name: /^Reviews/ })).toHaveAttribute('aria-selected', 'true');
+    cleanup();
+    // In flight: open from the start, and the user can fold it.
+    await view(twoRounds());
+    expect(screen.getByRole('table', { name: 'Timeline' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'For the agent session' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline: 3 steps' }));
+    expect(screen.queryByRole('table', { name: 'Timeline' })).toBeNull();
   });
 
   it('shows the PR, its phase chip, and the CI line verbatim once a PR is recorded (AC4)', async () => {

@@ -21,7 +21,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { JobDetailView } from '../../src/server/types.ts';
@@ -396,14 +396,12 @@ export function JobDetail({
       <Box role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} sx={{ pt: 2 }}>
         {tab === 'Overview' && (
           <Stack spacing={1}>
-            {job.description && (
-              <Box data-testid="overview-request">
-                <Typography variant="subtitle1" component="h2">
-                  Request
-                </Typography>
-                <Typography sx={{ whiteSpace: 'pre-wrap' }}>{job.description}</Typography>
-              </Box>
-            )}
+            <Stack spacing={0.5} data-testid="overview-summary">
+              <ReviewsLine detail={detail} />
+              <VerificationLine detail={detail} />
+              <DeliveryLine detail={detail} />
+            </Stack>
+            {job.description && <Request text={job.description} />}
             {detail.plan && detail.plan.artifacts.some((a) => !a.ok) && (
               <Alert severity="error">
                 Artifact problems:{' '}
@@ -432,16 +430,12 @@ export function JobDetail({
                 </Box>
               </Box>
             )}
-            <Stack spacing={0.5} data-testid="overview-summary">
-              <ReviewsLine detail={detail} />
-              <VerificationLine detail={detail} />
-              <DeliveryLine detail={detail} />
-            </Stack>
             <Divider />
             <ProgressSection
               progress={detail.progress}
               timeline={detail.timeline}
               tabs={tabs}
+              finished={detail.liveness === 'completed' || detail.liveness === 'cancelled'}
               onOpen={(t) => {
                 // The Overview unmounts with the focused entry; keep focus on the tab it opened.
                 flushSync(() => {
@@ -450,40 +444,45 @@ export function JobDetail({
                 document.getElementById(`tab-${t}`)?.focus();
               }}
             />
-            <Divider />
-            <Stack
-              spacing={0.5}
-              component="section"
-              aria-labelledby="agent-session-heading"
-              sx={{ color: 'text.secondary' }}
-            >
-              <Typography variant="subtitle1" component="h2" id="agent-session-heading">
-                For the agent session
-              </Typography>
-              {detail.plan ? (
-                <>
-                  <Typography variant="body2">
-                    <b>Next step:</b> {detail.plan.step} —{' '}
-                    <PrText text={detail.plan.reason} pr={detail.links.pr} />
+            {detail.liveness !== 'completed' && (
+              <>
+                <Divider />
+                <Stack
+                  spacing={0.5}
+                  component="section"
+                  aria-labelledby="agent-session-heading"
+                  sx={{ color: 'text.secondary' }}
+                >
+                  <Typography variant="subtitle1" component="h2" id="agent-session-heading">
+                    For the agent session
                   </Typography>
-                  {detail.plan.agents.length > 0 && (
-                    <Typography variant="body2">
-                      Agents: {detail.plan.agents.map((a) => `${a.agent} (${a.model})`).join(', ')}
-                    </Typography>
+                  {detail.plan ? (
+                    <>
+                      <Typography variant="body2">
+                        <b>Next step:</b> {detail.plan.step} —{' '}
+                        <PrText text={detail.plan.reason} pr={detail.links.pr} />
+                      </Typography>
+                      {detail.plan.agents.length > 0 && (
+                        <Typography variant="body2">
+                          Agents:{' '}
+                          {detail.plan.agents.map((a) => `${a.agent} (${a.model})`).join(', ')}
+                        </Typography>
+                      )}
+                    </>
+                  ) : (
+                    <Alert severity="warning">Plan unavailable: {detail.planError}</Alert>
                   )}
-                </>
-              ) : (
-                <Alert severity="warning">Plan unavailable: {detail.planError}</Alert>
-              )}
-              <Typography variant="body2" data-testid="drawn-models">
-                Models drawn:{' '}
-                {detail.models
-                  ? Object.entries(detail.models)
-                      .map(([role, m]) => `${role} ${modelText(m.model, m.sameAsAuthor)}`)
-                      .join(', ')
-                  : 'not recorded'}
-              </Typography>
-            </Stack>
+                  <Typography variant="body2" data-testid="drawn-models">
+                    Models drawn:{' '}
+                    {detail.models
+                      ? Object.entries(detail.models)
+                          .map(([role, m]) => `${role} ${modelText(m.model, m.sameAsAuthor)}`)
+                          .join(', ')
+                      : 'not recorded'}
+                  </Typography>
+                </Stack>
+              </>
+            )}
           </Stack>
         )}
         {tab === 'Spec' && content('spec.md')}
@@ -659,6 +658,41 @@ export function JobDetail({
   );
 }
 
+/** A Request longer than this many lines shows only these, behind Show all. */
+const REQUEST_LINES = 8;
+
+/** The job's description as Markdown; a long one is cut to its first lines until opened. */
+function Request({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const lines = text.split('\n');
+  const long = lines.length > REQUEST_LINES;
+  return (
+    <Box data-testid="overview-request">
+      <Typography variant="subtitle1" component="h2">
+        Request
+      </Typography>
+      <Box id={id}>
+        {/* ponytail: cut by line, so a cut inside a code fence or list renders as far as it got. */}
+        <Markdown text={open || !long ? text : lines.slice(0, REQUEST_LINES).join('\n')} />
+      </Box>
+      {long && (
+        <Button
+          size="small"
+          aria-expanded={open}
+          aria-controls={id}
+          sx={{ px: 0 }}
+          onClick={() => {
+            setOpen((o) => !o);
+          }}
+        >
+          {open ? 'Show less' : 'Show all'}
+        </Button>
+      )}
+    </Box>
+  );
+}
+
 /**
  * The current round with its rollup (the board's chip, from that round only), the reworks so far
  * (`back` timeline entries), and the newest consolidated round's blocking count. None for fast.
@@ -713,14 +747,25 @@ type RunRef = { id: number } | null;
 const stands = (detail: JobDetailView, run: RunRef): boolean =>
   !!detail.verificationSkip && run !== null && run.id === detail.verificationSkipRun;
 
-/** The latest run's status and tested HEAD, and its validity, from `plan.verification` only. */
+/**
+ * The latest run's status and tested HEAD, and its validity, from `plan.verification`; without
+ * that run (no plan, or the worktree is gone), the run that stands for the verified head.
+ */
 function VerificationLine({ detail }: { detail: JobDetailView }) {
-  if (!detail.plan) return null;
-  const v = detail.plan.verification;
+  const v = detail.plan?.verification;
   if (!v?.run) {
+    const run = detail.verifiedRun;
     return (
-      <Typography data-testid="summary-verification">
-        <b>Verification:</b> Not verified yet
+      <Typography component="div" data-testid="summary-verification">
+        <b>Verification:</b>{' '}
+        {run ? (
+          <>
+            <Chip label={run.status} color={run.status === 'passed' ? 'success' : 'default'} /> at{' '}
+            {commitRef(detail)(run.head, 10)}
+          </>
+        ) : (
+          'Not verified yet'
+        )}
       </Typography>
     );
   }

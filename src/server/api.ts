@@ -24,6 +24,7 @@ import {
   fallbacksOf,
   judgeAt,
   modelAt,
+  roleInMode,
   ROLES,
   type RoleKind,
 } from '../core/roles.ts';
@@ -54,7 +55,7 @@ import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
-import { skipLine, skippedRunFor } from '../ops/receipt.ts';
+import { skipLine, skippedRunFor, verifiedRun } from '../ops/receipt.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { finishOptions, jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
@@ -1118,9 +1119,16 @@ export function detail(store: Store, id: string): JobDetailView {
   const skipped =
     (acceptsSkip(job.stage) ? plan?.verification?.skip : null) ??
     skippedRunFor(store, id, plan?.worktree?.head ?? job.ciHead);
+  const drawn = drawnModelsOf(eventsOfTypes(store.db, id, ['models.drawn']));
+  const verified = verifiedRun(store, job, verificationRuns).run;
   return {
     job: safeJob(job),
-    models: drawnModelsOf(eventsOfTypes(store.db, id, ['models.drawn'])),
+    models:
+      drawn &&
+      Object.fromEntries(Object.entries(drawn).filter(([role]) => roleInMode(role, job.mode))),
+    verifiedRun: verified
+      ? { id: verified.id, status: verified.status, head: verified.head }
+      : null,
     liveness: state,
     outcome: outcomeOf(state, job, ci.completion),
     artifacts,

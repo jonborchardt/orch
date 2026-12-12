@@ -586,17 +586,24 @@ archived ids and the skipped ones with why (for example `finish unknown`).
 
 **Job detail** (`#/jobs/<id>`) has twelve tabs, in this order (`TABS` in `web/src/tabs.ts`):
 Overview, Spec, Build, Reviews, Findings, Decision, Artifacts, Events, Session (the Claude Code
-transcripts), Git, Verification, and PR. The Overview reads top-down as a summary: the request, the tickets
-the job filed (`filedTickets`, each a link; nothing when there are none),
-then three outcome lines, then Progress and the Timeline, then the agent's plan. **Reviews** is
+transcripts), Git, Verification, and PR. The Overview reads top-down as a summary: three outcome
+lines, then the request (rendered as Markdown; one longer than eight lines shows its first eight
+behind **Show all**), the tickets the job filed (`filedTickets`, each a link; nothing when there
+are none), then Progress and the Timeline, then the agent's plan. **Reviews** is
 `Round N of M` with the current round's rollup chip (the board's `reviewRollup`, from that round
 only), the rework count (the timeline's `back` entries), and the newest consolidated round's
 blocking count when above zero; `No review round yet` before round 1; absent for a fast job.
 **Verification** is the latest run's status and tested HEAD (a commit link when known) with
-`valid for HEAD` or `stale: <reason>` from `plan.verification`, or `Not verified yet`; absent
-without a plan. **Delivery**, only once a PR is recorded, is the PR link, the PR phase chip, and
-the CI line verbatim. Last, in muted text under **For the agent session**, come the plan's next
-step and agents and the models drawn (or the `Plan unavailable` warning). Beyond the Overview
+`valid for HEAD` or `stale: <reason>` from `plan.verification`; when the plan has no run (the
+worktree is gone, or there is no plan), the status and commit of the run that stands for the
+verified head (`verifiedRun`, the merge receipt's rule: `ciHead`, else the newest passed run's
+head); `Not verified yet` only with neither. **Delivery**, only once a PR is recorded, is the PR
+link, the PR phase chip, and the CI line verbatim. The **Timeline** sits behind a
+`Timeline: N steps` control, open on a job in flight and closed at first on a completed or
+cancelled one. Last, in muted text under **For the agent session**, come the plan's next
+step and agents and the models drawn, only the roles of the job's mode (or the `Plan unavailable`
+warning); a completed job has no such block. The status box's **Next:** line is absent on a
+cancelled job and on a completed one whose PR is merged. Beyond the Overview
 there are tabs for the spec, build summary, review history per round (the job's current round is
 labelled `Round N (current)`; one collapsed panel per reviewer whose header shows the reviewer, verdict,
 and summary; expand it for the full review text; each round with reviewers has **Expand all** and

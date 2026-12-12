@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 
 import { ValidationError } from './errors.ts';
 import { classifyPath } from './sensitive.ts';
+import type { JobMode } from './workflow.ts';
 
 export const MODELS = ['opus', 'sonnet', 'haiku', 'fable', 'inherit'] as const;
 export type Model = (typeof MODELS)[number];
@@ -56,6 +57,10 @@ export const ROLES: readonly Role[] = [
   },
   { name: 'approver', agent: 'factory-approver', model: 'opus', kind: 'approve' },
 ];
+
+/** Whether a job of `mode` has `role`: a fast job only its one builder, a full job every other. */
+export const roleInMode = (role: string, mode: JobMode): boolean =>
+  (ROLES.find((r) => r.name === role)?.kind === 'fast-build') === (mode === 'fast');
 
 /** File extensions that mean "rendered UI changed" unless the config says otherwise. */
 export const DEFAULT_UI_PATTERNS = [
