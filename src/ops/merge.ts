@@ -601,12 +601,17 @@ function recordConfirmed(
 
 /**
  * Write the PR body's merge receipt; a refusal is recorded as `receipt.failed` and returned, never
- * thrown, so a merge never fails because of it (ticket 0377).
+ * thrown, so a merge never fails because of it (ticket 0377). A success that follows an
+ * outstanding failure, or a retry's, is recorded as `receipt.written`.
  */
 function tryReceipt(store: Store, job: Job, token: string, source: string): string | null {
   const why = writeReceipt(store, getJob(store.db, job.id), ghCwd(job));
   if (why !== null)
     recordEvent(store, job.id, { token }, 'receipt.failed', { reason: why, source });
+  // A good write clears an outstanding failure (one from CI completion included); a retry
+  // always records its success.
+  else if (source === 'retry' || receiptFailure(store, job.id) !== null)
+    recordEvent(store, job.id, { token }, 'receipt.written', {});
   return why;
 }
 
@@ -641,11 +646,7 @@ export function retryReceipt(
     before,
     input.session,
     input.force,
-    (token) => {
-      const failed = tryReceipt(store, before, token, 'retry');
-      if (failed === null) recordEvent(store, id, { token }, 'receipt.written', {});
-      return failed;
-    },
+    (token) => tryReceipt(store, before, token, 'retry'),
     'session',
   );
   if (why !== null) throw new ValidationError(`The merge receipt was not written: ${why}`);
