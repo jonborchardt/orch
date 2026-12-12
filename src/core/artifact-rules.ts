@@ -98,6 +98,17 @@ function hasHeading(content: string, heading: string): boolean {
   return new RegExp(`^#{1,6}\\s*${escaped}\\b`, 'im').test(content);
 }
 
+/** The build.md section a job whose plan runs the accessibility reviewer must carry. */
+export const ACCESSIBILITY_HEADING = 'Accessibility checks';
+
+/**
+ * Whether build.md `content` lacks ACCESSIBILITY_HEADING while the accessibility reviewer is
+ * among the job's `reviewers` (decision 2026-12-12-build-carries-accessibility-checks).
+ */
+export function needsAccessibilitySection(content: string, reviewers: readonly string[]): boolean {
+  return reviewers.includes('accessibility') && !hasHeading(content, ACCESSIBILITY_HEADING);
+}
+
 /**
  * Validate `content` for `relPath`. Paths without a rule (supporting evidence, notes) are
  * accepted and return no marker. Markers are returned lower-cased.

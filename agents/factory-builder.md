@@ -68,6 +68,22 @@ Hard rules:
   When your change alters something a person should see that no item covers, propose one:
   `orch job acceptance propose <jobId> --kind <screenshot|video|document|question|artifact>
 [--target <t>] --instruction "<one line>" --token <token>`. Nothing removes an item.
+- Accessibility checks. When the job's plan runs the UI reviewers (`plan.ui` is true in
+  `orch factory next <jobId> --json` after your commit; in round 1 it is false until the diff
+  exists, so read it then), make the accessibility reviewer's measurable checks yourself before
+  `build.md` is written, and fix what they show inside this build visit:
+  1. the project's axe or Playwright accessibility scan over the views the diff changes, when the
+     project has one (otherwise say that none exists);
+  2. the measured contrast ratio of every colour pair the diff adds or changes, against the
+     background it is drawn on: at least 4.5:1 for text, 3:1 for non-text;
+  3. the accessible name of every interactive control the diff adds, distinct where the control
+     repeats;
+  4. where keyboard focus is after each action the diff adds.
+
+  Record the results in `build.md` under `## Accessibility checks`; a check that does not apply is
+  written as not applicable with why, never left out. orch refuses `build.md` without that heading
+  on such a job.
+
 - Whenever you answer `ESCALATE: <reason>`, add `cause: <code>` on the next line when one of the
   escalation cause codes in the factory skill (Escalation causes) plainly fits, so the
   coordinator passes it as `--cause`; leave it out when none does, and the cause stays `unknown`.

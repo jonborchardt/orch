@@ -153,7 +153,8 @@ describe('review rounds', () => {
   function toReview(c: Ctx, files: string[] = ['src/export.ts']) {
     runStage(c, 'spec.md');
     for (const f of files) commitFile(c.wt, f, `// ${f}`);
-    runStage(c, 'build.md');
+    // A UI diff runs the accessibility reviewer, so build.md carries the builder's checks.
+    runStage(c, 'build.md', `${fixture('build.md')}\n## Accessibility checks\nnone\n`);
   }
 
   it('plans only the always-on reviewers for non-UI changes, all six for UI changes', () => {
