@@ -241,11 +241,7 @@ export function verifiedRun(
   return { verifiedHead, skip, atHead, run };
 }
 
-/**
- * The review check's answer as every reading surface shows it: for the job's verified head
- * (`verifiedRun`), and stale when `currentHead` is another commit than the answer's. Read from
- * recorded events only; the merge gate reads the same helper (`humanReviewFor`).
- */
+/** What `humanReviewStatus` returns. */
 export interface HumanReviewStatus {
   /** The policy the job was verified under declares the `humanReview` command. */
   declared: boolean;
@@ -260,6 +256,11 @@ export interface HumanReviewStatus {
   log: string | null;
 }
 
+/**
+ * The review check's answer as every reading surface shows it: for the job's verified head
+ * (`verifiedRun`), and stale when `currentHead` is another commit than the answer's. Read from
+ * recorded events only; the merge gate reads the same helper (`humanReviewFor`).
+ */
 export function humanReviewStatus(
   store: Store,
   job: Job,
