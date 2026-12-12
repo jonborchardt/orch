@@ -101,7 +101,7 @@ describe('a controller with two tickets in flight, killed and resumed', () => {
 
     expect(eventsOf(a.jobId, 'ci.observed')).toHaveLength(before + 1);
     expect(record.inFlight.map((e) => e.ticketId)).toEqual([a.ticketId, b.ticketId]);
-    expect(record.child).toMatchObject({ jobId: b.jobId });
+    expect(record.children).toMatchObject([{ jobId: b.jobId }]);
     expect(heldByController(b.jobId)).toBe(true);
     expect(job(a.jobId)).toMatchObject({ stage: 'ci', ownerSession: null, ownerToken: null });
     expect(leases(a.jobId).at(-1)).toBe('job.released');
@@ -128,7 +128,7 @@ describe('a controller with two tickets in flight, killed and resumed', () => {
     });
     expect(held).toBe(true);
     expect(record.inFlight.map((e) => e.ticketId)).toEqual([a.ticketId, b.ticketId]);
-    expect(record.child).toBeNull();
+    expect(record.children).toEqual([]);
     // What the dead controller left: its claim for the read, never released.
     claimJob(store, a.jobId, { session: RUNNER_SESSION });
     expect(heldByController(a.jobId)).toBe(true);

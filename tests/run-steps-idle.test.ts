@@ -63,7 +63,7 @@ describe('controller: one ticket in flight', () => {
     const sleep = () => {
       const s = lastSession();
       if (s?.wait != null) seen.wait.push(snap());
-      else if (s?.child != null && launches === 2) {
+      else if (s?.children.length === 1 && launches === 2) {
         seen.child.push(snap());
         if (seen.child.length === POLLS) end(OK);
       }

@@ -25,7 +25,7 @@ describe('ci stage: a controller-launched session', () => {
       repo: null,
       ticket: null,
       inFlight: [{ ticketId: 1, pick: null, jobId: c.id }],
-      child: { pid: process.pid, startedAt: at, jobId: c.id },
+      children: [{ pid: process.pid, startedAt: at, jobId: c.id }],
       results: [],
       skipped: [],
       finished: null,
@@ -46,9 +46,9 @@ describe('ci stage: a controller-launched session', () => {
       { finished: { at, reason: 'done' } },
       {
         inFlight: [{ ticketId: 1, pick: null, jobId: 'job-00000000' }],
-        child: { pid: process.pid, startedAt: at, jobId: 'job-00000000' },
+        children: [{ pid: process.pid, startedAt: at, jobId: 'job-00000000' }],
       },
-      { child: null },
+      { children: [] },
     ]) {
       writeSession(store.paths, { ...session, ...other });
       expect(release()).toBe(false);

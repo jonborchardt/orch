@@ -277,7 +277,7 @@ describe('cross-feature sequences', () => {
     const id = jobsOf(t)[0]?.id ?? '';
     expect(stopped).toMatchObject({ stopped: true });
     expect(record()).toMatchObject([
-      { finished: null, inFlight: [{ ticketId: t, jobId: id }], child: null },
+      { finished: null, inFlight: [{ ticketId: t, jobId: id }], children: [] },
     ]);
 
     // Recorded for the interrupted session; nothing changes in it.
