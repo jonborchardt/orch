@@ -65,7 +65,7 @@ const GUARANTEES: { who: string; items: [text: string, icon: IconName][] }[] = [
       ],
       ['GitHub branch protection can require an up-to-date branch and additional checks', 'shield'],
       [
-        'where the repository sets a review check in factory.json, orch reads its answer for the verified commit; when it asks for a person, or no answer is recorded, orch merges the change only through Merge on the dashboard',
+        "where the repository's review check in factory.json asks for a person, or has no answer for the verified commit, orch merges the change only through Merge on the dashboard",
         'person',
       ],
     ],
