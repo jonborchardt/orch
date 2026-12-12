@@ -241,7 +241,7 @@ Why you would not (setting 1 to setting 2, the report's comparable window):
 **A second Claude child is reopened, not built.** On 2026-12-10 the person decided that tickets
 of one repository building at the same time, each with its own Claude child, is a goal (decision
 [2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md));
-the design will be ticket 0458's, and until that build lands this section is unchanged.
+the design is [parallel-children.md](parallel-children.md) (ticket 0458), and until its build lands this section is unchanged.
 
 **Turning it on and off.** The setting lives in your own `<config>/factory.json`, the file whose
 path `orch factory config` prints, keyed by repository identity. It is never read from a
