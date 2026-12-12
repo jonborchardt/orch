@@ -55,7 +55,7 @@ const session = (over: Partial<RunnerSession> = {}): RunnerSession => {
     repo: null,
     ticket: null,
     inFlight: [],
-    child: null,
+    children: [],
     results: [],
     skipped: [],
     finished: null,
@@ -252,7 +252,7 @@ describe('the other readers (AC10)', () => {
     const at = new Date().toISOString();
     const onJob = session({
       inFlight: [{ ticketId: 1, pick: null, jobId: 'job-0000000a' }],
-      child: { pid: process.pid, startedAt: at, jobId: 'job-0000000a' },
+      children: [{ pid: process.pid, startedAt: at, jobId: 'job-0000000a' }],
     });
     const job = { id: 'job-0000000a' };
 
@@ -263,7 +263,7 @@ describe('the other readers (AC10)', () => {
     const a = take(paths, alpha);
     expect(controllerTakesCi(paths, job)).toBe(true);
     expect(controllerTakesCi(paths, { id: 'job-0000000b' })).toBe(false);
-    writeSession(paths, { ...onJob, child: null }, ka);
+    writeSession(paths, { ...onJob, children: [] }, ka);
     expect(controllerTakesCi(paths, job)).toBe(false);
     a();
     b();

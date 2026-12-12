@@ -83,7 +83,7 @@ describe('controller: two tickets in flight share one child slot', () => {
       'job.claimed',
       'job.released',
     ]);
-    expect(session().child).toBeNull();
+    expect(session().children).toEqual([]);
 
     // AC7: both entries, in admission order, with what each waits for and who has the child.
     expect(status).toMatchObject({

@@ -350,7 +350,7 @@ const OPS = {
           ticketJobs(c.store.db, ticketId).find((j) => !TERMINAL_STATUSES.includes(j.status))?.id ??
           null,
       })),
-      child: null,
+      children: [],
       results: [],
       attempts: { [String(a)]: 1, [String(b)]: 1 },
       skipped: [],

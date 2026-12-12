@@ -155,7 +155,7 @@ export function claimedEarlier(a: number): string {
     repo: null,
     ticket: null,
     inFlight: [],
-    child: null,
+    children: [],
     results: [
       {
         ticketId: a,

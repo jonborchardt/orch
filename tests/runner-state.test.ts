@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   childIdentity,
   classifyStart,
-  type RunnerSession,
+  type RunnerChild,
   START_SLACK_AFTER_MS,
   START_SLACK_BEFORE_MS,
 } from '../src/ops/runner-state.ts';
@@ -24,33 +24,19 @@ describe('classifyStart', () => {
 });
 
 describe('childIdentity', () => {
-  const session = (child: RunnerSession['child']): RunnerSession => ({
-    pid: 2 ** 31 - 1,
-    startedAt: new Date().toISOString(),
-    beatAt: new Date().toISOString(),
-    mode: 'queue',
-    repo: null,
-    ticket: null,
-    inFlight: [],
-    child,
-    results: [],
-    skipped: [],
-    finished: null,
-  });
   const now = new Date().toISOString();
   const never = (): number => {
     throw new Error('no lookup for a child that is gone');
   };
 
-  it('is gone without a child or with a dead PID, and never looks it up then', () => {
-    expect(childIdentity(session(null), never)).toBe('gone');
-    expect(
-      childIdentity(session({ pid: 2 ** 31 - 1, startedAt: now, jobId: 'job-0000000a' }), never),
-    ).toBe('gone');
+  it('is gone with a dead PID, and never looks it up then', () => {
+    expect(childIdentity({ pid: 2 ** 31 - 1, startedAt: now, jobId: 'job-0000000a' }, never)).toBe(
+      'gone',
+    );
   });
 
   it('asks the lookup about a live PID', () => {
-    const live = session({ pid: process.pid, startedAt: now, jobId: 'job-0000000a' });
+    const live: RunnerChild = { pid: process.pid, startedAt: now, jobId: 'job-0000000a' };
     expect(childIdentity(live, () => Date.parse(now))).toBe('original');
     expect(childIdentity(live, () => Date.parse(now) - 3_600_000)).toBe('reused');
     expect(childIdentity(live, () => null)).toBe('unknown');
