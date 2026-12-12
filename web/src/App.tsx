@@ -550,6 +550,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
               <HomePage refreshMs={refreshMs} />
             ) : jobMatch ? (
               <JobDetail
+                key={jobMatch.id}
                 id={jobMatch.id}
                 choose={jobMatch.choose}
                 panel={jobMatch.panel}

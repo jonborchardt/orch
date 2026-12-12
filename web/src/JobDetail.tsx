@@ -681,6 +681,7 @@ function Request({ text }: { text: string }) {
           size="small"
           aria-expanded={open}
           aria-controls={id}
+          sx={{ px: 0 }}
           onClick={() => {
             setOpen((o) => !o);
           }}

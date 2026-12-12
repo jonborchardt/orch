@@ -242,6 +242,7 @@ export function ProgressSection({
           <Button
             aria-expanded={open}
             aria-controls={tableId}
+            sx={{ px: 0, typography: 'subtitle2' }}
             onClick={() => {
               setOpen((o) => !o);
             }}
