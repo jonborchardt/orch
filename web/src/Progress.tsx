@@ -12,6 +12,7 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
+import { useId, useState } from 'react';
 
 import type {
   BoardRow,
@@ -23,8 +24,6 @@ import type {
 } from '../../src/server/types.ts';
 import { ago, localTime } from './format.ts';
 import { type DetailTab, type TabName, stepTab } from './tabs.ts';
-import { useId, useState } from 'react';
-
 import { textSize, visuallyHidden, weight } from './theme.ts';
 
 /** Glyph and words per step state, so colour is never the only cue. */

@@ -681,7 +681,6 @@ function Request({ text }: { text: string }) {
           size="small"
           aria-expanded={open}
           aria-controls={id}
-          aria-label={`${open ? 'Show less' : 'Show all'} of the request`}
           onClick={() => {
             setOpen((o) => !o);
           }}
