@@ -473,10 +473,13 @@ did) and the rounds that have a review row, and names the merge only once it is 
 `pr.md` itself is never edited.
 A `pr.md` that is not registered, or whose file no longer matches its registered hash, is never
 published: the result is `receipt: failed` with an error naming the drift, and the PR body stays
-as it was. The receipt write after a merge skips it the same way, and records the refusal as a
-`receipt.failed` event (`reason`, `source`: `merge`, `refresh-pr`, or `retry`): the merge stays
-recorded, `orch job show` prints `receiptFailed`, the dashboard's Git tab shows an alert, and the
-status mail lists it. Once the cause is fixed (for drift, `orch job artifact resync <id> pr.md`),
+as it was. The receipt write after a merge skips it the same way. Every failed write, this
+completion write included (drift, or GitHub refusing the edit), is recorded as a
+`receipt.failed` event (`reason`, `source`: `complete`, `merge`, `refresh-pr`, or `retry`): the
+completion or merge stays recorded, `orch job show` prints `receiptFailed`, the dashboard's Git
+tab shows an alert, the PR tab shows the draft instead of the unpublished body, and the
+status mail lists it. A later write that succeeds (the merge's own, for a completion failure)
+records `receipt.written` and clears it. Once the cause is fixed (for drift, `orch job artifact resync <id> pr.md`),
 `orch job receipt <id>` writes the PR body again and records `receipt.written`, or records another
 `receipt.failed` and exits 1; it is refused until the merge is recorded.
 The PR state can be updated later (ready → merged, `orch gh pr status`) without changing the
