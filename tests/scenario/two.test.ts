@@ -3,9 +3,10 @@
  * operations that write such a record and resume, stop, and stop-next it, in hand-written
  * sequences and in walks that offer them, with I10 to I13 checked after every operation and
  * every controller step; and each of those invariants failing on an injected violation.
+ * Production's merges go through the session watch (I14, ./merge-watch.ts).
  * The policy repository and the `gh` shim are tests/run-fixture.ts's.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ticketKey } from '../../src/core/tickets.ts';
 import type { ClaudeChild } from '../../src/integrations/claude-session.ts';
@@ -30,6 +31,12 @@ const TWO_SEEDS = [1];
 /** Seeds whose walks are offered the CI-overlap queue pass as well (ticket 0289). */
 const ADMIT_SEEDS = [1];
 const SWEEP = Number(process.env['ORCH_SCENARIO_SWEEP'] ?? 0);
+
+vi.mock('../../src/ops/merge.ts', async (original) =>
+  (await import('./merge-watch.ts')).watchedMerge(
+    await original<typeof import('../../src/ops/merge.ts')>(),
+  ),
+);
 
 const stores: TempStore[] = [];
 const fresh = (): World => {
@@ -245,24 +252,33 @@ describe('two tickets in flight: each invariant fails on an injected violation',
       started.push(c);
       return c;
     });
-    const input = {
+    // Both jobs are in flight: a launch is for a ticket of the session.
+    const a = w.s.addTicket('First in flight');
+    const b = w.s.addTicket('Second in flight');
+    const [ja, jb] = [w.s.createJob(a), w.s.createJob(b)];
+    w.s.twoEntries(a, b);
+    const input = (job: string) => ({
       cwd: clone,
       prompt: '',
       args: [],
-      name: 'factory job-00000001',
+      name: `factory ${job}`,
       sessionId: 'none',
       env: {},
-    };
+    });
 
-    // One after the other is sound.
-    launch(input);
-    started[0]?.end();
-    await started[0]?.done;
-    launch(input);
-    expect(broken(w)).toEqual([]);
-    // The second is still alive.
-    launch({ ...input, name: 'factory job-00000002' });
-    expect(broken(w)).toEqual([INVARIANTS.I13]);
-    expect(w.s.watch.found[0]?.subject).toBe('factory job-00000002');
+    try {
+      // One after the other is sound.
+      launch(input(ja));
+      started[0]?.end();
+      await started[0]?.done;
+      launch(input(ja));
+      expect(broken(w)).toEqual([]);
+      // The second is still alive.
+      launch(input(jb));
+      expect(broken(w)).toEqual([INVARIANTS.I13]);
+      expect(w.s.watch.found[0]?.subject).toBe(`factory ${jb}`);
+    } finally {
+      for (const c of started) c.end();
+    }
   });
 });

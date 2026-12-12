@@ -920,7 +920,7 @@ async function waitOut(
 }
 
 /** What a limit or outage wait is for, as `runner.json` and the session log say it. */
-const LIMIT_WAIT_REASONS = {
+export const LIMIT_WAIT_REASONS = {
   outage: 'the next try at reaching the Claude API',
   rate: 'the next try after a rate limit',
   limit: 'the usage limit to reset',

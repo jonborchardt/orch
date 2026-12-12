@@ -54,7 +54,14 @@ import { jobs } from '../../src/storage/schema.ts';
 import { getTicket, ticketJobs, ticketLifecycle } from '../../src/storage/tickets.ts';
 import { finishIntegration, startIntegration } from '../../src/storage/verification.ts';
 import { fixture, writeArtifact } from '../helpers.ts';
-import { assertInvariants, type SessionWatch, watchSessions } from './invariants.ts';
+import {
+  assertInvariants,
+  DEFAULT_LIMITS,
+  type Limits,
+  type SessionWatch,
+  watchSessions,
+} from './invariants.ts';
+import { mergeWatch } from './merge-watch.ts';
 
 const SESSION = 'scenario-session';
 
@@ -64,7 +71,7 @@ interface Ctx {
   repo: string;
   /** The token of each job's newest claim, as its session would hold it. */
   tokens: Map<string, string>;
-  /** Looks at the session records after every controller step, and counts live children. */
+  /** Looks at the session records after every controller step, and watches launches and merges. */
   watch: SessionWatch;
 }
 
@@ -84,7 +91,7 @@ const pass = (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOption
   ...opts,
   launch: c.watch.launch(launch),
   onStep: (s: Parameters<NonNullable<RunOptions['onStep']>>[0]) => {
-    c.watch.look();
+    c.watch.step(s);
     opts.onStep?.(s);
   },
 });
@@ -106,6 +113,50 @@ const userConfig = (c: Ctx) => {
   };
 };
 const queue = (c: Ctx) => ({ mode: 'queue' as const, repo: c.repo });
+
+/**
+ * The record a killed controller of the repository's queue leaves with `tickets` in flight, each
+ * with its unfinished job if it has one, and a recorded child (a PID that is gone) on each of the
+ * first `children` of them. A file write, not a production call. Refused while any session is
+ * open, as a start would be, and when a ticket that is to have a child has no job.
+ */
+function interruptedRecord(c: Ctx, tickets: number[], children = 0): void {
+  if (new Set(tickets).size < tickets.length) {
+    throw new ValidationError('Tickets in flight are different tickets.');
+  }
+  if (runnerSlots(c.store.paths).some(slotOpen)) {
+    throw new ValidationError('A factory session is running or interrupted.');
+  }
+  const scope = runnerScope(c.repo);
+  const ts = new Date().toISOString();
+  const inFlight = tickets.map((ticketId) => ({
+    ticketId: getTicket(c.store.db, ticketId).id,
+    pick: 'ready' as const,
+    jobId:
+      ticketJobs(c.store.db, ticketId).find((j) => !TERMINAL_STATUSES.includes(j.status))?.id ??
+      null,
+  }));
+  const session: RunnerSession = {
+    id: `entries-${ts}`,
+    pid: 2 ** 31 - 1,
+    startedAt: ts,
+    beatAt: ts,
+    mode: 'queue',
+    repo: c.repo,
+    scope: scope.name,
+    ticket: null,
+    inFlight,
+    children: inFlight.slice(0, children).map((e) => {
+      if (e.jobId === null) throw new ValidationError('A recorded child is of a job.');
+      return { pid: 2 ** 31 - 1, startedAt: ts, jobId: e.jobId };
+    }),
+    results: [],
+    attempts: Object.fromEntries(tickets.map((t) => [String(t), 1])),
+    skipped: [],
+    finished: null,
+  };
+  writeSession(c.store.paths, session, scope.key);
+}
 
 const OPS = {
   // Tickets, as `orch ticket` and the dashboard change them.
@@ -328,35 +379,16 @@ const OPS = {
    * is open, as a start would be.
    */
   twoEntries: (c: Ctx, a: number, b: number) => {
-    if (a === b) throw new ValidationError('Two tickets in flight are two different tickets.');
-    if (runnerSlots(c.store.paths).some(slotOpen)) {
-      throw new ValidationError('A factory session is running or interrupted.');
-    }
-    const scope = runnerScope(c.repo);
-    const ts = new Date().toISOString();
-    const session: RunnerSession = {
-      id: `two-${ts}`,
-      pid: 2 ** 31 - 1,
-      startedAt: ts,
-      beatAt: ts,
-      mode: 'queue',
-      repo: c.repo,
-      scope: scope.name,
-      ticket: null,
-      inFlight: [a, b].map((ticketId) => ({
-        ticketId: getTicket(c.store.db, ticketId).id,
-        pick: 'ready' as const,
-        jobId:
-          ticketJobs(c.store.db, ticketId).find((j) => !TERMINAL_STATUSES.includes(j.status))?.id ??
-          null,
-      })),
-      children: [],
-      results: [],
-      attempts: { [String(a)]: 1, [String(b)]: 1 },
-      skipped: [],
-      finished: null,
-    };
-    writeSession(c.store.paths, session, scope.key);
+    interruptedRecord(c, [a, b]);
+  },
+  /**
+   * The record a killed controller leaves with three tickets in flight and a recorded child, gone
+   * by now, on each of the first two's jobs (ticket 0482, docs/parallel-children.md): more than
+   * production writes today, so only a scenario at limits of 3 in flight and 2 children holds
+   * I10 after it. A file write, like `twoEntries`.
+   */
+  nEntries: (c: Ctx, a: number, b: number, d: number) => {
+    interruptedRecord(c, [a, b, d], 2);
   },
 
   /** Time passing: the lease ran out a minute ago. The one row write, as in tests/run-fixture.ts. */
@@ -379,6 +411,8 @@ export const MULTI_OPS: readonly OpName[] = [
 ];
 /** The operations tickets 0352 and 0289 added: two.test.ts uses each, sequences.test.ts none. */
 export const TWO_OPS: readonly OpName[] = ['twoEntries', 'overlapPass'];
+/** The operation ticket 0482 added: n.test.ts uses it, sequences.test.ts does not. */
+export const N_OPS: readonly OpName[] = ['nEntries'];
 /** The operations ticket 0317 added: endings.test.ts uses each, sequences.test.ts none. */
 export const ENDING_OPS: readonly OpName[] = [
   'limitPass',
@@ -393,20 +427,27 @@ type Bound<F> = F extends (c: Ctx, ...args: infer A) => infer R ? (...args: A) =
 export type Scenario = { [K in OpName]: Bound<(typeof OPS)[K]> } & {
   /** The numbered operations so far, in order. */
   steps: string[];
-  /** The session watch behind I11 to I13 (`watchSessions`). */
+  /** The session watch behind I11 to I15 (`watchSessions`). */
   watch: SessionWatch;
+  /** The limits its invariants are checked at. */
+  limits: Limits;
 };
 
 const show = (arg: unknown): string => (typeof arg === 'function' ? '<fn>' : JSON.stringify(arg));
 
-/** The vocabulary bound to `store`: every call is recorded, run, and followed by the invariants. */
-export function scenario(store: Store, repo: string): Scenario {
-  const watch = watchSessions(store);
+/**
+ * The vocabulary bound to `store`: every call is recorded, run, and followed by the invariants,
+ * checked at `limits` (today's by default).
+ */
+export function scenario(store: Store, repo: string, limits: Limits = DEFAULT_LIMITS): Scenario {
+  const watch = watchSessions(store, limits);
+  // Where a test file mocks src/ops/merge.ts, production's merges go through this watch.
+  mergeWatch.wrap = watch.merge as typeof mergeWatch.wrap;
   const c: Ctx = { store, repo, tokens: new Map(), watch };
   const steps: string[] = [];
   const checked = <T>(result: T): T => {
     watch.look();
-    assertInvariants(store, steps, watch.found);
+    assertInvariants(store, steps, watch.found, limits);
     return result;
   };
   const bound = Object.fromEntries(
@@ -420,5 +461,5 @@ export function scenario(store: Store, repo: string): Scenario {
       },
     ]),
   );
-  return { ...(bound as Omit<Scenario, 'steps' | 'watch'>), steps, watch };
+  return { ...(bound as Omit<Scenario, 'steps' | 'watch' | 'limits'>), steps, watch, limits };
 }
