@@ -15,7 +15,7 @@ import { TICKET_HELP } from '../src/cli/ticket.ts';
 import {
   ACCESSIBILITY_HEADING,
   checkArtifact,
-  missingBuildHeadings,
+  needsAccessibilitySection,
 } from '../src/core/artifact-rules.ts';
 import { installRoot } from '../src/core/paths.ts';
 import { CAUSES, INTERVENTION_CLASSES } from '../src/core/intervention.ts';
@@ -322,7 +322,7 @@ describe('skill', () => {
     expect(checkArtifact('spec-review-1.md', template('spec-review-N.md'))).toBe('pass');
     expect(checkArtifact('build.md', template('build.md'))).toBeNull();
     // The template carries the section a job whose plan runs the accessibility reviewer needs.
-    expect(missingBuildHeadings(template('build.md'), ['accessibility'])).toEqual([]);
+    expect(needsAccessibilitySection(template('build.md'), ['accessibility'])).toBe(false);
     expect(
       checkArtifact('round-1/simplify-review.md', template('round-N/simplify-review.md')),
     ).toBeNull();

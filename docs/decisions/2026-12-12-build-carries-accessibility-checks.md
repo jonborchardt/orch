@@ -11,7 +11,7 @@ they show inside the build visit, and records them in `build.md` under `Accessib
 **Conditional on the job, enforced in the gate.** The heading is required only on a `full` job whose
 plan runs the accessibility reviewer, so it cannot be a fixed entry of `ARTIFACT_RULES`. Like
 `Sensitive changes`, it is checked in `register` in `src/ops/gates.ts`, at every registration of
-`build.md`, rework rounds included. The pure rule is `missingBuildHeadings` beside the artifact
+`build.md`, rework rounds included. The pure rule is `needsAccessibilitySection` beside the artifact
 rules in `src/core/artifact-rules.ts` (the heading is `ACCESSIBILITY_HEADING`), and the reviewers
 come from `reviewersForFiles` in `src/core/roles.ts`, the one function `planJob` also uses, on the
 committed diff (the tree is clean for `build.md`) and the user's `uiPatterns`. Only presence of the

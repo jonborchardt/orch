@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ACCESSIBILITY_HEADING,
   assertStageOwns,
   checkArtifact,
-  missingBuildHeadings,
+  needsAccessibilitySection,
   ruleFor,
 } from '../src/core/artifact-rules.ts';
 import { ValidationError } from '../src/core/errors.ts';
@@ -146,14 +145,14 @@ describe('worktree paths', () => {
     const always = ['security', 'correctness', 'code-quality'];
     const ui = [...always, 'ui-design', 'ux', 'accessibility'];
     const build = fixture('build.md');
-    expect(missingBuildHeadings(build, ui)).toEqual([ACCESSIBILITY_HEADING]);
-    expect(missingBuildHeadings(build, always)).toEqual([]);
-    expect(missingBuildHeadings(build, [])).toEqual([]);
-    expect(missingBuildHeadings(`${build}\n#### ACCESSIBILITY CHECKS\nnone\n`, ui)).toEqual([]);
-    expect(missingBuildHeadings(`${build}\n## Accessibility checks\n`, ui)).toEqual([]);
+    expect(needsAccessibilitySection(build, ui)).toBe(true);
+    expect(needsAccessibilitySection(build, always)).toBe(false);
+    expect(needsAccessibilitySection(build, [])).toBe(false);
+    expect(needsAccessibilitySection(`${build}\n#### ACCESSIBILITY CHECKS\nnone\n`, ui)).toBe(
+      false,
+    );
+    expect(needsAccessibilitySection(`${build}\n## Accessibility checks\n`, ui)).toBe(false);
     // Prose that only mentions the words is not the heading.
-    expect(missingBuildHeadings(`${build}\nAccessibility checks: none\n`, ui)).toEqual([
-      ACCESSIBILITY_HEADING,
-    ]);
+    expect(needsAccessibilitySection(`${build}\nAccessibility checks: none\n`, ui)).toBe(true);
   });
 });

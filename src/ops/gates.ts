@@ -8,11 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { acceptanceFile, isAcceptancePath } from '../core/acceptance.ts';
-import {
-  ACCESSIBILITY_CHECKS,
-  ACCESSIBILITY_HEADING,
-  missingBuildHeadings,
-} from '../core/artifact-rules.ts';
+import { ACCESSIBILITY_HEADING, needsAccessibilitySection } from '../core/artifact-rules.ts';
 import { NotFoundError, ValidationError, WorkflowError } from '../core/errors.ts';
 import {
   attributedFindings,
@@ -123,14 +119,14 @@ function requireBuildHeadings(store: Store, job: Job, info: Tree): void {
   const file = join(jobArtifactDir(job.id, store.paths), 'build.md');
   // A missing file is registerArtifact's to refuse.
   if (!existsSync(file)) return;
-  const missing = missingBuildHeadings(
-    readFileSync(file, 'utf8'),
-    reviewers.map((r) => r.name),
-  );
-  if (missing.length === 0) return;
+  const names = reviewers.map((r) => r.name);
+  if (!needsAccessibilitySection(readFileSync(file, 'utf8'), names)) return;
   throw new ValidationError(
     `build.md needs a "${ACCESSIBILITY_HEADING}" section: this job's diff renders UI, so the ` +
-      `accessibility reviewer runs. Record under it ${ACCESSIBILITY_CHECKS}; write a check that ` +
+      'accessibility reviewer runs. Record under it the axe or Playwright accessibility scan ' +
+      '(when the project has one), the contrast ratio of every added or changed colour pair ' +
+      '(4.5:1 text, 3:1 non-text), the accessible name of every added control (distinct where ' +
+      'it repeats), and where keyboard focus lands after each added action; write a check that ' +
       'does not apply as not applicable, with why.',
   );
 }
