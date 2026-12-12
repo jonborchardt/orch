@@ -57,8 +57,8 @@ export interface VerificationPolicy {
   /** Absent means no regression evidence is recorded. */
   regression?: RegressionSpec | undefined;
   /**
-   * The top-level `humanReview` command, shaped like `regression`. Parsed and fingerprinted
-   * only; nothing runs it yet. Absent when the key is absent.
+   * The top-level `humanReview` command, shaped like `regression`; `orch verify` runs it after a
+   * passed run and records its answer (`core/human-review.ts`). Absent when the key is absent.
    */
   humanReview?: RegressionSpec | undefined;
 }
