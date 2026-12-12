@@ -146,7 +146,7 @@ export function interrupted(
     scope: runnerScope(clone).name,
     ticket: null,
     inFlight: entries.map((e) => ({ ...e, pick: 'ready' as const })),
-    child: null,
+    children: [],
     results: [],
     attempts: Object.fromEntries(entries.map((e) => [String(e.ticketId), 1])),
     skipped: [],

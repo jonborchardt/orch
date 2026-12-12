@@ -228,7 +228,7 @@ describe('ticket API', () => {
       repo: null,
       ticket: null,
       inFlight: [{ ticketId: 1, pick: null, jobId: job?.id ?? null }],
-      child: null,
+      children: [],
       results: [],
       skipped: [],
       finished: null,

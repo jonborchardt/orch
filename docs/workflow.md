@@ -775,13 +775,15 @@ boundaries it also holds `wait` (start and end of each limit, outage, checkout, 
 `take`, and `admission` lines (decision
 [2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)).
 `runner.json` holds what the session was asked to do, the tickets in flight (`inFlight`, in
-admission order, each `{ ticketId, pick, jobId }`; at most two, under CI overlap), and the child PID with the
-job it was started for (`child.jobId`); a record an older `orch` wrote with scalar `ticketId`,
-`pick`, and `jobId` reads as one entry. Everything else `orch status` prints is read from the job
+admission order, each `{ ticketId, pick, jobId }`; at most two, under CI overlap), and the Claude
+children that have not exited (`children`, each `{ pid, startedAt, jobId }` with the job it was
+started for; zero or one, since nothing starts a second); a record an older `orch` wrote with one
+`child` field reads as a list of zero or one, and one with scalar `ticketId`, `pick`, and `jobId`
+reads as one entry. Everything else `orch status` prints is read from the job
 row. After a crash, `orch resume` takes each ticket in flight again (`runLoop`), uncounted, which
 continues the same job or
-finishes the same merge, and then goes on as the session was configured. It refuses while the
-recorded child PID is alive and is still the child: `childIdentity` (`src/ops/runner-state.ts`)
+finishes the same merge, and then goes on as the session was configured. It refuses while a
+recorded child PID is alive and is still the child, checked for each recorded child: `childIdentity` (`src/ops/runner-state.ts`)
 reads the OS start time of the process at that PID (`processStartMs` in `src/core/exec.ts`:
 `Win32_Process.CreationDate` on Windows, `ps -o lstart=` elsewhere) and compares it with the
 recorded `startedAt`. Inside the window (10 s before to 60 s after) it is the original child and

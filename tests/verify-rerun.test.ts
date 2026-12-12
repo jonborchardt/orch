@@ -239,7 +239,7 @@ describe('verify reruns once under load', () => {
       repo: null,
       ticket: null,
       inFlight: [{ ticketId: 1, pick: null, jobId: 'job-elsewhere' }],
-      child: { pid: process.pid, startedAt: at, jobId: 'job-elsewhere' },
+      children: [{ pid: process.pid, startedAt: at, jobId: 'job-elsewhere' }],
       results: [],
       skipped: [],
       finished: null,

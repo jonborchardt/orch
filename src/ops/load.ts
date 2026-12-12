@@ -62,15 +62,16 @@ export function otherChildRepos(
   jobId: string,
   slots = runnerSlots(store.paths),
 ): (string | null)[] {
-  return slots.flatMap((s) => {
-    const child = s.session?.child;
-    if (!child || !alive(child.pid) || child.jobId === jobId) return [];
-    try {
-      return [getJob(store.db, child.jobId).repo];
-    } catch {
-      return [null];
-    }
-  });
+  return slots
+    .flatMap((s) => s.session?.children ?? [])
+    .filter((child) => alive(child.pid) && child.jobId !== jobId)
+    .map((child) => {
+      try {
+        return getJob(store.db, child.jobId).repo;
+      } catch {
+        return null;
+      }
+    });
 }
 
 function point(store: Store, jobId: string, a: Times, b: Times): LoadPoint {
@@ -78,7 +79,9 @@ function point(store: Store, jobId: string, a: Times, b: Times): LoadPoint {
   return {
     busy: busy(a, b),
     freeMem: freemem(),
-    claudeChildren: slots.filter((s) => s.session?.child && alive(s.session.child.pid)).length,
+    claudeChildren: slots
+      .flatMap((s) => s.session?.children ?? [])
+      .filter((child) => alive(child.pid)).length,
     otherControllers: slots.filter(
       (s) => s.pid !== null && !s.session?.inFlight.some((e) => e.jobId === jobId),
     ).length,

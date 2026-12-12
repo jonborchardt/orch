@@ -79,14 +79,14 @@ describe('a record the previous build wrote (AC2)', () => {
     });
     const s = readSession(store.paths);
     expect(s?.inFlight).toEqual([{ ticketId: 7, pick: 'resume', jobId: 'job-0000000a' }]);
-    expect(s?.child).toEqual({ pid: DEAD_PID, startedAt, jobId: 'job-0000000a' });
+    expect(s?.children).toEqual([{ pid: DEAD_PID, startedAt, jobId: 'job-0000000a' }]);
     expect(s).not.toHaveProperty('ticketId');
     expect(s).not.toHaveProperty('jobId');
     expect(s).not.toHaveProperty('pick');
     expect(interruptedRefusal(undefined, asNew({}))).toContain(' at ticket 0007.');
 
     writeOld({});
-    expect(readSession(store.paths)).toMatchObject({ inFlight: [], child: null });
+    expect(readSession(store.paths)).toMatchObject({ inFlight: [], children: [] });
     expect(interruptedRefusal(undefined, asNew({}))).toContain(' was interrupted. Continue');
   });
 
@@ -128,7 +128,7 @@ describe('a record the previous build wrote (AC2)', () => {
       store.paths,
       asNew({
         inFlight: [{ ticketId: id, pick: 'ready', jobId: job.id }],
-        child: { pid: DEAD_PID, startedAt, jobId: job.id },
+        children: [{ pid: DEAD_PID, startedAt, jobId: job.id }],
       }),
     );
     expect(raw()).not.toHaveProperty('ticketId');
@@ -216,7 +216,7 @@ describe('the queue never selects a ticket in flight (AC6)', () => {
       repo: null,
       ticket: null,
       inFlight: inFlight.map((ticketId) => ({ ticketId, pick: 'ready', jobId: null })),
-      child: null,
+      children: [],
       results: [],
       skipped: [{ ticketId: retaken, reason: 'merging is not enabled for its repository' }],
       finished: null,
