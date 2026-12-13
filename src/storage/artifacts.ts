@@ -119,7 +119,8 @@ export function listArtifacts(db: Db, jobId: string): Artifact[] {
 export function artifactsByJob(db: Db, jobIds: readonly string[]): Map<string, Artifact[]> {
   const out = new Map<string, Artifact[]>(jobIds.map((id) => [id, []]));
   if (jobIds.length === 0) return out;
-  // In index order: sorting each job's few rows by id here is cheaper than SQLite sorting all.
+  // The jobId index returns each job's rows in index-key order, not id order; sorting each
+  // job's few rows by id after the read is cheaper than an SQL ORDER BY over them all.
   const rows = db
     .select()
     .from(artifacts)
