@@ -12,7 +12,7 @@ export function Logo({ lockup, label }: { lockup: keyof typeof logo; label?: str
   const named =
     label === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label };
   return (
-    <Box component="span" data-logo={lockup} sx={{ display: 'inline-flex' }} {...named}>
+    <Box component="span" sx={{ display: 'inline-flex' }} {...named}>
       {(['light', 'dark'] as const).map((scheme) => (
         <Box
           key={scheme}
