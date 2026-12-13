@@ -178,9 +178,7 @@ export const NEXT_STEPS: Readonly<Record<Exclude<Stage, 'completed'>, readonly N
 /** The station of a stage: completed is merge; needs-human and anything else is none. */
 export function stationOf(stage: unknown): StationId | null {
   if (stage === 'completed') return 'merge';
-  return stage !== 'challenge' && stage !== 'merge' && STATIONS.includes(stage as StationId)
-    ? (stage as StationId)
-    : null;
+  return STATIONS.includes(stage as StationId) ? (stage as StationId) : null;
 }
 
 const CONSOLIDATED = /^round-\d+\/consolidated\.md$/;
