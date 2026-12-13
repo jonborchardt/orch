@@ -19,26 +19,30 @@ const at = (min: number) => new Date(T0 + min * MIN).toISOString();
 let store: TempStore;
 let n = 0;
 /** A completed job with a verified merge, a `runner.session` per entry, and maybe a record. */
-function job(sessions: Record<string, unknown>[], overlap?: Record<string, unknown>): void {
-  const { id } = createJob(store, {
+function job(
+  sessions: Record<string, unknown>[],
+  overlap?: Record<string, unknown>,
+  into: TempStore = store,
+): void {
+  const { id } = createJob(into, {
     title: 'Seeded',
     description: 'Seeded',
     repo: 'github.com/acme/alpha',
     repoPath: '/repos/alpha',
     baseBranch: 'main',
   });
-  store.db
+  into.db
     .update(jobs)
     .set({ createdAt: at(0), status: 'completed', completedAt: at(50) })
     .where(eq(jobs.id, id))
     .run();
   for (const s of sessions) {
-    appendEvent(store.db, id, 'runner.session', { seconds: 60, ...s }, 'orch-runner', at(5));
+    appendEvent(into.db, id, 'runner.session', { seconds: 60, ...s }, 'orch-runner', at(5));
   }
   const merge = { ok: true, verified: true, mergeCommit: String(++n).repeat(40) };
-  appendEvent(store.db, id, 'pr.merged', merge, 'orch-runner', at(60));
+  appendEvent(into.db, id, 'pr.merged', merge, 'orch-runner', at(60));
   if (overlap !== undefined) {
-    appendEvent(store.db, id, 'job.overlap', { merges: [], ...overlap }, 'orch-runner', at(60));
+    appendEvent(into.db, id, 'job.overlap', { merges: [], ...overlap }, 'orch-runner', at(60));
   }
 }
 
@@ -73,6 +77,8 @@ describe('orch metrics overlap by concurrency setting (ticket 0290)', () => {
     expect(json<{ overlap: unknown }>(r).overlap).toEqual({
       '1': group(2, 1, 0),
       '2': group(1, 1, 1, { material: 1, repeated: 1 }),
+      '3': group(0, 0, 0),
+      '4': group(0, 0, 0),
       manual: group(1, 1, 0, { unreadable: 1, conflicts: 1 }),
     });
   });
@@ -84,6 +90,8 @@ describe('orch metrics overlap by concurrency setting (ticket 0290)', () => {
         'Overlap (merged deliveries another job merged under, by maxJobsInFlight):',
         '  1: 1 of 2 merged; shared files 0 of 1 (0.0), unreadable 0; conflicts 0, material merges 0, repeated stages 0',
         '  2: 1 of 1 merged; shared files 1 of 1 (100.0), unreadable 0; conflicts 0, material merges 1, repeated stages 1',
+        '  3: 0 of 0 merged; shared files 0 of 0 (n/a), unreadable 0; conflicts 0, material merges 0, repeated stages 0',
+        '  4: 0 of 0 merged; shared files 0 of 0 (n/a), unreadable 0; conflicts 0, material merges 0, repeated stages 0',
         '  manual: 1 of 1 merged; shared files 0 of 1 (0.0), unreadable 1; conflicts 1, material merges 0, repeated stages 0',
       ].join('\n'),
     );
@@ -94,13 +102,61 @@ describe('orch metrics overlap by concurrency setting (ticket 0290)', () => {
     expect(one).toEqual({
       '1': group(2, 1, 0),
       '2': group(1, 1, 1, { material: 1, repeated: 1 }),
+      '3': group(0, 0, 0),
+      '4': group(0, 0, 0),
       manual: group(0, 0, 0),
     });
     const two = metrics(store, { maxInFlight: 2 }).overlap;
     expect(two).toEqual({
       '1': group(0, 0, 0),
       '2': group(1, 1, 1, { material: 1, repeated: 1 }),
+      '3': group(0, 0, 0),
+      '4': group(0, 0, 0),
       manual: group(0, 0, 0),
     });
+  });
+});
+
+describe('orch metrics overlap and shared-base cost at maxJobsInFlight 3 and 4 (ticket 0484)', () => {
+  let wide: TempStore;
+  beforeAll(() => {
+    wide = tempStore();
+    // Sessions at 2 and 3: group 3, the largest. Another job merged under it.
+    job([{ maxJobsInFlight: 2 }, { maxJobsInFlight: 3 }], { files: [] }, wide);
+    // At 4, nothing merged under it.
+    job([{ maxJobsInFlight: 4 }], undefined, wide);
+    // A value outside 2 to 4 counts as 1.
+    job([{ maxJobsInFlight: 7 }], undefined, wide);
+  });
+  afterAll(() => {
+    wide.cleanup();
+  });
+
+  it('groups each job by its largest setting and splits shared-base cost the same way', () => {
+    const m = metrics(wide);
+    expect(m.overlap['1'].merged).toBe(1);
+    expect(m.overlap['2'].merged).toBe(0);
+    expect(m.overlap['3']).toEqual(group(1, 1, 0));
+    expect(m.overlap['4'].merged).toBe(1);
+    const jobsOf = (k: '1' | '2' | '3' | '4' | 'manual') => [
+      m.sharedBaseCost.byMaxInFlight[k].mergedUnder.jobs,
+      m.sharedBaseCost.byMaxInFlight[k].notMergedUnder.jobs,
+    ];
+    expect(jobsOf('1')).toEqual([null, 1]);
+    expect(jobsOf('2')).toEqual([null, null]);
+    expect(jobsOf('3')).toEqual([1, null]);
+    expect(jobsOf('4')).toEqual([null, 1]);
+    expect(jobsOf('manual')).toEqual([null, null]);
+    // The totals are the groups' sum.
+    expect([m.sharedBaseCost.mergedUnder.jobs, m.sharedBaseCost.notMergedUnder.jobs]).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it('--max-in-flight 3 keeps the job with a session at 3, in group 3', () => {
+    const three = metrics(wide, { maxInFlight: 3 });
+    expect(three.overlap['3'].merged).toBe(1);
+    expect(three.overlap['4'].merged).toBe(0);
+    expect(three.sharedBaseCost.byMaxInFlight['3'].mergedUnder.jobs).toBe(1);
   });
 });

@@ -9,6 +9,8 @@ import { JOB_MODES } from '../core/workflow.ts';
 import {
   type BaseCost,
   COMPANY_GROUPS,
+  type CompanyJobs,
+  type CompanyRuns,
   type CorrectiveRates,
   type Cost,
   type Dist,
@@ -18,6 +20,7 @@ import {
   OVERLAP_GROUPS,
   parseWindow,
   type Per100,
+  SPLIT_GROUPS,
 } from '../ops/metrics.ts';
 import { UNKNOWN_CAUSE } from '../ops/repeat-causes.ts';
 import type { Store } from '../storage/client.ts';
@@ -25,7 +28,7 @@ import { oneOf } from './args.ts';
 
 export const METRICS_HELP = `Usage: orch metrics [--repo <path|identity|name>] [--since <date>] [--until <date>]
                     [--type ${TICKET_TYPES.join('|')}] [--mode ${JOB_MODES.join('|')}]
-                    [--build <commit prefix>] [--max-in-flight 1|2] [--json]
+                    [--build <commit prefix>] [--max-in-flight 1|2|3|4] [--json]
 
 Factory-level measurements computed from what orch already records. Read-only. Every metric's
 definition, source, and denominator is in docs/metrics.md.
@@ -60,17 +63,18 @@ A date is an ISO date (2026-11-28, UTC midnight) or datetime (2026-11-28T02:15:0
 medians, and P90s (nearest rank) are over jobs finished in [since, until) and carry "n of m":
 n samples measured out of m that should have one. A value with no sample prints n/a, never 0.
 The three by-company blocks group verification runs and controller-run jobs by the Claude
-children of other jobs alive beside them (alone, other-repo, same-repo), and merged deliveries by
-whether another job merged under them; what was recorded before that evidence existed is in "of"
+children of other jobs alive beside them (alone, other-repo, same-repo; the last two also by the
+number of live children), and merged deliveries by whether another job merged under them, also
+by maxJobsInFlight; what was recorded before that evidence existed is in "of"
 only. Corrective tickets per 100 merged jobs count recorded causes (orch ticket cause).
 Effort against actual compares each ticket's effort (days of 24 hours) with its merged job's
 start-to-completion time, with the median and nearest-rank P70 per effort value.
 --since does not apply to the unfinished count, which is a point in time.
 `;
 
-function maxInFlight(value: string | undefined): 1 | 2 | undefined {
-  const v = oneOf(value, ['1', '2'], '--max-in-flight');
-  return v === undefined ? undefined : v === '1' ? 1 : 2;
+function maxInFlight(value: string | undefined): 1 | 2 | 3 | 4 | undefined {
+  const v = oneOf(value, ['1', '2', '3', '4'], '--max-in-flight');
+  return v === undefined ? undefined : (Number(v) as 1 | 2 | 3 | 4);
 }
 
 export function runMetrics(
@@ -323,25 +327,41 @@ function formatCompany(m: Metrics): string[] {
   const f = m.failureByCompany;
   const d = m.deliveredByCompany;
   const c = m.sharedBaseCost;
+  const runs = (label: string, g: CompanyRuns, of: number, what: string) =>
+    g.runs === null || g.failed === null || g.changed === null || g.flaky === null
+      ? `${label}: n/a`
+      : `${label}: ${n(g.runs)} of ${n(of)} runs; failed ${n(g.failed)} of ${n(g.runs)}, changed ${what} ${n(g.changed)} of ${n(g.runs)}, flaky ${g.flaky.n === null ? 'n/a' : n(g.flaky.n)} of ${n(g.flaky.covered)} covered runs`;
+  const jobs = (label: string, g: CompanyJobs, of: number) =>
+    g.jobs === null || g.delivered === null
+      ? `${label}: n/a`
+      : `${label}: ${n(g.jobs)} of ${n(of)} jobs; ${num(g.perChildHour)} delivered per child hour (${n(g.delivered)} tickets over ${num(g.childHours)} child hours)`;
   return [
     `Verification failure by company (${n(f.n)} of ${n(f.of)} runs with other children's repositories recorded; the rest not recorded):`,
-    ...COMPANY_GROUPS.map((k) => {
-      const g = f.groups[k];
-      if (g.runs === null || g.failed === null || g.changed === null || g.flaky === null)
-        return `  ${k}: n/a`;
-      return `  ${k}: ${n(g.runs)} of ${n(f.n)} runs; failed ${n(g.failed)} of ${n(g.runs)}, changed group ${n(g.changed)} of ${n(g.runs)}, flaky ${g.flaky.n === null ? 'n/a' : n(g.flaky.n)} of ${n(g.flaky.covered)} covered runs`;
-    }),
+    ...COMPANY_GROUPS.map((k) => runs(`  ${k}`, f.groups[k], f.n, 'group')),
     `Delivered per child hour by company (${n(d.n)} of ${n(d.of)} controller-run jobs with other children's repositories recorded on every child; manual jobs not counted):`,
-    ...COMPANY_GROUPS.map((k) => {
-      const g = d.groups[k];
-      if (g.jobs === null || g.delivered === null) return `  ${k}: n/a`;
-      return `  ${k}: ${n(g.jobs)} of ${n(d.n)} jobs; ${num(g.perChildHour)} delivered per child hour (${n(g.delivered)} tickets over ${num(g.childHours)} child hours)`;
-    }),
+    ...COMPANY_GROUPS.map((k) => jobs(`  ${k}`, d.groups[k], d.n)),
     c.coverageFrom === null
       ? `Shared-base cost per delivered job (${n(c.n)} of ${n(c.of)} deliveries; the store has no job.overlap event, so none is recorded):`
       : `Shared-base cost per delivered job (${n(c.n)} of ${n(c.of)} deliveries merged since ${c.coverageFrom}; the rest not recorded):`,
     baseCost('another job merged under', c.mergedUnder, c.n),
     baseCost('no other job merged under', c.notMergedUnder, c.n),
+    'Verification failure beside other children, by number of live children (the larger of the two points; out of the group):',
+    ...SPLIT_GROUPS.flatMap((k) => {
+      const g = f.groups[k];
+      return Object.entries(g.byChildren).map(([x, v]) =>
+        runs(`  ${k} ${x}`, v, g.runs ?? 0, 'number'),
+      );
+    }),
+    "Delivered per child hour beside other children, by number of live children (a job at its children's largest; out of the group):",
+    ...SPLIT_GROUPS.flatMap((k) => {
+      const g = d.groups[k];
+      return Object.entries(g.byChildren).map(([x, v]) => jobs(`  ${k} ${x}`, v, g.jobs ?? 0));
+    }),
+    'Shared-base cost per delivered job by maxJobsInFlight:',
+    ...OVERLAP_GROUPS.flatMap((k) => [
+      baseCost(`${k}, another job merged under`, c.byMaxInFlight[k].mergedUnder, c.n),
+      baseCost(`${k}, no other job merged under`, c.byMaxInFlight[k].notMergedUnder, c.n),
+    ]),
   ];
 }
 

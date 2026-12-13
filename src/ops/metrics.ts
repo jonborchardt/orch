@@ -91,7 +91,7 @@ export interface MetricsFilter {
    * Controller runs whose `maxJobsInFlight` was this, and jobs such a run gave a Claude session; a
    * record without the field counts as 1 (ticket 0289).
    */
-  maxInFlight?: 1 | 2 | undefined;
+  maxInFlight?: 1 | 2 | 3 | 4 | undefined;
 }
 
 /** A time cost: `count` items; `ms` sums the `n` samples measured out of `of` (null for none). */
@@ -227,7 +227,9 @@ export interface CorrectiveRates {
   confirmedOrInferred: Per100;
 }
 
-export const OVERLAP_GROUPS = ['1', '2', 'manual'] as const;
+export const OVERLAP_GROUPS = ['1', '2', '3', '4', 'manual'] as const;
+/** A job's concurrency setting (docs/metrics.md "Overlap"). */
+export type InFlightGroup = (typeof OVERLAP_GROUPS)[number];
 
 /** Overlap among one group's merged deliveries, from their `job.overlap` events (docs/metrics.md). */
 export interface OverlapGroup {
@@ -246,8 +248,16 @@ export interface OverlapGroup {
 
 /** Least company first: a span counts in the last group either of its points is in. */
 export const COMPANY_GROUPS = ['alone', 'other-repo', 'same-repo'] as const;
+/** The company groups split by number of live Claude children. */
+export const SPLIT_GROUPS = ['other-repo', 'same-repo'] as const;
 /** Whose Claude children were alive beside a run or a child (docs/metrics.md "Company"). */
 export type Company = (typeof COMPANY_GROUPS)[number];
+/** `alone` as is; `other-repo` and `same-repo` split by number of live children. */
+export interface CompanyGroups<T> {
+  alone: T;
+  'other-repo': ByChildren<T>;
+  'same-repo': ByChildren<T>;
+}
 
 /** One group's covered verification runs; every value null when it has none. */
 export interface CompanyRuns {
@@ -258,6 +268,12 @@ export interface CompanyRuns {
   /** `n` flagged of the `covered` runs recorded since flags began; `n` null when `covered` is 0. */
   flaky: { n: number | null; covered: number } | null;
 }
+
+/**
+ * A company group's values with the same values per number of live Claude children (`1` up to
+ * `max(4, largest seen)`), each all null when that number has no covered member.
+ */
+export type ByChildren<T> = T & { byChildren: Record<string, T> };
 
 /** One group's covered controller-run jobs; every value null when it has none. */
 export interface CompanyJobs {
@@ -468,14 +484,14 @@ export interface Metrics {
     of: number;
   };
   /**
-   * By concurrency setting: `2` when any `runner.session` of the job says `maxJobsInFlight: 2`,
-   * `1` for any other job with one, `manual` for a job with none.
+   * By concurrency setting: the largest `maxJobsInFlight` among the job's `runner.session` events
+   * (one missing or not 2 to 4 counts as 1), `manual` for a job with none.
    */
-  overlap: Record<(typeof OVERLAP_GROUPS)[number], OverlapGroup>;
+  overlap: Record<InFlightGroup, OverlapGroup>;
   /** Verification runs by company; `n` of `of` runs carry `otherChildRepos` at both points. */
-  failureByCompany: { groups: Record<Company, CompanyRuns>; n: number; of: number };
+  failureByCompany: { groups: CompanyGroups<CompanyRuns>; n: number; of: number };
   /** Controller-run jobs by company; `n` of `of` have it on every `runner.session`. */
-  deliveredByCompany: { groups: Record<Company, CompanyJobs>; n: number; of: number };
+  deliveredByCompany: { groups: CompanyGroups<CompanyJobs>; n: number; of: number };
   /**
    * Merged deliveries by whether another job merged under them; `n` of `of` merged at or after
    * `coverageFrom`, the store's earliest `job.overlap` event (null when it has none).
@@ -483,6 +499,8 @@ export interface Metrics {
   sharedBaseCost: {
     mergedUnder: BaseCost;
     notMergedUnder: BaseCost;
+    /** The same two values per concurrency setting, by the grouping `overlap` uses. */
+    byMaxInFlight: Record<InFlightGroup, { mergedUnder: BaseCost; notMergedUnder: BaseCost }>;
     n: number;
     of: number;
     coverageFrom: string | null;
@@ -831,19 +849,11 @@ function overlaps(
     material: 0,
     repeated: 0,
   });
-  const by = { '1': tally(), '2': tally(), manual: tally() };
+  const by = byInFlight(tally);
   for (const j of completed) {
     const events = eventsOf(j);
     if (!events.some((e) => verifiedMerge(e) && e.payload['verified'] === true)) continue;
-    const sessions = events.filter((e) => e.type === 'runner.session');
-    const g =
-      by[
-        sessions.some((e) => e.payload['maxJobsInFlight'] === 2)
-          ? '2'
-          : sessions.length > 0
-            ? '1'
-            : 'manual'
-      ];
+    const g = by[inFlightGroup(events)];
     g.merged += 1;
     const p = events.find((e) => e.type === 'job.overlap')?.payload;
     if (p === undefined) continue;
@@ -859,7 +869,19 @@ function overlaps(
     ...g,
     shared: per100(g.shared, g.recorded),
   });
-  return { '1': group(by['1']), '2': group(by['2']), manual: group(by.manual) };
+  return byInFlight((k) => group(by[k]));
+}
+
+const byInFlight = <T>(of: (g: InFlightGroup) => T) =>
+  Object.fromEntries(OVERLAP_GROUPS.map((g) => [g, of(g)])) as Record<InFlightGroup, T>;
+
+/** The largest `maxJobsInFlight` of the job's children (missing or not 2 to 4: 1); `manual` without one. */
+function inFlightGroup(events: readonly Event[]): InFlightGroup {
+  const settings = events
+    .filter((e) => e.type === 'runner.session')
+    .map((e) => e.payload['maxJobsInFlight'])
+    .map((v) => (v === 2 || v === 3 || v === 4 ? v : 1));
+  return settings.length === 0 ? 'manual' : (String(Math.max(...settings)) as InFlightGroup);
 }
 
 /** Distinct tickets among `causes` with a status `counts` admits. */
@@ -958,12 +980,54 @@ function companyOf(points: unknown, repo: string): { group: Company; changed: bo
   return a === null || b === null ? null : { group: most(a, b), changed: a !== b };
 }
 
-const byCompany = <T>(of: (g: Company) => T) =>
-  Object.fromEntries(COMPANY_GROUPS.map((g) => [g, of(g)])) as Record<Company, T>;
+/** Each company group's tally and, by number of live children, one per number. */
+type Tallies<T> = Record<Company, { all: T; by: Map<number, T> }>;
+
+function companyTallies<T>(tally: () => T): Tallies<T> {
+  const split = () => ({ all: tally(), by: new Map<number, T>() });
+  return { alone: split(), 'other-repo': split(), 'same-repo': split() };
+}
+
+/** Add to `group`'s tally and, beside other children, to its tally for `children`. */
+function tallyOf<T>(t: Tallies<T>, group: Company, children: number, tally: () => T): T[] {
+  const g = t[group];
+  if (group === 'alone') return [g.all];
+  const k = g.by.get(children) ?? tally();
+  g.by.set(children, k);
+  return [g.all, k];
+}
+
+/** The groups' values, `other-repo` and `same-repo` with theirs for `1` to `max(4, seen)` children. */
+function companyGroups<T, V>(t: Tallies<T>, value: (g: T | undefined) => V): CompanyGroups<V> {
+  const split = (g: { all: T; by: Map<number, T> }): ByChildren<V> => ({
+    ...value(g.all),
+    byChildren: Object.fromEntries(
+      Array.from({ length: Math.max(4, ...g.by.keys()) }, (_, i) => [
+        String(i + 1),
+        value(g.by.get(i + 1)),
+      ]),
+    ),
+  });
+  return {
+    alone: value(t.alone.all),
+    'other-repo': split(t['other-repo']),
+    'same-repo': split(t['same-repo']),
+  };
+}
+
+/** Other live Claude children at one covered point. */
+const others = (x: unknown): number => (Array.isArray(x) ? x.length : 0);
+
+/** A verification point has its own child when more children were alive than other ones. */
+const verifyLiveAt = (p: Partial<LoadPoint> | undefined): number => {
+  const n = others(p?.otherChildRepos);
+  return n + (typeof p?.claudeChildren === 'number' && p.claudeChildren > n ? 1 : 0);
+};
 
 /**
  * Verification runs by company (docs/metrics.md "Company"): each run's two points, from its
  * `verification.completed` (`completed`). A run without them is in `of`, never in a group.
+ * Beside other children a run also counts at the larger number of live children of its points.
  */
 function failureByCompany(
   cohort: readonly Job[],
@@ -976,39 +1040,50 @@ function failureByCompany(
   const loadOf = new Map<number, unknown>(
     completed.map((e) => [Number(e.payload['runId']), e.payload['load']]),
   );
-  const ran = byCompany(() => ({ runs: 0, failed: 0, changed: 0, flaky: 0, covered: 0 }));
+  const tally = () => ({ runs: 0, failed: 0, changed: 0, flaky: 0, covered: 0 });
+  const ran = companyTallies(tally);
   let covered = 0;
   for (const r of runs) {
     const repo = repoOf.get(r.jobId);
     if (repo === undefined) continue;
-    const load = (loadOf.get(r.id) ?? {}) as { start?: LoadPoint; end?: LoadPoint };
+    const load = (loadOf.get(r.id) ?? {}) as {
+      start?: Partial<LoadPoint>;
+      end?: Partial<LoadPoint>;
+    };
     const c = companyOf(
       { start: load.start?.otherChildRepos, end: load.end?.otherChildRepos },
       repo,
     );
     if (c === null) continue;
     covered += 1;
-    const g = ran[c.group];
-    g.runs += 1;
-    if (failedRun(r)) g.failed += 1;
-    if (c.changed) g.changed += 1;
-    if (r.id >= firstFlagged) {
-      g.covered += 1;
-      if (flagged.has(r.id)) g.flaky += 1;
+    const [a, b] = [verifyLiveAt(load.start), verifyLiveAt(load.end)];
+    // The group's `changed` is a change of group; a number's, a change of number.
+    const [group, number] = tallyOf(ran, c.group, Math.max(a, b), tally);
+    for (const [g, changed] of [
+      [group, c.changed],
+      [number, a !== b],
+    ] as const) {
+      if (g === undefined) continue;
+      g.runs += 1;
+      if (failedRun(r)) g.failed += 1;
+      if (changed) g.changed += 1;
+      if (r.id >= firstFlagged) {
+        g.covered += 1;
+        if (flagged.has(r.id)) g.flaky += 1;
+      }
     }
   }
   return {
-    groups: byCompany((k) => {
-      const g = ran[k];
-      return g.runs === 0
+    groups: companyGroups(ran, (g) =>
+      g === undefined || g.runs === 0
         ? { runs: null, failed: null, changed: null, flaky: null }
         : {
             runs: g.runs,
             failed: g.failed,
             changed: g.changed,
             flaky: { n: g.covered === 0 ? null : g.flaky, covered: g.covered },
-          };
-    }),
+          },
+    ),
     n: covered,
     of: runs.length,
   };
@@ -1016,13 +1091,15 @@ function failureByCompany(
 
 /**
  * Controller-run jobs by company (docs/metrics.md "Company"), each in the group of its child
- * with the most company. A job with a child that lacks the payload is in `of`, never in a group.
+ * with the most company and, beside other children, at the largest number of live children
+ * among its children. A job with a child that lacks the payload is in `of`, never in a group.
  */
 function deliveredByCompany(
   cohort: readonly Job[],
   eventsOf: (j: Job) => Event[],
 ): Metrics['deliveredByCompany'] {
-  const did = byCompany(() => ({ jobs: 0, seconds: 0, tickets: new Set<number>() }));
+  const tally = () => ({ jobs: 0, seconds: 0, tickets: new Set<number>() });
+  const did = companyTallies(tally);
   let covered = 0;
   let of = 0;
   for (const j of cohort) {
@@ -1034,28 +1111,32 @@ function deliveredByCompany(
     );
     if (groups.length < children.length) continue;
     covered += 1;
-    const g = did[groups.reduce(most)];
-    g.jobs += 1;
-    for (const e of children) {
-      if (typeof e.payload['seconds'] === 'number') g.seconds += e.payload['seconds'];
-    }
-    if (j.status !== 'completed') continue;
-    for (const e of eventsOf(j)) {
-      if (deliveredTicketMerge(e)) g.tickets.add(Number(e.payload['ticketId']));
+    const live = children.map((e) => {
+      const p = e.payload['otherChildRepos'] as { start: unknown; end: unknown };
+      return Math.max(others(p.start), others(p.end)) + 1;
+    });
+    for (const g of tallyOf(did, groups.reduce(most), Math.max(...live), tally)) {
+      g.jobs += 1;
+      for (const e of children) {
+        if (typeof e.payload['seconds'] === 'number') g.seconds += e.payload['seconds'];
+      }
+      if (j.status !== 'completed') continue;
+      for (const e of eventsOf(j)) {
+        if (deliveredTicketMerge(e)) g.tickets.add(Number(e.payload['ticketId']));
+      }
     }
   }
   return {
-    groups: byCompany((k) => {
-      const g = did[k];
+    groups: companyGroups(did, (g) => {
+      if (g === undefined || g.jobs === 0)
+        return { jobs: null, delivered: null, childHours: null, perChildHour: null };
       const childHours = g.seconds / 3600;
-      return g.jobs === 0
-        ? { jobs: null, delivered: null, childHours: null, perChildHour: null }
-        : {
-            jobs: g.jobs,
-            delivered: g.tickets.size,
-            childHours,
-            perChildHour: childHours === 0 ? null : g.tickets.size / childHours,
-          };
+      return {
+        jobs: g.jobs,
+        delivered: g.tickets.size,
+        childHours,
+        perChildHour: childHours === 0 ? null : g.tickets.size / childHours,
+      };
     }),
     n: covered,
     of,
@@ -1087,7 +1168,9 @@ function sharedBaseCost(
     repeatedStages: 0,
     correctives: 0,
   });
-  const cost = { mergedUnder: tally(), notMergedUnder: tally() };
+  const pair = () => ({ mergedUnder: tally(), notMergedUnder: tally() });
+  const cost = pair();
+  const inFlight = byInFlight(pair);
   let deliveries = 0;
   for (const j of cohort) {
     if (j.status !== 'completed') continue;
@@ -1096,21 +1179,23 @@ function sharedBaseCost(
     if (merge === undefined) continue;
     deliveries += 1;
     if (at(merge) < overlapFrom) continue;
-    const g = cost[events.some((e) => e.type === 'job.overlap') ? 'mergedUnder' : 'notMergedUnder'];
+    const k = events.some((e) => e.type === 'job.overlap') ? 'mergedUnder' : 'notMergedUnder';
     const own = integrationsOf.get(j.id) ?? [];
     const merged = own.filter((r) => r.status === 'merged');
     const reruns = rerunsAfter(merged, runs);
-    g.jobs += 1;
-    g.expectedReopens += events.filter(
-      (e) => e.type === 'job.reopened' && e.payload['kind'] === 'expected',
-    ).length;
-    g.reverifications += reruns.length;
-    g.reverificationMs.push(...reruns.map((r) => span(r.startedAt, r.completedAt)));
-    g.mergedIntegrations += merged.length;
-    g.conflicts += own.filter((r) => r.status === 'conflict').length;
-    g.materialMerges += merged.filter((r) => (r.material ?? []).length > 0).length;
-    g.repeatedStages += repeatFlags(visits(events)).filter(Boolean).length;
-    g.correctives += tickets(causesOf.get(j.id) ?? [], ['confirmed', 'inferred']);
+    for (const g of [cost[k], inFlight[inFlightGroup(events)][k]]) {
+      g.jobs += 1;
+      g.expectedReopens += events.filter(
+        (e) => e.type === 'job.reopened' && e.payload['kind'] === 'expected',
+      ).length;
+      g.reverifications += reruns.length;
+      g.reverificationMs.push(...reruns.map((r) => span(r.startedAt, r.completedAt)));
+      g.mergedIntegrations += merged.length;
+      g.conflicts += own.filter((r) => r.status === 'conflict').length;
+      g.materialMerges += merged.filter((r) => (r.material ?? []).length > 0).length;
+      g.repeatedStages += repeatFlags(visits(events)).filter(Boolean).length;
+      g.correctives += tickets(causesOf.get(j.id) ?? [], ['confirmed', 'inferred']);
+    }
   }
   const baseCost = (g: ReturnType<typeof tally>): BaseCost => {
     if (g.jobs === 0) return NO_BASE_COST;
@@ -1131,6 +1216,10 @@ function sharedBaseCost(
   return {
     mergedUnder: baseCost(cost.mergedUnder),
     notMergedUnder: baseCost(cost.notMergedUnder),
+    byMaxInFlight: byInFlight((g) => ({
+      mergedUnder: baseCost(inFlight[g].mergedUnder),
+      notMergedUnder: baseCost(inFlight[g].notMergedUnder),
+    })),
     n: cost.mergedUnder.jobs + cost.notMergedUnder.jobs,
     of: deliveries,
     coverageFrom: Number.isFinite(overlapFrom) ? new Date(overlapFrom).toISOString() : null,
