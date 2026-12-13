@@ -156,6 +156,8 @@ function StationNode({ data }: NodeProps<Node<StationData, 'station'>>) {
               color: 'text.primary',
               outlineOffset: 2,
               '&.Mui-focusVisible': {
+                // Above the whole stack, so a buried pass shows its label and full focus ring.
+                zIndex: n,
                 outline: 2,
                 outlineColor: 'primary.main',
                 outlineStyle: 'solid',
@@ -436,7 +438,7 @@ export function TicketFlowGraph({ ticketId, refreshMs }: { ticketId: number; ref
         Factory map
       </Typography>
       {error !== null && (
-        <Typography variant="body2" color="error">
+        <Typography variant="body2" color="error" role="status">
           The map could not refresh: {failureText(error)}
         </Typography>
       )}

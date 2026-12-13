@@ -1,24 +1,15 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { ThemeProvider } from '@mui/material';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import type { FlowPass, FlowStation, TicketFlow } from '../../src/server/types.ts';
 import { FlowGraphView, mainEdges } from './FlowGraph.tsx';
+import { stubResizeObserver } from './testLayout.ts';
 import { theme } from './theme.ts';
 
-beforeAll(() => {
-  // React Flow measures its container and nodes; jsdom has no layout.
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe = vi.fn();
-      unobserve = vi.fn();
-      disconnect = vi.fn();
-    },
-  );
-});
+beforeAll(stubResizeObserver);
 afterEach(cleanup);
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -89,6 +80,17 @@ it('draws station cards, brings an older pass to the front, and scrubs', () => {
   const older = card('Build r1');
   expect(card('Build r2')).toBeInTheDocument();
   // Newest on top; a click on the older card brings it to the front.
+  expect(older).toHaveStyle({ zIndex: '0' });
+  // Keyboard focus raises a buried card above the whole stack, so its label and ring show.
+  fireEvent.keyDown(document.body, { key: 'Tab' });
+  act(() => {
+    older.focus();
+  });
+  expect(older).toHaveClass('Mui-focusVisible');
+  expect(older).toHaveStyle({ zIndex: '2' });
+  act(() => {
+    older.blur();
+  });
   expect(older).toHaveStyle({ zIndex: '0' });
   fireEvent.click(older);
   expect(older).toHaveAttribute('aria-pressed', 'true');
