@@ -149,7 +149,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
   const ts = now();
   const jobs = listJobs(store.db, { repo: filter.repo });
   const ids = jobs.map((j) => j.id);
-  // Five queries for the whole board rather than several per job: it is polled every few seconds.
+  // A fixed set of queries for the whole board rather than several per job: it is polled every few seconds.
   const reviewsOf = reviewsByJob(store.db, ids);
   const artifactsOf = artifactsByJob(store.db, ids);
   const eventsOf = latestEventsByJob(store.db, ids, BLOCKER_EVENTS);
