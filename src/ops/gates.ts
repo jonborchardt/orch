@@ -45,7 +45,7 @@ import {
   requiredArtifact,
   type ReviewedHeadFacts,
   reviewedHeadRefusal,
-  simplifyArtifact,
+  reviewSourceArtifact,
 } from '../core/workflow.ts';
 import { findArtifact, listArtifacts, validateArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
@@ -795,12 +795,10 @@ function completeGuarded(store: Store, job: Job, opts: TransitionOptions): Job {
       );
     }
     if (job.stage === 'review') {
-      // Reviewers judge the commit this round's simplify pass left (or, when the round skipped
-      // simplify, the one the builder built), plus clean base merges since; a later commit of
-      // the job's own was never built against the spec.
-      const source =
-        findArtifact(store.db, id, simplifyArtifact(job.round)) ??
-        findArtifact(store.db, id, 'build.md');
+      // Reviewers judge the commit this round's simplify pass left (or, when the round has no
+      // simplify.md, the latest registered build or simplify head), plus clean base merges
+      // since; a later commit of the job's own was never built against the spec.
+      const source = reviewSourceArtifact(listArtifacts(store.db, id), job.round);
       const built = source?.head ?? null;
       const refusal = reviewedHeadRefusal(
         job.round,

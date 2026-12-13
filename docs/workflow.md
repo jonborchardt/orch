@@ -413,7 +413,8 @@ runs, then with `--verdict pass|changes`); the verdict is read from that reviewe
 always-on reviewers (`security`, `correctness`, `code-quality`) have a verdict (UI reviewers join for
 UI changes), and when the verdicts describe a commit other than the one this round's `simplify.md`
 was registered for (or, in a round with no `simplify.md`, such as a `request-review` or `resume --to
-review`, the one `build.md` was registered for), unless the reviewed commit follows that one by
+review`, the one the latest registered `build.md` or earlier round's `simplify.md` was registered
+for: `reviewSourceArtifact` in `src/core/workflow.ts`), unless the reviewed commit follows that one by
 clean base merges only: it contains it, and every commit since then that is not on the base is a
 merge whose result matches one of its parents (the rule delivery applies to the approval). Under
 `ci` authority that is how a clean base merge in `pr`, between simplify and review, reaches
