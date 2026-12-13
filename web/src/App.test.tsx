@@ -1057,15 +1057,10 @@ describe('Shared header (ticket 0136)', () => {
       const row = screen.queryByRole('search', { name: 'Job filters' });
       if (hash.startsWith('#/jobs')) {
         expect(within(must(row)).getByLabelText('Summary')).toBeInTheDocument();
-        const board = hash === '#/jobs';
-        const filter = within(must(row)).queryByRole('searchbox', { name: 'Filter' });
-        const show = within(must(row)).queryByRole('combobox', { name: 'Show' });
-        if (board) {
-          expect(filter).toBeInTheDocument();
-          expect(show).toBeInTheDocument();
-        } else {
-          expect(filter).not.toBeInTheDocument();
-          expect(show).not.toBeInTheDocument();
+        if (hash === '#/jobs') {
+          // Where they sit; which routes show them is the "only on the board" test's rule.
+          within(must(row)).getByRole('searchbox', { name: 'Filter' });
+          within(must(row)).getByRole('combobox', { name: 'Show' });
         }
       } else {
         expect(row).toBeNull();
