@@ -282,10 +282,11 @@ function mockFetch() {
         ['core', 'web', 'other'].map((name) => ({ name, description: name })),
       );
     }
-    const one = /^\/api\/tickets\/(\d+)(\/history)?$/.exec(url);
+    const one = /^\/api\/tickets\/(\d+)(\/history|\/flow)?$/.exec(url);
     if (one) {
       const t = find(one[1] ?? '');
       if (!t) return missing(one[1] ?? '');
+      if (one[2] === '/flow') return json(200, { jobId: null, steps: [], at: null, graph: null });
       if (one[2]) return json(200, db.history);
       return json(200, {
         ticket: t,

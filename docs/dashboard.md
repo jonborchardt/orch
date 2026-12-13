@@ -1182,6 +1182,23 @@ exposes its expanded state, and opening it renders `receipt.markdown`, the newes
 job's evidence summary (`src/ops/receipt.ts`), including the merge evidence once merged.
 History is the ticket's events, oldest first.
 
+**Factory map** sits at the top of the ticket page, under the line a closed ticket leads with. It
+draws the ticket's newest job as a React Flow graph (`web/src/FlowGraph.tsx`, loaded lazily) from
+`GET /api/tickets/<id>/flow[?at=<eventId>]`, which returns the job id, the scrubber's stops, and
+the graph the pure `flowGraph` in `src/core/flow.ts` computed from the job's events up to `at`
+(all of them by default): the stations Spec, Challenge, Build, Simplify, Review, Approve, PR, CI,
+and Merge (Build, PR, CI, and Merge for a `fast` job), each pass a card (`r2`, its result, and its
+error marks: CI failure, CHANGES, escalation, failure, controller stop, interrupt, cancel). A
+station run more than once is a stack, newest on top; clicking a card brings it to the front and
+shows its details under the graph (role, result, blocking findings or n/a, duration, and links to
+the job's tabs). A return to an earlier station is a labelled loop edge (`r1 CHANGES
+correctness`); the current station is highlighted, stations not reached are dashed, and dashed
+ghost hints from the current station show where `transition` can take it next (`NEXT_STEPS`, kept
+in step with `transition` by `tests/flow.test.ts`). The map refreshes with the page's polling; the
+slider holds an earlier event until **Now** (decision
+[2026-12-13-ticket-flow-graph-uses-react-flow](decisions/2026-12-13-ticket-flow-graph-uses-react-flow.md)).
+A ticket with no job says so instead.
+
 A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
 header, before the blockers, worded from `outcome` in `GET /api/tickets/<id>` (`TicketOutcome`
 in `src/ops/tickets.ts`; null for an open or in-progress ticket, so they show no line). A done
