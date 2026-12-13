@@ -30,6 +30,12 @@ export interface Store {
    * migrated it after this store was opened. Empty when there is none.
    */
   unknownMigrations(): string[];
+  /**
+   * Changes whenever any connection commits a change to the database: another process's commit
+   * moves `data_version`, this connection's own writes move `total_changes()`. A read keyed by it
+   * can be reused while the database is unchanged (the dashboard's board, ticket 0488).
+   */
+  dataVersion(): string;
   close(): void;
 }
 
@@ -81,12 +87,19 @@ export function openStore(
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * attempt);
     }
   }
+  const version = client.prepare(
+    'SELECT (SELECT data_version FROM pragma_data_version) AS d, total_changes() AS c',
+  );
   return {
     db,
     paths,
     file,
     unknownMigrations: () =>
       unknownMigrations(recordedMigrations(client), shippedMigrations(migrations)),
+    dataVersion: () => {
+      const row = version.get() as { d: number; c: number };
+      return `${String(row.d)}:${String(row.c)}`;
+    },
     close: () => {
       client.close();
     },

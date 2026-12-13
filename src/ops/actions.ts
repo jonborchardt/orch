@@ -230,6 +230,9 @@ export function needsHuman(
   store: Store,
   job: Job,
   actions?: readonly DashboardAction[],
+  // Home and the runner's waiting jobs (GET /api/home, GET /api/runner) pass a cached one
+  // (decision 2026-12-13-dashboard-read-caches).
+  drift: typeof policyDrift = policyDrift,
 ): NeedsHuman | null {
   const b = blocked(store, job);
   if (b === null) return null;
@@ -237,7 +240,7 @@ export function needsHuman(
     actions ??
     allowedActions(
       job,
-      policyDrift(store, job),
+      drift(store, job),
       null,
       null,
       true,

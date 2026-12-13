@@ -81,7 +81,13 @@ import {
 } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
 import { ticketJobs, waitingOn } from '../storage/tickets.ts';
-import { briefLines, type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
+import {
+  briefLines,
+  type ChoiceLink,
+  choiceLinks,
+  needsHuman,
+  type policyDrift,
+} from './actions.ts';
 import { fileCorrectiveTickets } from './corrective-tickets.ts';
 import { needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
@@ -133,6 +139,7 @@ import {
   writeSession,
 } from './runner-state.ts';
 import {
+  type CheckoutLookup,
   finishLines,
   listTickets,
   openQuestions,
@@ -361,9 +368,14 @@ export interface WaitingJob {
 }
 
 /** The job's needs-human view, or null; never throws, so it never stops the controller. */
-export function waitingJob(store: Store, ticketId: number, jobId: string): WaitingJob | null {
+export function waitingJob(
+  store: Store,
+  ticketId: number,
+  jobId: string,
+  drift?: StatusReads['drift'],
+): WaitingJob | null {
   try {
-    const view = needsHuman(store, getJob(store.db, jobId));
+    const view = needsHuman(store, getJob(store.db, jobId), undefined, drift);
     if (view === null) return null;
     return {
       ticketId,
@@ -2654,9 +2666,9 @@ function summarize(
 }
 
 /** The open questions of `repo` (every repository's for null); never throws, so it never stops a report. */
-function questionsOf(store: Store, repo: string | null): TicketSummary[] {
+function questionsOf(store: Store, repo: string | null, lookup?: CheckoutLookup): TicketSummary[] {
   try {
-    return openQuestions(store, repo);
+    return openQuestions(store, repo, { lookup });
   } catch {
     return [];
   }
@@ -2666,13 +2678,14 @@ function questionsOf(store: Store, repo: string | null): TicketSummary[] {
 function waitingOf(
   store: Store,
   results: readonly Pick<TicketResult, 'ticketId' | 'jobId'>[],
+  drift?: StatusReads['drift'],
 ): WaitingJob[] {
   const seen = new Set<string>();
   const out: WaitingJob[] = [];
   for (const r of results) {
     if (r.jobId === null || seen.has(r.jobId)) continue;
     seen.add(r.jobId);
-    const w = waitingJob(store, r.ticketId, r.jobId);
+    const w = waitingJob(store, r.ticketId, r.jobId, drift);
     if (w !== null) out.push(w);
   }
   return out;
@@ -3595,10 +3608,22 @@ export function buildForStatus(
 }
 
 /**
+ * What only `GET /api/runner` passes to `runnerStatus` (decision
+ * 2026-12-13-dashboard-read-caches): the dashboard's cached checkout lookup and build check.
+ * `orch status` passes nothing and asks Git fresh.
+ */
+export interface StatusReads {
+  lookup?: CheckoutLookup | undefined;
+  installBuild?: (() => InstallBuild | null) | undefined;
+  /** A waiting job's `policyDrift` (its plan, from Git), for `needsHuman`. */
+  drift?: typeof policyDrift | undefined;
+}
+
+/**
  * `orch status`: every open controller slot with the job row of its ticket in flight, the
  * session that ended last, and what waits for a person. Read-only.
  */
-export function runnerStatus(store: Store): RunnerStatus {
+export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatus {
   const slots = runnerSlots(store.paths);
   const last = lastFinished(slots);
   const started = (c: ControllerStatus) => c.startedAt ?? '';
@@ -3630,11 +3655,11 @@ export function runnerStatus(store: Store): RunnerStatus {
             attempted: last.session.results.length,
           },
     build: buildForStatus(
-      installBuild(),
+      (reads.installBuild ?? installBuild)(),
       controllers.some((c) => c.state === 'running'),
     ),
-    waiting: waitingOf(store, recorded),
+    waiting: waitingOf(store, recorded, reads.drift),
     parked: parkedOf(store, recorded),
-    questions: questionsOf(store, null),
+    questions: questionsOf(store, null, reads.lookup),
   };
 }

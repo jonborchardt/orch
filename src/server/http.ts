@@ -19,7 +19,7 @@ import {
 } from '../core/errors.ts';
 import { DEFAULT_PORT, displayPath, displayPaths, webDistDir } from '../core/paths.ts';
 import { isAcceptancePath } from '../core/acceptance.ts';
-import { acceptanceBytes, acceptanceDiff } from '../ops/acceptance.ts';
+import { acceptanceBytes } from '../ops/acceptance.ts';
 import {
   archiveFinished,
   DASHBOARD_SESSION,
@@ -58,6 +58,7 @@ import {
 } from './api.ts';
 import { health } from './health.ts';
 import { home, reposOverview } from './home.ts';
+import { readCaches } from './read-cache.ts';
 import type { ApiError, SessionInfo } from './types.ts';
 
 const HOST = '127.0.0.1';
@@ -169,6 +170,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
   const { store } = opts;
   const webRoot = resolve(opts.webRoot ?? webDistDir());
   const csrf = randomBytes(24).toString('hex');
+  // Git (and gh) answers the GET handlers may reuse for a stated lifetime; nothing else reads them.
+  const caches = readCaches();
   // The web build this server started with: a newer one means `orch ui` should be restarted.
   const shell = join(webRoot, 'index.html');
   const mtime = () => (existsSync(shell) ? statSync(shell).mtimeMs : null);
@@ -273,12 +276,16 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       // The Repos tab: runs Git per repository, so the page reads it on demand, never polled.
       if (root === 'repos' && id === 'overview' && !sub) {
-        send(res, 200, reposOverview(store));
+        send(res, 200, reposOverview(store, Date.now(), caches));
         return;
       }
       if (root === 'home' && !id) {
         const now = mtime();
-        send(res, 200, home(store, startedWith !== null && now !== null && now > startedWith));
+        send(
+          res,
+          200,
+          home(store, startedWith !== null && now !== null && now > startedWith, caches),
+        );
         return;
       }
       // Analytics read models: aggregates over persisted rows, never a write.
@@ -289,7 +296,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           url.searchParams.get('since') ?? undefined,
           url.searchParams.get('until') ?? undefined,
         );
-        send(res, 200, runs(store, repo, window));
+        send(res, 200, runs(store, repo, window, caches));
         return;
       }
       if (root === 'agents' && !id) {
@@ -299,7 +306,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       // What `orch metrics --json` prints for the same `[since, until)`; the Tour's results read it.
       if (root === 'metrics' && !id) {
         const param = (name: string) => url.searchParams.get(name) ?? undefined;
-        send(res, 200, metrics(store, parseWindow(param('since'), param('until'))));
+        send(
+          res,
+          200,
+          metrics(store, parseWindow(param('since'), param('until')), caches.repoSlots),
+        );
         return;
       }
       // Token usage summed from transcripts: guarded like the Session tab, and never a write.
@@ -317,14 +328,23 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       // What `orch status` prints. Read-only; a stop request is POST /api/controllers/stop.
       if (root === 'runner' && !id) {
-        send(res, 200, runnerStatus(store));
+        send(
+          res,
+          200,
+          runnerStatus(store, {
+            lookup: caches.lookup,
+            installBuild: () => caches.installBuild(),
+            drift: caches.drift,
+          }),
+        );
         return;
       }
       // Tickets: the same operations as `orch ticket`, which do all the validation.
       if (root === 'tickets') {
-        if (!id) send(res, 200, listTickets(store, Object.fromEntries(url.searchParams)));
+        const reads = { lookup: caches.lookup, receipt: caches.receipt };
+        if (!id) send(res, 200, listTickets(store, Object.fromEntries(url.searchParams), reads));
         else if (id === 'areas' && !sub) send(res, 200, ticketAreas(store));
-        else if (!sub) send(res, 200, showTicket(store, id));
+        else if (!sub) send(res, 200, showTicket(store, id, reads));
         else if (sub === 'history' && rest.length === 0) {
           send(res, 200, ticketHistory(store, id, Object.fromEntries(url.searchParams)));
         } else throw new HttpError(404, 'Not found');
@@ -333,16 +353,16 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (root === 'jobs' && !id) {
         const repo = url.searchParams.get('repo') ?? undefined;
         if (repo !== undefined && repo.length > 200) throw new HttpError(400, 'repo too long');
-        send(res, 200, board(store, { repo }));
+        send(res, 200, board(store, { repo }, caches));
         return;
       }
       if (root === 'jobs' && id && !sub) {
-        send(res, 200, detail(store, assertJobId(id)));
+        send(res, 200, detail(store, assertJobId(id), caches));
         return;
       }
       // Advice for the Merge dialog, fetched when it opens; never part of the polled detail.
       if (root === 'jobs' && id && sub === 'readiness' && rest.length === 0) {
-        send(res, 200, readiness(store, assertJobId(id)));
+        send(res, 200, readiness(store, assertJobId(id), caches));
         return;
       }
       // No query or suffix selects a file: the job's own attached session decides what is read.
@@ -352,7 +372,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         send(res, 200, sessionLog(store, assertJobId(id)), { 'X-Content-Type-Options': 'nosniff' });
         return;
       }
-      // A document item's diff against the base: read from Git when its card opens, never polled.
+      // A document item's diff against the base: read from Git when its card opens, never polled,
+      // and reused for JOB_READ_TTL_MS.
       if (
         root === 'jobs' &&
         id &&
@@ -360,9 +381,8 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         rest.length === 2 &&
         rest[1] === 'diff'
       ) {
-        send(res, 200, acceptanceDiff(store, assertJobId(id), decode(rest[0] ?? '')), {
-          'X-Content-Type-Options': 'nosniff',
-        });
+        const diff = caches.acceptanceDiff(store, assertJobId(id), decode(rest[0] ?? ''));
+        send(res, 200, diff, { 'X-Content-Type-Options': 'nosniff' });
         return;
       }
       if (root === 'jobs' && id && sub === 'artifacts' && rest.length > 0) {
