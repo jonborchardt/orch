@@ -49,14 +49,25 @@ export function eventsOfType(db: Db, type: string): Event[] {
   return db.select().from(events).where(eq(events.type, type)).orderBy(events.id).all();
 }
 
-/** Newest event of each listed type per job, for a board that explains jobs without N queries. */
+/**
+ * Newest event of each listed type per job, for a board that explains jobs without N queries.
+ * Only those rows are read: the highest id per (jobId, type), from `events_job_type_idx`.
+ */
 export function latestEventsByJob(
   db: Db,
   jobIds: readonly string[],
   types: readonly string[],
 ): Map<string, Map<string, Event>> {
-  const all = eventsByJob(db, jobIds, types);
-  return new Map([...all].map(([id, list]) => [id, new Map(list.map((e) => [e.type, e]))]));
+  const out = new Map(jobIds.map((id) => [id, new Map<string, Event>()]));
+  if (jobIds.length === 0 || types.length === 0) return out;
+  const newest = db
+    .select({ id: max(events.id) })
+    .from(events)
+    .where(and(inArray(events.jobId, [...jobIds]), inArray(events.type, [...types])))
+    .groupBy(events.jobId, events.type);
+  const rows = db.select().from(events).where(inArray(events.id, newest)).orderBy(events.id).all();
+  for (const e of rows) out.get(e.jobId)?.set(e.type, e);
+  return out;
 }
 
 /** Highest event id so far (0 for an empty log): the watermark a mail report starts after. */

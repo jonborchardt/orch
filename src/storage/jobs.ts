@@ -306,13 +306,15 @@ export function listReviews(db: Db, jobId: string): Review[] {
 export function reviewsByJob(db: Db, jobIds: readonly string[]): Map<string, Review[]> {
   const out = new Map<string, Review[]>(jobIds.map((id) => [id, []]));
   if (jobIds.length === 0) return out;
+  // The jobId index returns each job's rows in index-key order, not id order; sorting each
+  // job's few rows by id after the read is cheaper than an SQL ORDER BY over them all.
   const rows = db
     .select()
     .from(reviews)
     .where(inArray(reviews.jobId, [...jobIds]))
-    .orderBy(reviews.id)
     .all();
   for (const r of rows) out.get(r.jobId)?.push(r);
+  for (const list of out.values()) list.sort((a, b) => a.id - b.id);
   return out;
 }
 

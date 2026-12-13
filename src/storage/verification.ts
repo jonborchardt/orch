@@ -3,7 +3,7 @@
  * write is an owner mutation through `mutate` in jobs.ts, so a revoked token stops the record
  * mid-run and the run stays `running` (which never counts as evidence).
  */
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, max, sql } from 'drizzle-orm';
 
 import { NotFoundError, ValidationError } from '../core/errors.ts';
 import { type Flake, FLAKY_EVENT } from '../core/flake.ts';
@@ -263,8 +263,9 @@ export function latestRunsByJob(
 ): Map<string, VerificationRun> {
   const out = new Map<string, VerificationRun>();
   if (jobIds.length === 0) return out;
-  const rows = db
-    .select()
+  // Only the highest id per job is read (`verification_runs_job_idx` answers the max).
+  const newest = db
+    .select({ id: max(verificationRuns.id) })
     .from(verificationRuns)
     .where(
       and(
@@ -272,8 +273,8 @@ export function latestRunsByJob(
         status ? eq(verificationRuns.status, status) : undefined,
       ),
     )
-    .orderBy(verificationRuns.id)
-    .all();
+    .groupBy(verificationRuns.jobId);
+  const rows = db.select().from(verificationRuns).where(inArray(verificationRuns.id, newest)).all();
   for (const r of rows) out.set(r.jobId, r);
   return out;
 }

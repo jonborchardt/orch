@@ -158,7 +158,8 @@ function boardReads(store: Store, repo: string | undefined) {
     artifactsOf: artifactsByJob(store.db, ids),
     eventsOf: latestEventsByJob(store.db, ids, BLOCKER_EVENTS),
     mergeRecorded: mergeRecordedFor(store.db, ids),
-    flakes: currentFlakes(store),
+    // Flags are shared across every job, so the board's own list serves only when unfiltered.
+    flakes: currentFlakes(store, repo ? listJobs(store.db) : jobs),
     runsOf: latestRunsByJob(store.db, ids),
     acceptanceOfJob: eventsByJob(store.db, ids, ACCEPTANCE_EVENTS),
     waiting: new Map(jobs.map((j) => [j.id, waitingOn(store.db, j)])),
