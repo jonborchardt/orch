@@ -24,6 +24,16 @@ export const measure = '70ch';
 /** The most an acceptance item's evidence takes before it scrolls inside its card. */
 export const evidenceMaxHeight = '50vh';
 
+/**
+ * The logo's rendered sizes in pixels, per lockup (docs/brand.md): the asset's own ratio (260:100,
+ * 150:165), at or above its minimum width (104, 64), and `clear`, the least space kept free on
+ * each side: a quarter of the icon's diameter at that size.
+ */
+export const logo = {
+  horizontal: { width: 104, height: 40, clear: 10 },
+  stacked: { width: 120, height: 132, clear: 20 },
+} as const;
+
 /** Visually hidden, still read by assistive technology (a `style` or an `sx` value). */
 export const visuallyHidden = {
   position: 'absolute',

@@ -37,7 +37,7 @@ import { RUNNING_WINDOW_MS, subagentState } from './SessionLog.tsx';
 import { RESUME_NOTE } from './Status.tsx';
 import { TABS, detailTabs, resolveTab } from './tabs.ts';
 import { emptyRegions, expectSaidIn } from './testNotice.ts';
-import { theme } from './theme.ts';
+import { logo, theme } from './theme.ts';
 
 // The full suite runs ~20 process-heavy files in parallel; the 1 s default flakes under that load.
 configure({ asyncUtilTimeout: 10_000 });
@@ -6535,10 +6535,37 @@ describe('Deep links (ticket 0007)', () => {
     within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', {
       name: 'Jobs',
     });
-  const brand = () => screen.getByRole('link', { name: 'orch factory' });
+  const brand = () => screen.getByRole('link', { name: 'orch' });
   const selectedTab = () => screen.getByRole('tab', { selected: true });
   const board = () => screen.findByRole('table', { name: 'Factory jobs' });
   const query = () => new URLSearchParams(window.location.hash.slice(7));
+
+  it('the header title is the horizontal lockup, a link Home named orch, not text (ticket 0487)', async () => {
+    window.location.hash = '#/jobs';
+    mockFetch();
+    mount();
+    await board();
+    expect(brand()).toHaveAttribute('href', '#/');
+    expect(brand()).toHaveTextContent('');
+    const imgs = [...brand().querySelectorAll('img')];
+    expect(imgs.map((i) => i.getAttribute('src'))).toEqual([
+      'brand/orch-horizontal-light.svg',
+      'brand/orch-horizontal-dark.svg',
+    ]);
+    for (const i of imgs) {
+      expect(i).toHaveAttribute('width', String(logo.horizontal.width));
+      expect(i).toHaveAttribute('height', String(logo.horizontal.height));
+    }
+    // The theme's scheme shows exactly one: the light asset on light, the dark one on dark.
+    const shown = () => imgs.map((i) => getComputedStyle(i).display);
+    expect(shown()).toEqual(['block', 'none']);
+    document.documentElement.setAttribute('data-dark', '');
+    try {
+      expect(shown()).toEqual(['none', 'block']);
+    } finally {
+      document.documentElement.removeAttribute('data-dark');
+    }
+  });
 
   it('a fresh load of a board URL restores Show, Repository, Filter, and sort (AC1)', async () => {
     window.location.hash = '#/jobs?show=needs-human&repo=gamma&q=Gamma&sort=updated:desc';

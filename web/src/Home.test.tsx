@@ -211,6 +211,18 @@ describe('Home', () => {
     }
   });
 
+  it('introduces orch with the stacked lockup above the Tour button (ticket 0487)', async () => {
+    mount('#/');
+    const mark = await screen.findByRole('img', { name: 'orch' });
+    expect([...mark.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([
+      'brand/orch-stacked-light.svg',
+      'brand/orch-stacked-dark.svg',
+    ]);
+    expect(Number(mark.querySelector('img')?.getAttribute('width'))).toBeGreaterThanOrEqual(64);
+    const tour = screen.getByRole('link', { name: /tour/i });
+    expect(mark.compareDocumentPosition(tour) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('says nothing needs you, and warns when the web build is newer than the server', async () => {
     home = { needs: [], dashboardStale: true };
     mount('#/');

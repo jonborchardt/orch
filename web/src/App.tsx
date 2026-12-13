@@ -8,7 +8,6 @@ import {
   Stack,
   TextField,
   Toolbar,
-  Typography,
 } from '@mui/material';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -17,6 +16,7 @@ import { FactoryStatus } from './FactoryStatus.tsx';
 import { Help } from './Help.tsx';
 import { HomePage } from './Home.tsx';
 import { LoadError } from './LoadError.tsx';
+import { Logo } from './Logo.tsx';
 import { JobBoard, parseSort, type Sort } from './JobBoard.tsx';
 import { type DetailActivity, JobDetail } from './JobDetail.tsx';
 import { FINISH_OPTIONS, Pick } from './TicketDetail.tsx';
@@ -392,14 +392,10 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           {/* Vertical padding and row gap leave room for the shrunk outlined labels, which sit
             above their field; without it they clip at the app bar's top edge or a wrapped row. */}
           <Toolbar variant="dense" sx={{ columnGap: 1.5, rowGap: 2, py: 1.5, flexWrap: 'wrap' }}>
-            <Typography
-              variant="subtitle1"
-              component="a"
-              href="#/"
-              sx={{ color: 'inherit', textDecoration: 'none' }}
-            >
-              orch factory
-            </Typography>
+            {/* The toolbar's padding and gaps are the lockup's clear space (theme.test.tsx). */}
+            <Box component="a" href="#/" aria-label="orch" sx={{ display: 'inline-flex' }}>
+              <Logo lockup="horizontal" />
+            </Box>
             <Box component="nav" aria-label="Sections" sx={{ display: 'flex', gap: 0.5 }}>
               {SECTIONS.map((s) => (
                 <Button

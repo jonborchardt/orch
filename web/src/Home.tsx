@@ -9,7 +9,8 @@ import { Alert, Box, Button, Chip, Link, List, ListItem, Stack, Typography } fro
 import type { NeedsItem } from '../../src/server/types.ts';
 import { Polled, usePolled } from './polled.tsx';
 import { fetchHome } from './api.ts';
-import { statusColor } from './theme.ts';
+import { Logo } from './Logo.tsx';
+import { logo, statusColor } from './theme.ts';
 
 /** This project's docs on GitHub; nothing is fetched to build the links. */
 const DOCS_BASE = 'https://github.com/jonborchardt/orch/blob/main/';
@@ -80,6 +81,10 @@ export function HomePage({ refreshMs = 4000 }: { refreshMs?: number }) {
           This dashboard server is older than the web build in web/dist: restart orch ui to load it.
         </Alert>
       )}
+      {/* Where the page introduces orch: the stacked lockup inside its clear space. */}
+      <Box sx={{ p: `${String(logo.stacked.clear)}px` }}>
+        <Logo lockup="stacked" label="orch" />
+      </Box>
       {/* The Tour's entry: prominent, above what needs you (ticket 0390). */}
       <Button variant="contained" size="large" href="#/tour" sx={{ mb: 3 }}>
         Tour: a guided walkthrough of orch
