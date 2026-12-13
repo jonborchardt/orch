@@ -353,7 +353,7 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (root === 'jobs' && !id) {
         const repo = url.searchParams.get('repo') ?? undefined;
         if (repo !== undefined && repo.length > 200) throw new HttpError(400, 'repo too long');
-        send(res, 200, board(store, { repo }));
+        send(res, 200, board(store, { repo }, caches));
         return;
       }
       if (root === 'jobs' && id && !sub) {

@@ -131,7 +131,7 @@ width with a button that opens it at full size, `light.*` and `dark.*` side by s
 `alt` is the item's instruction; a video is a native player with `transcript.md` rendered beside
 it; Markdown is rendered by `Markdown.tsx`, and a document also shows its diff against the merge
 base when the file existed there (`GET /api/jobs/<id>/acceptance/<item>/diff`, read when the card
-is shown, never polled; the server reuses an item's diff for `JOB_READ_TTL_MS`, 10 s); a question shows the proposed answer and its evidence; any other file is
+is shown, never polled; the server reuses an item's diff, per registered head, for `JOB_READ_TTL_MS`, 10 s); a question shows the proposed answer and its evidence; any other file is
 a download link. **Accept** and **Reject** each open a confirm and post `accept-item` or
 `reject-item` with the item and the digest on screen (a reject needs a note; a question also
 takes your own answer), through `dashboardAction` like every action. Above the cards, a summary
@@ -576,6 +576,9 @@ sorts by that column, ascending then descending (`aria-sort` says which; Reviews
 count). With no sort chosen the board orders by attention, in the client: needs human, last reported
 running (stale), failed or interrupted, running, idle, then completed and cancelled, most recently
 updated first within each group; `GET /api/jobs` keeps its own order (newest created first). The
+server reuses the board's database reads while the database is unchanged (keyed by `Store.dataVersion`,
+at most `BOARD_READ_MAX` filters; a write by any process is a miss at once) and computes liveness and
+elapsed times on every request. The
 **Columns** menu shows or hides every column except Job, Status, and Actions; Repository, Session,
 and Branch / worktree start hidden. The choice is a per-browser view preference in `localStorage`
 (`orch.board.hiddenColumns`), not job state. On a narrow display the board also hides columns by

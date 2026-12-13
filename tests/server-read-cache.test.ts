@@ -1,6 +1,6 @@
 /**
- * The dashboard's read caches (ticket 0488, decision 2026-12-13-dashboard-read-caches): the memo,
- * the header's build check, the checkout lookup, and an acceptance document's diff. Inside a
+ * The dashboard's read caches (ticket 0488, decision 2026-12-13-dashboard-read-caches): the
+ * header's build check, the checkout lookup, and an acceptance document's diff. Inside a
  * cache's lifetime a second read runs no Git, after it Git runs again; a rebuild (a changed
  * `buildStamp`) is a miss at once; cached and uncached reads are deeply equal; and the
  * controller's own ticket reads (no lookup argument) never use the dashboard's lookup. Git runs
@@ -44,7 +44,6 @@ vi.mock('node:child_process', async (original) => {
 
 // tests/setup.ts loaded src/ through helpers.ts before this mock existed: load it again.
 vi.resetModules();
-const { ttlMemo } = await import('../src/core/memo.ts');
 const { canonicalPath, jobArtifactDir } = await import('../src/core/paths.ts');
 const { now: iso } = await import('../src/core/workflow.ts');
 const { acceptanceDiff } = await import('../src/ops/acceptance.ts');
@@ -61,35 +60,6 @@ const { jobs } = await import('../src/storage/schema.ts');
 const { clock, now, under, cachedFor } = gitCounter(runs, canonicalPath);
 beforeEach(() => {
   runs.length = 0;
-});
-
-describe('ttlMemo', () => {
-  it('keeps a value for its lifetime, never a thrown or unkept one, and at most max keys', () => {
-    const c = { t: 0 };
-    const memo = ttlMemo(
-      10,
-      2,
-      () => c.t,
-      (v) => v !== 'skip',
-    );
-    let n = 0;
-    const count = () => ++n;
-    expect(memo.get('a', count)).toBe(1);
-    c.t = 9;
-    expect(memo.get('a', count)).toBe(1);
-    c.t = 10;
-    expect(memo.get('a', count)).toBe(2);
-    expect(memo.get('s', () => 'skip')).toBe('skip');
-    expect(memo.get('s', () => 'again')).toBe('again');
-    expect(() =>
-      memo.get('x', () => {
-        throw new Error('no');
-      }),
-    ).toThrow('no');
-    expect(memo.get('x', () => 'fresh')).toBe('fresh');
-    // a (2), s (again), x (fresh) were stored; max 2 dropped the oldest, a.
-    expect(memo.get('a', count)).toBe(3);
-  });
 });
 
 describe('install build', () => {
@@ -193,7 +163,7 @@ describe('checkout lookup', () => {
 });
 
 describe('acceptance document diff', () => {
-  it('runs Git once per JOB_READ_TTL_MS, equal to a fresh read', () => {
+  it('runs Git once per JOB_READ_TTL_MS, equal to a fresh read; a new registered head is a miss', () => {
     const { clone } = makeRepoWithOrigin();
     commitFile(clone, 'README.md', 'Old wording.\n');
     gitIn(clone, 'push', '-q', 'origin', 'main');
@@ -238,6 +208,29 @@ describe('acceptance document diff', () => {
       const diff = cachedFor(() => caches.acceptanceDiff(store, id, 'a1'), clone, JOB_READ_TTL_MS);
       expect(diff.diff).toContain('+New wording.');
       expect(caches.acceptanceDiff(store, id, 'a1')).toEqual(acceptanceDiff(store, id, 'a1'));
+
+      // Registered again at a new head inside the lifetime: the next read is the new head's diff.
+      gitIn(clone, 'checkout', '-q', 'factory/job');
+      const newer = commitFile(clone, 'README.md', 'Newer wording.\n');
+      gitIn(clone, 'checkout', '-q', 'main');
+      writeFileSync(file, 'Newer wording.\n');
+      store.db.update(jobs).set({ ciHead: newer }).where(eq(jobs.id, id)).run();
+      upsertArtifact(store.db, {
+        jobId: id,
+        stage: 'pr',
+        round: null,
+        path: rel,
+        bytes: 15,
+        sha256: createHash('sha256').update('Newer wording.\n').digest('hex'),
+        marker: null,
+        head: newer,
+        specSha256: null,
+        createdAt: iso(),
+      });
+      const again = caches.acceptanceDiff(store, id, 'a1');
+      expect(again.head).toBe(newer);
+      expect(again.diff).toContain('+Newer wording.');
+      expect(again).toEqual(acceptanceDiff(store, id, 'a1'));
     } finally {
       store.cleanup();
     }

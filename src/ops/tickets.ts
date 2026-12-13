@@ -147,7 +147,7 @@ export interface TicketReads {
   /** `checkoutLookupCache`: a found checkout is reused for `CHECKOUT_LOOKUP_TTL_MS`. */
   lookup?: CheckoutLookup | undefined;
   /** A ticket page's merge receipt, cached per job row (`readCaches`). */
-  receipt?: ((store: Store, job: Job) => Receipt) | undefined;
+  receipt?: typeof buildReceipt | undefined;
 }
 
 /** How long the dashboard reuses a checkout lookup that found the repository. */

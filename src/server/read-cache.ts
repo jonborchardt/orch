@@ -9,10 +9,10 @@ import { acceptanceDiff } from '../ops/acceptance.ts';
 import { policyDrift } from '../ops/actions.ts';
 import { installRoot } from '../core/paths.ts';
 import { buildStamp, type InstallBuild, installBuild } from '../ops/install-build.ts';
-import { buildReceipt, type Receipt } from '../ops/receipt.ts';
+import { buildReceipt } from '../ops/receipt.ts';
 import { repoSlots } from '../ops/repo.ts';
 import { type CheckoutLookup, checkoutLookupCache } from '../ops/tickets.ts';
-import type { Store } from '../storage/client.ts';
+import { acceptanceEntries, getJob } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 
 /** The header's build line: the install checkout changes only on a pull or a rebuild. */
@@ -23,6 +23,11 @@ export const JOB_READ_TTL_MS = 10_000;
 export const REPO_READ_TTL_MS = 30_000;
 /** Keys per cache; the oldest is dropped first. */
 export const READ_CACHE_MAX = 256;
+/**
+ * The board's database reads, pinned by the database's version (`Store.dataVersion`), so no
+ * lifetime: a key per board filter (all jobs, or one repository), the oldest dropped first.
+ */
+export const BOARD_READ_MAX = 8;
 
 export interface ReadCaches {
   /** `commonGitDirWithin` remembering a found checkout (`checkoutLookupCache`). */
@@ -32,14 +37,19 @@ export interface ReadCaches {
   /** `repoSlots` for `metrics`, per set of identities. */
   repoSlots: typeof repoSlots;
   /** `buildReceipt` for a ticket page, per job row. */
-  receipt: (store: Store, job: Job) => Receipt;
+  receipt: typeof buildReceipt;
   /** `policyDrift` (the job's plan, from Git) for Home and the runner's waiting jobs, per job row. */
   drift: typeof policyDrift;
-  /** An acceptance document's diff against the merge base, per job and item. */
+  /** An acceptance document's diff against the merge base, per job, item, and registered head. */
   acceptanceDiff: typeof acceptanceDiff;
+  /** `board`'s database reads, per filter and database version. */
+  board: Memo;
   /** Per-job reads, keyed by the job row's id, revision, and update time. */
   job: Memo;
-  /** Per-repository reads. */
+  /**
+   * Per-repository reads. The metrics' slots are keyed by identities only: a checkout recorded
+   * since is shown within `REPO_READ_TTL_MS`.
+   */
   repo: Memo;
 }
 
@@ -60,8 +70,15 @@ export function readCaches(now: () => number = Date.now): ReadCaches {
       repo.get(`slots\0${identities.join('\0')}`, () => repoSlots(rows, identities)),
     receipt: (store, j) => job.get(jobKey('receipt', j), () => buildReceipt(store, j)),
     drift: (store, j) => job.get(jobKey('drift', j), () => policyDrift(store, j)),
-    acceptanceDiff: (store, id, item) =>
-      job.get(`acceptance-diff:${id}:${item}`, () => acceptanceDiff(store, id, item)),
+    acceptanceDiff: (store, id, item) => {
+      // A document registered again at a new head is a miss: its diff is the new head's.
+      const head = acceptanceEntries(store.db, getJob(store.db, id)).find((e) => e.id === item)
+        ?.files[0]?.head;
+      return job.get(`acceptance-diff\0${id}\0${item}\0${head ?? ''}`, () =>
+        acceptanceDiff(store, id, item),
+      );
+    },
+    board: ttlMemo(Infinity, BOARD_READ_MAX, now),
     job,
     repo,
   };

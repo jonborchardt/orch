@@ -147,18 +147,47 @@ function blockingOf(artifacts: Artifact[], round: number): number | null {
   return Number.isInteger(n) ? n : null;
 }
 
-export function board(store: Store, filter: { repo?: string | undefined } = {}): BoardRow[] {
-  const ts = now();
-  const jobs = listJobs(store.db, { repo: filter.repo });
+/** `board`'s database reads: everything on a row except what the clock decides. */
+function boardReads(store: Store, repo: string | undefined) {
+  const jobs = listJobs(store.db, { repo });
   const ids = jobs.map((j) => j.id);
-  // Five queries for the whole board rather than several per job: it is polled every few seconds.
-  const reviewsOf = reviewsByJob(store.db, ids);
-  const artifactsOf = artifactsByJob(store.db, ids);
-  const eventsOf = latestEventsByJob(store.db, ids, BLOCKER_EVENTS);
-  const mergeRecorded = mergeRecordedFor(store.db, ids);
-  const flakes = currentFlakes(store);
-  const runsOf = latestRunsByJob(store.db, ids);
-  const acceptanceOfJob = eventsByJob(store.db, ids, ACCEPTANCE_EVENTS);
+  // Whole-board queries rather than several per job: it is polled every few seconds.
+  return {
+    jobs,
+    reviewsOf: reviewsByJob(store.db, ids),
+    artifactsOf: artifactsByJob(store.db, ids),
+    eventsOf: latestEventsByJob(store.db, ids, BLOCKER_EVENTS),
+    mergeRecorded: mergeRecordedFor(store.db, ids),
+    flakes: currentFlakes(store),
+    runsOf: latestRunsByJob(store.db, ids),
+    acceptanceOfJob: eventsByJob(store.db, ids, ACCEPTANCE_EVENTS),
+    waiting: new Map(jobs.map((j) => [j.id, waitingOn(store.db, j)])),
+  };
+}
+
+/**
+ * The jobs board. With the dashboard's `caches`, its database reads are reused while the database
+ * is unchanged (`Store.dataVersion`); liveness, leases, and elapsed times are computed per call.
+ */
+export function board(
+  store: Store,
+  filter: { repo?: string | undefined } = {},
+  caches?: ReadCaches,
+): BoardRow[] {
+  const ts = now();
+  const {
+    jobs,
+    reviewsOf,
+    artifactsOf,
+    eventsOf,
+    mergeRecorded,
+    flakes,
+    runsOf,
+    acceptanceOfJob,
+    waiting,
+  } = through(caches?.board, `${filter.repo ?? ''}\0${store.dataVersion()}`, () =>
+    boardReads(store, filter.repo),
+  );
   // Supersession stays within one repository, so the filtered list already holds both ends.
   const predecessors = new Map<string, string[]>();
   for (const j of jobs) {
@@ -174,7 +203,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
       events: eventsOf.get(job.id) ?? new Map<string, Event>(),
       artifacts,
       latestRun: runsOf.get(job.id) ?? null,
-      waitingOn: waitingOn(store.db, job),
+      waitingOn: waiting.get(job.id) ?? [],
     };
     const owner = job.ownerSession
       ? {
@@ -1145,7 +1174,7 @@ export function detail(store: Store, id: string, caches?: ReadCaches): JobDetail
       merge: mergeView(store, job, plan?.worktree ?? null),
     };
   });
-  const { plan, planError, conflicts, review } = git;
+  const { plan, planError, conflicts, review, merge } = git;
   const state = liveness(job);
   const failures = runFailures(store, id);
   const verificationRuns = listRuns(store.db, id).map((run) => ({
@@ -1246,7 +1275,7 @@ export function detail(store: Store, id: string, caches?: ReadCaches): JobDetail
     resume: resumeOf(job, state),
     resumeCommand: `orch factory resume ${id} --session <name>`,
     supersedes: predecessorsOf(store.db, id).map((j) => j.id),
-    merge: git.merge,
+    merge,
     acceptance: acceptanceView(store, job),
   };
 }

@@ -56,7 +56,7 @@ export function home(store: Store, dashboardStale: boolean, caches?: ReadCaches)
     item({ kind: 'needs-human', ...base(j), text: view.needed, choices: choiceLinks(j.id, view) });
   }
 
-  const rows = new Map(board(store).map((r) => [r.id, r]));
+  const rows = new Map(board(store, {}, caches).map((r) => [r.id, r]));
   const completed = jobs.filter((j) => j.status === 'completed' && j.prState !== 'merged');
   // From the items' own state, so it shows whether or not a controller ever stopped on the job.
   for (const j of completed) {
@@ -170,7 +170,7 @@ export function reposOverview(store: Store, at = Date.now(), caches?: ReadCaches
       ...paused,
     ]),
   ].sort();
-  const boardRows = board(store);
+  const boardRows = board(store, {}, caches);
   const slots = runnerSlots(store.paths).flatMap((s) =>
     s.key === undefined ? [] : [{ key: s.key, commonDir: s.commonDir }],
   );

@@ -17,7 +17,8 @@ are one set per server (`readCaches` in `src/server/read-cache.ts`, over `ttlMem
   and merge history, the policy drift of Home's jobs and of the runner's waiting jobs, and a
   ticket page's receipt are keyed by the job row's id, revision, and update time, so a
   transition or any other write to the row is a miss at once; an acceptance document's diff is
-  keyed by job and item.
+  keyed by job, item, and the head its copy was registered at, so a copy registered again is a
+  miss at once.
 - A repository's reads: `REPO_READ_TTL_MS`, 30 s. The Repos tab's checkout and readiness per
   identity, the Merge dialog's readiness grade per checkout and base branch (a transient `gh`
   failure in it lasts at most that long), and the controller slots the Runs and metrics read
@@ -42,5 +43,12 @@ by a stale head, so the caches never reach a code path that decides.
 **Limits.** A page may show a head, conflict list, readiness grade, build line, or checkout up to
 one lifetime old (10 s per job, 30 s per repository and checkout, 60 s for the build line); a POST
 answers from fresh reads, and the next poll reads its changed job row as a miss. A one-shot CLI
-command has no cache and prints what it did before. The server's other cost under load,
-`/api/jobs`' whole-table reads, is SQLite work and is not cached here.
+command has no cache and prints what it did before.
+
+**The board's database reads.** `/api/jobs` runs no subprocess, but its whole-table reads were the
+largest cost left under load (about 570 ms of SQLite per poll). `board` reuses them, with the
+server's caches, while the database is unchanged: the key is `Store.dataVersion` (SQLite's
+`data_version`, which moves on another connection's commit, with this connection's
+`total_changes()`), so there is no lifetime and no staleness; `BOARD_READ_MAX` bounds the
+filters kept. Rows are still built per request, since liveness, leases, and elapsed times depend
+on the clock, so the body is what a fresh read returns.

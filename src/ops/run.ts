@@ -81,7 +81,13 @@ import {
 } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
 import { ticketJobs, waitingOn } from '../storage/tickets.ts';
-import { briefLines, type ChoiceLink, choiceLinks, needsHuman } from './actions.ts';
+import {
+  briefLines,
+  type ChoiceLink,
+  choiceLinks,
+  needsHuman,
+  type policyDrift,
+} from './actions.ts';
 import { fileCorrectiveTickets } from './corrective-tickets.ts';
 import { needsHumanLines } from './run-report.ts';
 import { dispatchJob } from './dispatch.ts';
@@ -3610,7 +3616,7 @@ export interface StatusReads {
   lookup?: CheckoutLookup | undefined;
   installBuild?: (() => InstallBuild | null) | undefined;
   /** A waiting job's `policyDrift` (its plan, from Git), for `needsHuman`. */
-  drift?: ((store: Store, job: Job) => boolean) | undefined;
+  drift?: typeof policyDrift | undefined;
 }
 
 /**
