@@ -689,7 +689,8 @@ outcome that would hit every ticket ends the whole session there: `usage-limit`
 or `api-unreachable` (after the controller's bounded wait, decision
 2026-11-26-controller-waits-for-limits; left unfinished, so `orch resume` continues the same ticket),
 or, also left unfinished,
-`orch-rebuilt`, `bad-config`, and `claude-signed-out` (Claude signed out, at once; decision
+`orch-rebuilt`, `database-newer` (the database was migrated by a newer orch than the
+controller's build), `bad-config`, and `claude-signed-out` (Claude signed out, at once; decision
 2026-12-07-signed-out-claude-ends-the-run) (`RUN_ENDING_CODES` in `src/core/workflow.ts`; decision
 2026-11-25-environment-stops-are-resumable). Five more codes end it only under a condition
 (`REPO_ENDING_CODES`, `TICKET_ENDING_CODES`, and the one rule `endsRun` beside them; decision
