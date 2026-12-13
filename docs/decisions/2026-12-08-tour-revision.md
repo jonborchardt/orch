@@ -10,8 +10,8 @@ stands.
 **How this relates to the evidence rule.** The rule of
 [2026-12-06-tour-shows-real-evidence](2026-12-06-tour-shows-real-evidence.md) still holds for
 every figure the Tour reads or dates: live values and the reference snapshot stay apart and
-labelled. `already-operating` is the one exception this record makes: a first-person statement of
-the author's own figures, typed and unchecked, and the slide says whose they are.
+labelled. `already-operating` is the one exception: the author's own figures, and the slide says
+whose they are.
 
 **What the Tour shows, as the code has it** (`web/src/tour/`, `web/src/Tour.test.tsx`):
 
