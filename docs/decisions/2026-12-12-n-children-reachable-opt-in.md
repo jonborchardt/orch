@@ -25,6 +25,12 @@ that record's "Records this revises" apply from this ticket on.
   [2026-12-10-same-repository-parallel-is-a-goal](2026-12-10-same-repository-parallel-is-a-goal.md).
   The first use on a repository is the watched run of the design's "Go or no-go", at 2 and 2.
 
+**Note, 2026-12-13.** The evaluation is
+[2026-12-13-n-children-evaluation](2026-12-13-n-children-evaluation.md), with its report
+[parallel-children-report.md](../parallel-children-report.md): not judged at 2, 3, or 4 live
+children (every `same-repo` and `other-repo` cell is below 20), so the default of `maxChildren`
+stays 1 and every accepted value stays. Nothing here is changed by it.
+
 ## What this ticket settled that the design left open
 
 - **Where an admission refusal is recorded.** The design keeps it on the `ci` visit of every
