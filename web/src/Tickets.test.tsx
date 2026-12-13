@@ -286,7 +286,10 @@ function mockFetch() {
     if (one) {
       const t = find(one[1] ?? '');
       if (!t) return missing(one[1] ?? '');
-      if (one[2] === '/flow') return json(200, { jobId: null, steps: [], at: null, graph: null });
+      if (one[2] === '/flow') {
+        const graph = { stations: [], loops: [], current: null, status: null, next: [] };
+        return json(200, { jobId: null, steps: [], at: null, graph });
+      }
       if (one[2]) return json(200, db.history);
       return json(200, {
         ticket: t,
@@ -316,6 +319,15 @@ function mockFetch() {
     return json(404, { error: { type: 'NotFoundError', message: `no ${url}` } });
   });
   vi.stubGlobal('fetch', f);
+  // The ticket page's factory map (React Flow) measures its container; jsdom has no layout.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
   return f;
 }
 

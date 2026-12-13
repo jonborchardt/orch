@@ -1192,12 +1192,13 @@ error marks: CI failure, CHANGES, escalation, failure, controller stop, interrup
 station run more than once is a stack, newest on top; clicking a card brings it to the front and
 shows its details under the graph (role, result, blocking findings or n/a, duration, and links to
 the job's tabs). A return to an earlier station is a labelled loop edge (`r1 CHANGES
-correctness`); the current station is highlighted, stations not reached are dashed, and dashed
+correctness`); the current station's newest pass is highlighted wherever the stack puts it,
+stations not reached and the main path into them are dashed, and dashed
 ghost hints from the current station show where `transition` can take it next (`NEXT_STEPS`, kept
 in step with `transition` by `tests/flow.test.ts`). The map refreshes with the page's polling; the
 slider holds an earlier event until **Now** (decision
 [2026-12-13-ticket-flow-graph-uses-react-flow](decisions/2026-12-13-ticket-flow-graph-uses-react-flow.md)).
-A ticket with no job says so instead.
+A ticket with no job says so above the empty map, every station not reached.
 
 A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
 header, before the blockers, worded from `outcome` in `GET /api/tickets/<id>` (`TicketOutcome`

@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import type { FlowPass, FlowStation, TicketFlow } from '../../src/server/types.ts';
-import { FlowGraphView } from './FlowGraph.tsx';
+import { FlowGraphView, mainEdges } from './FlowGraph.tsx';
 import { theme } from './theme.ts';
 
 beforeAll(() => {
@@ -94,6 +94,10 @@ it('draws station cards, brings an older pass to the front, and scrubs', () => {
   expect(older).toHaveAttribute('aria-pressed', 'true');
   expect(older).toHaveStyle({ zIndex: '1' });
   expect(card('Build r2')).toHaveStyle({ zIndex: '0' });
+  // The live pass keeps the current marker under the older card brought to the front.
+  expect(card('Build r2')).toHaveAttribute('aria-current', 'step');
+  expect(card('Build r2')).toHaveStyle({ borderWidth: '2px' });
+  expect(older).not.toHaveAttribute('aria-current');
   const details = screen.getByRole('region', { name: 'Pass details' });
   expect(details).toHaveTextContent('Findings (blocking): n/a');
   expect(within(details).getByRole('link', { name: 'Build' })).toHaveAttribute(
@@ -109,4 +113,38 @@ it('draws station cards, brings an older pass to the front, and scrubs', () => {
   fireEvent.change(slider, { target: { value: 0 } });
   expect(onAt).toHaveBeenCalledWith(1);
   expect(screen.getByRole('button', { name: 'Now' })).toBeDisabled();
+});
+
+it('draws the empty map for a ticket with no job', () => {
+  render(
+    <ThemeProvider theme={theme} defaultMode="light">
+      <FlowGraphView
+        flow={{
+          jobId: null,
+          at: null,
+          steps: [],
+          graph: {
+            stations: [station('build', [], 'not-reached'), station('merge', [], 'not-reached')],
+            loops: [],
+            current: null,
+            status: null,
+            next: [],
+          },
+        }}
+        onAt={vi.fn()}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.getByText('Build')).toBeInTheDocument();
+  expect(screen.getByText('Merge')).toBeInTheDocument();
+  expect(screen.getAllByText('not reached')).toHaveLength(2);
+  expect(screen.queryByRole('slider')).toBeNull();
+});
+
+it('fades the main path into stations the job has not reached', () => {
+  const edges = mainEdges(flow.graph.stations, { reached: 'solid', faded: 'faint' });
+  expect(edges.map((e) => [e.target, e.style])).toEqual([
+    ['review', { stroke: 'solid' }],
+    ['merge', { stroke: 'faint', strokeDasharray: '4 4' }],
+  ]);
 });

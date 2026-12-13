@@ -120,12 +120,14 @@ function StationNode({ data }: NodeProps<Node<StationData, 'station'>>) {
   }
   // Stacking rank: the front pass on top, the others under it newest first.
   const rank = (i: number) => (i === front ? n - 1 : i < front ? i : i - 1);
+  // The live pass is the newest, wherever a click has put it in the stack.
+  const live = current ? n - 1 : -1;
   return (
     <Box sx={{ position: 'relative', width: L.cardWidth + span, height: L.cardHeight + span }}>
       <Handles />
       {s.passes.map((p, i) => {
         const r = rank(i);
-        const top = r === n - 1;
+        const now = i === live;
         const marked = p.marks.length > 0;
         return (
           // DOM order stays by pass, so focus stays on a card brought to the front.
@@ -133,6 +135,7 @@ function StationNode({ data }: NodeProps<Node<StationData, 'station'>>) {
             key={p.round}
             className="nodrag nopan"
             aria-pressed={picked === i}
+            aria-current={now ? 'step' : undefined}
             onClick={() => {
               onPick(s.id, i);
             }}
@@ -146,10 +149,10 @@ function StationNode({ data }: NodeProps<Node<StationData, 'station'>>) {
               textAlign: 'left',
               // React Flow makes a node that is neither draggable nor selectable inert; a card is not.
               pointerEvents: 'all',
-              border: current && top ? 2 : 1,
-              borderColor: current && top ? 'primary.main' : marked ? 'error.main' : 'text.primary',
+              border: now ? 2 : 1,
+              borderColor: now ? 'primary.main' : marked ? 'error.main' : 'text.primary',
               bgcolor: 'background.paper',
-              boxShadow: current && top ? 3 : 0,
+              boxShadow: now ? 3 : 0,
               color: 'text.primary',
               outlineOffset: 2,
               '&.Mui-focusVisible': {
@@ -169,6 +172,7 @@ function StationNode({ data }: NodeProps<Node<StationData, 'station'>>) {
               color={marked ? 'error' : undefined}
               sx={{ display: 'block' }}
               noWrap
+              title={p.label}
             >
               {p.label}
             </Typography>{' '}
@@ -178,6 +182,7 @@ function StationNode({ data }: NodeProps<Node<StationData, 'station'>>) {
                 component="span"
                 color="error"
                 noWrap
+                title={markText(p)}
                 sx={{ display: 'block' }}
               >
                 {markText(p)}
@@ -210,6 +215,24 @@ function GhostNode({ data }: NodeProps<Node<GhostData, 'ghost'>>) {
 }
 
 const nodeTypes = { station: StationNode, ghost: GhostNode };
+
+/** The main path: solid into a station the job reached, dashed and fainter into the rest. */
+export function mainEdges(
+  stations: readonly FlowStation[],
+  stroke: { reached: string; faded: string },
+): Edge[] {
+  return stations.slice(1).map((s, i) => ({
+    id: `main-${s.id}`,
+    source: stations[i]?.id ?? '',
+    target: s.id,
+    sourceHandle: 'out',
+    targetHandle: 'in',
+    style:
+      s.state === 'not-reached'
+        ? { stroke: stroke.faded, strokeDasharray: L.dash }
+        : { stroke: stroke.reached },
+  }));
+}
 
 /** The graph, details, and scrubber for one flow model. */
 export function FlowGraphView({
@@ -250,14 +273,10 @@ export function FlowGraphView({
     labelStyle: { fill: palette.text.primary, fontSize: theme.typography.body2.fontSize },
     labelBgStyle: { fill: palette.background.paper },
   };
-  const edges: Edge[] = graph.stations.slice(1).map((s, i) => ({
-    id: `main-${s.id}`,
-    source: graph.stations[i]?.id ?? '',
-    target: s.id,
-    sourceHandle: 'out',
-    targetHandle: 'in',
-    style: line,
-  }));
+  const edges = mainEdges(graph.stations, {
+    reached: palette.text.primary,
+    faded: palette.text.secondary,
+  });
   graph.loops.forEach((l, i) => {
     edges.push({
       id: `loop-${String(i)}`,
@@ -360,15 +379,7 @@ export function FlowGraphView({
           {jobId !== null && (
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               {TABS_OF[station.id].map((tab) => (
-                <Link
-                  key={tab}
-                  variant="body2"
-                  href={
-                    tab === 'Reviews' && station.id === 'review'
-                      ? jobHref(jobId, tab, pass.round)
-                      : jobHref(jobId, tab)
-                  }
-                >
+                <Link key={tab} variant="body2" href={jobHref(jobId, tab, pass.round)}>
                   {tab}
                 </Link>
               ))}
@@ -404,10 +415,12 @@ export function FlowGraphView({
           </Button>
         </Stack>
       )}
-      <Typography variant="body2" color="text.secondary" role="status">
-        {flow.at === null ? 'Live' : 'At'}
-        {step ? `: ${step.label} · ${step.at}` : ''}
-      </Typography>
+      {/* A job with no history yet has no moment to name. */}
+      {step && (
+        <Typography variant="body2" color="text.secondary" role="status">
+          {flow.at === null ? 'Live' : 'At'}: {step.label} · {step.at}
+        </Typography>
+      )}
     </Box>
   );
 }
@@ -417,7 +430,6 @@ export function TicketFlowGraph({ ticketId, refreshMs }: { ticketId: number; ref
   const [at, setAt] = useState<number | null>(null);
   const fetcher = useCallback(() => fetchTicketFlow(ticketId, at), [ticketId, at]);
   const { data, error } = usePolled(fetcher, refreshMs);
-  const jobId = data?.jobId ?? null;
   return (
     <Box component="section" aria-label="Factory map" sx={{ mt: 2 }}>
       <Typography variant="subtitle1" component="h2">
@@ -433,7 +445,7 @@ export function TicketFlowGraph({ ticketId, refreshMs }: { ticketId: number; ref
           No job has run for this ticket yet.
         </Typography>
       )}
-      {data && jobId !== null && <FlowGraphView flow={data} onAt={setAt} />}
+      {data && <FlowGraphView flow={data} onAt={setAt} />}
     </Box>
   );
 }
