@@ -133,6 +133,7 @@ import {
   writeSession,
 } from './runner-state.ts';
 import {
+  type CheckoutLookup,
   finishLines,
   listTickets,
   openQuestions,
@@ -2654,9 +2655,9 @@ function summarize(
 }
 
 /** The open questions of `repo` (every repository's for null); never throws, so it never stops a report. */
-function questionsOf(store: Store, repo: string | null): TicketSummary[] {
+function questionsOf(store: Store, repo: string | null, lookup?: CheckoutLookup): TicketSummary[] {
   try {
-    return openQuestions(store, repo);
+    return openQuestions(store, repo, { lookup });
   } catch {
     return [];
   }
@@ -3595,10 +3596,20 @@ export function buildForStatus(
 }
 
 /**
+ * What only `GET /api/runner` passes to `runnerStatus` (decision
+ * 2026-12-13-dashboard-read-caches): the dashboard's cached checkout lookup and build check.
+ * `orch status` passes nothing and asks Git fresh.
+ */
+export interface StatusReads {
+  lookup?: CheckoutLookup | undefined;
+  installBuild?: (() => InstallBuild | null) | undefined;
+}
+
+/**
  * `orch status`: every open controller slot with the job row of its ticket in flight, the
  * session that ended last, and what waits for a person. Read-only.
  */
-export function runnerStatus(store: Store): RunnerStatus {
+export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatus {
   const slots = runnerSlots(store.paths);
   const last = lastFinished(slots);
   const started = (c: ControllerStatus) => c.startedAt ?? '';
@@ -3630,11 +3641,11 @@ export function runnerStatus(store: Store): RunnerStatus {
             attempted: last.session.results.length,
           },
     build: buildForStatus(
-      installBuild(),
+      (reads.installBuild ?? installBuild)(),
       controllers.some((c) => c.state === 'running'),
     ),
     waiting: waitingOf(store, recorded),
     parked: parkedOf(store, recorded),
-    questions: questionsOf(store, null),
+    questions: questionsOf(store, null, reads.lookup),
   };
 }

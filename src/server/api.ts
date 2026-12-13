@@ -18,6 +18,7 @@ import {
 } from '../core/findings.ts';
 import { type RateGroup, rateNotes, tokenNotes } from '../core/model-notes.ts';
 import { leaseExpired } from '../core/ownership.ts';
+import { through } from '../core/memo.ts';
 import { claudeHome, jobArtifactDir } from '../core/paths.ts';
 import {
   drawnModelsOf,
@@ -96,6 +97,7 @@ import {
   timelineOf,
 } from './status.ts';
 import { add, readTokenUsage, spanEnd, USAGE_RANGES, zero } from './token-usage.ts';
+import { jobKey, type ReadCaches } from './read-cache.ts';
 import { readSessionLog } from './transcript.ts';
 import type {
   ActionRequest,
@@ -275,6 +277,7 @@ export function runs(
   store: Store,
   repo?: string,
   window: { since?: string | undefined; until?: string | undefined } = {},
+  caches?: ReadCaches,
 ): RunsView {
   const jobs = listJobs(store.db, { repo });
   const eventsOf = latestEventsByJob(
@@ -295,7 +298,7 @@ export function runs(
   const firstCreated = Math.min(...jobs.map((j) => Date.parse(j.createdAt)));
   const hours = (lastFinish - firstCreated) / 3_600_000;
   // The counts are the metrics read model's (docs/metrics.md); `repo` is a full identity.
-  const m = metrics(store, { repo });
+  const m = metrics(store, { repo }, caches?.repoSlots);
   return {
     total: m.jobs.finished + m.unfinished.total,
     completed: m.jobs.completed,
@@ -1074,13 +1077,26 @@ export function sessionLog(store: Store, id: string): SessionLogView {
   return readSessionLog(claudeHome(), claudeSessions(store, id)[0]?.ref ?? null, attach);
 }
 
-/** The readiness grade for the job's repository and base branch. Reads Git and GitHub; writes nothing. */
-export function readiness(store: Store, id: string): ReadinessView {
+/**
+ * The readiness grade for the job's repository and base branch. Reads Git and GitHub; writes
+ * nothing. With the dashboard's `caches`, a grade is reused for `REPO_READ_TTL_MS`.
+ */
+export function readiness(store: Store, id: string, caches?: ReadCaches): ReadinessView {
   const job = getJob(store.db, id);
-  return { grade: gradedReadiness(job.repoPath, undefined, job.baseBranch).grade };
+  return {
+    grade: through(
+      caches?.repo,
+      `readiness:${job.repoPath}:${job.baseBranch}`,
+      () => gradedReadiness(job.repoPath, undefined, job.baseBranch).grade,
+    ),
+  };
 }
 
-export function detail(store: Store, id: string): JobDetailView {
+/**
+ * The job page. Its Git reads (the plan, base conflicts, review status, merge history) are
+ * reused for `JOB_READ_TTL_MS` with the dashboard's `caches`, until the job row changes.
+ */
+export function detail(store: Store, id: string, caches?: ReadCaches): JobDetailView {
   const job = getJob(store.db, id);
   const artifacts = listArtifacts(store.db, id);
   const reviews = listReviews(store.db, id);
@@ -1112,13 +1128,24 @@ export function detail(store: Store, id: string): JobDetailView {
       : draft !== undefined
         ? { text: draft, published: false }
         : null;
-  let plan = null;
-  let planError: string | null = null;
-  try {
-    plan = planJob(store, id);
-  } catch (err) {
-    planError = (err as Error).message;
-  }
+  const git = through(caches?.job, jobKey('detail', job), () => {
+    let plan = null;
+    let planError: string | null = null;
+    try {
+      plan = planJob(store, id);
+    } catch (err) {
+      planError = (err as Error).message;
+    }
+    return {
+      plan,
+      planError,
+      conflicts: baseConflicts(store, job, plan?.worktree ?? null),
+      // The plan's value when there is one: the policy is read from Git once per call.
+      review: plan?.humanReview ?? humanReviewStatus(store, job, job.ciHead),
+      merge: mergeView(store, job, plan?.worktree ?? null),
+    };
+  });
+  const { plan, planError, conflicts, review } = git;
   const state = liveness(job);
   const failures = runFailures(store, id);
   const verificationRuns = listRuns(store.db, id).map((run) => ({
@@ -1134,7 +1161,6 @@ export function detail(store: Store, id: string): JobDetailView {
   };
   // Without a readable worktree HEAD there is nothing to compare the verdict against.
   const ci = ciView(job, evidence.events, plan?.worktree?.head ?? undefined);
-  const conflicts = baseConflicts(store, job, plan?.worktree ?? null);
   const actions = allowedActions(
     job,
     plan?.verification?.policy.authorization === 'required',
@@ -1157,8 +1183,6 @@ export function detail(store: Store, id: string): JobDetailView {
   const drawn = drawnModelsOf(eventsOfTypes(store.db, id, ['models.drawn']));
   const verified = verifiedRun(store, job, verificationRuns).run;
   const phase = prPhase(job, ci.completion, ci.outcome);
-  // The plan's value when there is one: the policy is read from Git once per call.
-  const review = plan?.humanReview ?? humanReviewStatus(store, job, job.ciHead);
   return {
     job: safeJob(job),
     models:
@@ -1222,7 +1246,7 @@ export function detail(store: Store, id: string): JobDetailView {
     resume: resumeOf(job, state),
     resumeCommand: `orch factory resume ${id} --session <name>`,
     supersedes: predecessorsOf(store.db, id).map((j) => j.id),
-    merge: mergeView(store, job, plan?.worktree ?? null),
+    merge: git.merge,
     acceptance: acceptanceView(store, job),
   };
 }

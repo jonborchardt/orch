@@ -88,8 +88,14 @@ shows `build.message` from
 `src/ops/install-build.ts`, reading the stamp `npm run build` writes to `dist/build-info.json`).
 While a controller runs, the advice says to run `orch stop next` first (`buildForStatus` in
 `src/ops/run.ts`), since rebuilding mid-run halts it. It comes from the shared header's runner
-poll, every refresh interval. Local refs only, nothing is fetched; no stamp, or a
-failed request, shows nothing.
+poll, every refresh interval, but the server asks Git for it at most once a minute
+(`INSTALL_BUILD_TTL_MS`, 60 s, in `src/server/read-cache.ts`; a rebuild, which changes the stamp,
+is read at once), so a pull shows up to a minute late. The open questions in the same response
+reuse a found checkout for `CHECKOUT_LOOKUP_TTL_MS` (30 s). `orch status` has no cache. Local refs
+only, nothing is fetched; no stamp, or a failed request, shows nothing. Every Git read a GET route
+reuses, and for how long, is in decision
+[2026-12-13-dashboard-read-caches](decisions/2026-12-13-dashboard-read-caches.md); no action,
+gate, merge, or controller reads one.
 
 **Home** (`#/`, `web/src/Home.tsx`) is the landing view. Its **Needs you** list comes from
 `GET /api/home` (`home` in `src/server/home.ts`, read-only, polled like the other sections) and
@@ -101,7 +107,8 @@ the job page at its panel, `?panel=acceptance`; from the items' own state, with 
 controller stop); every unarchived completed job whose PR is not
 merged and whose blocker is the controller's `runner.stopped` with a code `personMergeStep` gives a
 step for (for example `workflow-changed`), with that step; every unfinished job that may
-`accept-policy` (`policyDrift`); and every `in-progress` ticket no unfinished job works on, with
+`accept-policy` (`policyDrift`, which reads the job's plan from Git: reused for
+`JOB_READ_TTL_MS`, 10 s, until the job row changes); and every `in-progress` ticket no unfinished job works on, with
 `awaiting integration`, `merged, not closed`, or `in progress` from its newest job, plus the
 `finishOptions` entries when its PR merged with boxes left (a `?finish=` link per way to finish;
 a step after the merge links to the ticket page). Empty, it reads "Nothing needs you." The
@@ -124,7 +131,7 @@ width with a button that opens it at full size, `light.*` and `dark.*` side by s
 `alt` is the item's instruction; a video is a native player with `transcript.md` rendered beside
 it; Markdown is rendered by `Markdown.tsx`, and a document also shows its diff against the merge
 base when the file existed there (`GET /api/jobs/<id>/acceptance/<item>/diff`, read when the card
-is shown, never polled); a question shows the proposed answer and its evidence; any other file is
+is shown, never polled; the server reuses an item's diff for `JOB_READ_TTL_MS`, 10 s); a question shows the proposed answer and its evidence; any other file is
 a download link. **Accept** and **Reject** each open a confirm and post `accept-item` or
 `reject-item` with the item and the digest on screen (a reject needs a note; a question also
 takes your own answer), through `dashboardAction` like every action. Above the cards, a summary
@@ -244,8 +251,9 @@ and outlined (`MuiChip` and `MuiAppBar` in `web/src/theme.ts`).
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, the user's `mergeRepos`, and paused repositories, from `GET /api/repos/overview` (`reposOverview` in
 `src/server/home.ts`). It runs Git for every repository, so it loads when the section opens and
-from its Refresh button, never on a poll; each row's controller comes from the shared runner
-poll. A row shows:
+from its Refresh button, never on a poll; the server reuses each repository's checkout and
+readiness for `REPO_READ_TTL_MS` (30 s), so a Refresh within that time shows them as they were.
+Each row's controller comes from the shared runner poll. A row shows:
 
 - its checkout: the newest ticket's or job's recorded path that still exists, is a Git
   repository, and resolves to the identity (`repoCheckout` in `src/ops/repo.ts`), else why there
@@ -589,7 +597,11 @@ finished more than N days ago (`completedAt`, else its newest `job.completed` or
 event) goes through the same per-job Archive, so each records `job.archived`. The answer lists the
 archived ids and the skipped ones with why (for example `finish unknown`).
 
-**Job detail** (`#/jobs/<id>`) has twelve tabs, in this order (`TABS` in `web/src/tabs.ts`):
+**Job detail** (`#/jobs/<id>`) is polled from `GET /api/jobs/<id>`; its Git reads (the
+worktree in the plan, base conflicts, the review check's status, the merge history) are reused
+for `JOB_READ_TTL_MS` (10 s) until the job row changes, so a commit in the worktree shows within
+ten seconds and an action's result at the next poll. It has twelve tabs, in this order (`TABS` in
+`web/src/tabs.ts`):
 Overview, Spec, Build, Reviews, Findings, Decision, Artifacts, Events, Session (the Claude Code
 transcripts), Git, Verification, and PR. The Overview reads top-down as a summary: three outcome
 lines, then the request (rendered as Markdown; one longer than eight lines shows its first eight
@@ -939,7 +951,10 @@ checks are pending or failing, it is never the primary control, and it refuses a
 job as completed by human close-out rather than as a passing build. It does not merge or mark the
 PR ready.
 
-**Merge** is a plain Cancel / Merge confirm naming the PR and the short head SHA. It runs the same
+**Merge** is a plain Cancel / Merge confirm naming the PR and the short head SHA, with the
+repository's readiness grade as advice (`GET /api/jobs/<id>/readiness`, read from Git and GitHub
+when the dialog opens and reused for `REPO_READ_TTL_MS`, 30 s, so a `gh` failure shows for at most
+that long). It runs the same
 operation as `orch job merge` (`mergeJob`, see [workflow.md](workflow.md#merging)), as a human's
 decision: no repository opt-in is needed, and a conflict is refused here instead of re-landed (Fix
 merge conflicts does that). The server reads the PR from GitHub again and merges only if it is the
