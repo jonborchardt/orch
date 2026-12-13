@@ -154,7 +154,8 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
   const artifactsOf = artifactsByJob(store.db, ids);
   const eventsOf = latestEventsByJob(store.db, ids, BLOCKER_EVENTS);
   const mergeRecorded = mergeRecordedFor(store.db, ids);
-  const flakes = currentFlakes(store);
+  // Flags are shared across every job, so the board's own list serves only when unfiltered.
+  const flakes = currentFlakes(store, filter.repo ? listJobs(store.db) : jobs);
   const runsOf = latestRunsByJob(store.db, ids);
   const acceptanceOfJob = eventsByJob(store.db, ids, ACCEPTANCE_EVENTS);
   // Supersession stays within one repository, so the filtered list already holds both ends.

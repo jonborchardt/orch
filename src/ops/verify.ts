@@ -1149,8 +1149,8 @@ function flagFlakes(
  * Every unfinished job's shown flag (none once a newer run passed), with `sharedWith` filled
  * across jobs so one test failing in several jobs reads as one machine-wide cause.
  */
-export function currentFlakes(store: Store): Map<string, Flake> {
-  const live = listJobs(store.db).filter((j) => !TERMINAL_STATUSES.includes(j.status));
+export function currentFlakes(store: Store, all: Job[] = listJobs(store.db)): Map<string, Flake> {
+  const live = all.filter((j) => !TERMINAL_STATUSES.includes(j.status));
   const ids = live.map((j) => j.id);
   const flags = latestEventsByJob(store.db, ids, [FLAKY_EVENT]);
   const passed = latestRunsByJob(store.db, ids, 'passed');
