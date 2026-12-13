@@ -181,12 +181,19 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   [2026-12-01-controller-waits-for-self-clearing-work](docs/decisions/2026-12-01-controller-waits-for-self-clearing-work.md),
   [2026-12-09-scoped-ticket-reads-check-their-own-checkouts](docs/decisions/2026-12-09-scoped-ticket-reads-check-their-own-checkouts.md)).
 - Only the factory controller starts a Claude process, and only through `launchClaude` in
-  `src/integrations/claude-session.ts`: one headless `/factory <job>` child at a time, for a
+  `src/integrations/claude-session.ts`: one headless `/factory <job>` child per job, one at a time by default, for a
   ticket it is working on (decision 2026-11-21-foreground-factory-runner). A repository-scoped
   `orch start` works one ticket at a time unless the user's `maxJobsInFlight` for that repository
-  is 2: then the pure rule `admits` in `src/core/admission.ts` alone may admit a second ticket
-  while the first waits for CI, still with one child (decision
-  [2026-12-03-ci-overlap-mode](docs/decisions/2026-12-03-ci-overlap-mode.md)). There is at most one
+  is above 1 (2 to 4): then the pure rule `admits` in `src/core/admission.ts` alone may admit a
+  further ticket, still with one child (decision
+  [2026-12-03-ci-overlap-mode](docs/decisions/2026-12-03-ci-overlap-mode.md)) unless the user's
+  `maxChildren` for the repository is above 1 (2 to 4, never above its `maxJobsInFlight`): then
+  the slot rule `childSlots` in `src/core/child-slot.ts` alone gives up to that many children,
+  one per job, and merges stay one `mergeJob` call per step (`stepMerge`), in admission order
+  (docs/parallel-children.md, decision
+  [2026-12-12-n-children-reachable-opt-in](docs/decisions/2026-12-12-n-children-reachable-opt-in.md)).
+  Both settings are opt-in, default 1, read only from the user's `factory.json`, and decided only
+  by `inFlightSetting` in `src/core/admission.ts`. There is at most one
   controller per repository, each in its own slot of `src/ops/runner-state.ts`, and a controller
   for the whole queue runs alone (decision 2026-11-25-one-controller-per-repository).
   `runnerScope` and `scopesOverlap` in `src/ops/repo.ts` are the only place that decides a
@@ -204,9 +211,11 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   `runner.stopped` it calls `fileCorrectiveTickets` (`src/ops/corrective-tickets.ts`), whose
   `corrective.decision` events are filing evidence like `flaky.not-filed` (decision
   [2026-12-06-orch-files-corrective-tickets](docs/decisions/2026-12-06-orch-files-corrective-tickets.md)). Do not detach
-  it, start it from the dashboard or another command, message a session, run two Claude children
-  or more than two tickets at once, admit a second ticket except through `admits`, run two
-  controllers on one repository, or signal a PID read from a file.
+  it, start it from the dashboard or another command, message a session, run more Claude children
+  than the run's `maxChildren` or two for one job, hold more tickets in flight than its
+  `maxJobsInFlight` (never above 4 of either), admit a ticket except through `admits`, give a
+  child slot except through `childSlots`, add a command, flag, or route that sets either limit,
+  run two controllers on one repository, or signal a PID read from a file.
   The one way a controller process starts another is `handOff` in `src/ops/run.ts`: after an
   `orch-rebuilt` halt has released the slot, it runs the installed build's `orch resume` for that
   slot as one foreground child (`runForeground` in `src/core/exec.ts`), waits, and exits with its

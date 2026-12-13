@@ -35,10 +35,9 @@ export function overlapOf(store: Store, job: Job, m: ConfirmedMerge): OverlapRec
     const names = (from: string | undefined, to: string): string[] | null =>
       from === undefined ? null : namesBetween(cwd, from, to);
     // The base's tip as GitHub merged onto it, which a later fetch cannot move; else the base ref.
-    const ref = baseRef(cwd, job.baseBranch);
     const base =
       (m.baseSha === null ? undefined : tryGit(cwd, 'merge-base', head, m.baseSha)) ??
-      (ref === undefined ? undefined : tryGit(cwd, 'merge-base', head, ref));
+      forkPoint(cwd, job.baseBranch, head);
     return overlapRecord(
       facts,
       names(base, head),
@@ -46,5 +45,28 @@ export function overlapOf(store: Store, job: Job, m: ConfirmedMerge): OverlapRec
     );
   } catch {
     return null;
+  }
+}
+
+/** Where `head` left the base branch (`origin/<branch>`, else the local one); undefined when Git cannot say. */
+function forkPoint(cwd: string, baseBranch: string, head: string): string | undefined {
+  const ref = baseRef(cwd, baseBranch);
+  return ref === undefined ? undefined : tryGit(cwd, 'merge-base', head, ref);
+}
+
+/**
+ * The repository paths a job in flight has changed so far: `merge-base(HEAD, base)..HEAD` in its
+ * worktree, the read `overlapOf` makes at delivery. For the admission preference only
+ * (`preferIndependent`): never throws, and a job without a worktree or a read that fails names
+ * no file.
+ */
+export function changedFiles(job: Pick<Job, 'worktreePath' | 'baseBranch'>): string[] {
+  const cwd = job.worktreePath;
+  if (cwd === null) return [];
+  try {
+    const base = forkPoint(cwd, job.baseBranch, 'HEAD');
+    return (base === undefined ? null : namesBetween(cwd, base, 'HEAD')) ?? [];
+  } catch {
+    return [];
   }
 }
