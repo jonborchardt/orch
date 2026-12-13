@@ -114,6 +114,7 @@ const STOP_CAUSES: Record<string, Cause> = {
   'api-unreachable': 'claude-service',
   'claude-signed-out': 'claude-login',
   'checkout-timeout': 'environment',
+  'database-newer': 'environment',
   'bad-config': 'environment',
   'head-changed': 'outside-change',
   'pr-closed': 'outside-change',

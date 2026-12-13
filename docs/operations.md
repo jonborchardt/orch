@@ -169,7 +169,11 @@ time when Claude printed one, and `orch resume` continues the same ticket and jo
 own, does not end the run while every role of the job drawn `fable` has another model in its
 pool: the controller records `models.fallback` on the job and launches again on that model
 (decision 2026-11-26-per-model-limit-falls-back). The same holds when `orch` was rebuilt since the
-controller started (`orch-rebuilt`) or `factory.json` fails validation (`bad-config`), both
+controller started (`orch-rebuilt`), the database records a migration the controller's build
+does not ship (`database-newer`: a newer orch migrated it, so every `orch` command a session runs
+is refused; upgrade the installed orch, then `orch resume`; decision
+[2026-12-12-newer-database-ends-the-run](decisions/2026-12-12-newer-database-ends-the-run.md)),
+or `factory.json` fails validation (`bad-config`), all
 checked before each ticket and each Claude launch; a stop before a ticket leaves none in flight,
 and `orch resume` then takes a stranded in-progress ticket first (decision
 2026-11-25-environment-stops-are-resumable). On `orch-rebuilt` the controller then hands the
@@ -546,13 +550,13 @@ The one exception is a result that would hit every ticket, decided by `endsRun` 
 `src/core/workflow.ts` (decision 2026-11-30-narrowed-run-ending-outcomes): it ends the run with
 the reason.
 
-| code                                                                                | ends the run                                                                                   | otherwise                                                                  |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `usage-limit`, `api-unreachable`, `orch-rebuilt`, `bad-config`, `claude-signed-out` | always (`RUN_ENDING_CODES`); the run stays resumable                                           | –                                                                          |
-| `github-unreadable`, `checkout-timeout` (`REPO_ENDING_CODES`)                       | in a run over one repository (`orch start` in it); after `checkout-timeout` it stays resumable | a run over every repository suspends that repository's tickets and goes on |
-| `github-refused` (`TICKET_ENDING_CODES`)                                            | when the failure is transient (`transientGitHubError`) and the backoff is spent                | the ticket is passed over and tried once more                              |
-| `merge-no-answer` (`TICKET_ENDING_CODES`)                                           | never                                                                                          | the ticket is passed over and tried once more                              |
-| `claude-failed` (`TICKET_ENDING_CODES`)                                             | when the result that ended just before it was `claude-failed` on another ticket                | the ticket is passed over for the session                                  |
+| code                                                                                                  | ends the run                                                                                   | otherwise                                                                  |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `usage-limit`, `api-unreachable`, `orch-rebuilt`, `database-newer`, `bad-config`, `claude-signed-out` | always (`RUN_ENDING_CODES`); the run stays resumable                                           | –                                                                          |
+| `github-unreadable`, `checkout-timeout` (`REPO_ENDING_CODES`)                                         | in a run over one repository (`orch start` in it); after `checkout-timeout` it stays resumable | a run over every repository suspends that repository's tickets and goes on |
+| `github-refused` (`TICKET_ENDING_CODES`)                                                              | when the failure is transient (`transientGitHubError`) and the backoff is spent                | the ticket is passed over and tried once more                              |
+| `merge-no-answer` (`TICKET_ENDING_CODES`)                                                             | never                                                                                          | the ticket is passed over and tried once more                              |
+| `claude-failed` (`TICKET_ENDING_CODES`)                                                               | when the result that ended just before it was `claude-failed` on another ticket                | the ticket is passed over for the session                                  |
 
 A suspended repository stays suspended for the session, across `orch resume` too: its other
 tickets are neither started, resumed, nor taken again, and the summary lists it under "Suspended

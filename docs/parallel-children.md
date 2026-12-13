@@ -256,7 +256,7 @@ at most 12 hours in a row). The wait is recorded per child as today (`childWaitM
   that may be alive refuses the whole session, and the refusal names each such child's job, PID,
   and recorded start. `orch` still never signals a PID it read from a file.
 - **A run-wide stop that is resumable** (`usage-limit` past its bound, `api-unreachable`,
-  `orch-rebuilt`, `bad-config`, `claude-signed-out`) launches nothing more, lets the children
+  `orch-rebuilt`, `database-newer`, `bad-config`, `claude-signed-out`) launches nothing more, lets the children
   that are alive reach their exit, and then ends the run with every entry. A controller never
   exits leaving a child of its own alive, so `handOff` and the next `orch resume` meet no orphan.
   This adds no wait of a new kind: it ends at the event that ends today's wait for a child.

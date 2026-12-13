@@ -442,6 +442,12 @@ export const COVERAGE = {
     'usage-limit': { ops: ['limitPass'] },
     'api-unreachable': { ops: ['limitPass'] },
     'orch-rebuilt': { ops: ['rebuiltPass'] },
+    'database-newer': {
+      outside:
+        'a migration this build does not ship must be recorded in __drizzle_migrations, which ' +
+        'only a newer orch or a raw write does: no operation or option of a pass writes it',
+      test: 'tests/run-environment.test.ts',
+    },
     'bad-config': { ops: ['badConfigPass'] },
     'claude-signed-out': { ops: ['limitPass'] },
   },
