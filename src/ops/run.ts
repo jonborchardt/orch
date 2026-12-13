@@ -199,8 +199,6 @@ export type CheckoutWaits = typeof CHECKOUT_WAITS;
 export const QUEUE_WAITS = { boundSeconds: 60 * 60, tickSeconds: 60 };
 export type QueueWaits = typeof QUEUE_WAITS;
 const POLL_MS = 2000;
-/** How long admission leaves the queue unread after it held no ticket while children ran. */
-const ADMIT_AGAIN_SECONDS = 30;
 const BEAT_MS = 30_000;
 /** The stop code of a child that hit a Claude usage or rate limit; the run stays resumable. */
 const USAGE_LIMIT = 'usage-limit';
@@ -2152,11 +2150,9 @@ export function queueNext(store: Store, session: RunnerSession) {
     // The files its job has changed so far; a read that fails names none.
     changed: e.jobId === null ? [] : changedFiles(getJob(store.db, e.jobId)),
   }));
-  const preferred = preferIndependent(
-    ready.map((t) => ({ ...t, body: showTicket(store, t.id).ticket.body })),
-    inFlight,
-  );
-  const next = ready.find((t) => t.id === preferred?.chosen.id);
+  const withBody = ready.map((t) => ({ ...t, body: showTicket(store, t.id).ticket.body }));
+  const preferred = preferIndependent(withBody, inFlight);
+  const next = preferred ? ready[withBody.indexOf(preferred.chosen)] : undefined;
   return { passed, next, outOfOrder: preferred?.note };
 }
 
@@ -2419,8 +2415,6 @@ async function runLoop(
   // The empty-queue wait in a row: seconds waited, and when its budget ends. A take resets it.
   let waited = 0;
   let until: string | null = null;
-  // Seconds until admission reads the queue again after it held no ticket while children ran.
-  let noTicket = 0;
   // Its `wait` lines: one start at its first tick and one end, however many ticks it takes.
   let queueWaitEnds: ((outcome: WaitOutcome) => void) | null = null;
   const endQueueWait = (outcome: WaitOutcome) => {
@@ -2565,20 +2559,16 @@ async function runLoop(
       }
       // Admission: while every job without a child waits for its verdict and a child slot is
       // free, a further ticket may be taken.
-      if (noTicket <= 0 && admitting(run)) {
+      if (admitting(run)) {
         if ((await takeNext(run, ciWaitSeconds, true)) === null) continue;
         for (const e of run.entries) refused(e, 'no-ticket');
-        // With children alive the next pass is one poll away: the queue is not read on each.
-        if (liveChildren(run).length > 0) noTicket = ADMIT_AGAIN_SECONDS;
       }
       // Children run and a slot is free: one poll, as while none is free.
       if (liveChildren(run).length > 0) {
         await tick(run, run.pollMs);
         for (const e of run.entries) if (e.child === null) e.due -= run.pollMs / 1000;
-        noTicket -= run.pollMs / 1000;
         continue;
       }
-      noTicket = 0;
       // Count down to the earliest due entry as `run.wait` always did: in `pollMs` slices, ended
       // early only by a stop-now request, which the entry's next step answers.
       const seconds = Math.max(0, Math.min(...run.entries.map((e) => e.due)));

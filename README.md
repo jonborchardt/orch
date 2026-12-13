@@ -80,9 +80,8 @@ open.
 
 ## Who it isn't for
 
-Choose something else for parallel tickets within one repository by default (`orch` works one
-ticket at a time per repository; up to four, each with its own Claude session, is opt-in and not
-yet evaluated), live steering (it never messages a running
+Choose something else for parallel tickets within one repository (`orch` works one ticket at a
+time per repository, two with opt-in CI overlap), live steering (it never messages a running
 session), a team tracker (the queue is local and single-user), other agents or hosts (Claude Code
 and GitHub only), a weak test suite (the evidence is only as good as the checks), or large,
 ambiguous work (tickets must be small enough to specify).
@@ -493,8 +492,7 @@ orch status                     # one block per controller
 orch stop --repo ~/src/api      # stop, stop next, and resume take --repo when several exist
 ```
 
-Each still works one ticket at a time (more only where you opted its repository in with
-`maxJobsInFlight` and `maxChildren`), and a second
+Each still works one ticket at a time (two with CI overlap on for its repository), and a second
 controller for the same repository (another clone or a worktree included) is refused, as is
 `orch start` for the whole queue while any other runs. What changes when two run (decision
 [2026-11-25-one-controller-per-repository](docs/decisions/2026-11-25-one-controller-per-repository.md)):

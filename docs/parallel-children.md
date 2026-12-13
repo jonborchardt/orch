@@ -179,28 +179,11 @@ gains the reason "names `<file>`, which `<key>` in flight has changed".
 
 ### As built (step 5)
 
-- **`AdmissionFacts`.** `job` and `lastCi` describe the first entry in flight without a live
-  child and `others` the further ones; `allHaveChild` says every entry has one, and the
-  per-entry conditions then hold. An entry without a child whose job row does not exist yet
-  (still being dispatched) refuses as `job`.
-- **Where a refusal is kept.** On the `ci` visit of every entry that has one, except a refusal
-  that reads no entry (`setting`, `repoQueue`, `inFlight`): that one stays on the first entry's
-  visit, so the `admission` lines at `maxJobsInFlight` 2 read as decision
-  [2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)
-  describes them.
-- **A file the body names.** The path counts when it stands alone in the body: not as the end of
-  a longer path, and not followed by more of a file name. The reason reads
-  `names <file>, which <key> in flight has changed`. The files and the bodies are read only when
-  two or more tickets are ready beside a ticket in flight.
-- **Reading the queue beside live children.** After admission found no ticket to take while
-  children run, the queue is read again 30 seconds later, not on every 2-second poll
-  (`ADMIT_AGAIN_SECONDS` in `src/ops/run.ts`). It is a read interval inside the loop's polling,
-  not a wait: nothing is held for it, and with no child alive admission reads as before.
-- **The status line.** `in flight <n> of <L>, children <m> of <C> (opt-in)` is shown when L is
-  above 2 or C above 1; at L 2 and C 1 the CI-overlap line stays as it was. `<m>` counts the
-  entries whose child is alive.
-- **`RunOptions.childLimit`** stays as a test's override of C; no command, flag, or route names
-  it.
+What step 5 settled beyond this text (where a refusal is recorded, what "exactly that path"
+means, when the new status line shows, `RunOptions.childLimit` kept for tests) is in decision
+[2026-12-12-n-children-reachable-opt-in](decisions/2026-12-12-n-children-reachable-opt-in.md).
+In `AdmissionFacts`, `job` and `lastCi` describe the first entry in flight without a live child,
+`others` the further ones, and `allHaveChild` says every entry has one.
 
 ## 4. The child slot rule
 

@@ -35,10 +35,6 @@ that record's "Records this revises" apply from this ticket on.
 - **"The body holds exactly that repository path"** means the path stands alone: it is not the
   end of a longer path and is not followed by more of a file name. A substring match would
   count `data.ts` for a changed `a.ts`.
-- **The queue is read at most every 30 seconds while children run and admission found no
-  ticket.** With a child alive the loop polls every 2 seconds, and a queue read costs Git
-  reads; before, admission was evaluated only when a job waiting for CI was due. This is a read
-  interval inside the existing polling, not a wait: it holds no ticket, child, or lease.
 - **The status line** `in flight <n> of <L>, children <m> of <C> (opt-in)` appears only with L
   above 2 or C above 1, so the output at `maxJobsInFlight` 2 alone does not change.
 - **`ControllerStatus.maxChildren` is optional** (absent is 1), as `maxJobsInFlight` is on the
