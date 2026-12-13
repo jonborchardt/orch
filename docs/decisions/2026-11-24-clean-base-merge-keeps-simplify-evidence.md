@@ -1,7 +1,8 @@
 # A clean base merge keeps simplify evidence valid for review
 
 **Decision.** Completing `review` accepts verdicts for a commit other than the one this round's
-`round-N/simplify.md` (or `build.md`) describes when the reviewed commit follows it by clean base
+`round-N/simplify.md` (or, without one, the latest registered `build.md` or earlier
+`simplify.md`, `reviewSourceArtifact`) describes when the reviewed commit follows it by clean base
 merges only: it contains that commit, and every commit since then that is not on the base is a
 merge whose result matches one of its parents (empty `git diff-tree --cc`). The rule is the pure
 `reviewedHeadRefusal` in `src/core/workflow.ts`; the review branch of `transitionGuarded` in
