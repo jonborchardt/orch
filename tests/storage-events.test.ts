@@ -1,7 +1,11 @@
+import { inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import type { RunStatus } from '../src/core/verification.ts';
 import { appendEvent, eventsByJob, latestEventsByJob } from '../src/storage/events.ts';
 import { createJob } from '../src/storage/jobs.ts';
+import { type VerificationRun, verificationRuns } from '../src/storage/schema.ts';
+import { latestRunsByJob } from '../src/storage/verification.ts';
 import { type TempStore, tempStore } from './helpers.ts';
 
 let store: TempStore;
@@ -34,6 +38,30 @@ beforeAll(() => {
     [one, 'job.blocked'],
   ];
   seq.forEach(([id, type], i) => appendEvent(store.db, id, type, { n: i }, null, 'at'));
+  const runs: [string, RunStatus][] = [
+    [one, 'passed'],
+    [two, 'failed'],
+    [one, 'failed'],
+    [two, 'passed'],
+    [one, 'passed'],
+    [two, 'running'],
+    [one, 'interrupted'],
+  ];
+  for (const [i, [jobId, status]] of runs.entries()) {
+    store.db
+      .insert(verificationRuns)
+      .values({
+        jobId,
+        head: `h${String(i)}`,
+        tree: 't',
+        dirty: [],
+        configFingerprint: 'f',
+        policySource: 'baseline',
+        status,
+        startedAt: 'at',
+      })
+      .run();
+  }
 });
 
 afterAll(() => {
@@ -68,5 +96,30 @@ describe('latestEventsByJob', () => {
   it('answers an empty map per job for no types, and an empty map for no jobs', () => {
     expect(latestEventsByJob(store.db, ids, [])).toEqual(new Map(ids.map((id) => [id, new Map()])));
     expect(latestEventsByJob(store.db, [], ['ci.observed'])).toEqual(new Map());
+  });
+});
+
+/** The fold `latestRunsByJob` used to be: every run in id order, the last per job wins. */
+const oldRuns = (jobIds: string[], status?: RunStatus) => {
+  const out = new Map<string, VerificationRun>();
+  const rows = store.db
+    .select()
+    .from(verificationRuns)
+    .where(inArray(verificationRuns.jobId, jobIds))
+    .orderBy(verificationRuns.id)
+    .all();
+  for (const r of rows) if (!status || r.status === status) out.set(r.jobId, r);
+  return out;
+};
+
+describe('latestRunsByJob', () => {
+  it('equals the old fold over every run, with or without a status', () => {
+    for (const status of [undefined, 'passed', 'failed', 'running', 'interrupted'] as const) {
+      expect(latestRunsByJob(store.db, ids, status)).toEqual(oldRuns(ids, status));
+    }
+    expect(latestRunsByJob(store.db, ids).get(ids[0] ?? '')?.status).toBe('interrupted');
+    expect(latestRunsByJob(store.db, ids, 'passed').get(ids[0] ?? '')?.head).toBe('h4');
+    expect(latestRunsByJob(store.db, ids).has(ids[2] ?? '')).toBe(false);
+    expect(latestRunsByJob(store.db, [])).toEqual(new Map());
   });
 });
