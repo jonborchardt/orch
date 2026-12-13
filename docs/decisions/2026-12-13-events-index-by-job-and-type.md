@@ -1,6 +1,6 @@
 # Events are indexed by job and type, so the board reads only the newest event per type
 
-Ticket 0491, after ticket 0488 (the dashboard read caches, PR #397, not on this branch).
+Ticket 0491, after ticket 0488 (decision [2026-12-13-dashboard-read-caches](2026-12-13-dashboard-read-caches.md), which caches the board's reads by `Store.dataVersion`).
 
 **Decision.** `events` gets a second index, `events_job_type_idx (jobId, type, id)`, beside
 `events_job_idx (jobId, id)`, which stays. `latestEventsByJob` in `src/storage/events.ts` reads
