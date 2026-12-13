@@ -102,8 +102,8 @@ export function displayPaths<T>(value: T, platform: NodeJS.Platform = process.pl
     if (typeof v !== 'object' || v === null) return v;
     const proto: unknown = Object.getPrototypeOf(v);
     if (proto !== Object.prototype && proto !== null) return v;
-    // A loop rather than `fromEntries(entries().map())`: no arrays per key, a third of the time
-    // on the dashboard's 870 KB board (ticket 0491). `defineProperty` keeps an own `__proto__` key.
+    // A loop rather than `fromEntries(entries().map())`: it builds no arrays per key on a large
+    // board. `defineProperty` keeps an own `__proto__` key.
     const out: Record<string, unknown> = {};
     const from = v as Record<string, unknown>;
     for (const k of Object.keys(from)) {
