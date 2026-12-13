@@ -8,11 +8,20 @@ The goal and how its result is judged are the person's decision of 2026-12-10
 It follows the form of [ci-overlap.md](ci-overlap.md), the design of the first concurrent mode,
 which stays the description of two tickets in flight with one child.
 
-**Status: designed, not built.** This page changes no behaviour. Until step 5 of
+**Status: steps 1 to 3 built, not reachable.** The session record holds a list of children
+(ticket 0481), the invariants and crash tests are in (0482), and the slot rule (`childSlots`) and
+a loop that runs several children at once are in `src/ops/run.ts` (0483). No setting exists:
+every command runs with a child limit of 1, and only a test passes more
+(`RunOptions.childLimit`). Until step 5 of
 [Tickets](#10-tickets) lands there is one Claude child per controller, at most two tickets of a
 repository in flight at `maxJobsInFlight` 2, and the default is 1, as `README.md`, `CLAUDE.md`,
 and [ci-overlap.md](ci-overlap.md) say. Names of functions are those in `src/ops/run.ts`,
-`src/ops/runner-state.ts`, `src/core/child-slot.ts`, and `src/core/admission.ts` today. The
+`src/ops/runner-state.ts`, `src/core/child-slot.ts`, and `src/core/admission.ts` when the design
+was written; step 3 kept `Run.exited` as the slot rule's input (a job whose child just exited
+goes after every other candidate), replaced `Run.busy` and `holding` by a flag on the entry, and
+keeps the reset of decision
+[2026-11-26-controller-waits-for-limits](decisions/2026-11-26-controller-waits-for-limits.md) (a
+launch that moves the job) for a child launched after the wait began. The
 sections are numbered as the ten points of ticket 0458.
 
 **Figures.** Every figure below is quoted from recorded data with its command and date. Most are
