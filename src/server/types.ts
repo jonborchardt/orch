@@ -34,9 +34,21 @@ export type {
   TicketJob,
   TicketList,
   TicketOutcome,
+  TicketFlow,
   TicketSummary,
   TicketView,
 } from '../ops/tickets.ts';
+export type {
+  FlowGraph,
+  FlowHint,
+  FlowLoop,
+  FlowMark,
+  FlowPass,
+  FlowStation,
+  FlowStep,
+  FlowTarget,
+  StationId,
+} from '../core/flow.ts';
 export type { TicketEvent } from '../storage/schema.ts';
 export type {
   AcceptanceDiff,

@@ -47,6 +47,21 @@ export const visuallyHidden = {
   border: 0,
 } as const;
 
+/**
+ * The ticket page's factory map (FlowGraph.tsx), in pixels: a station card, the gap between
+ * stations, how far each older pass peeks out of a stack, how far below the stations the ghost
+ * outcomes sit, the drawing's height, and the dash of a ghost hint.
+ */
+export const flowLayout = {
+  cardWidth: 104,
+  cardHeight: 76,
+  gap: 24,
+  stack: 8,
+  ghostDrop: 130,
+  height: 300,
+  dash: '4 4',
+} as const;
+
 /** The one mapping from a job's state to its colour (a palette role). */
 export const statusColor = {
   needsHuman: 'error',

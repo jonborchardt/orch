@@ -23,6 +23,13 @@ export default defineConfig({
             {
               name: 'react',
               test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 3,
+            },
+            // React Flow and what only it uses, loaded with the lazy ticket map (FlowGraph.tsx).
+            // Below react, so React stays in its own chunk instead of following React Flow here.
+            {
+              name: 'flow',
+              test: /[\\/]node_modules[\\/](@xyflow|d3-[^\\/]+|zustand|classcat)[\\/]/,
               priority: 2,
             },
             { name: 'vendor', test: /[\\/]node_modules[\\/]/, priority: 1 },
