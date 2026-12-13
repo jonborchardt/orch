@@ -24,16 +24,21 @@ function personalPaths(text: string): string[] {
   return text.split('\n').filter((line) => PERSONAL_PATH.some((re) => re.test(line)));
 }
 
-/** Lines outside fenced code blocks, with inline code spans blanked. */
-function prose(text: string): string[] {
+/** The lines of `text`, with fence lines and fenced code blanked. */
+function outsideFences(text: string): string[] {
   let fenced = false;
   return text.split('\n').map((line) => {
     if (/^\s*(```|~~~)/.test(line)) {
       fenced = !fenced;
       return '';
     }
-    return fenced ? '' : line.replace(/(`+)[^`]*?\1/g, '');
+    return fenced ? '' : line;
   });
+}
+
+/** Lines outside fenced code blocks, with inline code spans blanked. */
+function prose(text: string): string[] {
+  return outsideFences(text).map((line) => line.replace(/(`+)[^`]*?\1/g, ''));
 }
 
 /** GitHub's heading anchor: plain text, lower case, punctuation dropped, spaces to hyphens. */
@@ -50,10 +55,7 @@ function slug(heading: string): string {
 function anchors(text: string): Set<string> {
   const out = new Set<string>();
   const seen = new Map<string, number>();
-  let fenced = false;
-  for (const line of text.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (fenced) continue;
+  for (const line of outsideFences(text)) {
     const heading = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
     if (heading) {
       const base = slug(heading[1] ?? '');
