@@ -29,7 +29,7 @@ import {
   preferIndependent,
 } from '../core/admission.ts';
 import { unaccepted } from '../core/acceptance.ts';
-import { nextChild, type SlotEntry } from '../core/child-slot.ts';
+import { childSlots, nextChild, type SlotEntry } from '../core/child-slot.ts';
 import { apiUnreachable, claudeLimit, claudeSignedOut, limitUntil } from '../core/claude-limit.ts';
 import { runForeground } from '../core/exec.ts';
 import { HANDOFF_EVENT } from '../core/intervention.ts';
@@ -294,6 +294,11 @@ export interface RunOptions {
   ciRetakeSeconds?: number | undefined;
   /** Called after each step of a ticket in flight (`step`); tests observe the loop with it. */
   onStep?: ((step: StepTrace) => void) | undefined;
+  /**
+   * Test only (ticket 0483, docs/parallel-children.md): how many Claude children the run may have
+   * at once, one per job. Every command runs with 1: no setting, flag, or route names this field.
+   */
+  childLimit?: number | undefined;
 }
 
 export interface RunSummary {
@@ -431,15 +436,22 @@ interface Run {
   halted: Blocked | null;
   /** The tickets in flight, as the loop drives them (`Entry`). */
   entries: Entry[];
-  /** The entry a wait holds the loop for (`holding`); null between steps. */
-  busy: Entry | null;
-  /** The job whose child exited last, until the switching rule was asked once (`nextChild`). */
-  exited: string | null;
+  /** The jobs whose child exited since the slot rule was last asked (`childSlots`). */
+  exited: string[];
   /**
    * Seconds waited in a row on limits and outages, and how many waits: once per run, since they
-   * describe the account. Started again whenever an entry starts on a job (`enter`).
+   * describe the account. `since` is the run's launch count when the latest wait began: only a
+   * child launched after it starts the count again (`launchOnce`).
    */
-  limit: { waited: number; waits: number };
+  limit: { waited: number; waits: number; since: number };
+  /** The limit or outage wait under way (`startLimitWait`): no child is launched while it lasts. */
+  limitWait: LimitWait | null;
+  /** Children the run has launched; a child's number is its `seq`. */
+  launches: number;
+  /** How many Claude children the run may have at once, one per job: 1 unless a test says more. */
+  maxChildren: number;
+  /** The run is ending and waits for its children's own exits (`drain`): nothing starts or waits. */
+  draining: boolean;
   onStep: ((step: StepTrace) => void) | undefined;
   /**
    * How many tickets this run may have in flight (decision 2026-12-03-ci-overlap-mode): the
@@ -503,6 +515,45 @@ interface Entry {
   due: number;
   /** Set once, by `out`; the loop then settles the entry. */
   result: TicketResult | null;
+  /** Its Claude child, from launch until the loop answered its exit (`reap`); null without one. */
+  child: LiveChild | null;
+  /**
+   * A wait holds it (its dispatch in `take`, the limit wait its child's exit began or joined):
+   * `stepOthers` leaves it out.
+   */
+  held: boolean;
+}
+
+/** A Claude child the controller started, until the loop answered its exit (`reap`). */
+interface LiveChild {
+  handle: ClaudeChild;
+  /** Its entry in the session record's `children`. */
+  recorded: RunnerChild;
+  /** The `--session-id` it was started with, attached to the job. */
+  sessionId: string;
+  /** Set once the process has exited. */
+  exit: ChildExit | undefined;
+  /** Ended by the controller (`killChildren`), not on its own. */
+  stopped: boolean;
+  /** Ended for a run that ends for good: `settle` gives its entry the result, not `endStopped`. */
+  quiet: boolean;
+  /** Its number among the run's launches (`run.limit.since`). */
+  seq: number;
+  /** What its exit means for its entry (`launchOnce`). */
+  finish(exit: ChildExit): void;
+}
+
+/** The run-wide limit or outage wait under way, counted down by the loop one poll at a time. */
+interface LimitWait {
+  wait: NonNullable<RunnerSession['wait']>;
+  /** What it adds to `run.limit.waited` when it runs out. */
+  seconds: number;
+  /** Milliseconds still to wait. */
+  left: number;
+  /** The entries whose child's exit began or joined it: not stepped while it lasts. */
+  held: Entry[];
+  /** Records its end on the session log (`waitStarted`). */
+  ended(outcome: WaitOutcome): void;
 }
 
 /**
@@ -683,23 +734,22 @@ function promptFor(job: Job): string {
   );
 }
 
-interface ChildRun {
-  exit: ChildExit;
-  /** Ended by a stop request, not on its own. */
-  stopped: boolean;
-  /** 0 when the process never started. */
-  pid: number;
-  /** The `--session-id` it was started with, attached to the job. */
-  sessionId: string;
-}
+/** The children of the run that have not exited, in admission order of their entries. */
+const liveChildren = (run: Run): LiveChild[] =>
+  run.entries.flatMap((e) => (e.child === null || e.child.exit !== undefined ? [] : [e.child]));
 
-/** One Claude session on the job, from claim to exit. Throws when another session holds the job. */
-async function runChild(run: Run, job: Job): Promise<ChildRun> {
+/**
+ * Start one Claude session on the entry's job, from claim to launch; the loop answers its exit
+ * (`reap`). Throws when another session holds the job.
+ */
+function runChild(run: Run, e: Entry, job: Job): LiveChild {
   const { store, session } = run;
   run.assertOwned();
-  // One child slot: `runLoop` is the only caller, and it awaits each session to its exit.
-  if (session.children.length > 0)
-    throw new Error('unreachable: a Claude child is already running');
+  // `runLoop` is the only caller, and it gives a slot only below the limit, one per job.
+  if (session.children.length >= run.maxChildren)
+    throw new Error('unreachable: the Claude children are at the limit');
+  if (e.child !== null || session.children.some((c) => c.jobId === job.id))
+    throw new Error('unreachable: the job already has a Claude child');
   // Claim under the controller's name and make sure the worktree exists: the child's own
   // `orch factory resume` then renews this claim instead of meeting a foreign lease.
   const resumed = resumeFactoryJob(store, job.id, {
@@ -736,44 +786,97 @@ async function runChild(run: Run, job: Job): Promise<ChildRun> {
   });
   const recorded: RunnerChild = { pid: child.pid, startedAt: child.startedAt, jobId: job.id };
   session.children.push(recorded);
-  let exit: ChildExit | undefined;
-  let stopped = false;
-  let lost: LostLockError | null = null;
-  void child.done.then((e) => (exit = e));
-  try {
-    run.save();
-  } catch (err) {
-    if (err instanceof LostLockError) {
-      child.kill();
-      await child.done;
-    }
-    throw err;
-  }
-  run.log(`  claude: started (pid ${String(child.pid)}) in ${displayPath(cwd)}`);
-  // Only the process ending ends the wait: a quiet session is a working one. A lost lock ends
-  // the child the way a stop request does, and the error goes up once it has exited.
-  while (exit === undefined) {
-    if (!stopped && lost === null) {
-      try {
-        if (run.stopNow()) {
-          stopped = true;
-          run.log('  claude: stopping on request');
-          child.kill();
-        } else stepOthers(run, run.pollMs);
-      } catch (err) {
-        if (!(err instanceof LostLockError)) throw err;
-        lost = err;
-        run.log('  claude: stopping: another controller took the lock');
-        child.kill();
-      }
-    }
-    await Promise.race([child.done, run.pause(run.pollMs)]);
-  }
-  if (lost !== null) throw lost;
-  session.children = session.children.filter((c) => c !== recorded);
-  run.exited = job.id;
+  run.launches += 1;
+  const live: LiveChild = {
+    handle: child,
+    recorded,
+    sessionId,
+    exit: undefined,
+    stopped: false,
+    quiet: false,
+    seq: run.launches,
+    finish: () => undefined,
+  };
+  void child.done.then((exit) => (live.exit = exit));
+  // On the entry before the write: whatever ends the loop from here ends this child too
+  // (`runLoop`'s catch).
+  e.child = live;
   run.save();
-  return { exit, stopped, pid: child.pid, sessionId };
+  run.log(`  claude: started (pid ${String(child.pid)}) in ${displayPath(cwd)}`);
+  return live;
+}
+
+/**
+ * End every live child through the handle the controller holds, and wait for each to exit, one
+ * poll at a time; `reap` then answers the exits. `quiet`: for a run that ends for good.
+ */
+async function killChildren(run: Run, line: string, quiet = false): Promise<void> {
+  const live = liveChildren(run);
+  for (const c of live) {
+    c.stopped = true;
+    c.quiet = quiet;
+    c.handle.kill();
+    run.log(line);
+  }
+  for (;;) {
+    const left = live.filter((c) => c.exit === undefined);
+    if (left.length === 0) return;
+    await Promise.race([...left.map((c) => c.handle.done), run.pause(run.pollMs)]);
+  }
+}
+
+/**
+ * One poll of the loop: until a live child exits or `ms` passed. True when the time ran out.
+ * Only the process ending ends a child's wait: a quiet session is a working one.
+ */
+async function tick(run: Run, ms: number): Promise<boolean> {
+  const live = liveChildren(run);
+  return Promise.race([
+    ...live.map((c) => c.handle.done.then(() => false)),
+    run.pause(ms).then(() => true),
+  ]);
+}
+
+/**
+ * Answer every child that has exited, in admission order: it leaves the session record's
+ * `children` in this write, and its exit is read for what it means to its entry (`finish`).
+ */
+function reap(run: Run): void {
+  for (const e of [...run.entries]) {
+    const c = e.child;
+    if (c?.exit === undefined) continue;
+    e.child = null;
+    run.session.children = run.session.children.filter((x) => x !== c.recorded);
+    run.exited.push(c.recorded.jobId);
+    run.save();
+    try {
+      c.finish(c.exit);
+    } catch (err) {
+      endFailed(run, e, c.recorded.jobId, err);
+    }
+  }
+}
+
+/**
+ * A run that ends while children of its own are alive lets them reach their own exit first, so
+ * no controller exits leaving a child alive (docs/parallel-children.md, "Stop, resume, status,
+ * and a crash"): nothing is launched, entries without a child are still stepped, and every entry
+ * stays in flight as it is. Only `orch stop` ends the children sooner; true when it did.
+ */
+async function drain(run: Run): Promise<boolean> {
+  run.draining = true;
+  let stopped = false;
+  while (liveChildren(run).length > 0) {
+    if (run.stopNow()) {
+      stopped = true;
+      await killChildren(run, '  claude: stopping on request');
+    } else {
+      stepOthers(run, run.pollMs);
+      await tick(run, run.pollMs);
+    }
+    reap(run);
+  }
+  return stopped;
 }
 
 /**
@@ -888,10 +991,11 @@ function stepCi(run: Run, e: Entry, jobId: string, ci: NonNullable<Entry['ci']>)
 }
 
 /**
- * Wait `seconds` for a limit or an outage with `wait` on the session record, checking every
- * `pollMs` for `orch stop`, `orch stop next`, and Ctrl+C. True when one ended it. The record is
- * cleared however it ends. `of` names the wait for its two `wait` lines on the session log (start,
- * and end unless an error ended it); the empty-queue wait passes none, since `runLoop` records its
+ * Wait `seconds` for a checkout or for the empty queue with `wait` on the session record, checking
+ * every `pollMs` for `orch stop`, `orch stop next`, and Ctrl+C. True when one ended it. The record
+ * is cleared however it ends; while a limit or outage wait is under way the record shows that one
+ * (`startLimitWait`). `of` names the wait for its two `wait` lines on the session log (start, and
+ * end unless an error ended it); the empty-queue wait passes none, since `runLoop` records its
  * ticks as one wait.
  */
 async function waitOut(
@@ -900,8 +1004,8 @@ async function waitOut(
   seconds: number,
   of?: WaitOf,
 ): Promise<boolean> {
-  const stop = () => run.stopNow() || stopRequests(run.store.paths, run.slot).next;
-  run.session.wait = wait;
+  const stop = () => stopAsked(run);
+  run.session.wait = run.limitWait?.wait ?? wait;
   run.save();
   const started = of === undefined ? null : waitStarted(run, of, wait);
   let stopped: boolean | null = null;
@@ -913,9 +1017,63 @@ async function waitOut(
     }
     return (stopped = stop());
   } finally {
-    run.session.wait = null;
+    run.session.wait = run.limitWait?.wait ?? null;
     if (run.owned()) run.save();
     if (stopped !== null) started?.(stopped ? 'stopped' : 'elapsed');
+  }
+}
+
+/** `orch stop`, Ctrl+C, or `orch stop next`: what ends a wait. */
+const stopAsked = (run: Run): boolean =>
+  run.stopNow() || stopRequests(run.store.paths, run.slot).next;
+
+/**
+ * Begin the run's limit or outage wait on the entry whose child's exit asked for it: `wait` on
+ * the session record and its start on the session log. The loop counts it down one poll at a
+ * time (`runLoop`), stepping the entries it does not hold, and gives no child slot until it ends
+ * (`endLimitWait`). It kills no child.
+ */
+function startLimitWait(
+  run: Run,
+  e: Entry,
+  wait: LimitWait['wait'],
+  seconds: number,
+  of: WaitOf,
+): void {
+  run.session.wait = wait;
+  run.save();
+  run.limit.since = run.launches;
+  e.held = true;
+  run.limitWait = {
+    wait,
+    seconds,
+    left: seconds * 1000,
+    held: [e],
+    ended: waitStarted(run, of, wait),
+  };
+}
+
+/**
+ * End the limit or outage wait under way: the record is cleared and its end logged. Run out, it
+ * is counted once (`run.limit`); ended by a stop, every entry it held is `stopped`; ended for the
+ * bound (`bound`), the caller ends the run.
+ */
+function endLimitWait(run: Run, outcome: 'elapsed' | 'stopped' | 'bound'): void {
+  const w = run.limitWait;
+  if (w === null) return;
+  run.limitWait = null;
+  for (const e of w.held) e.held = false;
+  run.session.wait = null;
+  if (run.owned()) run.save();
+  w.ended(outcome);
+  if (outcome === 'elapsed') {
+    run.limit.waited += w.seconds;
+    run.limit.waits += 1;
+  }
+  if (outcome !== 'stopped') return;
+  for (const e of w.held) {
+    const jobId = jobOf(run, e);
+    if (e.result === null && jobId !== null) endStopped(run, e, jobId);
   }
 }
 
@@ -951,14 +1109,15 @@ function waitStarted(
 }
 
 /**
- * The child slot, for an entry whose job needs an agent (`place` returned its row): one Claude
- * session on the job, from the idle budget to what its exit means. The entry then has its result
- * or is due at once, and its next step reads the job row for where the session left it. A limit
- * or an outage is waited out here (`waitOut`) before the same job is launched again.
+ * A child slot, for an entry whose job needs an agent (`place` returned its row): one Claude
+ * session on the job, from the idle budget to its launch; the loop goes on, and answers its exit
+ * when it comes (`reap`). The entry then has its result or is due at once, and its next step
+ * reads the job row for where the session left it. A limit or an outage begins the run's wait
+ * (`startLimitWait`), after which the same job is launched again.
  */
-async function launchJob(run: Run, e: Entry, job: Job, at: number): Promise<void> {
+function launchJob(run: Run, e: Entry, job: Job, at: number): void {
   try {
-    await launchOnce(run, e, job, at);
+    launchOnce(run, e, job, at);
   } catch (err) {
     endFailed(run, e, job.id, err);
   }
@@ -981,14 +1140,9 @@ function aheadPhrase(store: Store, jobId: string, base: string): string {
 }
 
 /** `at`: when the loop gave the entry the slot (`runLoop`), for `childWaitMs`. */
-async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<void> {
+function launchOnce(run: Run, e: Entry, job: Job, at: number): void {
   const { store } = run;
   const jobId = job.id;
-  // Seconds waited in a row on limits and outages, and how many waits (`run.limit`); a launch
-  // that moves the job or ends any other way resets both.
-  const reset = () => {
-    run.limit = { waited: 0, waits: 0 };
-  };
   if (e.idle >= MAX_IDLE_LAUNCHES) {
     endBlocked(
       run,
@@ -1021,7 +1175,46 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
   e.needAt = null;
   // Evidence only (ticket 0454): the repository of each other live child at launch and at exit.
   const otherStart = otherChildRepos(store, jobId);
-  const { exit, stopped, pid, sessionId } = await runChild(run, job);
+  const child = runChild(run, e, job);
+  // Evidence only (ticket 0483), and only in a run that may have more than one child: the
+  // session's live children at this launch, this one included, and the run's limit.
+  const company =
+    run.maxChildren > 1
+      ? { children: run.session.children.length, maxChildren: run.maxChildren }
+      : {};
+  child.finish = (exit) => {
+    finishChild(run, e, child, exit, { mark, before, startedMs, slot, company, otherStart });
+  };
+}
+
+/** What `launchOnce` knew at the launch, for the exit's `runner.session` and its reading. */
+interface Launched {
+  mark: number;
+  before: string;
+  startedMs: number;
+  slot: Record<string, unknown>;
+  company: Record<string, unknown>;
+  otherStart: ReturnType<typeof otherChildRepos>;
+}
+
+/** What a child's exit means for its entry: the `runner.session` note, then limits, signed-out, idle. */
+function finishChild(
+  run: Run,
+  e: Entry,
+  child: LiveChild,
+  exit: ChildExit,
+  { mark, before, startedMs, slot, company, otherStart }: Launched,
+): void {
+  const { store } = run;
+  const { sessionId, stopped } = child;
+  const { jobId, pid } = child.recorded;
+  // Seconds waited in a row on limits and outages, and how many waits (`run.limit`): a launch
+  // made after the latest wait began that moves the job, or ends any other way than on a limit,
+  // resets both (decision 2026-11-26-controller-waits-for-limits). A child that was already
+  // alive when the wait began says nothing about the account since, and resets nothing.
+  const reset = () => {
+    if (child.seq > run.limit.since) run.limit = { waited: 0, waits: 0, since: run.limit.since };
+  };
   const otherEnd = otherChildRepos(store, jobId);
   const after = getJob(store.db, jobId);
   const moved = progressOf(store, after) !== before;
@@ -1046,6 +1239,7 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
         ? { ...exit.result, result: exit.result.result === null ? null : scrub(exit.result.result) }
         : null,
       ...slot,
+      ...company,
       otherChildRepos: { start: otherStart, end: otherEnd },
       ...pickOf(run.session.inFlight.find((e) => e.jobId === jobId)),
       ...idsOf(run),
@@ -1059,7 +1253,8 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
     run.log(`  usage: session ${sessionId} not recorded: ${(err as Error).message}`);
   }
   if (stopped) {
-    endStopped(run, e, jobId);
+    // Ended for a run that ends for good: `settle` records the entry with the ending code.
+    if (!child.quiet) endStopped(run, e, jobId);
     return;
   }
   if (moved) reset();
@@ -1108,6 +1303,8 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
       run.limits.push(...hits.filter((h) => h.until === null));
       if (fallBack(run, jobId)) return;
     }
+    // The run is ending (`drain`): no wait begins, and the entry stays in flight as it is.
+    if (run.draining) return;
     const ws = run.limitWaits;
     const rate = limit?.limit === 'rate limit';
     // The earliest known reset of the limit and the hits; ISO times sort as text.
@@ -1122,7 +1319,7 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
     const probe = limited && !rate;
     const seconds =
       toReset === null ? (probe ? ws.probeSeconds : backoff) : toReset + ws.marginSeconds;
-    if (run.limit.waited + (toReset ?? seconds) > ws.boundSeconds) {
+    const pastBound = (): void => {
       const resets = until ?? limit?.resetsAt ?? null;
       if (unreachable !== null) {
         endBlocked(
@@ -1141,6 +1338,33 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
           `Claude ${limit?.limit ?? 'usage limit'} reached${resets === null ? '' : ` (resets ${resets})`}; orch resume continues the session`,
         );
       }
+    };
+    // A wait is under way: this exit adds no second one, and its entry waits with the others.
+    // Only a known reset later than the wait's end makes it longer, within the same bound.
+    const open = run.limitWait;
+    if (open !== null) {
+      const waited = open.seconds - open.left / 1000;
+      if (toReset !== null && until !== null && toReset + ws.marginSeconds > open.left / 1000) {
+        if (run.limit.waited + waited + toReset > ws.boundSeconds) {
+          endLimitWait(run, 'bound');
+          pastBound();
+          return;
+        }
+        open.left = seconds * 1000;
+        open.seconds = waited + seconds;
+        open.wait = {
+          reason: open.wait.reason,
+          until: new Date(Date.parse(until) + ws.marginSeconds * 1000).toISOString(),
+        };
+        run.session.wait = open.wait;
+        run.save();
+      }
+      e.held = true;
+      open.held.push(e);
+      return;
+    }
+    if (run.limit.waited + (toReset ?? seconds) > ws.boundSeconds) {
+      pastBound();
       return;
     }
     const what =
@@ -1155,12 +1379,7 @@ async function launchOnce(run: Run, e: Entry, job: Job, at: number): Promise<voi
     run.log(
       `  claude: ${unreachable ?? limitLine(exit)}; waiting for ${wait.reason} at ${wait.until}`,
     );
-    if (await waitOut(run, wait, seconds, { wait: what, ticket: e.ticketId, job: jobId })) {
-      endStopped(run, e, jobId);
-      return;
-    }
-    run.limit.waited += seconds;
-    run.limit.waits += 1;
+    startLimitWait(run, e, wait, seconds, { wait: what, ticket: e.ticketId, job: jobId });
     return;
   }
   reset();
@@ -1506,13 +1725,14 @@ const jobOf = (run: Run, e: Entry): string | null =>
 
 /**
  * The entry runs this job from here (its first, the same one reopened for a moved base, or a
- * re-land): named on the session record, due at once, with the launch budgets started again.
+ * re-land): named on the session record, due at once, with its launch budget started again. The
+ * run's limit count is not: only a child's exit starts it again (`finishChild`), and outside a
+ * streak of waits it is zero already.
  */
 function enter(run: Run, e: Entry, jobId: string): void {
   e.merge = null;
   e.idle = 0;
   e.due = 0;
-  run.limit = { waited: 0, waits: 0 };
   const entry = inFlightOf(run.session, e.ticketId);
   if (entry !== undefined) entry.jobId = jobId;
   run.save();
@@ -1631,26 +1851,17 @@ function step(run: Run, e: Entry, at = Date.now()): Job | null {
 const hasResult = (e: Entry): boolean => e.result !== null;
 
 /**
- * Every poll of a wait that holds the loop (a running child, `waitOut`) calls this before it
- * pauses `ms`: the entries the wait is not for go on, each stepped when due. With one entry in
- * flight there is none. An entry that gets its result or needs a session here waits for the loop
- * to come back to it: the child slot is given only there (`nextChild`), never during a wait.
+ * Every poll of a wait (the children while no slot is free, the limit wait, `waitOut`, `drain`)
+ * calls this before it pauses `ms`: the entries without a child that no wait holds go on, each
+ * stepped when due. With one entry in flight there is none. An entry that gets its result or
+ * needs a session here waits for the loop's own turn: results are settled and child slots given
+ * only there (`runLoop`), never during a wait.
  */
 function stepOthers(run: Run, ms: number): void {
   for (const e of run.entries) {
-    if (e === run.busy) continue;
+    if (e.held || e.child !== null) continue;
     if (e.due <= 0) step(run, e);
     e.due -= ms / 1000;
-  }
-}
-
-/** `work` holds the loop for `e` (its dispatch, its Claude session): `stepOthers` leaves it out. */
-async function holding(run: Run, e: Entry, work: () => Promise<void>): Promise<void> {
-  run.busy = e;
-  try {
-    await work();
-  } finally {
-    run.busy = null;
   }
 }
 
@@ -1997,9 +2208,16 @@ async function take(
     checkout: { waited: 0, waits: 0 },
     due: 0,
     result: null,
+    child: null,
+    held: true,
   };
   run.entries.push(e);
-  await holding(run, e, () => begin(run, e));
+  // Its dispatch holds the loop: `stepOthers` leaves it out until `begin` returned.
+  try {
+    await begin(run, e);
+  } finally {
+    e.held = false;
+  }
 }
 
 /**
@@ -2008,6 +2226,7 @@ async function take(
  * (not resumably) takes every other entry with it, in the same write: each is recorded `blocked`
  * with the same code (`out`: a `runner.stopped` event, its job released and otherwise left as it
  * is, a stranded in-progress ticket for the next `orch start`), so no entry is left without one.
+ * Their live children are ended first, the way `orch stop` ends them.
  */
 async function settle(run: Run, e: Entry, ran: TicketResult): Promise<TicketResult> {
   const { store, session } = run;
@@ -2024,6 +2243,10 @@ async function settle(run: Run, e: Entry, ran: TicketResult): Promise<TicketResu
   // A stopped ticket, or one that ended the run resumably, stays in flight with every other
   // entry, for `orch resume`; a whole-queue `checkout-timeout` suspends its repository instead.
   if (result.outcome !== 'stopped' && !(ending && resumable(result.code))) {
+    if (ending) {
+      await killChildren(run, '  claude: stopping: the session ended', true);
+      reap(run);
+    }
     const leaving = ending ? [...run.entries] : [e];
     const others: TicketResult[] = [];
     for (const o of leaving) {
@@ -2132,11 +2355,18 @@ function refused(e: Entry | undefined, why: string): void {
  * flight it takes a ticket: first `firsts` (`orch do`'s ticket, or what `orch resume` continues),
  * then the queue's choice: a passed-over ticket the retake rule takes again (`nextRetake`), else
  * an in-progress ticket the queue continues (`resumeJobOf`), else the best ready one. With a
- * ticket in flight it steps it when due (`step`), gives it the child slot when it needs a Claude
+ * ticket in flight it steps it when due (`step`), gives it a child slot when it needs a Claude
  * session (`launchJob`), and waits until it is due again: the only wait between two CI reads or
  * two merge calls. A ticket that could not be finished stays passed over (`passesOver`); its
  * dependents are not ready until it is done. Returns why the run ended, or null when `orch stop`
  * interrupted it.
+ *
+ * A child is started and not awaited (docs/parallel-children.md): each pass first answers the
+ * children that exited (`reap`). While no slot is free (always, with a child alive at a limit of
+ * one) or a limit or outage wait is under way, a pass is one poll: the entries without a child
+ * are stepped (`stepOthers`), and nothing is settled, taken, or launched. Otherwise it is the
+ * loop's own turn: results are settled, tickets taken, and free slots given by the slot rule
+ * (`childSlots`). The run never returns or throws leaving a child of its own alive.
  */
 async function runLoop(
   run: Run,
@@ -2155,25 +2385,52 @@ async function runLoop(
     queueWaitEnds?.(outcome);
     queueWaitEnds = null;
   };
+  // The run ends for `reason` (null: stopped) once its live children reached their own exit.
+  const end = async (reason: string | null) => ((await drain(run)) ? null : reason);
   try {
     for (;;) {
+      reap(run);
+      // `orch stop` ends every child, and each is waited for; its entry is then `stopped`.
+      if (liveChildren(run).length > 0 && run.stopNow()) {
+        await killChildren(run, '  claude: stopping on request');
+        continue;
+      }
+      const limitWait = run.limitWait;
+      if (limitWait !== null || liveChildren(run).length >= run.maxChildren) {
+        let ms = run.pollMs;
+        if (limitWait !== null) {
+          if (stopAsked(run)) {
+            endLimitWait(run, 'stopped');
+            continue;
+          }
+          if (limitWait.left <= 0) {
+            endLimitWait(run, 'elapsed');
+            continue;
+          }
+          ms = Math.min(limitWait.left, run.pollMs);
+        }
+        stepOthers(run, ms);
+        // A poll a child's exit cut short is not counted against the wait.
+        if ((await tick(run, ms)) && limitWait !== null) limitWait.left -= run.pollMs;
+        continue;
+      }
       for (const e of [...run.entries]) {
         if (e.result === null) continue;
         const key = ticketKey(e.ticketId);
         const r = await settle(run, e, e.result);
-        if (r.outcome === 'stopped') return null;
+        if (r.outcome === 'stopped') return await end(null);
         if (
           (e.how === 'first' && session.mode === 'ticket') ||
           (r.outcome !== 'done' && !passesOver(session, r))
         ) {
-          return `ticket ${key} is ${r.outcome}: ${r.reason}`;
+          return await end(`ticket ${key} is ${r.outcome}: ${r.reason}`);
         }
         if (e.how === 'next' && r.outcome !== 'done') {
           run.log(`ticket ${key} passed over: ${r.code ?? r.outcome}`);
         }
         // The queue is not started on a halted run (`environment`).
         if (e.how === 'first' && queued.length === 0 && run.halted !== null) {
-          return run.halted.reason;
+          return await end(run.halted.reason);
         }
       }
       // Every entry `orch resume` continues is taken before any is stepped, in admission order.
@@ -2239,22 +2496,29 @@ async function runLoop(
         waited += seconds;
         continue;
       }
-      // Step every entry that is due; then the one child slot goes to one of those that need a
-      // Claude session, by the switching rule. Awaited to its exit: no second child can start.
+      // Step every entry without a child that is due; then the free child slots go to those
+      // that need a Claude session, by the slot rule. Started, not awaited: the next pass polls.
       const needing: (SlotEntry & { e: Entry; job: Job })[] = [];
       const at = Date.now();
       for (const e of run.entries) {
-        if (e.result !== null || e.due > 0) continue;
+        if (e.result !== null || e.child !== null || e.due > 0) continue;
         const job = step(run, e, at);
-        if (job !== null) needing.push({ ...slotEntry(store, job), e, job });
+        if (job === null) continue;
+        needing.push({ ...slotEntry(store, job), needAt: e.blind ? null : e.needAt, e, job });
       }
-      // A result is settled before the slot is given: it may have ended the run. `run.exited`
+      // A result is settled before a slot is given: it may have ended the run. `run.exited`
       // holds for the pass that does choose.
       if (run.entries.some((e) => e.result !== null)) continue;
-      const next = nextChild(needing, run.exited);
-      run.exited = null;
-      if (next !== null) {
-        await holding(run, next.e, () => launchJob(run, next.e, next.job, at));
+      const free = run.maxChildren - liveChildren(run).length;
+      const chosen = childSlots(needing, run.exited, free);
+      run.exited = [];
+      if (chosen.length > 0) {
+        for (const next of chosen) {
+          launchJob(run, next.e, next.job, at);
+          // A launch that ended its ticket instead (a budget, the environment) is settled before
+          // another child starts: it may have ended the run.
+          if (next.e.result !== null) break;
+        }
         continue;
       }
       // CI overlap: while the one job waits for its verdict, a second ticket may be taken.
@@ -2263,13 +2527,36 @@ async function runLoop(
         if ((await takeNext(run, ciWaitSeconds, true)) === null) continue;
         refused(waitingForCi, 'no-ticket');
       }
+      // Children run and a slot is free: one poll, as while none is free.
+      if (liveChildren(run).length > 0) {
+        await tick(run, run.pollMs);
+        for (const e of run.entries) if (e.child === null) e.due -= run.pollMs / 1000;
+        continue;
+      }
       // Count down to the earliest due entry as `run.wait` always did: in `pollMs` slices, ended
       // early only by a stop-now request, which the entry's next step answers.
       const seconds = Math.max(0, Math.min(...run.entries.map((e) => e.due)));
       await run.wait(seconds);
       for (const e of run.entries) e.due -= seconds;
     }
+  } catch (err) {
+    // A lost lock, like any error that ends the loop, ends every child the way a stop request
+    // does, and the error goes up once all have exited. Nothing is recorded: after a lost lock
+    // the record belongs to the controller that took over.
+    await killChildren(
+      run,
+      err instanceof LostLockError
+        ? '  claude: stopping: another controller took the lock'
+        : '  claude: stopping: the controller failed',
+    );
+    throw err;
   } finally {
+    // An error during a limit wait leaves it on the record: cleared, with no end line.
+    if (run.limitWait !== null) {
+      run.limitWait = null;
+      session.wait = null;
+      if (run.owned()) run.save();
+    }
     // Only an error leaves a `ci` visit open: its lease goes back unless the lock was lost.
     for (const e of run.entries) endVisit(run, e);
   }
@@ -2511,9 +2798,12 @@ async function drive(
     },
     halted: null,
     entries: [],
-    busy: null,
-    exited: null,
-    limit: { waited: 0, waits: 0 },
+    exited: [],
+    limit: { waited: 0, waits: 0, since: 0 },
+    limitWait: null,
+    launches: 0,
+    maxChildren: Math.max(1, opts.childLimit ?? 1),
+    draining: false,
     onStep: opts.onStep,
     maxJobsInFlight: inFlight.limit,
   };
@@ -2566,7 +2856,9 @@ async function drive(
     }
     // Rebuilt or bad config: unfinished, so `orch resume` continues once the cause is gone. A stop
     // before a ticket has none in flight, so the reason comes from here, not from a result.
-    if (run.halted !== null) {
+    // Not when `orch stop` ended the children such a run was waiting for (`drain`): a stop is
+    // not handed off.
+    if (run.halted !== null && !stopped) {
       run.save();
       entry('end', { code: run.halted.code, reason: run.halted.reason });
       const s = { ...summarize(store, session, run.halted.reason, false), interrupted: true };
@@ -3013,11 +3305,11 @@ export interface ControllerStatus {
   startedAt: string | null;
   stop: StopRequests;
   /**
-   * The ticket in flight that holds the Claude child, else the one next to get it (`nextChild`),
-   * else the first; null when none is in flight.
+   * The first ticket in flight, in admission order, that has a Claude child, else the one the
+   * slot rule serves next (`nextChild`), else the first; null when none is in flight.
    */
   current: InFlightStatus | null;
-  /** Every ticket in flight, in admission order (today one; two only in a record that holds two). */
+  /** Every ticket in flight, in admission order, each with its own child. */
   inFlight: InFlightStatus[];
   /**
    * What a live controller waits for before relaunching its job (`RunnerSession.wait`), and
@@ -3081,6 +3373,14 @@ function parkedOf(
 export const IDLE_NEXT =
   'Nothing is running. orch start resumes a stranded in-progress ticket first, then takes the next ready one.';
 
+/** `0001 and 0002`, or `0001, 0002, and 0003`. */
+function keyList(entries: readonly InFlightStatus[]): string {
+  const keys = entries.map((e) => e.ticket);
+  return keys.length > 2
+    ? `${keys.slice(0, -1).join(', ')}, and ${keys.at(-1) ?? ''}`
+    : keys.join(' and ');
+}
+
 function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
   const { pid } = slot;
   const stop = stopRequests(store.paths, slot.key);
@@ -3131,19 +3431,28 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
   const wait = pid === null ? null : (session?.wait ?? null);
   const after =
     stop.next || session?.mode === 'ticket' ? 'then exit' : 'then take the next ready ticket';
+  // The entries with a child, in admission order; each sentence names them first.
+  const withChild = inFlight.filter((e) => e.childPid !== null);
+  const alive = withChild.filter((e) => e.childAlive);
   let next: string;
   if (pid === null) {
-    next = current?.childAlive
-      ? `The controller is gone but its Claude process (PID ${String(current.childPid)}) may still be running; ` +
-        'orch resume checks whether that PID is still the same process, and continues once it is not.'
-      : 'The controller is gone. orch resume continues the session; orch stop discards it.';
+    next =
+      alive.length > 1
+        ? `The controller is gone but its Claude processes (PIDs ${alive.map((e) => String(e.childPid)).join(', ')}) may still be running; ` +
+          'orch resume checks whether each PID is still the same process, and continues once none is.'
+        : alive[0] !== undefined
+          ? `The controller is gone but its Claude process (PID ${String(alive[0].childPid)}) may still be running; ` +
+            'orch resume checks whether that PID is still the same process, and continues once it is not.'
+          : 'The controller is gone. orch resume continues the session; orch stop discards it.';
   } else if (stop.now)
     next =
-      inFlight.length > 1
-        ? 'Stopping now: both jobs are kept as they are.'
-        : 'Stopping now: the current job is kept as it is.';
+      inFlight.length > 2
+        ? 'Stopping now: every job is kept as it is.'
+        : inFlight.length > 1
+          ? 'Stopping now: both jobs are kept as they are.'
+          : 'Stopping now: the current job is kept as it is.';
   else if (wait !== null && inFlight.length > 1)
-    next = `Waiting for ${wait.reason} at ${wait.until}, then continue tickets ${inFlight.map((e) => e.ticket).join(' and ')}.`;
+    next = `Waiting for ${wait.reason} at ${wait.until}, then continue tickets ${keyList(inFlight)}.`;
   else if (wait !== null && current !== null)
     next = `Waiting for ${wait.reason} at ${wait.until}, then continue ticket ${current.ticket}.`;
   else if (wait !== null)
@@ -3151,17 +3460,22 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
   else if (current === null)
     next = `Resume a stranded in-progress ticket, else select the next ready one${stop.next ? ', unless stopped' : ''}.`;
   else if (inFlight.length > 1) {
-    // What each ticket waits for, the one with (or next to get) the child slot first.
-    const parts = [current, ...inFlight.filter((e) => e !== current)].map((e) =>
+    // What each ticket waits for: those with a child first, else the one next to get a slot.
+    const first = withChild.length > 0 ? withChild : [current];
+    const until =
+      withChild.length > 1
+        ? `a Claude session of tickets ${keyList(withChild)} ends`
+        : `the Claude session of ticket ${current.ticket} ends`;
+    const parts = [...first, ...inFlight.filter((e) => !first.includes(e))].map((e) =>
       e.waiting === 'ci'
         ? `read CI for ticket ${e.ticket} and merge it when it passes`
         : e.waiting === 'merge'
           ? `merge the verified PR of ticket ${e.ticket}`
           : e.waiting === 'human'
             ? `report that ticket ${e.ticket} waits for a person`
-            : e === current
+            : first.includes(e)
               ? `run ticket ${e.ticket} through the factory`
-              : `run ticket ${e.ticket} through the factory once the Claude session of ticket ${current.ticket} ends`,
+              : `run ticket ${e.ticket} through the factory once ${until}`,
     );
     const text = `${parts.join('; ')}; ${after}.`;
     next = text.charAt(0).toUpperCase() + text.slice(1);

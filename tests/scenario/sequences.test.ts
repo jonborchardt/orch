@@ -26,6 +26,7 @@ import {
   store,
 } from '../run-fixture.ts';
 import {
+  CHILDREN_OPS,
   ENDING_OPS,
   MULTI_OPS,
   N_OPS,
@@ -297,8 +298,9 @@ describe('cross-feature sequences', () => {
   it('every operation of the vocabulary was used by a sequence above (AC4)', () => {
     // The operations ticket 0297 added are used, and checked, in multi.test.ts.
     // And the one ticket 0352 added, in two.test.ts.
-    // And the ones ticket 0317 added, in endings.test.ts; the one ticket 0482 added, in n.test.ts.
-    const elsewhere = [...MULTI_OPS, ...TWO_OPS, ...ENDING_OPS, ...N_OPS];
+    // And the ones ticket 0317 added, in endings.test.ts; the one ticket 0482 added, in n.test.ts;
+    // the one ticket 0483 added, in children.test.ts.
+    const elsewhere = [...MULTI_OPS, ...TWO_OPS, ...ENDING_OPS, ...N_OPS, ...CHILDREN_OPS];
     const here = OP_NAMES.filter((op) => !elsewhere.includes(op));
     expect([...usedOps].sort()).toEqual(here.sort());
   });

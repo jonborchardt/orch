@@ -73,6 +73,8 @@ interface Ctx {
   tokens: Map<string, string>;
   /** Looks at the session records after every controller step, and watches launches and merges. */
   watch: SessionWatch;
+  /** The limits the scenario's invariants are checked at. */
+  limits: Limits;
 }
 
 const auth = (c: Ctx, job: string) => ({ token: c.tokens.get(job) });
@@ -390,6 +392,13 @@ const OPS = {
   nEntries: (c: Ctx, a: number, b: number, d: number) => {
     interruptedRecord(c, [a, b, d], 2);
   },
+  /**
+   * `orch resume` of the interrupted session by a controller that may run as many Claude
+   * children at once as the scenario's limits allow (ticket 0483): the test-only
+   * `RunOptions.childLimit`, which no command passes. `opts` replace the quick ones.
+   */
+  childrenPass: (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) =>
+    resumeSession(c.store, {}, pass(c, launch, { childLimit: c.limits.children, ...opts })),
 
   /** Time passing: the lease ran out a minute ago. The one row write, as in tests/run-fixture.ts. */
   expireLease: (c: Ctx, job: string) => {
@@ -413,6 +422,8 @@ export const MULTI_OPS: readonly OpName[] = [
 export const TWO_OPS: readonly OpName[] = ['twoEntries', 'overlapPass'];
 /** The operation ticket 0482 added: n.test.ts uses it, sequences.test.ts does not. */
 export const N_OPS: readonly OpName[] = ['nEntries'];
+/** The operation ticket 0483 added: children.test.ts uses it. */
+export const CHILDREN_OPS: readonly OpName[] = ['childrenPass'];
 /** The operations ticket 0317 added: endings.test.ts uses each, sequences.test.ts none. */
 export const ENDING_OPS: readonly OpName[] = [
   'limitPass',
@@ -443,7 +454,7 @@ export function scenario(store: Store, repo: string, limits: Limits = DEFAULT_LI
   const watch = watchSessions(store, limits);
   // Where a test file mocks src/ops/merge.ts, production's merges go through this watch.
   mergeWatch.wrap = watch.merge as typeof mergeWatch.wrap;
-  const c: Ctx = { store, repo, tokens: new Map(), watch };
+  const c: Ctx = { store, repo, tokens: new Map(), watch, limits };
   const steps: string[] = [];
   const checked = <T>(result: T): T => {
     watch.look();
