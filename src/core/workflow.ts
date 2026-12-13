@@ -475,6 +475,38 @@ export function simplifyArtifact(round: number): string {
   return `round-${String(round)}/simplify.md`;
 }
 
+/**
+ * The code evidence a review round's verdicts are checked against: the round's own simplify.md,
+ * else the newest registered (`createdAt`; `--replace` rewrites it) of build.md and every earlier
+ * round's simplify.md, which is the head the round's reviewers reviewed. A round opened by
+ * `resume --to review` has no build or simplify of its own, so an earlier simplify commit that
+ * moved the head stays the evidence. Ties go to simplify.md over build.md, then the higher round.
+ */
+export function reviewSourceArtifact(
+  artifacts: readonly Artifact[],
+  round: number,
+): Artifact | undefined {
+  const own = artifacts.find((a) => a.path === simplifyArtifact(round));
+  if (own) return own;
+  const simplifyRound = (path: string): number => {
+    const m = /^round-(\d+)\/simplify\.md$/.exec(path);
+    return m ? Number(m[1]) : 0;
+  };
+  let best: Artifact | undefined;
+  for (const a of artifacts) {
+    const k = simplifyRound(a.path);
+    if (a.path !== 'build.md' && (k === 0 || k > round)) continue;
+    if (
+      !best ||
+      a.createdAt > best.createdAt ||
+      (a.createdAt === best.createdAt && k > simplifyRound(best.path))
+    ) {
+      best = a;
+    }
+  }
+  return best;
+}
+
 /** Git facts about the commits from the built head to a reviewed head that contains it. */
 export interface ReviewedHeadFacts {
   /** Non-merge commits in built..reviewed that are not on the base; undefined when Git could not answer. */

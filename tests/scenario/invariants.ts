@@ -27,7 +27,7 @@ import {
   now,
   type ReviewedHeadFacts,
   reviewedHeadRefusal,
-  simplifyArtifact,
+  reviewSourceArtifact,
   TERMINAL_STATUSES,
 } from '../../src/core/workflow.ts';
 import { currentChoices } from '../../src/ops/actions.ts';
@@ -41,7 +41,7 @@ import {
 } from '../../src/ops/run.ts';
 import { attemptsOf, runnerSlots, slotName } from '../../src/ops/runner-state.ts';
 import { listTickets } from '../../src/ops/tickets.ts';
-import { findArtifact } from '../../src/storage/artifacts.ts';
+import { findArtifact, listArtifacts } from '../../src/storage/artifacts.ts';
 import type { Store } from '../../src/storage/client.ts';
 import { eventsOfTypes } from '../../src/storage/events.ts';
 import { getJob, listJobs, listReviews, mergeEvidence } from '../../src/storage/jobs.ts';
@@ -165,7 +165,7 @@ function decisionText(store: Store, job: Job): string | null {
 /**
  * I9: why a needs-human job needs no person by production's own rule, or null. From ci: the
  * newest observation says the base fails the same checks (`baseVerdict`). From review: passing
- * verdicts describe a later head than simplify.md, and `reviewedHeadRefusal` accepts it. From an
+ * verdicts describe a later head than `reviewSourceArtifact`, and `reviewedHeadRefusal` accepts it. From an
  * approve that approved: one clean integration carries the CI pass to the merged head.
  */
 function needlessEscalation(store: Store, j: Job): string | null {
@@ -180,9 +180,7 @@ function needlessEscalation(store: Store, j: Job): string | null {
     const reviews = listReviews(store.db, j.id).filter((r) => r.round === j.round);
     const reviewed = reviews[0]?.head;
     const agreed = reviews.every((r) => r.verdict === 'pass' && r.head === reviewed);
-    const source =
-      findArtifact(store.db, j.id, simplifyArtifact(j.round)) ??
-      findArtifact(store.db, j.id, 'build.md');
+    const source = reviewSourceArtifact(listArtifacts(store.db, j.id), j.round);
     const built = source?.head ?? null;
     if (!reviewed || !agreed || built === null || built === reviewed) return null;
     const what = source?.path ?? 'build.md';

@@ -28,6 +28,7 @@ import {
   reopenForBase,
   requiredArtifact,
   reviewedHeadRefusal,
+  reviewSourceArtifact,
   REPO_ENDING_CODES,
   RUN_ENDING_CODES,
   type RunFacts,
@@ -1004,6 +1005,40 @@ describe('describeNext / requiredArtifact', () => {
     });
     const done = describeNext({ stage: 'completed', status: 'completed', round: 1 });
     expect(done.requiredArtifacts).toEqual([]);
+  });
+});
+
+describe('reviewSourceArtifact: the head a review round is checked against', () => {
+  const at = (path: string, createdAt: string) => art(path, null, { createdAt });
+  const T1 = '2026-12-01T00:00:01.000Z';
+  const T2 = '2026-12-01T00:00:02.000Z';
+  const T3 = '2026-12-01T00:00:03.000Z';
+  const path = (rows: Artifact[], round: number) => reviewSourceArtifact(rows, round)?.path;
+
+  it("(a) the round's own simplify.md wins", () => {
+    const rows = [at('round-2/simplify.md', T1), at('build.md', T2), at('round-1/simplify.md', T3)];
+    expect(path(rows, 2)).toBe('round-2/simplify.md');
+  });
+
+  it("(b) without one, an earlier round's simplify.md registered after build.md wins", () => {
+    expect(path([at('build.md', T1), at('round-1/simplify.md', T2)], 2)).toBe(
+      'round-1/simplify.md',
+    );
+  });
+
+  it("(c) a build.md registered after an earlier round's simplify.md wins", () => {
+    expect(path([at('round-1/simplify.md', T1), at('build.md', T2)], 3)).toBe('build.md');
+  });
+
+  it('(d) only build.md returns build.md; nothing registered returns undefined', () => {
+    expect(path([at('spec.md', T3), at('build.md', T1)], 2)).toBe('build.md');
+    expect(reviewSourceArtifact([], 2)).toBeUndefined();
+  });
+
+  it('ignores later rounds; a tie goes to simplify.md, then the higher round', () => {
+    expect(path([at('build.md', T1), at('round-3/simplify.md', T2)], 2)).toBe('build.md');
+    const tied = [at('build.md', T1), at('round-1/simplify.md', T1), at('round-2/simplify.md', T1)];
+    expect(path(tied, 3)).toBe('round-2/simplify.md');
   });
 });
 
