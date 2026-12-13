@@ -238,11 +238,11 @@ Why you would not (setting 1 to setting 2, the report's comparable window):
 - The result is provisional: about 25 jobs per view, a few events each, with different ticket
   mixes, builds, and models.
 
-**A second Claude child is reopened, not built.** On 2026-12-10 the person decided that tickets
+**A second Claude child is a separate setting.** On 2026-12-10 the person decided that tickets
 of one repository building at the same time, each with its own Claude child, is a goal (decision
-[2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md));
-the design is [parallel-children.md](parallel-children.md) (ticket 0458), and until its build
-lands this section is unchanged.
+[2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md)).
+It is built as `maxChildren`, [below](#several-claude-sessions-on-one-repository-maxchildren);
+`maxJobsInFlight` 2 without it is still CI overlap with one child, as this section describes.
 
 **Turning it on and off.** The setting lives in your own `<config>/factory.json`, the file whose
 path `orch factory config` prints, keyed by repository identity. It is never read from a
@@ -252,8 +252,9 @@ repository's `factory.json`, and no command sets it. To turn it on for one repos
 { "maxJobsInFlight": { "github.com/acme/my-app": 2 } }
 ```
 
-To turn it off, remove the entry or set it to 1. Absent means 1; any other value makes the file
-invalid. Only `orch start --repo` / `orch start repo` for that repository honours it: a
+To turn it off, remove the entry or set it to 1. Absent means 1; 3 and 4 are accepted too
+([below](#several-claude-sessions-on-one-repository-maxchildren)), and any other value makes the
+file invalid. Only `orch start --repo` / `orch start repo` for that repository honours it: a
 whole-queue `orch start` and `orch do` keep one ticket in flight and say so. It takes effect at
 the next controller start or resume. Lowering it stops further admission; it does not end a
 ticket already in flight.
@@ -268,6 +269,65 @@ the setting (`in flight   <n> of 2 (CI overlap, opt-in)`) and for one that ignor
 another was in flight, with `orch stop`, `orch stop next`, and `orch resume` used once each with
 two jobs in flight. If two children were ever alive at once, a merge is unverified, an entry was
 lost, or a job needed a repair by hand, turn it off and file a bug.
+
+#### Several Claude sessions on one repository (maxChildren)
+
+**What it is.** A repository's controller builds up to four tickets at the same time, each with
+its own Claude child, and still merges one at a time through the same merge operation. The
+design is [parallel-children.md](parallel-children.md) (decisions
+[2026-12-12-n-children-on-one-repository](decisions/2026-12-12-n-children-on-one-repository.md)
+and
+[2026-12-12-n-children-reachable-opt-in](decisions/2026-12-12-n-children-reachable-opt-in.md)).
+
+**It is off by default and not evaluated yet.** Whether it delivers more than the same number
+of children over separate repositories is ticket 0486's question; until then it is an opt-in
+whose cost is known only as an estimate: every merge moves the base under the other jobs in
+flight, each of which then integrates the base and is verified again, and verification stays
+one run at a time for the whole machine.
+
+**Turning it on and off.** Two values per repository, both in your own `<config>/factory.json`,
+keyed by repository identity, never read from a repository's `factory.json`, and set by no
+command:
+
+```json
+{
+  "maxJobsInFlight": { "github.com/acme/my-app": 2 },
+  "maxChildren": { "github.com/acme/my-app": 2 }
+}
+```
+
+- `maxJobsInFlight` (1 to 4, absent is 1): how many tickets of the repository may be in flight.
+- `maxChildren` (1 to 4, absent is 1): how many of them may have a Claude child at once. It may
+  not exceed the repository's `maxJobsInFlight`; that, like any other value, makes the file
+  invalid, and a controller stops on it (`bad-config`).
+
+`maxJobsInFlight` 2 alone is CI overlap as above. `maxChildren` below `maxJobsInFlight` lets a
+further ticket start while the others wait for CI. To turn it off, remove the `maxChildren`
+entry or set it to 1. Only `orch start --repo` / `orch start repo` for that repository honours
+either value, read when the controller starts or resumes: a whole-queue `orch start` and
+`orch do` keep one ticket in flight and one child, and say so. Lowering a value stops further
+admission and gives no new child above it; it ends no ticket in flight and no running child.
+
+**What is admitted.** A further ticket is taken only while fewer than `maxJobsInFlight` are in
+flight, every ticket in flight either has a live child or waits for its CI verdict, a child slot
+is free, no limit, outage, or checkout wait is under way, no stop was requested, and no job in
+flight was reopened by one of orch's own merges. A ticket that depends on one in flight is not
+ready and is never taken. Among the ready tickets, one in another area, not `related` to a
+ticket in flight, and whose text names no file a job in flight has changed goes first.
+
+**Reading it back.** `orch factory config` lists both settings. `orch status` prints
+`in flight   <n> of <L>, children <m> of <C> (opt-in)` for a repository's controller with
+`maxJobsInFlight` above 2 or `maxChildren` above 1, and lists every ticket in flight with its
+own child. `orch metrics` groups its by-company values by the number of live children, and
+`--max-in-flight` accepts 1 to 4.
+
+**The first use on a repository is a watched run** at 2 and 2, the go or no-go test in
+[parallel-children.md](parallel-children.md#go-or-no-go): a person present until a ticket was
+delivered while another ticket's child ran, with `orch stop`, `orch stop next`, and
+`orch resume` used once each with two children alive. A repository goes to 3 or 4 only after a
+watched run at 2. If more children were ever alive than the limit, or two on one job, a merge
+is unverified, a child outlived its controller's stop, an entry was lost, or a job needed a
+repair by hand: set `maxChildren` back to 1 and file a bug.
 
 ### 6. `orch do <ticket-id>`: one ticket
 
@@ -381,7 +441,7 @@ creates the job for a ticket and marks the ticket in progress in the same transa
 
 Run a single job in the interactive session: it shows progress and you can type to it. A headless
 `claude -p` session cannot be messaged; for unattended work use the controller (`orch start`, `orch do <ticket>`), one ticket at a time
-(two for a repository with CI overlap on).
+(more for a repository opted in with `maxJobsInFlight` and `maxChildren`).
 Either way, `orch factory next` shows the session outside events on its next call (base moved, PR
 merged, cancelled) and any message left with `orch job notice post <id> --message "<text>"`, until
 the session acknowledges it ([workflow.md](workflow.md#session-notices)).
@@ -857,10 +917,11 @@ failures understandable:
 
 - **No permanent daemon.** `orch start` is a foreground command and everything ends with it.
   Nothing can keep an agent working unnoticed after you close the terminal.
-- **One ticket at a time per repository, two at most with CI overlap.** Serial work on one base
+- **One ticket at a time per repository, unless you opt in.** Serial work on one base
   branch needs no merge queue and causes few conflicts. The opt-in CI overlap (above) admits a
   second ticket only while the first waits for CI, with one Claude session at a time and merges
-  still serial through `mergeJob`. One controller per repository may run at once, since
+  still serial through `mergeJob`. The opt-in `maxChildren` (above) lets up to four tickets
+  build at once, each with its own session; merges stay serial, in the one controller. One controller per repository may run at once, since
   repositories share no head; verifications still run one at a time on one machine.
 - **No unlimited retries.** Every automatic recovery has a budget (above). An endless loop becomes
   a ticket that waits for a person, with the reason recorded.

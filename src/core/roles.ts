@@ -97,12 +97,22 @@ export interface FactoryConfig {
   /** Tool rules added only for the repository with that identity (`github.com/owner/name`). */
   repoAllowedTools: Record<string, string[]>;
   /**
-   * Jobs a repository-scoped `orch start` may have in flight, by repository identity: 2 admits a
-   * second ticket while the first waits for CI (`admits` in `core/admission.ts`, decision
-   * 2026-12-03-ci-overlap-mode). A missing identity is 1. Only from the user's file.
+   * Tickets a repository-scoped `orch start` may have in flight, by repository identity, 1 to 4:
+   * above 1 admits a further ticket by `admits` in `core/admission.ts` (decisions
+   * 2026-12-03-ci-overlap-mode, 2026-12-12-n-children-reachable-opt-in). A missing identity is 1.
+   * Only from the user's file.
    */
-  maxJobsInFlight: Record<string, 1 | 2>;
+  maxJobsInFlight: Record<string, InFlightLimit>;
+  /**
+   * How many of those tickets may have a Claude child at once, by repository identity, 1 to 4 and
+   * never above the repository's `maxJobsInFlight` (docs/parallel-children.md "The setting"). A
+   * missing identity is 1. Only from the user's file.
+   */
+  maxChildren: Record<string, InFlightLimit>;
 }
+
+/** A value of `maxJobsInFlight` or `maxChildren`: 4 is the upper bound of both. */
+export type InFlightLimit = 1 | 2 | 3 | 4;
 
 /**
  * The smallest set a headless /factory session was found to need: classifier-approved edits plus
@@ -131,6 +141,7 @@ export const DEFAULT_CONFIG: FactoryConfig = {
   extraAllowedTools: [],
   repoAllowedTools: {},
   maxJobsInFlight: {},
+  maxChildren: {},
 };
 
 /** Tool rules: non-empty strings that never start with "-", so a rule cannot become a flag. */
@@ -297,21 +308,31 @@ export function parseConfig(raw: unknown): FactoryConfig {
         }
         break;
       }
-      case 'maxJobsInFlight': {
+      case 'maxJobsInFlight':
+      case 'maxChildren': {
         const entries =
           typeof value === 'object' && value !== null && !Array.isArray(value)
             ? Object.entries(value as Record<string, unknown>)
             : null;
-        if (!entries?.every(([id, n]) => id !== '' && (n === 1 || n === 2))) {
+        if (!entries?.every(([id, n]) => id !== '' && [1, 2, 3, 4].includes(n as number))) {
           throw new ValidationError(
-            'factory.json: "maxJobsInFlight" must be an object of repository identity -> 1 or 2',
+            `factory.json: "${key}" must be an object of repository identity -> 1, 2, 3, or 4`,
           );
         }
-        config.maxJobsInFlight = Object.fromEntries(entries) as Record<string, 1 | 2>;
+        config[key] = Object.fromEntries(entries) as Record<string, InFlightLimit>;
         break;
       }
       default:
         throw new ValidationError(`factory.json: unknown key "${key}"`);
+    }
+  }
+  // Checked once both are read, whatever their order in the file.
+  for (const [id, n] of Object.entries(config.maxChildren)) {
+    const inFlight = config.maxJobsInFlight[id] ?? 1;
+    if (n > inFlight) {
+      throw new ValidationError(
+        `factory.json: "maxChildren" for ${id} is ${String(n)}, above its "maxJobsInFlight" (${String(inFlight)})`,
+      );
     }
   }
   return config;

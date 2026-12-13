@@ -816,7 +816,8 @@ One controller per repository may run at a time (decision
 2026-11-25-one-controller-per-repository): `orch start --repo A` in one terminal and
 `orch start --repo B` in another, each one ticket at a time, or two when the user's
 `maxJobsInFlight` for that repository is 2 (CI overlap, decision 2026-12-03-ci-overlap-mode,
-[ci-overlap.md](ci-overlap.md)). `orch do <ticket>` takes the slot of
+[ci-overlap.md](ci-overlap.md)), or up to four, each with its own Claude child, where the user
+also set `maxChildren` ([parallel-children.md](parallel-children.md)). `orch do <ticket>` takes the slot of
 its ticket's repository, so it is refused while a controller covers that repository and allowed
 while only another repository's runs.
 

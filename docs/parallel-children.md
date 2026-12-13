@@ -8,14 +8,18 @@ The goal and how its result is judged are the person's decision of 2026-12-10
 It follows the form of [ci-overlap.md](ci-overlap.md), the design of the first concurrent mode,
 which stays the description of two tickets in flight with one child.
 
-**Status: steps 1 to 3 built, not reachable.** The session record holds a list of children
-(ticket 0481), the invariants and crash tests are in (0482), and the slot rule (`childSlots`) and
-a loop that runs several children at once are in `src/ops/run.ts` (0483). No setting exists:
-every command runs with a child limit of 1, and only a test passes more
-(`RunOptions.childLimit`). Until step 5 of
-[Tickets](#10-tickets) lands there is one Claude child per controller, at most two tickets of a
-repository in flight at `maxJobsInFlight` 2, and the default is 1, as `README.md`, `CLAUDE.md`,
-and [ci-overlap.md](ci-overlap.md) say. Names of functions are those in `src/ops/run.ts`,
+**Status: built, opt-in** (steps 1 to 5; decision
+[2026-12-12-n-children-reachable-opt-in](decisions/2026-12-12-n-children-reachable-opt-in.md)).
+The session record holds a list of children (ticket 0481), the invariants and crash tests are in
+(0482), the slot rule (`childSlots`) and a loop that runs several children at once are in
+`src/ops/run.ts` (0483), `orch metrics` groups by the number of live children (0484), and the
+`maxChildren` setting and admission with a child alive are in (0485): a person who sets
+`maxChildren` above 1 for a repository gets that many children from `orch start --repo`. Both
+settings default to 1, where there is one Claude child per controller and one ticket in flight;
+the first use on a repository is the watched run of [Go or no-go](#go-or-no-go), and whether the
+default changes is step 6 (0486). How to turn it on and off is in
+[operations.md](operations.md#several-claude-sessions-on-one-repository-maxchildren). What step
+5 settled beyond this text is under [As built](#as-built-step-5). Names of functions are those in `src/ops/run.ts`,
 `src/ops/runner-state.ts`, `src/core/child-slot.ts`, and `src/core/admission.ts` when the design
 was written; step 3 kept `Run.exited` as the slot rule's input (a job whose child just exited
 goes after every other candidate), replaced `Run.busy` and `holding` by a flag on the entry, and
@@ -172,6 +176,31 @@ sharing a file: 9 of 17 at setting 1 and 6 of 13 at setting 2 (`orch metrics`, "
 repository, 2026-12-12). They are used only this narrowly because a ticket not yet started has
 no files: only the paths its text names can be compared. The out-of-order note (`OutOfOrder`)
 gains the reason "names `<file>`, which `<key>` in flight has changed".
+
+### As built (step 5)
+
+- **`AdmissionFacts`.** `job` and `lastCi` describe the first entry in flight without a live
+  child and `others` the further ones; `allHaveChild` says every entry has one, and the
+  per-entry conditions then hold. An entry without a child whose job row does not exist yet
+  (still being dispatched) refuses as `job`.
+- **Where a refusal is kept.** On the `ci` visit of every entry that has one, except a refusal
+  that reads no entry (`setting`, `repoQueue`, `inFlight`): that one stays on the first entry's
+  visit, so the `admission` lines at `maxJobsInFlight` 2 read as decision
+  [2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)
+  describes them.
+- **A file the body names.** The path counts when it stands alone in the body: not as the end of
+  a longer path, and not followed by more of a file name. The reason reads
+  `names <file>, which <key> in flight has changed`. The files and the bodies are read only when
+  two or more tickets are ready beside a ticket in flight.
+- **Reading the queue beside live children.** After admission found no ticket to take while
+  children run, the queue is read again 30 seconds later, not on every 2-second poll
+  (`ADMIT_AGAIN_SECONDS` in `src/ops/run.ts`). It is a read interval inside the loop's polling,
+  not a wait: nothing is held for it, and with no child alive admission reads as before.
+- **The status line.** `in flight <n> of <L>, children <m> of <C> (opt-in)` is shown when L is
+  above 2 or C above 1; at L 2 and C 1 the CI-overlap line stays as it was. `<m>` counts the
+  entries whose child is alive.
+- **`RunOptions.childLimit`** stays as a test's override of C; no command, flag, or route names
+  it.
 
 ## 4. The child slot rule
 
@@ -456,7 +485,7 @@ to I15. Step 5 adds the admission tests, with the existing ones passing unchange
 
 ### Go or no-go
 
-Making the mode available means merging step 5 (ticket 0485), after which a person may set
+Making the mode available meant merging step 5 (ticket 0485): a person may now set
 `maxChildren` for a repository. **Go** needs all of:
 
 1. Tickets 0481, 0482, 0483, and 0484 are merged with their acceptance met. None of them has a
@@ -551,7 +580,7 @@ Build order. Each part is safe to merge alone; only step 5 makes the mode reacha
 | 2    | 0482   | Scenario invariants and crash tests for N tickets in flight and N Claude children, on records tests write                                                | 0481       | Tests and harness only; the invariants report what they do today at today's limits.                   |
 | 3    | 0483   | The child slot rule for N children and a controller loop that runs several at once, with stop, resume, status, limits, and crash recovery; not reachable | 0481, 0482 | No setting exists and every command passes a child limit of 1; only a test passes more.               |
 | 4    | 0484   | `orch metrics` groups the by-company values by the number of live Claude children and accepts `--max-in-flight` above 2                                  | 0458       | Read-only values from existing records; nothing is written.                                           |
-| 5    | 0485   | The `maxChildren` setting and admission with a child alive; N children on one repository become reachable, opt-in                                        | 0483, 0484 | Stop, resume, status, crash recovery, the tests, and the metrics are already in; both defaults are 1. |
+| 5    | 0485   | The `maxChildren` setting and admission with a child alive; N children on one repository become reachable, opt-in (built)                                | 0483, 0484 | Stop, resume, status, crash recovery, the tests, and the metrics are already in; both defaults are 1. |
 | 6    | 0486   | Evaluate N children on one repository against the same number of children over separate repositories, and decide the default                             | 0485       | A report and a decision; no code.                                                                     |
 
 Step 6 applies the judging rule and the minimum sample of

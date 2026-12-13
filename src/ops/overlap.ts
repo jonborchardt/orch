@@ -48,3 +48,21 @@ export function overlapOf(store: Store, job: Job, m: ConfirmedMerge): OverlapRec
     return null;
   }
 }
+
+/**
+ * The repository paths a job in flight has changed so far: `merge-base(HEAD, base)..HEAD` in its
+ * worktree, the read `overlapOf` makes at delivery. For the admission preference only
+ * (`preferIndependent`): never throws, and a job without a worktree or a read that fails names
+ * no file.
+ */
+export function changedFiles(job: Pick<Job, 'worktreePath' | 'baseBranch'>): string[] {
+  const cwd = job.worktreePath;
+  if (cwd === null) return [];
+  try {
+    const ref = baseRef(cwd, job.baseBranch);
+    const base = ref === undefined ? undefined : tryGit(cwd, 'merge-base', 'HEAD', ref);
+    return (base === undefined ? null : namesBetween(cwd, base, 'HEAD')) ?? [];
+  } catch {
+    return [];
+  }
+}

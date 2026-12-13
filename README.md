@@ -80,8 +80,9 @@ open.
 
 ## Who it isn't for
 
-Choose something else for parallel tickets within one repository (`orch` works one ticket at a
-time per repository, two with opt-in CI overlap), live steering (it never messages a running
+Choose something else for parallel tickets within one repository by default (`orch` works one
+ticket at a time per repository; up to four, each with its own Claude session, is opt-in and not
+yet evaluated), live steering (it never messages a running
 session), a team tracker (the queue is local and single-user), other agents or hosts (Claude Code
 and GitHub only), a weak test suite (the evidence is only as good as the checks), or large,
 ambiguous work (tickets must be small enough to specify).
@@ -199,7 +200,11 @@ What the code guarantees (`drive` and `runLoop` in `src/ops/run.ts`):
 - one Claude session at a time in each controller, and one ticket at a time. CI overlap, a
   second ticket built while one job waits for CI, is opt-in per repository, off by default, and
   not recommended by the measurement so far
-  ([why you would or would not](docs/operations.md#running-two-tickets-at-once-ci-overlap));
+  ([why you would or would not](docs/operations.md#running-two-tickets-at-once-ci-overlap)).
+  Several tickets of one repository building at once, each with its own Claude session
+  (`maxChildren`, up to 4), is opt-in per repository too, off by default, and not evaluated yet
+  ([how](docs/operations.md#several-claude-sessions-on-one-repository-maxchildren)); merges stay
+  one at a time;
 - a global queue across repositories, or one repository with `orch start --repo <path>` (or
   `orch start repo` for the current directory's);
 - dependencies decide readiness: the queue is `orch ticket ready`;
@@ -318,7 +323,12 @@ repository identity), added to the defaults; `orch init --check` names any check
 list does not cover. `"maxJobsInFlight"` (keyed by repository identity) is CI overlap: opt-in,
 off by default (absent is 1), and not recommended by the measurement so far; what it trades and
 how to turn it on and off are in
-[docs/operations.md](docs/operations.md#running-two-tickets-at-once-ci-overlap). A Windows
+[docs/operations.md](docs/operations.md#running-two-tickets-at-once-ci-overlap).
+`"maxJobsInFlight"` accepts 1 to 4, and `"maxChildren"` (same keys, 1 to 4, never above the
+repository's `maxJobsInFlight`, absent is 1) is how many of those tickets may have a Claude
+session at once: opt-in, honoured only by `orch start --repo <path>`, and described in
+[docs/operations.md](docs/operations.md#several-claude-sessions-on-one-repository-maxchildren).
+A Windows
 `claude.cmd` shim is refused, because the prompt cannot be passed through `cmd.exe` safely.
 Details and an example: [docs/workflow.md](docs/workflow.md#claude-code-configuration).
 
@@ -483,7 +493,8 @@ orch status                     # one block per controller
 orch stop --repo ~/src/api      # stop, stop next, and resume take --repo when several exist
 ```
 
-Each still works one ticket at a time (two with CI overlap on for its repository), and a second
+Each still works one ticket at a time (more only where you opted its repository in with
+`maxJobsInFlight` and `maxChildren`), and a second
 controller for the same repository (another clone or a worktree included) is refused, as is
 `orch start` for the whole queue while any other runs. What changes when two run (decision
 [2026-11-25-one-controller-per-repository](docs/decisions/2026-11-25-one-controller-per-repository.md)):
@@ -502,8 +513,8 @@ controller for the same repository (another clone or a worktree included) is ref
 ## Limitations
 
 Each limit is the price of a guarantee ([why](docs/operations.md#intentional-limitations)): one
-ticket (two with CI overlap, opt-in) and one headless `claude -p` session at a time per
-repository, never steered, keeps evidence pinned to each job's own head; no daemon means no
+ticket and one headless `claude -p` session at a time per repository (up to four of each,
+opt-in), never steered, keeps evidence pinned to each job's own head; no daemon means no
 hidden state outlives a command; bounded retries and no adoption of surviving processes make
 every stop explicit; GitHub only, through `gh`, gives one source for checks and the merge (one
 automatic re-run per commit, so a run Actions never started costs a repair cycle); a

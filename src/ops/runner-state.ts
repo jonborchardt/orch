@@ -590,6 +590,11 @@ export interface SessionLogEntry {
    * 1 otherwise. An entry without it (written before, or by a discard) counts as 1.
    */
   maxJobsInFlight?: number;
+  /**
+   * The run's `maxChildren` (ticket 0485) when above 1: how many Claude children it may have at
+   * once. An entry without it counts as 1.
+   */
+  maxChildren?: number;
   /** `end` only, from here on; the counts are the session's totals so far, not this run's. */
   reason?: string;
   code?: string;
@@ -665,6 +670,7 @@ export function appendSessionLog(
     build: string | null;
     end?: { code: string; reason: string } | undefined;
     maxJobsInFlight?: number | undefined;
+    maxChildren?: number | undefined;
   },
   log: (line: string) => void = (line) => process.stderr.write(line + '\n'),
 ): void {
@@ -697,6 +703,9 @@ export function appendSessionLog(
       scope: session.scope ?? null,
       ticket: session.ticket,
       ...(entry.maxJobsInFlight === undefined ? {} : { maxJobsInFlight: entry.maxJobsInFlight }),
+      ...(entry.maxChildren !== undefined && entry.maxChildren > 1
+        ? { maxChildren: entry.maxChildren }
+        : {}),
       ...(end === undefined ? {} : { reason: end.reason, code: end.code, ...counts }),
     });
     const file = runnerPaths(paths, key).log;
