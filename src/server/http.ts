@@ -331,7 +331,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         send(
           res,
           200,
-          runnerStatus(store, { lookup: caches.lookup, installBuild: () => caches.installBuild() }),
+          runnerStatus(store, {
+            lookup: caches.lookup,
+            installBuild: () => caches.installBuild(),
+            drift: caches.drift,
+          }),
         );
         return;
       }

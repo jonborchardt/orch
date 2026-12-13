@@ -6,6 +6,7 @@
  */
 import { type Memo, ttlMemo } from '../core/memo.ts';
 import { acceptanceDiff } from '../ops/acceptance.ts';
+import { policyDrift } from '../ops/actions.ts';
 import { installRoot } from '../core/paths.ts';
 import { buildStamp, type InstallBuild, installBuild } from '../ops/install-build.ts';
 import { buildReceipt, type Receipt } from '../ops/receipt.ts';
@@ -32,6 +33,8 @@ export interface ReadCaches {
   repoSlots: typeof repoSlots;
   /** `buildReceipt` for a ticket page, per job row. */
   receipt: (store: Store, job: Job) => Receipt;
+  /** `policyDrift` (the job's plan, from Git) for Home and the runner's waiting jobs, per job row. */
+  drift: typeof policyDrift;
   /** An acceptance document's diff against the merge base, per job and item. */
   acceptanceDiff: typeof acceptanceDiff;
   /** Per-job reads, keyed by the job row's id, revision, and update time. */
@@ -56,6 +59,7 @@ export function readCaches(now: () => number = Date.now): ReadCaches {
     repoSlots: (rows, identities) =>
       repo.get(`slots\0${identities.join('\0')}`, () => repoSlots(rows, identities)),
     receipt: (store, j) => job.get(jobKey('receipt', j), () => buildReceipt(store, j)),
+    drift: (store, j) => job.get(jobKey('drift', j), () => policyDrift(store, j)),
     acceptanceDiff: (store, id, item) =>
       job.get(`acceptance-diff:${id}:${item}`, () => acceptanceDiff(store, id, item)),
     job,

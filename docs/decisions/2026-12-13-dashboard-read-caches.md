@@ -14,17 +14,18 @@ are one set per server (`readCaches` in `src/server/read-cache.ts`, over `ttlMem
   found checkout is remembered; a missing or timed-out one is asked again on the next read,
   `existsSync` still runs first, and the timeout memo (`REPO_TIMEOUT_TTL_MS`) is unchanged.
 - A job's Git reads: `JOB_READ_TTL_MS`, 10 s. The job page's plan, base conflicts, review status,
-  and merge history, Home's policy drift, and a ticket page's receipt are keyed by the job row's
-  id, revision, and update time, so a transition or any other write to the row is a miss at once;
-  an acceptance document's diff is keyed by job and item.
+  and merge history, the policy drift of Home's jobs and of the runner's waiting jobs, and a
+  ticket page's receipt are keyed by the job row's id, revision, and update time, so a
+  transition or any other write to the row is a miss at once; an acceptance document's diff is
+  keyed by job and item.
 - A repository's reads: `REPO_READ_TTL_MS`, 30 s. The Repos tab's checkout and readiness per
   identity, the Merge dialog's readiness grade per checkout and base branch (a transient `gh`
   failure in it lasts at most that long), and the controller slots the Runs and metrics read
   models resolve per set of identities.
 
 Every cache sits at a call site in `src/server/` or behind an optional argument only
-`src/server/` passes (`lookup` and `receipt` on the ticket reads, `installBuild` and `lookup` on
-`runnerStatus`, `slotsFor` on `metrics`, `drift` on `needsHuman`, `caches` on `detail`,
+`src/server/` passes (`lookup` and `receipt` on the ticket reads, `installBuild`, `lookup`, and
+`drift` on `runnerStatus`, `slotsFor` on `metrics`, `drift` on `needsHuman`, `caches` on `detail`,
 `readiness`, `runs`, `home`, and `reposOverview`). Without it every function asks Git as before,
 so the controller's dispatch and session reads, `orch status` and every other CLI command, every
 POST route, `act`, `mergeJob`, and the gates never see a cached value.

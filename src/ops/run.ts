@@ -362,9 +362,14 @@ export interface WaitingJob {
 }
 
 /** The job's needs-human view, or null; never throws, so it never stops the controller. */
-export function waitingJob(store: Store, ticketId: number, jobId: string): WaitingJob | null {
+export function waitingJob(
+  store: Store,
+  ticketId: number,
+  jobId: string,
+  drift?: StatusReads['drift'],
+): WaitingJob | null {
   try {
-    const view = needsHuman(store, getJob(store.db, jobId));
+    const view = needsHuman(store, getJob(store.db, jobId), undefined, drift);
     if (view === null) return null;
     return {
       ticketId,
@@ -2667,13 +2672,14 @@ function questionsOf(store: Store, repo: string | null, lookup?: CheckoutLookup)
 function waitingOf(
   store: Store,
   results: readonly Pick<TicketResult, 'ticketId' | 'jobId'>[],
+  drift?: StatusReads['drift'],
 ): WaitingJob[] {
   const seen = new Set<string>();
   const out: WaitingJob[] = [];
   for (const r of results) {
     if (r.jobId === null || seen.has(r.jobId)) continue;
     seen.add(r.jobId);
-    const w = waitingJob(store, r.ticketId, r.jobId);
+    const w = waitingJob(store, r.ticketId, r.jobId, drift);
     if (w !== null) out.push(w);
   }
   return out;
@@ -3603,6 +3609,8 @@ export function buildForStatus(
 export interface StatusReads {
   lookup?: CheckoutLookup | undefined;
   installBuild?: (() => InstallBuild | null) | undefined;
+  /** A waiting job's `policyDrift` (its plan, from Git), for `needsHuman`. */
+  drift?: ((store: Store, job: Job) => boolean) | undefined;
 }
 
 /**
@@ -3644,7 +3652,7 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
       (reads.installBuild ?? installBuild)(),
       controllers.some((c) => c.state === 'running'),
     ),
-    waiting: waitingOf(store, recorded),
+    waiting: waitingOf(store, recorded, reads.drift),
     parked: parkedOf(store, recorded),
     questions: questionsOf(store, null, reads.lookup),
   };

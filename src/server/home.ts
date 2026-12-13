@@ -16,13 +16,12 @@ import { repoCheckout, repoScope, scopesOverlap } from '../ops/repo.ts';
 import { runnerSlots } from '../ops/runner-state.ts';
 import { finishOptions, listTickets, ticketFinish } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
-import type { Job } from '../storage/schema.ts';
 import { eventsByJob, latestEventsByJob } from '../storage/events.ts';
 import { acceptanceEntries, listJobs } from '../storage/jobs.ts';
 import { pausedRepos } from '../storage/tickets.ts';
 import { listRuns } from '../storage/verification.ts';
 import { board } from './api.ts';
-import { jobKey, type ReadCaches } from './read-cache.ts';
+import type { ReadCaches } from './read-cache.ts';
 import type { HomeView, NeedsItem, RepoRow, ReposOverview } from './types.ts';
 
 const jobHref = (id: string) => `#/jobs/${id}`;
@@ -34,8 +33,7 @@ const jobHref = (id: string) => `#/jobs/${id}`;
  */
 export function home(store: Store, dashboardStale: boolean, caches?: ReadCaches): HomeView {
   // A job's policy drift runs its plan (Git): reused for JOB_READ_TTL_MS with the server's caches.
-  const drift = (s: Store, j: Job) =>
-    through(caches?.job, jobKey('drift', j), () => policyDrift(s, j));
+  const drift = caches?.drift ?? policyDrift;
   const all = listJobs(store.db);
   const jobs = all.filter((j) => j.archivedAt === null);
   const needs: NeedsItem[] = [];
