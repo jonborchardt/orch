@@ -1,5 +1,7 @@
 # The queue ends only on run-wide outcomes; every ticket-specific one is passed over
 
+Superseded in part: the `RUN_ENDING_CODES` list by `2026-11-30-narrowed-run-ending-outcomes.md` (today `usage-limit`, `api-unreachable`, `orch-rebuilt`, `database-newer`, `bad-config`, `claude-signed-out`).
+
 **Decision.** In queue mode (`orch start`, `orch start repo`, `orch resume`) a ticket that ends
 in anything but `done` or `stopped` is reported with its next step, recorded as `runner.stopped`
 on its job, passed over for the rest of the session (across `orch resume` too), and the

@@ -1,5 +1,7 @@
 # A foreground controller may start its own Claude sessions
 
+Superseded in part: "The queue stops at the first ticket it could not finish" by `2026-11-22-queue-passes-over-needs-human.md` and `2026-11-23-queue-ends-only-on-run-wide-outcomes.md`; "Tickets of a repository without the merge opt-in are reported and passed over" by `2026-12-02-merge-permission-does-not-gate-dispatch.md`.
+
 Supersedes, for this one case only, the clause of decision 51 that rejected spawning `claude` from
 `orch`, and the "what is not built" lists that named `orch start`, `orch do`, and `orch stop next`.
 The recovery worker and the dashboard are unchanged: neither starts or messages a session.
@@ -75,8 +77,7 @@ decision 51: there is still no invisible session, since the controller prints wh
 **Compared with other projects.** Nothing here was taken from another project: the controller
 was built from `orch`'s own operations, and agent-orchestrator and gastown were read for this
 purpose only afterwards. Both keep a daemon running, run many sessions at once, start interactive
-sessions, and talk to them while they work; gastown also restarts and nudges sessions it judges
-stalled and starts Claude with permissions bypassed. This controller does none of that, for the
+sessions, and talk to them while they work. This controller does none of that, for the
 reasons above: a foreground command, one ticket, a headless session with a short allow-list, no
 messages, and no judgement about a quiet session. What each of them does instead, and why `orch`
 differs, is in [../overview.md](../overview.md#compared-with-agent-orchestrator-and-gas-town).

@@ -1,5 +1,7 @@
 # Two tickets in flight: the `ci` lease, the child slot, and a run that ends
 
+Superseded in part: "`nextChild` ... is the one rule" by `2026-12-12-n-children-on-one-repository.md` (`childSlots` in `src/core/child-slot.ts` is the rule; `nextChild` remains as `childSlots` with one slot).
+
 Ticket 0352, step 3 of `docs/ci-overlap.md`. Nothing admits a second ticket yet (ticket 0289); a
 session holds two entries only in a record a test writes.
 

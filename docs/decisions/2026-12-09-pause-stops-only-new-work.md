@@ -24,7 +24,7 @@ command for that identity. `reposOverview` reads it too, only to show the row an
   a last segment is refused, since a pause is a write. An unknown one is exit 3 or HTTP 404 and writes nothing.
 
 **Why.** Shelving a project took a question ticket plus one dependency edge per open ticket (ticket 0444 for
-mortal-doctrine), and tickets filed afterwards slipped through. A person decided on 2026-12-09 that pause must
+a second repository), and tickets filed afterwards slipped through. A person decided on 2026-12-09 that pause must
 not interrupt work: a half-built job is worth more finished than stranded, and `orch stop` already exists for
 stopping. Putting the flag in the readiness rule, rather than in the controller or the UI, makes every surface
 agree and needs no new block kind, ticket status, controller outcome, or ending code. It is a table rather than
@@ -35,5 +35,5 @@ break ticket lists.
 filed) is not held until its identity is refreshed (`orch ticket edit <id> --repo <path>`): matching by checkout
 would put a Git lookup per ticket into the block rule and the claim. An open ticket whose job was cancelled is
 new work and is held. A ticketless job (`orch job create`) and a `/factory <job>` session on an existing job are
-not held. There is no pause reason, timer, or history. The 0444 workaround for mortal-doctrine is not migrated:
+not held. There is no pause reason, timer, or history. The 0444 workaround for that repository is not migrated:
 its question ticket and dependency edges stay until a person removes them.

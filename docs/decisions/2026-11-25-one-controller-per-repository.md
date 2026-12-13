@@ -1,5 +1,7 @@
 # One factory controller per repository
 
+Superseded in part: one Claude child and one ticket per controller by `2026-12-12-n-children-reachable-opt-in.md` (built: `maxJobsInFlight` and `maxChildren` 1 to 4, opt-in, default 1); "The dashboard still starts, stops, and resumes nothing" by `2026-11-28-dashboard-files-controller-stops.md`.
+
 Ticket 0163. Supersedes the "one headless child at a time" part of
 [2026-11-21-foreground-factory-runner](2026-11-21-foreground-factory-runner.md), and its "more
 than one ticket at a time" exclusion, with "one per repository". Everything else in that decision

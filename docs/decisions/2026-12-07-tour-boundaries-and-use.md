@@ -17,7 +17,7 @@ stands.
    already the Tour's one live region, with `MIN_SAMPLE` and its own empty states. The same live
    figures stay in the dashboard's Runs and Agents sections, which `what-changes` links to. The
    Tour now reads only through `web/src/tourReads.tsx`: `/api/metrics` for `already-operating` and
-   `/api/jobs/job-16793858` for the "example" links, which `using-orch` reuses for its own.
+   `/api/jobs/<id>` of an example job for the "example" links, which `using-orch` reuses for its own.
 2. **Where the snapshot's date and commands are shown.** They were on the results slide, under the
    Reference installation heading. The `delivery-data` slide now carries the one Reference
    installation region: the model comparison's figures, the snapshot's date, and its commands as an
@@ -26,12 +26,11 @@ stands.
    taken in the same sitting as `REFERENCE` and has the same `takenAt`, so every reference figure
    on the Tour comes from one moment.
 3. **Two more links out.** `what-changes` links to the repository
-   (`https://github.com/jonborchardt/orch`) and to the landscape analysis
-   (`https://github.com/jonborchardt/orch/blob/main/docs/landscape.md`) on GitHub. Each opens in a
+   and to the landscape analysis (`docs/landscape.md`) on GitHub. Each opens in a
    new tab with `rel="noopener"` and is shown on every installation: both are public, and an
    executive reading the closing slide has no other way to the code or to the comparison it rests
    on. When the Landscape group's slides exist (ticket 0394), the landscape link may point at them
-   instead. With pull request 281 of `what-it-records`, these are the Tour's three links out.
+   instead. With the pull request link of `what-it-records`, these are the Tour's three links out.
 
 Unchanged: the Tour operates nothing, every read is a GET of an existing route, nothing is polled,
 no business rule is computed in the browser, nothing expands or hides content, and every colour,

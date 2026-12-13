@@ -13,9 +13,13 @@ The rule:
   `changes` verdict and `BLOCKING: 0` moves to `approve`; its `stage.completed` event carries
   `proceededAtLimit: true` beside `changesRequestedBy` and `blocking: 0`, and no `job.blocked` is
   written.
-- This narrows "`maxRounds` counts rejected rounds: a `changes` verdict or `BLOCKING > 0`" from
-  [2026-11-14-delivery-gate-binds-the-approval](2026-11-14-delivery-gate-binds-the-approval.md)
-  at the limit only. Below the limit a `changes` verdict with `BLOCKING: 0` still returns the job
+- This narrows the rule live until now, from
+  [2026-11-18-exempt-rework-raises-max-rounds](2026-11-18-exempt-rework-raises-max-rounds.md): at
+  `round >= maxRounds` a rejected round (a `changes` verdict or `BLOCKING > 0`) escalated with
+  `max review rounds reached`; exempt rework raised `maxRounds`, and `rejectedBefore` was gone.
+  (It had replaced "`maxRounds` counts rejected rounds" of
+  [2026-11-14-delivery-gate-binds-the-approval](2026-11-14-delivery-gate-binds-the-approval.md).)
+  The narrowing is at the limit only (`atLimit` in `completeReview`, `src/core/workflow.ts`). Below the limit a `changes` verdict with `BLOCKING: 0` still returns the job
   to `build`, and a round with `BLOCKING > 0` still escalates at the limit, whatever the verdicts.
 - The remaining findings go to the approver, not to a follow-up ticket orch files. The approve
   step of the plan (`planJob` in `src/ops/factory.ts`) adds one sentence when the current round's

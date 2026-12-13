@@ -7,7 +7,7 @@ views:
   2026-11-13T21:55Z, the last 2026-12-12T14:23Z.
 - **orch:** `github.com/jonborchardt/orch`. 328 finished jobs, the first finished
   2026-11-13T21:55Z, the last 2026-12-12T14:23Z.
-- **mortal-doctrine:** `github.com/jonborchardt/mortal-doctrine`. 92 finished jobs, the first
+- **Second repository:** `github.com/<owner>/<second-repository>`. 92 finished jobs, the first
   finished 2026-11-27T08:22Z, the last 2026-12-10T07:16Z.
 
 These two are the only repositories with at least 20 finished jobs (`jobs.finished`); the other
@@ -28,14 +28,14 @@ it (`$S`): the installed build (`75ef908`) predates ticket 0456 and does not pri
 `costs.repeatsByCause`. `git diff --stat 75ef908 d37d51d -- drizzle src/storage/schema.ts` is
 empty, so the source build opened the database without a migration.
 `U=2026-12-12T15:00:00Z`, `O=github.com/jonborchardt/orch`,
-`M=github.com/jonborchardt/mortal-doctrine`, `$D` is the database file (`orch.sqlite` in the orch
+`M=github.com/<owner>/<second-repository>`, `$D` is the database file (`orch.sqlite` in the orch
 data directory).
 
 ```sh
 cd $S && npm ci
 node src/cli/main.ts metrics --until $U --json > all.json               # All
 node src/cli/main.ts metrics --repo $O --until $U --json > orch.json    # orch
-node src/cli/main.ts metrics --repo $M --until $U --json > md.json      # mortal-doctrine
+node src/cli/main.ts metrics --repo $M --until $U --json > md.json      # second repository
 # Figures orch metrics does not print: the appendix script, kept outside the repository.
 node reworkreport.mjs $S $D $U all.json $O orch.json $M md.json
 # Per sampled job: its events, and its artifacts under <orch data directory>/jobs/<job>/artifacts.
@@ -68,7 +68,7 @@ whatever happened in between. This report adds:
 Each cell is `count / hours (n of m timed)` from `costs.repeatsByCause`; the share is of All's
 repeat hours. Rows are in order of All's hours.
 
-| cause                  | All                         | share | orch                       | mortal-doctrine            |
+| cause                  | All                         | share | orch                       | second repository          |
 | ---------------------- | --------------------------- | ----- | -------------------------- | -------------------------- |
 | `review:accessibility` | 80 / 27.88 h (80 of 80)     | 18.4% | 65 / 8.18 h (65 of 65)     | 15 / 19.71 h (15 of 15)    |
 | `review:several`       | 203 / 27.10 h (203 of 203)  | 17.8% | 161 / 20.96 h (161 of 161) | 42 / 6.14 h (42 of 42)     |
@@ -97,7 +97,7 @@ repeat hours. Rows are in order of All's hours.
 | repeats per finished   | 1.93 (840 / 436)            |       | 2.02 (663 / 328)           | 1.66 (153 / 92)            |
 
 Each view's causes sum to its `costs.repeats`, count and milliseconds; the script asserts it
-(self-check (a) in the appendix). All's 840 is 24 more than orch's and mortal-doctrine's together:
+(self-check (a) in the appendix). All's 840 is 24 more than orch's and the second repository's together:
 the eight small repositories.
 
 Repeat hours are not a share of active hours. Active hours exist only from `sessions.coverageFrom`
@@ -107,7 +107,7 @@ are wall-clock time per visit.
 **Hours are dominated by a few long visits.** The longest visit of each cause (script):
 `review:accessibility` 11.95 h, `interruption:stop` 13.37 h, `verification:failed` 2.55 h,
 `interruption:other` 2.23 h, `person` 2.14 h; no other cause has a visit over 2 hours. One job,
-job-9bd40207 (mortal-doctrine), holds 17.94 h of `review:accessibility`'s 27.88 h in three
+job-9bd40207 (second repository), holds 17.94 h of `review:accessibility`'s 27.88 h in three
 visits: after the send-back its build visit lasted 5.96 h, in which 18 controller sessions
 each exited with code 1, and its simplify visit 11.95 h, of which 11.4 h the job waited on ticket
 0313 (`job.waiting`) after two verification runs failed. That is waiting, not work. Without that
@@ -131,21 +131,21 @@ MAJOR finding). 101 ended review round 1, 27 round 2, 13 round 3 or later.
 From the script. Coverage starts at `sharedBaseCost.coverageFrom`, 2026-12-04T03:25:02Z; a
 delivery merged before it is uncovered and in neither group.
 
-| view            | group          | jobs | uncovered | repeat visits | per job | hours   | hours per job |
-| --------------- | -------------- | ---- | --------- | ------------- | ------- | ------- | ------------- |
-| All             | mergedUnder    | 32   | 255       | 177           | 5.53    | 26.51 h | 0.83          |
-| All             | notMergedUnder | 92   |           | 198           | 2.15    | 25.87 h | 0.28          |
-| orch            | mergedUnder    | 29   | 183       | 160           | 5.52    | 22.97 h | 0.79          |
-| orch            | notMergedUnder | 65   |           | 171           | 2.63    | 20.77 h | 0.32          |
-| mortal-doctrine | mergedUnder    | 1    | 72        | 7             | 7.00    | 2.74 h  | 2.74          |
-| mortal-doctrine | notMergedUnder | 16   |           | 23            | 1.44    | 4.40 h  | 0.28          |
+| view              | group          | jobs | uncovered | repeat visits | per job | hours   | hours per job |
+| ----------------- | -------------- | ---- | --------- | ------------- | ------- | ------- | ------------- |
+| All               | mergedUnder    | 32   | 255       | 177           | 5.53    | 26.51 h | 0.83          |
+| All               | notMergedUnder | 92   |           | 198           | 2.15    | 25.87 h | 0.28          |
+| orch              | mergedUnder    | 29   | 183       | 160           | 5.52    | 22.97 h | 0.79          |
+| orch              | notMergedUnder | 65   |           | 171           | 2.63    | 20.77 h | 0.32          |
+| second repository | mergedUnder    | 1    | 72        | 7             | 7.00    | 2.74 h  | 2.74          |
+| second repository | notMergedUnder | 16   |           | 23            | 1.44    | 4.40 h  | 0.28          |
 
 The job counts equal `sharedBaseCost.mergedUnder.jobs` and `.notMergedUnder.jobs`, and repeat
 visits per job equal each group's `repeatedStages` (self-check (b)). All mixes repositories:
 `job.overlap` is per repository, and 29 of its 32 `mergedUnder` jobs are orch's.
 
 By cause, All (count, hours, visits per job; every timed, `n` equals the count). The same lists
-for orch and mortal-doctrine are in the appendix output.
+for orch and the second repository are in the appendix output.
 
 | cause                  | mergedUnder (32 jobs) | per job | notMergedUnder (92 jobs) | per job |
 | ---------------------- | --------------------- | ------- | ------------------------ | ------- |
@@ -172,7 +172,7 @@ orch (5.52 against 2.63), and the base causes that overlap produces directly (`b
 most of the difference is `person`, `review:code-quality`, `review:several`, and `ci-repair`.
 That does not show overlap causing them: a job that is sent back stays open longer, so another
 job is more likely to merge under it. The orch comparison rests on a group of 29 and the
-mortal-doctrine one on a group of 1, so both are _provisional_; All's is mostly orch's and is
+second repository's on a group of 1, so both are _provisional_; All's is mostly orch's and is
 _provisional_ with it.
 
 ## Sample
@@ -193,18 +193,18 @@ sent the job back. "Repeats" is the job's repeat visits of the cause and their h
 
 ### `review:accessibility`
 
-| job (ticket, repository)             | round, `BLOCKING` | the finding that sent it back                                                                                                   | what the next build did                                                                                | repeats    | verdict         |
-| ------------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | --------------- |
-| job-d4598b5c (0468, orch)            | 1, 0              | MAJOR: Markdown headings in the Request render as `h6` under an `h2`                                                            | Nothing for it: ruled out of scope, filed as ticket 0476. Two one-line minors of other reviewers taken | 5, 0.62 h  | changed nothing |
-| job-7875ff4b (0447, orch)            | 2, 0              | MAJOR: the row's Pause/Resume button is disabled during the request, so keyboard focus is lost                                  | Fixed in `9b9749e`, with a test that the button keeps focus                                            | 5, 0.59 h  | real defect     |
-| job-3395fe83 (0327, mortal-doctrine) | 1, 0              | MAJOR: the projectile disc has about 1.5:1 contrast against the arena                                                           | Fixed: dark rim, pinned by a test, screenshots retaken                                                 | 3, 0.82 h  | real defect     |
-| job-5482fa40 (0323, mortal-doctrine) | 2, 0              | MAJOR: the throw box outline measures 2.35:1, under the 3:1 of WCAG 1.4.11                                                      | Fixed: new colour at 3.40:1, test and legends updated                                                  | 3, 0.51 h  | real defect     |
-| job-db67a986 (0397, orch)            | 2, 1              | BLOCKING: the card's Accept and Reject buttons still have no accessible name naming their item (round 1's fix covered half)     | Fixed (2.1), test queries updated                                                                      | 5, 0.53 h  | real defect     |
-| job-54e78437 (0395, orch)            | 3, 0              | MAJOR: chart and diagram text renders near 7px at a 390px viewport                                                              | Fixed in round 4 through ticket 0403's shared frame, which the job waited for; an e2e test holds 12px  | 10, 1.48 h | real defect     |
-| job-7eb51e13 (0394, orch)            | 1, 1              | BLOCKING: the new table loses table, row, and header semantics below `md`                                                       | Fixed (1.1)                                                                                            | 5, 0.69 h  | real defect     |
-| job-9bd40207 (0319, mortal-doctrine) | 1, 1              | BLOCKING: the new limb colour measures 1.66:1 and 1.36:1 against the arena                                                      | Fixed in `316d00a`: outline on four sources, images regenerated                                        | 3, 17.94 h | real defect     |
-| job-c23841d4 (0218, orch)            | 1, 1              | BLOCKING: buttons and links on the warning Alert are about 4.1:1, under 4.5:1                                                   | Fixed (1.1): `color="inherit"`                                                                         | 5, 0.50 h  | real defect     |
-| job-0ea93601 (0186, mortal-doctrine) | 1, 1              | BLOCKING: the trace lines measure about 2.4:1 and 2.6:1, under 3:1; two MAJOR (identity by colour only, readouts without names) | Fixed (1.1) and both MAJOR, asserted in e2e                                                            | 3, 0.21 h  | real defect     |
+| job (ticket, repository)               | round, `BLOCKING` | the finding that sent it back                                                                                                   | what the next build did                                                                                | repeats    | verdict         |
+| -------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------- | --------------- |
+| job-d4598b5c (0468, orch)              | 1, 0              | MAJOR: Markdown headings in the Request render as `h6` under an `h2`                                                            | Nothing for it: ruled out of scope, filed as ticket 0476. Two one-line minors of other reviewers taken | 5, 0.62 h  | changed nothing |
+| job-7875ff4b (0447, orch)              | 2, 0              | MAJOR: the row's Pause/Resume button is disabled during the request, so keyboard focus is lost                                  | Fixed in `9b9749e`, with a test that the button keeps focus                                            | 5, 0.59 h  | real defect     |
+| job-3395fe83 (0327, second repository) | 1, 0              | MAJOR: the projectile disc has about 1.5:1 contrast against the arena                                                           | Fixed: dark rim, pinned by a test, screenshots retaken                                                 | 3, 0.82 h  | real defect     |
+| job-5482fa40 (0323, second repository) | 2, 0              | MAJOR: the throw box outline measures 2.35:1, under the 3:1 of WCAG 1.4.11                                                      | Fixed: new colour at 3.40:1, test and legends updated                                                  | 3, 0.51 h  | real defect     |
+| job-db67a986 (0397, orch)              | 2, 1              | BLOCKING: the card's Accept and Reject buttons still have no accessible name naming their item (round 1's fix covered half)     | Fixed (2.1), test queries updated                                                                      | 5, 0.53 h  | real defect     |
+| job-54e78437 (0395, orch)              | 3, 0              | MAJOR: chart and diagram text renders near 7px at a 390px viewport                                                              | Fixed in round 4 through ticket 0403's shared frame, which the job waited for; an e2e test holds 12px  | 10, 1.48 h | real defect     |
+| job-7eb51e13 (0394, orch)              | 1, 1              | BLOCKING: the new table loses table, row, and header semantics below `md`                                                       | Fixed (1.1)                                                                                            | 5, 0.69 h  | real defect     |
+| job-9bd40207 (0319, second repository) | 1, 1              | BLOCKING: the new limb colour measures 1.66:1 and 1.36:1 against the arena                                                      | Fixed in `316d00a`: outline on four sources, images regenerated                                        | 3, 17.94 h | real defect     |
+| job-c23841d4 (0218, orch)              | 1, 1              | BLOCKING: buttons and links on the warning Alert are about 4.1:1, under 4.5:1                                                   | Fixed (1.1): `color="inherit"`                                                                         | 5, 0.50 h  | real defect     |
+| job-0ea93601 (0186, second repository) | 1, 1              | BLOCKING: the trace lines measure about 2.4:1 and 2.6:1, under 3:1; two MAJOR (identity by colour only, readouts without names) | Fixed (1.1) and both MAJOR, asserted in e2e                                                            | 3, 0.21 h  | real defect     |
 
 Tally: **real defect 9, changed nothing 1** of 10, _provisional_ (ten of 19 jobs, read by one
 reader from the artifacts' own statements). Five of the ten findings are a measured colour
@@ -214,18 +214,18 @@ those five were fixed.
 
 ### `review:several`
 
-| job (ticket, repository)             | round, `BLOCKING` | reviewers                       | the findings that sent it back                                                                                                          | what the next build did                                                                                       | repeats    | verdict     |
-| ------------------------------------ | ----------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------- | ----------- |
-| job-f54eef41 (0475, orch)            | 1, 0              | ui-design, ux                   | MAJOR: a `docs/tour.md` row omits the case of no recorded answer, which the code and the slide state                                    | Fixed: the row names the missing answer                                                                       | 5, 0.53 h  | real defect |
-| job-f7a455b1 (0457, orch)            | 1, 0              | ui-design, ux, accessibility    | Four MAJOR: literal backticks in an Alert, the skip not shown when the plan is unavailable or before the push, a refusal reason dropped | Round 2: every reviewer confirmed its finding fixed                                                           | 5, 1.21 h  | real defect |
-| job-e5c8d444 (0452, orch)            | 2, 1              | ux, accessibility               | BLOCKING: with two requests pending, one row's status text overwrites the other's                                                       | Fixed (2.1); round 3: all six reviewers confirmed                                                             | 10, 1.41 h | real defect |
-| job-7875ff4b (0447, orch)            | 1, 0              | code-quality, ux                | Two MAJOR: a block reason ends in a literal `<repo>` that cannot be copied; a new import cycle                                          | Round 2: all eleven findings confirmed fixed                                                                  | 5, 0.63 h  | real defect |
-| job-937a7d76 (0326, mortal-doctrine) | 1, 3              | ux, accessibility               | BLOCKING: resource track at 1.07:1; bars unlabelled; a control the spec asks for is missing                                             | Round 2: all three confirmed fixed                                                                            | 3, 0.68 h  | real defect |
-| job-5482fa40 (0323, mortal-doctrine) | 1, 1              | code-quality, ux, accessibility | BLOCKING: a spec criterion not shown; three MAJOR (a tech not readable, the colour key omits the new box, a stun reads 0)               | The blocking one declined with a reason round 2 accepted (the spec contradicts itself); the MAJOR ones fixed  | 3, 0.66 h  | real defect |
-| job-4c223904 (0401, orch)            | 1, 2              | ui-design, ux                   | BLOCKING: a cell drops a qualifier its source has; new cells far longer than the spec's "short restatement"                             | Round 2: both confirmed fixed                                                                                 | 5, 0.53 h  | real defect |
-| job-4735dafd (0396, orch)            | 3, 3              | ui-design, accessibility        | BLOCKING: the axe scan can race a transition; two slides unreadable at presentation size                                                | Round 4: the matrix cut from 8 dimensions to 4, the scan not raised again; four more blocking findings on fit | 10, 2.35 h | real defect |
-| job-db67a986 (0397, orch)            | 1, 3              | ui-design, ux, accessibility    | BLOCKING: buttons share one accessible name; the instruction is squeezed at phone width; result and focus land out of view              | Two fixed; the first only for half the buttons (raised again in round 2)                                      | 5, 0.56 h  | real defect |
-| job-450ec523 (0385, orch)            | 1, 2              | ui-design, ux                   | BLOCKING: a table's cells read `2 / 0` with nothing saying which number is which; a ticket link shows a bare id                         | Fixed in `f2db8c2` (1.1, 1.2)                                                                                 | 5, 0.53 h  | real defect |
+| job (ticket, repository)               | round, `BLOCKING` | reviewers                       | the findings that sent it back                                                                                                          | what the next build did                                                                                       | repeats    | verdict     |
+| -------------------------------------- | ----------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------- | ----------- |
+| job-f54eef41 (0475, orch)              | 1, 0              | ui-design, ux                   | MAJOR: a `docs/tour.md` row omits the case of no recorded answer, which the code and the slide state                                    | Fixed: the row names the missing answer                                                                       | 5, 0.53 h  | real defect |
+| job-f7a455b1 (0457, orch)              | 1, 0              | ui-design, ux, accessibility    | Four MAJOR: literal backticks in an Alert, the skip not shown when the plan is unavailable or before the push, a refusal reason dropped | Round 2: every reviewer confirmed its finding fixed                                                           | 5, 1.21 h  | real defect |
+| job-e5c8d444 (0452, orch)              | 2, 1              | ux, accessibility               | BLOCKING: with two requests pending, one row's status text overwrites the other's                                                       | Fixed (2.1); round 3: all six reviewers confirmed                                                             | 10, 1.41 h | real defect |
+| job-7875ff4b (0447, orch)              | 1, 0              | code-quality, ux                | Two MAJOR: a block reason ends in a literal `<repo>` that cannot be copied; a new import cycle                                          | Round 2: all eleven findings confirmed fixed                                                                  | 5, 0.63 h  | real defect |
+| job-937a7d76 (0326, second repository) | 1, 3              | ux, accessibility               | BLOCKING: resource track at 1.07:1; bars unlabelled; a control the spec asks for is missing                                             | Round 2: all three confirmed fixed                                                                            | 3, 0.68 h  | real defect |
+| job-5482fa40 (0323, second repository) | 1, 1              | code-quality, ux, accessibility | BLOCKING: a spec criterion not shown; three MAJOR (a tech not readable, the colour key omits the new box, a stun reads 0)               | The blocking one declined with a reason round 2 accepted (the spec contradicts itself); the MAJOR ones fixed  | 3, 0.66 h  | real defect |
+| job-4c223904 (0401, orch)              | 1, 2              | ui-design, ux                   | BLOCKING: a cell drops a qualifier its source has; new cells far longer than the spec's "short restatement"                             | Round 2: both confirmed fixed                                                                                 | 5, 0.53 h  | real defect |
+| job-4735dafd (0396, orch)              | 3, 3              | ui-design, accessibility        | BLOCKING: the axe scan can race a transition; two slides unreadable at presentation size                                                | Round 4: the matrix cut from 8 dimensions to 4, the scan not raised again; four more blocking findings on fit | 10, 2.35 h | real defect |
+| job-db67a986 (0397, orch)              | 1, 3              | ui-design, ux, accessibility    | BLOCKING: buttons share one accessible name; the instruction is squeezed at phone width; result and focus land out of view              | Two fixed; the first only for half the buttons (raised again in round 2)                                      | 5, 0.56 h  | real defect |
+| job-450ec523 (0385, orch)              | 1, 2              | ui-design, ux                   | BLOCKING: a table's cells read `2 / 0` with nothing saying which number is which; a ticket link shows a bare id                         | Fixed in `f2db8c2` (1.1, 1.2)                                                                                 | 5, 0.53 h  | real defect |
 
 Tally: **real defect 10, changed nothing 0** of 10, _provisional_ (ten of 42 jobs, same reader).
 Eight of the ten name only reviewers of rendered UI, and six name accessibility. The findings
@@ -299,7 +299,7 @@ Also:
 - The script copies four rules orch does not export (the repeat flag, the event types `metrics()`
   reads, the cohort, the groups); its self-checks against `costs.repeatsByCause`, `costs.repeats`,
   and `sharedBaseCost` are what hold them to orch's.
-- mortal-doctrine's last job finished 2026-12-10; its figures do not include the two days before
+- The second repository's last job finished 2026-12-10; its figures do not include the two days before
   the cut-off, in which nothing of it finished.
 
 ## Appendix: script
@@ -648,7 +648,7 @@ Its output at the cut-off:
     ci-repair: 4 visits, 0.47 h (4 of 4 timed), 1 jobs, 0.062 visits and 0.01 h per job, longest visit 0.26 h
     base:external: 2 visits, 0.33 h (2 of 2 timed), 1 jobs, 0.031 visits and 0.01 h per job, longest visit 0.26 h
   self-check (b) ok: group jobs and repeats per job equal sharedBaseCost
-== github.com/jonborchardt/mortal-doctrine: 92 finished jobs, first 2026-11-27T08:22:22.187Z, last 2026-12-10T07:16:40.985Z
+== github.com/<owner>/<second-repository>: 92 finished jobs, first 2026-11-27T08:22:22.187Z, last 2026-12-10T07:16:40.985Z
   self-check (a) ok: 15 causes, 153 repeat visits, 187714913 ms equal costs.repeatsByCause and costs.repeats
   coverageFrom 2026-12-04T03:25:02.298Z; uncovered deliveries 72
   mergedUnder: 1 jobs, 7 repeat visits (7.00 per job, sharedBaseCost.repeatedStages 7), 2.74 h (2.74 per job), jobs with any repeat 1
@@ -666,22 +666,22 @@ Its output at the cut-off:
   by stage: build 20 visits 11.13 h, simplify 18 visits 12.54 h, pr 11 visits 0.09 h, ci 11 visits 2.73 h, review 20 visits 1.40 h
   job-d4598b5c ticket 468 orch finished 2026-12-12T05:06:50.444Z: 5 repeats, 0.62 h; opener stage.completed 2026-12-12T04:26:38.089Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":0}
   job-7875ff4b ticket 447 orch finished 2026-12-10T08:28:29.220Z: 5 repeats, 0.59 h; opener stage.completed 2026-12-10T07:49:11.483Z {"stage":"review","round":2,"changesRequestedBy":["accessibility"],"blocking":0}
-  job-3395fe83 ticket 327 mortal-doctrine finished 2026-12-09T17:36:00.530Z: 3 repeats, 0.82 h; opener stage.completed 2026-12-09T16:30:15.618Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":0}
-  job-5482fa40 ticket 323 mortal-doctrine finished 2026-12-09T07:35:37.917Z: 3 repeats, 0.51 h; opener stage.completed 2026-12-09T06:46:59.284Z {"stage":"review","round":2,"changesRequestedBy":["accessibility"],"blocking":0}
+  job-3395fe83 ticket 327 <second-repository> finished 2026-12-09T17:36:00.530Z: 3 repeats, 0.82 h; opener stage.completed 2026-12-09T16:30:15.618Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":0}
+  job-5482fa40 ticket 323 <second-repository> finished 2026-12-09T07:35:37.917Z: 3 repeats, 0.51 h; opener stage.completed 2026-12-09T06:46:59.284Z {"stage":"review","round":2,"changesRequestedBy":["accessibility"],"blocking":0}
   job-db67a986 ticket 397 orch finished 2026-12-08T02:54:46.757Z: 5 repeats, 0.53 h; opener stage.completed 2026-12-08T02:18:49.014Z {"stage":"review","round":2,"changesRequestedBy":["accessibility"],"blocking":1}
   job-54e78437 ticket 395 orch finished 2026-12-07T22:24:07.937Z: 10 repeats, 1.48 h; opener stage.completed 2026-12-07T17:36:57.409Z {"stage":"review","round":3,"changesRequestedBy":["accessibility"],"blocking":0}
   job-7eb51e13 ticket 394 orch finished 2026-12-07T17:16:56.408Z: 5 repeats, 0.69 h; opener stage.completed 2026-12-07T16:07:04.788Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":1}
-  job-9bd40207 ticket 319 mortal-doctrine finished 2026-12-01T04:05:12.956Z: 3 repeats, 17.94 h; opener stage.completed 2026-11-30T09:52:15.642Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":1}
+  job-9bd40207 ticket 319 <second-repository> finished 2026-12-01T04:05:12.956Z: 3 repeats, 17.94 h; opener stage.completed 2026-11-30T09:52:15.642Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":1}
   job-c23841d4 ticket 218 orch finished 2026-11-28T08:44:07.390Z: 5 repeats, 0.50 h; opener stage.completed 2026-11-28T08:05:28.365Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":1}
-  job-0ea93601 ticket 186 mortal-doctrine finished 2026-11-27T17:30:54.504Z: 3 repeats, 0.21 h; opener stage.completed 2026-11-27T17:03:15.125Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":1}
+  job-0ea93601 ticket 186 <second-repository> finished 2026-11-27T17:30:54.504Z: 3 repeats, 0.21 h; opener stage.completed 2026-11-27T17:03:15.125Z {"stage":"review","round":1,"changesRequestedBy":["accessibility"],"blocking":1}
 == sample review:several: 27.10 h, 17.8% of repeat hours; 42 jobs, the 10 most recently finished:
   by stage: build 48 visits 12.91 h, simplify 47 visits 2.77 h, pr 30 visits 0.17 h, ci 30 visits 7.56 h, review 48 visits 3.69 h
   job-f54eef41 ticket 475 orch finished 2026-12-12T11:57:35.658Z: 5 repeats, 0.53 h; opener stage.completed 2026-12-12T11:21:25.530Z {"stage":"review","round":1,"changesRequestedBy":["ui-design","ux"],"blocking":0}
   job-f7a455b1 ticket 457 orch finished 2026-12-11T10:51:33.691Z: 5 repeats, 1.21 h; opener stage.completed 2026-12-11T08:41:30.006Z {"stage":"review","round":1,"changesRequestedBy":["ui-design","ux","accessibility"],"blocking":0}
   job-e5c8d444 ticket 452 orch finished 2026-12-10T15:47:02.709Z: 10 repeats, 1.41 h; opener stage.completed 2026-12-10T14:51:49.717Z {"stage":"review","round":2,"changesRequestedBy":["ux","accessibility"],"blocking":1}
   job-7875ff4b ticket 447 orch finished 2026-12-10T08:28:29.220Z: 5 repeats, 0.63 h; opener stage.completed 2026-12-10T07:09:40.459Z {"stage":"review","round":1,"changesRequestedBy":["code-quality","ux"],"blocking":0}
-  job-937a7d76 ticket 326 mortal-doctrine finished 2026-12-09T12:27:50.877Z: 3 repeats, 0.68 h; opener stage.completed 2026-12-09T11:04:35.590Z {"stage":"review","round":1,"changesRequestedBy":["ux","accessibility"],"blocking":3}
-  job-5482fa40 ticket 323 mortal-doctrine finished 2026-12-09T07:35:37.917Z: 3 repeats, 0.66 h; opener stage.completed 2026-12-09T06:06:24.215Z {"stage":"review","round":1,"changesRequestedBy":["code-quality","ux","accessibility"],"blocking":1}
+  job-937a7d76 ticket 326 <second-repository> finished 2026-12-09T12:27:50.877Z: 3 repeats, 0.68 h; opener stage.completed 2026-12-09T11:04:35.590Z {"stage":"review","round":1,"changesRequestedBy":["ux","accessibility"],"blocking":3}
+  job-5482fa40 ticket 323 <second-repository> finished 2026-12-09T07:35:37.917Z: 3 repeats, 0.66 h; opener stage.completed 2026-12-09T06:06:24.215Z {"stage":"review","round":1,"changesRequestedBy":["code-quality","ux","accessibility"],"blocking":1}
   job-4c223904 ticket 401 orch finished 2026-12-08T07:49:47.071Z: 5 repeats, 0.53 h; opener stage.completed 2026-12-08T04:44:58.372Z {"stage":"review","round":1,"changesRequestedBy":["ui-design","ux"],"blocking":2}
   job-4735dafd ticket 396 orch finished 2026-12-08T05:46:37.055Z: 10 repeats, 2.35 h; opener stage.completed 2026-12-08T01:24:38.674Z {"stage":"review","round":3,"changesRequestedBy":["ui-design","accessibility"],"blocking":3}
   job-db67a986 ticket 397 orch finished 2026-12-08T02:54:46.757Z: 5 repeats, 0.56 h; opener stage.completed 2026-12-08T01:43:55.748Z {"stage":"review","round":1,"changesRequestedBy":["ui-design","ux","accessibility"],"blocking":3}

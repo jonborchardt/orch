@@ -15,8 +15,8 @@ that happens in subagents. afk-viewer reads the same files, but it is a Bun app 
 no embed mode, and no URL for one session: a link would land on a generic page that works only if
 the user installed and ran it, and embedding it would add a runtime and a dependency. Reading the
 files needs no dependency and works on Windows. The project directory is found by listing, not
-computed, because Claude Code's directory encoding is lossy (`e--github2-orch` and
-`E--github2-orch` both exist). Matching on `cwd` or a checkout claim's `transcript_path` was
+computed, because Claude Code's directory encoding is lossy (the drive-letter case of the folder
+name varies, so the same checkout can have two folders). Matching on `cwd` or a checkout claim's `transcript_path` was
 rejected: headless sessions share the primary checkout, and claims exist only with the hook and
 are released at `SessionEnd`. Neither is a positive tie.
 

@@ -1,6 +1,8 @@
 # Parallel tickets within a repository: reopened, gated by measurement
 
-Revises the non-goal "parallel across repositories, serial within each" in
+Superseded in part: "no behaviour changes yet" and "still with one Claude child" by `2026-12-12-n-children-reachable-opt-in.md` (built: `maxJobsInFlight` and `maxChildren` 1 to 4, opt-in, default 1).
+
+Revises the non-goal now named "Unmeasured or uncoordinated parallelism" in
 [2026-11-24-positioning-and-non-goals](2026-11-24-positioning-and-non-goals.md) and the "parallel
 tickets within a repository stay out" part of
 [2026-11-25-one-controller-per-repository](2026-11-25-one-controller-per-repository.md). Decided

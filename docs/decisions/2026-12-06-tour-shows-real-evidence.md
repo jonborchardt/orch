@@ -9,8 +9,7 @@ lived only in its ticket text and in `web/src/Tour.test.tsx`:
 2. the Tour links nowhere;
 3. the Tour reads the same on any database.
 
-These rules are reversed on purpose. The audience is now technical: a VP or Head of Engineering or
-a CTO who knows Git, pull requests, CI and AI coding agents and has never used orch. For that
+These rules are reversed on purpose. The audience is now technical: an engineering leader who knows Git, pull requests, CI and AI coding agents and has never used orch. For that
 reader an anonymous, unlinked walkthrough is a claim without its evidence, which is the thing orch
 exists to refuse.
 

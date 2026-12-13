@@ -1,5 +1,7 @@
 # `orch ticket start` refuses a blocked ticket; a block that arises later is a waiting state
 
+Superseded in part: the I4 sentence by `2026-12-04-cancelled-last-job-gets-a-new-job.md`.
+
 Ticket 0315, found by the generated walks of ticket 0261 (seed 17, invariant
 `I4-in-progress-ticket-is-reachable`: "is in progress without a job, and none can be created for
 it").

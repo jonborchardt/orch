@@ -35,7 +35,7 @@ orch metrics --repo $R --until $U --json                         # this reposito
 for n in 1 2 3 4; do                                             # per maxJobsInFlight
   orch metrics --repo $R --max-in-flight $n --until $U --json
 done
-for r in mortal-doctrine video-knowledge resumebuilder drive-backup strudel-pack strudel-bench \
+for r in <second-repository> video-knowledge resumebuilder drive-backup strudel-pack strudel-bench \
          kai-portfolio blog retire-sim; do                       # every other repository with runs
   orch metrics --repo github.com/jonborchardt/$r --until $U --json
 done
@@ -244,18 +244,18 @@ Each asks for a window of at least 100 verification runs with wait and load reco
    30 runs at `>=0.8` in each of two repositories, and in both a `>=0.8` rate at least twice the
    `<0.5` rate:
 
-   | repository      | runs with a load (`n` of `of`) | `>=0.8` failed of runs | `<0.5` failed of runs |
-   | --------------- | ------------------------------ | ---------------------- | --------------------- |
-   | orch            | 409 of 829                     | 1 of 10 (0.10)         | 15 of 380 (0.04)      |
-   | mortal-doctrine | 139 of 281                     | 10 of 19 (0.53)        | 29 of 112 (0.26)      |
-   | video-knowledge | 11 of 14                       | 0 of 0 (n/a)           | 2 of 8 (0.25)         |
-   | drive-backup    | 6 of 6                         | 0 of 0 (n/a)           | 2 of 6 (0.33)         |
-   | strudel-bench   | 5 of 5                         | 0 of 0 (n/a)           | 1 of 5 (0.20)         |
-   | retire-sim      | 4 of 4                         | 0 of 0 (n/a)           | 0 of 2 (0.00)         |
-   | resumebuilder   | 3 of 3                         | 0 of 0 (n/a)           | 0 of 3 (0.00)         |
-   | blog            | 2 of 2                         | 0 of 0 (n/a)           | 0 of 1 (0.00)         |
-   | kai-portfolio   | 2 of 2                         | 0 of 1 (0.00)          | 0 of 1 (0.00)         |
-   | strudel-pack    | 2 of 2                         | 0 of 0 (n/a)           | 0 of 2 (0.00)         |
+   | repository        | runs with a load (`n` of `of`) | `>=0.8` failed of runs | `<0.5` failed of runs |
+   | ----------------- | ------------------------------ | ---------------------- | --------------------- |
+   | orch              | 409 of 829                     | 1 of 10 (0.10)         | 15 of 380 (0.04)      |
+   | second repository | 139 of 281                     | 10 of 19 (0.53)        | 29 of 112 (0.26)      |
+   | video-knowledge   | 11 of 14                       | 0 of 0 (n/a)           | 2 of 8 (0.25)         |
+   | drive-backup      | 6 of 6                         | 0 of 0 (n/a)           | 2 of 6 (0.33)         |
+   | strudel-bench     | 5 of 5                         | 0 of 0 (n/a)           | 1 of 5 (0.20)         |
+   | retire-sim        | 4 of 4                         | 0 of 0 (n/a)           | 0 of 2 (0.00)         |
+   | resumebuilder     | 3 of 3                         | 0 of 0 (n/a)           | 0 of 3 (0.00)         |
+   | blog              | 2 of 2                         | 0 of 0 (n/a)           | 0 of 1 (0.00)         |
+   | kai-portfolio     | 2 of 2                         | 0 of 1 (0.00)          | 0 of 1 (0.00)         |
+   | strudel-pack      | 2 of 2                         | 0 of 0 (n/a)           | 0 of 2 (0.00)         |
 
    No repository has 30 runs at `>=0.8` (the most is 19). Window: 409 and 139 runs in the two
    largest, against 100 asked; every other repository under 100. **Not met.**

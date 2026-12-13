@@ -1,5 +1,7 @@
 # The delivery gate binds the approval; a review round is the required reviewers on the built commit
 
+Superseded in part: "`maxRounds` counts rejected rounds" by `2026-11-18-exempt-rework-raises-max-rounds.md` (`rejectedBefore` removed; the limit is `round >= maxRounds`) and `2026-12-07-round-limit-proceeds-without-blocking-findings.md` (at the limit only `BLOCKING > 0` escalates).
+
 **Observed (hardening investigation, `3653bcf`).** Decision 39 checked the approved commit only
 in `orch gh push` and `orch gh pr create`. Completing `pr` and `ci` went through
 `requireDeliverable`, which checked a clean, verified HEAD under an authorized policy but not the

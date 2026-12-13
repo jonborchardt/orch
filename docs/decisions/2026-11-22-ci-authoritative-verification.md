@@ -42,7 +42,7 @@ keep `local`, where CI runs only after review and approval.
 **Left out.** ORCH's own opt-in (below), a third mode, changes to `maxCiRepairs`, the controller,
 the dashboard, `orch init`, and `cannotAcceptDelivery`.
 
-## Pending: ORCH opt-in
+## ORCH opt-in, carried out
 
 Not delivered by ticket 0115: the installed `orch` that gates a job is main's build, and its
 `parsePolicy` rejects the unknown `verification.authority` key, so committing the opt-in on the

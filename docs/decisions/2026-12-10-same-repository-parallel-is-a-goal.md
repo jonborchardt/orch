@@ -1,5 +1,7 @@
 # Tickets of one repository in parallel, each with its own Claude child: a goal, and how it is judged
 
+Superseded in part: "until the build lands" by `2026-12-12-n-children-reachable-opt-in.md` (built: `maxJobsInFlight` and `maxChildren` 1 to 4, opt-in, default 1).
+
 Ticket 0453. The person's decision of 2026-12-10: "two or more tickets of one repository should
 run in parallel as well as tickets of separate repositories do." Revises
 [2026-12-05-ci-overlap-stays-opt-in](2026-12-05-ci-overlap-stays-opt-in.md),

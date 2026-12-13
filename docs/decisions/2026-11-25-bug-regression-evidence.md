@@ -28,5 +28,6 @@ have caught the bug, so nothing stopped the same bug coming back.
   that truly cannot have a test is a human's call: reclassify the ticket
   (`orch ticket edit <key> --type chore`), which lifts the gate at once and is recorded in the
   ticket's history. Agents never reclassify; a job that cannot add the test escalates through
-  `needs-human`. A code check that refuses reclassification while a job holds the ticket is later
-  hardening.
+  `needs-human`. That agents never reclassify is enforced by the skill and agent instructions
+  only: no code check refuses `orch ticket edit --type` while a job holds the ticket. The gate
+  itself is enforced in code.

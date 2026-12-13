@@ -1,5 +1,7 @@
 # The controller records what it did on the job, and that is all Ticket 5 adds
 
+Superseded in part: the queue stopping at the first ticket it could not finish ("No skipping") by `2026-11-22-queue-passes-over-needs-human.md` and `2026-11-23-queue-ends-only-on-run-wide-outcomes.md`.
+
 **Decision.** The foreground controller (`src/ops/run.ts`) writes two informational events to the
 job it was working on, through the existing `recordEvent`, as session `orch-runner`:
 `runner.session` when a Claude process it started has ended (outcome, exit code, signal, seconds,
