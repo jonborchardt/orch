@@ -227,7 +227,11 @@ export const events = sqliteTable(
     actor: text(),
     createdAt: text().notNull(),
   },
-  (t) => [index('events_job_idx').on(t.jobId, t.id)],
+  (t) => [
+    index('events_job_idx').on(t.jobId, t.id),
+    // Newest event per job and type (`latestEventsByJob`): the board's reads by type.
+    index('events_job_type_idx').on(t.jobId, t.type, t.id),
+  ],
 );
 
 /**
