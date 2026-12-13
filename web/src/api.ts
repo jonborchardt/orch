@@ -21,6 +21,7 @@ import type {
   StopRequestBody,
   TicketDetail,
   TicketEvent,
+  TicketFlow,
   TicketList,
   TicketView,
   UsageRange,
@@ -136,6 +137,9 @@ export const fetchTickets = (view: 'all' | 'order', repo?: string) =>
 export const fetchTicket = (id: number) => getJson<TicketDetail>(`/api/tickets/${String(id)}`);
 export const fetchTicketHistory = (id: number) =>
   getJson<TicketEvent[]>(`/api/tickets/${String(id)}/history`);
+/** The ticket's newest job as a factory map, drawn at event `at` (null: now). */
+export const fetchTicketFlow = (id: number, at: number | null) =>
+  getJson<TicketFlow>(`/api/tickets/${String(id)}/flow${at === null ? '' : `?at=${String(at)}`}`);
 export const fetchAreas = () => getJson<Area[]>('/api/tickets/areas');
 export const fetchRunner = () => getJson<RunnerStatus>('/api/runner');
 /** `repo` is a path inside the repository; the server resolves and validates everything. */
