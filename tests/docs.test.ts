@@ -76,16 +76,23 @@ function brokenLinks(file: string, text: string): string[] {
       const target = m[1] ?? '';
       if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
       const hash = target.indexOf('#');
-      const path = decodeURI(hash < 0 ? target : target.slice(0, hash));
-      const fragment = hash < 0 ? '' : decodeURIComponent(target.slice(hash + 1));
+      let path: string;
+      let fragment: string;
+      try {
+        path = decodeURI(hash < 0 ? target : target.slice(0, hash));
+        fragment = hash < 0 ? '' : decodeURIComponent(target.slice(hash + 1));
+      } catch {
+        broken.push(`${target}: bad URL encoding`);
+        continue;
+      }
       const dest = path === '' ? file : resolve(dirname(file), path);
       if (!existsSync(dest)) {
         broken.push(`${target}: no such file`);
         continue;
       }
       if (fragment && dest.endsWith('.md')) {
-        const text2 = dest === file ? text : readFileSync(dest, 'utf8');
-        if (!anchors(text2).has(fragment)) broken.push(`${target}: no such anchor`);
+        const targetText = dest === file ? text : readFileSync(dest, 'utf8');
+        if (!anchors(targetText).has(fragment)) broken.push(`${target}: no such anchor`);
       }
     }
   }
@@ -147,7 +154,7 @@ describe('relative links', () => {
       '# Top',
       '[ok](docs/workflow.md) [ok](#top) [ok](docs/landscape.md#named-comparisons)',
       '[gone](docs/no-such-page.md) [gone](#nowhere) [gone](docs/workflow.md#no-such-heading)',
-      '[web](https://example.com/x.md#y) `[code](missing.md)`',
+      '[bad](100%.md) [web](https://example.com/x.md#y) `[code](missing.md)`',
       '```',
       '[fenced](missing.md)',
       '```',
@@ -156,6 +163,7 @@ describe('relative links', () => {
       'docs/no-such-page.md: no such file',
       '#nowhere: no such anchor',
       'docs/workflow.md#no-such-heading: no such anchor',
+      '100%.md: bad URL encoding',
     ]);
   });
 

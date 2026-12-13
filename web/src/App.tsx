@@ -438,13 +438,15 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           aria-label="Job filters"
           sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2, px: 1, py: 1.5 }}
         >
-          {/* As in the app bar (theme.ts, MuiAppBar): an outlined chip's text in its role's colour
-            is under 4.5:1 on the page (warning about 3:1), so it takes the text colour. */}
+          {/* The outlined chips sit on the page background, where a chip's text in its role's
+            colour is under 4.5:1 (warning about 3:1), so the row gives them the text colour. */}
           <Stack
             direction="row"
             spacing={0.5}
+            useFlexGap
+            role="group"
             aria-label="Summary"
-            sx={{ '& .MuiChip-outlined': { color: 'text.primary' } }}
+            sx={{ flexWrap: 'wrap', '& .MuiChip-outlined': { color: 'text.primary' } }}
           >
             {CHIPS.map((c) => {
               const pressed = status === c.filter;

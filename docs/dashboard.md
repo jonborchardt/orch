@@ -247,7 +247,7 @@ the final review and the walkthrough.
 
 The e2e spec also runs axe on the app bar and the Jobs page's Job filters row in both themes, with
 every Summary chip scanned filled and outlined (`MuiChip` and `MuiAppBar` in `web/src/theme.ts`;
-the row gives an outlined chip the text colour as the app bar does).
+the row gives an outlined chip the text colour itself, since its chips sit on the page background).
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, the user's `mergeRepos`, and paused repositories, from `GET /api/repos/overview` (`reposOverview` in

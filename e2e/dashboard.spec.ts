@@ -1474,7 +1474,7 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 // Ticket 0477: axe on the app bar, the whole banner with nothing excluded, in both themes, and
-// (ticket 0493) on the Job filters row below it, where the chips now are. A
+// (ticket 0493) on the Job filters row below it. A
 // Summary chip is filled where its count is not zero and outlined at zero, so the bar is scanned
 // under All repositories and under each repository the control offers, and the test fails unless
 // every coloured chip was scanned at zero somewhere. Each scan follows a reload, so the counts on

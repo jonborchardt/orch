@@ -1058,8 +1058,15 @@ describe('Shared header (ticket 0136)', () => {
       if (hash.startsWith('#/jobs')) {
         expect(within(must(row)).getByLabelText('Summary')).toBeInTheDocument();
         const board = hash === '#/jobs';
-        expect(within(must(row)).queryByRole('searchbox', { name: 'Filter' }) !== null).toBe(board);
-        expect(within(must(row)).queryByRole('combobox', { name: 'Show' }) !== null).toBe(board);
+        const filter = within(must(row)).queryByRole('searchbox', { name: 'Filter' });
+        const show = within(must(row)).queryByRole('combobox', { name: 'Show' });
+        if (board) {
+          expect(filter).toBeInTheDocument();
+          expect(show).toBeInTheDocument();
+        } else {
+          expect(filter).not.toBeInTheDocument();
+          expect(show).not.toBeInTheDocument();
+        }
       } else {
         expect(row).toBeNull();
       }
