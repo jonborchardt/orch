@@ -16,7 +16,9 @@ payload additions: no schema change, and older events read as no wait and no loa
 sleep. Two half-second samples were the alternative; a single sample keeps the added delay at one
 second per run. `os.loadavg()` is not used: it reads 0 on Windows.
 
-**Evidence only.** No gate, hint, flake rule, or metric reads these figures. Counting children and
+**Evidence only.** No gate, hint, or flake rule reads these figures. Since 2026-12-10 two
+things do (notes below): `orch metrics` reports them, and `busyReason` decides the one verify
+rerun. Counting children and
 controllers reads PIDs from runner files for liveness only (`alive`), never to signal anything.
 
 _Note of 2026-12-10:_ each point also carries `otherChildRepos`, and `orch metrics` reads the

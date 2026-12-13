@@ -13,7 +13,7 @@ evidence for a merge commit is final.
 merge, and GitHub then merges a tree no check ran on. orch cannot close that window without a
 queue, lock, or polling, which are out of bounds; it can prove after the fact whether the merged
 tree is the checked one, and say which protection applied, claiming no more than it read. Reading
-from GitHub, not the fetched clone, follows 2026-11-24-merge-requires-current-base. A transient
-read failure makes a good merge permanently unverified: rejected alternative was an `error`
-outcome that leaves a confirmed merge unrecorded. Mismatches are not repaired automatically; the
+from GitHub, not the fetched clone, follows 2026-11-24-merge-requires-current-base. A transient read
+failure leaves the merge's tree unverified for good; the rejected alternative was an `error`
+outcome, which would leave a confirmed merge unrecorded. Mismatches are not repaired automatically; the
 person runs the base's checks on the merge commit or reverts it.

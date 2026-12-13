@@ -1,5 +1,7 @@
 # CI-overlap mode: a second ticket while the first waits for CI
 
+Superseded in part: "1 or 2" and "one Claude child" by `2026-12-12-n-children-reachable-opt-in.md` (built: `maxJobsInFlight` and `maxChildren` 1 to 4, opt-in, default 1).
+
 Ticket 0289, step 5 of [ci-overlap.md](../ci-overlap.md), the design of
 [2026-12-02-ci-overlap-first-concurrent-mode](2026-12-02-ci-overlap-first-concurrent-mode.md).
 This is the step that makes the mode reachable. It is opt-in, and 1 stays the default.

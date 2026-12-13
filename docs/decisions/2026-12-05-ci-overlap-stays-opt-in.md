@@ -1,5 +1,7 @@
 # CI overlap stays opt-in; no second Claude child yet
 
+Superseded in part: "no second Claude child yet" by `2026-12-12-n-children-reachable-opt-in.md` (built: `maxJobsInFlight` and `maxChildren` 1 to 4, opt-in, default 1).
+
 Ticket 0291, step 7 of [ci-overlap.md](../ci-overlap.md). Evidence:
 [ci-overlap-report.md](../ci-overlap-report.md).
 

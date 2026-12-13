@@ -25,23 +25,21 @@ child, and a bound on every wait and budget. See
 
 ## Baseline
 
-Read on 2026-12-02 Pacific time (UTC-8) from the live store, read-only; the period's end below is
-19:00 that day local. Period: from the first controller session log
+Read on 2026-12-02 from the live store, read-only. Period: from the first controller session log
 entry (2026-11-29T17:51:18Z, where coverage of active hours starts) to 2026-12-03T03:00:00Z. Two
-repositories have controller-run jobs in the period. Every finished job of the period in both was
-controller-run (20 of 20, 24 of 24).
+repositories have controller-run jobs in the period, orch and a second repository; the figures
+below are orch's. Every finished job of the period was controller-run (20 of 20).
 
 ```sh
-orch metrics --repo github.com/jonborchardt/orch --since 2026-11-29T17:51:18Z --until 2026-12-03T03:00:00Z
-orch metrics --repo github.com/jonborchardt/mortal-doctrine --since 2026-11-29T17:51:18Z --until 2026-12-03T03:00:00Z
+orch metrics --repo github.com/<owner>/orch --since 2026-11-29T17:51:18Z --until 2026-12-03T03:00:00Z
 ```
 
-| value                                      | orch                               | mortal-doctrine                     | definition ([metrics.md](../metrics.md))    |
-| ------------------------------------------ | ---------------------------------- | ----------------------------------- | ------------------------------------------- |
-| Verified tickets delivered per active hour | 0.47 (20 covered, 42.48 h)         | 0.64 (24 covered, 37.62 h)          | Delivered per active hour; Active hours     |
-| Time to merge                              | median 1.8 h, P90 5.7 h (20 of 20) | median 1.2 h, P90 11.7 h (24 of 24) | Creation to merge                           |
-| Controller time with no child running      | 8.89 h of 42.48 h (20.9%), 4 runs  | 8.16 h of 37.62 h (21.7%), 4 runs   | derived, below; not an `orch metrics` value |
-| `ci` visits, repeats                       | 48, 8                              | 25, 1                               | Stage visits; Repeat visits                 |
+| value                                      | orch                               | definition ([metrics.md](../metrics.md))    |
+| ------------------------------------------ | ---------------------------------- | ------------------------------------------- |
+| Verified tickets delivered per active hour | 0.47 (20 covered, 42.48 h)         | Delivered per active hour; Active hours     |
+| Time to merge                              | median 1.8 h, P90 5.7 h (20 of 20) | Creation to merge                           |
+| Controller time with no child running      | 8.89 h of 42.48 h (20.9%), 4 runs  | derived, below; not an `orch metrics` value |
+| `ci` visits, repeats                       | 48, 8                              | Stage visits; Repeat visits                 |
 
 Time to merge is over every completed job of the cohort, not only tickets, and is derived from
 wall-clock gaps: it includes time a job waited for a person or for a dependency. No run of the
@@ -70,7 +68,7 @@ not report it, so it is derived from the same records, and nothing is estimated:
   sort after the events of its own second.
 
 Summed over the closed runs: orch 152,933 s active, 120,939 s with a child, 31,994 s without
-(8.89 h); mortal-doctrine 135,436 s active, 106,072 s with a child, 29,364 s without (8.16 h).
+(8.89 h).
 
 Coverage and limits of the derived value:
 
@@ -100,15 +98,15 @@ Ticket 0291 compares runs with 1 job in flight against runs with 2, per reposito
 comparable periods of real backlog work. The measure is **verified tickets delivered per
 controller-active hour**. Counted against it, from the same `orch metrics` output:
 
-| measure                   | `orch metrics` value                                        | orch, this period             | mortal-doctrine, this period  |
-| ------------------------- | ----------------------------------------------------------- | ----------------------------- | ----------------------------- |
-| Added base integration    | Cost: base integration; Integrations by outcome             | 20 (19 merged, 1 conflict)    | 26 (25 merged, 1 conflict)    |
-| Re-verification           | Cost: re-verification                                       | 19, 58.4 min                  | 25, 3.5 h                     |
-| Repeated work             | Cost: repeat visits                                         | 40 visits, 4.6 h              | 39 visits, 36.1 h             |
-| Discarded work            | Cost: discarded work                                        | 0 jobs                        | 0 jobs                        |
-| Interventions             | Unattended completion; Interventions by cause and by source | 18 of 20 unattended; 5 events | 19 of 24 unattended; 1 event  |
-| Verification failure rate | Verification runs, failed; Flaky by rule; Failure by load   | 2 of 57 failed, 1 flaky       | 33 of 92 failed, 32 flaky     |
-| Corrective-ticket rate    | Corrective tickets per 100 merged jobs                      | 0 of 20 confirmed or inferred | 0 of 24 confirmed or inferred |
+| measure                   | `orch metrics` value                                        | orch, this period             |
+| ------------------------- | ----------------------------------------------------------- | ----------------------------- |
+| Added base integration    | Cost: base integration; Integrations by outcome             | 20 (19 merged, 1 conflict)    |
+| Re-verification           | Cost: re-verification                                       | 19, 58.4 min                  |
+| Repeated work             | Cost: repeat visits                                         | 40 visits, 4.6 h              |
+| Discarded work            | Cost: discarded work                                        | 0 jobs                        |
+| Interventions             | Unattended completion; Interventions by cause and by source | 18 of 20 unattended; 5 events |
+| Verification failure rate | Verification runs, failed; Flaky by rule; Failure by load   | 2 of 57 failed, 1 flaky       |
+| Corrective-ticket rate    | Corrective tickets per 100 merged jobs                      | 0 of 20 confirmed or inferred |
 
 Also reported, because the mode can move them: time to merge (median and P90), base reopens by
 kind (ticket 0287), the time a job waited for the child slot (tickets 0351 and 0352), and the

@@ -30,10 +30,10 @@ a Claude process, through `launchClaude`
 
 **Why.**
 
-- Nobody used it: `session.attached` events with provider `vscode-agents` exist only on 2026-11-16
+- It was barely used: `session.attached` events with provider `vscode-agents` exist only on 2026-11-16
   (6 of them) and `worktree.adopted` 4 times in total; every attach since 2026-11-21 (82) is
   `claude-code`, the controller or an interactive `/factory <job>`.
-- It contradicts the non-goals "Parallel throughput" and "Live steering"
+- It contradicts the non-goals "Unmeasured or uncoordinated parallelism" and "Live steering"
   ([2026-11-24-positioning-and-non-goals](2026-11-24-positioning-and-non-goals.md)). The
   controller already refuses to run two tickets at once; dispatch was the remaining way the skill
   fanned out.

@@ -1,5 +1,7 @@
 # The verification lock stays strict one-at-a-time
 
+Superseded in part: the note's "until that design's build lands" by `2026-12-12-n-children-reachable-opt-in.md` (built; `maxChildren` and `maxJobsInFlight` 1 to 4, default 1).
+
 Ticket 0283. Evidence: [verification-lock-report.md](../verification-lock-report.md) (period,
 population, and counts there). Refers to
 [2026-11-16-verify-runs-one-at-a-time](2026-11-16-verify-runs-one-at-a-time.md) and
@@ -15,13 +17,11 @@ per installation, as now. No exclusive window (option 2) and no class of checks 
 for a cost the data cannot show ([Inference](../verification-lock-report.md#inference)).
 
 **Why not option 2 (no Claude child during a heavy check).** Runs that overlapped another live
-Claude child failed 31 of 102 against 5 of 74, almost all in mortal-doctrine's `test-e2e`, but
+Claude child failed 31 of 102 against 5 of 74, almost all in one end-to-end check of a second repository, but
 the buildable form ("do not launch a child while a heavy check runs") could not have reached
 them ([Inference](../verification-lock-report.md#inference)).
 
-**No follow-up ticket.** Option 1 changes nothing, so nothing is to be built. The mortal-doctrine
-failures are a property of that repository's `test-e2e` under load; its CI workflow already runs
-the same three commands as its local policy. Whether to change that repository's policy or tests
+**No follow-up ticket.** Option 1 changes nothing, so nothing is to be built. Whether to change that repository's policy or tests
 is its owner's choice under the existing `accept-policy` path, outside this record.
 
 **No verification requirement is weakened.** No gate, policy, required check, validity rule,

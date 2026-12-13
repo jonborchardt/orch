@@ -179,7 +179,7 @@ completion equal (84.0%), while correctives (3.7) and blocking findings (0.29) a
 
 **Machine load and verification reliability.** The [0283 report](verification-lock-report.md)
 is the only recorded evidence of verification beside another live Claude child: runs that
-overlapped one failed 31 of 102 against 5 of 74 that did not, almost all in mortal-doctrine's
+overlapped one failed 31 of 102 against 5 of 74 that did not, almost all in the second repository's
 `test-e2e` (30 of 73) with two controllers running; orch's own runs failed 1 of 29 with another
 child and 2 of 56 without. Current `failureByLoad`: S2 `<0.5` 3 of 65, `0.5-0.8` 0 of 3, `>=0.8`
 0 of 0 (68 of 68 runs with a load); S1 `<0.5` 3 of 88, `0.5-0.8` 0 of 3, `>=0.8` 0 of 1 (92 of
@@ -283,7 +283,7 @@ Besides the small samples and the differences under
 
 - The verification-under-load evidence is another repository's, with two controllers, not two
   builders in one repository ([Part 2](#part-2-a-second-claude-child)).
-- One repository: mortal-doctrine ran no setting-2 work.
+- One repository: the second repository ran no setting-2 work.
 
 ## Appendix: script
 

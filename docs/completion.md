@@ -77,9 +77,9 @@ roadmap is aimed at outcomes and not at a list of tickets.
     3.1 seconds later. The 17 ends not covered are before the first `take` line, or in a session
     whose first run ended before it.
   - Ready spans over 24 hours: **85**, median 77.1 hours, P90 220.1 hours. 32 are still ready at
-    the cut-off, all in mortal-doctrine, where no controller has run since 2026-12-01T09:34:07Z
+    the cut-off, all in the second repository, where no controller has run since 2026-12-01T09:34:07Z
     (the longest, ticket 203, since 2026-11-27T08:59:21Z: 253.0 hours); 52 ended taken (47 orch,
-    5 mortal-doctrine); 1 ended blocked by a dependency.
+    5 in the second repository); 1 ended blocked by a dependency.
   - The replay does not apply retake rules, rank order, a pending `orch stop next`, or
     repository problems ([metrics.md](metrics.md#limits-of-the-replay)).
 - **Proposed threshold (proposed, not accepted):** over any window of at least 7 days in which at
@@ -259,7 +259,7 @@ Ticket 0296. This section judges observed behaviour against the eight dimensions
   - Delivered set **D**: `orch ticket list --status done --json --limit 2000`, kept where
     `updatedAt >= 2026-11-29T22:30:00Z` (93), each confirmed by a `pr.merged` event with `ok` inside
     the period in `orch job events <job> --json --limit 5000` for each of `orch ticket jobs <id>`.
-    D has **89** tickets (70 orch, 19 mortal-doctrine; 46 feature, 22 chore, 21 bug); the 4
+    D has **89** tickets (70 orch, 19 in the second repository; 46 feature, 22 chore, 21 bug); the 4
     removed are three questions completed without a job (0254, 0294, 0373) and 0371, whose only job
     was cancelled. D equals `delivered.tickets` (89).
   - For each ticket in D: `orch ticket show <id> --json` → `receipt.markdown`, and
@@ -307,7 +307,7 @@ Verdict: not yet observable
     and 2026-12-06T15:49:29Z "no ready ticket is left" (`03:41:00Z`–`03:45:00Z`,
     `12:00:00Z`–`12:15:00Z`, `15:45:00Z`–`15:50:00Z`).
   - A person's request, 7: "stopped after the current ticket (orch stop next)" at
-    2026-12-01T01:27:26Z and 2026-12-01T09:34:07Z (mortal-doctrine), 2026-12-01T15:27:59Z,
+    2026-12-01T01:27:26Z and 2026-12-01T09:34:07Z (second repository), 2026-12-01T15:27:59Z,
     2026-12-04T01:46:29Z, and 2026-12-06T03:40:58Z (orch), 2026-12-04T03:25:15Z (every repository);
     "stopped on request" at 2026-12-04T02:35:29Z (every repository; window `2026-12-04T02:30:00Z`–
     `03:30:00Z` holds both of that session's ends).
@@ -318,14 +318,14 @@ Verdict: not yet observable
   - needs-human 6: job-94fc6817 (0270, policy acceptance), job-31b23366 (0334, approver),
     job-ec57e77b (0349) and job-805a5415 (0375, max review rounds), job-7dbd59f9 (0292, no CI
     checks reported), job-ce1c2f83 (0371, a watched manual exercise; cancelled by a person).
-  - waiting-on-ticket 4 events on 3 mortal-doctrine jobs: job-9bd40207 (0319, on 0313),
+  - waiting-on-ticket 4 events on 3 jobs of the second repository: job-9bd40207 (0319, on 0313),
     job-1cb4a55b (0331, on 0333, then 0334 and 0335), job-74bd7cf1 (0335, on 0334 and 0336).
   - ticket-open 3 (merged, a box left unchecked): job-d1c8cd5f (0253), job-74550136 (0358),
     job-6d52099d (0364).
   - orch-rebuilt 2: the rebuild ends above, not caused by a ticket.
 - At 2026-12-06T16:11:00Z, shortly after T (the queue when read, not at T): 0 orch tickets ready;
-  32 mortal-doctrine tickets ready and 5 blocked (3 on open dependencies, 2 questions). No
-  mortal-doctrine controller has run since its session ended on a person's `orch stop next` at
+  32 tickets of the second repository ready and 5 blocked (3 on open dependencies, 2 questions). No
+  controller of the second repository has run since its session ended on a person's `orch stop next` at
   2026-12-01T09:34:07Z.
 - Not observable: whether a controller sat idle while an eligible ticket was ready (no command
   computes it; the session log's `wait` and `take` lines are read by none), and the history of
@@ -358,8 +358,8 @@ Verdict: met
 
 - Merges in D: **89 of 89** receipts read `verified: yes` (the merged head is the head `orch`
   verified), and 89 of 89 state an assurance sentence. `receiptFailed`: 0 of 89.
-- Assurance level: prevented 27 (21 orch, 6 mortal-doctrine), detected 40 (orch), not recorded 22
-  (9 orch, 13 mortal-doctrine).
+- Assurance level: prevented 27 (21 orch, 6 in the second repository), detected 40 (orch), not recorded 22
+  (9 orch, 13 in the second repository).
 - Every `prevented` and `detected` receipt reads `Trees match: yes` (67 of 67). The 22 not
   recorded read `Trees match: unknown` and "Assurance not recorded: this merge was recorded before
   orch compared trees"; all 22 merged between 2026-11-29T22:46:59Z and 2026-12-01T00:33:36Z, and
@@ -381,13 +381,13 @@ Verdict: not yet observable
   confirmed or inferred **5 of 89** (5.6). First reading, not a threshold
   (`--until 2026-11-29T22:30:00Z`): confirmed 0 of 236 (0.0), confirmed or inferred 7 of 236 (3.0).
 - Regression evidence for the 21 bug fixes in D (12 orch: 0306 before 0270, at
-  2026-11-30T21:43:21Z, and 11 after it; 9 mortal-doctrine): orch's policy sets
+  2026-11-30T21:43:21Z, and 11 after it; 9 in the second repository): orch's policy sets
   `verification.regression` from 0270's merge (2026-11-30T22:08:17Z). Every orch bug fix merged
   after it has a `passed` regression run: **11 of 11** (0305, 0315, 0316, 0355, 0361, 0364, 0365,
   0366, 0370, 0377, 0381).
-- The 9 mortal-doctrine bug fixes (0307, 0311, 0313, 0320, 0331, 0333, 0334, 0335, 0336) have no
-  regression event, and no mortal-doctrine job in D has one. No command shows whether
-  mortal-doctrine's policy sets `verification.regression`; that it does not is only inferred from
+- The 9 bug fixes of the second repository (0307, 0311, 0313, 0320, 0331, 0333, 0334, 0335, 0336) have no
+  regression event, and no job of the second repository in D has one. No command shows whether
+  the second repository's policy sets `verification.regression`; that it does not is only inferred from
   the absence of events. These 9 are left unjudged for the regression gate.
 - Test coverage changes named by the receipts (others read "None."): 0264 (test definitions
   removed, folded into `it.each` over both session kinds), 0278 (`it.skip` strings in test
@@ -475,7 +475,7 @@ Verdict: not yet observable
 
 Verdict: not yet observable
 
-- Repositories by first ticket: orch 2026-11-15, mortal-doctrine 2026-11-27T06:54:21Z. No
+- Repositories by first ticket: orch 2026-11-15, the second repository 2026-11-27T06:54:21Z. No
   repository was first worked in the period, and no account of following getting-started.md was
   recorded.
 - What would have to happen: a person onboards a repository that is not orch using only
@@ -493,7 +493,7 @@ are the first judgement and stay as written.
   aspirational target is not a threshold and is not judged.
 - **5. Code quality:** `not met`. Confirmed or inferred 5 of 89 (5.6) is more than the accepted 3.0
   per 100 merged jobs. Ticket 0387 tracks it. The other parts of the dimension (regression
-  evidence, the 9 unjudged mortal-doctrine bug fixes) are not re-judged here and do not change the
+  evidence, the 9 unjudged bug fixes of the second repository) are not re-judged here and do not change the
   verdict.
 - **6. Useful throughput:** `met`. 0.59 verified tickets per active hour is at least the accepted
   0.5.

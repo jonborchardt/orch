@@ -20,8 +20,8 @@ changes, and the registry in [docs/tour.md](../tour.md) is unchanged.
    check holds for a person. The three rules stay three.
 
 **Checked and left.** `how-it-works` (its "Human decision" box and "Verified merge" still hold,
-and it must fit 1280x720), `what-it-records` ("a receipt on the pull request" is true of PR 281's
-older receipt and the collapsed one), `using-orch`, `what-you-can-do`, `what-orch-is`,
+and it must fit 1280x720), `what-it-records` ("a receipt on the pull request" is true of the example pull
+request's older receipt and the collapsed one), `using-orch`, `what-you-can-do`, `what-orch-is`,
 `landscape`, `beyond-coding`, `already-operating`, `delivery-data`, and `what-changes`.
 
 **Not on `what-you-can-do` or `using-orch`.** `what-you-can-do` lists commands and skills, one

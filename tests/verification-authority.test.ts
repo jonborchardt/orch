@@ -174,7 +174,7 @@ describe('parsing authority', () => {
       '2026-11-22-ci-authoritative-verification.md',
     );
     const text = readFileSync(file, 'utf8');
-    const pending = text.slice(text.indexOf('## Pending: ORCH opt-in'));
+    const pending = text.slice(text.indexOf('## ORCH opt-in, carried out'));
     const json = /```json\r?\n([\s\S]*?)```/.exec(pending)?.[1] ?? '';
     const policy = parsePolicyText(json);
     expect(policy.authority).toBe('ci');

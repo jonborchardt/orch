@@ -41,21 +41,21 @@ stands: the rule reads only GitHub's verdicts for two commits, never logs or run
 
 **Audit of escalation paths** (what reaches needs-human, and whether this changed it):
 
-| Path                                                         | Verdict | Why                                                                              |
-| ------------------------------------------------------------ | ------- | -------------------------------------------------------------------------------- |
-| CI `infrastructure` after one re-run ("a human re-runs")     | changed | a second re-run is mechanical; only a third verdict escalates, asking for a fix  |
-| CI failure shared with the base tip (rework, then exhausted) | changed | not the branch's defect: waits as `base-failing`                                 |
-| PR closed without merging                                    | kept    | reopening or cancelling is a person's call                                       |
-| Foreign or outdated PR head                                  | kept    | someone changed the branch outside the job                                       |
-| Merged by a human but undeliverable                          | kept    | the delivery gate refused; only a person can accept it                           |
-| No checks at all, or only skipped ones                       | kept    | the factory never invents success                                                |
-| A required check that never reported                         | kept    | nothing to re-run; a workflow or protection setting is wrong                     |
-| `action_required` or a commit status from another CI system  | kept    | cannot be re-run from here; after a green base it takes the usual path           |
-| `maxCiRepairs` spent                                         | kept    | the budget exists so a person looks after repeated real failures                 |
-| Review round limit, repeated scope gap                       | kept    | judgement calls                                                                  |
-| Spec escalations and verification policy acceptance          | kept    | only a person accepts a spec or a policy                                         |
-| The recovery worker's failure budget                         | kept    | unchanged; it sees `wait` for a parked job                                       |
-| A session's manual `escalate` from `ci`                      | kept    | a free-text reason cannot be classified in code; the skill says not to use it so |
+| Path                                                         | Verdict | Why                                                                                                                |
+| ------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| CI `infrastructure` after one re-run ("a human re-runs")     | changed | a second re-run is mechanical; only a third verdict escalates, asking for a fix                                    |
+| CI failure shared with the base tip (rework, then exhausted) | changed | not the branch's defect: waits as `base-failing`                                                                   |
+| PR closed without merging                                    | kept    | reopening or cancelling is a person's call                                                                         |
+| Foreign or outdated PR head                                  | kept    | someone changed the branch outside the job                                                                         |
+| Merged by a human but undeliverable                          | kept    | the delivery gate refused; only a person can accept it                                                             |
+| No checks at all, or only skipped ones                       | kept    | the factory never invents success                                                                                  |
+| A required check that never reported                         | kept    | nothing to re-run; a workflow or protection setting is wrong                                                       |
+| `action_required` or a commit status from another CI system  | kept    | cannot be re-run from here; after a green base it takes the usual path                                             |
+| `maxCiRepairs` spent                                         | kept    | the budget exists so a person looks after repeated real failures                                                   |
+| Review round limit, repeated scope gap                       | kept    | judgement calls                                                                                                    |
+| Spec escalations and verification policy acceptance          | kept    | only a person accepts a spec or a policy                                                                           |
+| The recovery worker's failure budget                         | kept    | unchanged; it sees `wait` for a parked job                                                                         |
+| A session's manual `escalate` from `ci`                      | kept    | a free-text reason cannot be classified in code, so it stays an escalation; the skill tells sessions not to use it |
 
 **Why.** A red base or a lost runner made the factory spend repair cycles on code that was not
 broken, or stop for a person whose only possible action was a button GitHub offers anyway. Both

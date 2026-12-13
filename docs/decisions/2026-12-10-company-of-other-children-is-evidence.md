@@ -1,4 +1,4 @@
-# The repositories of other live Claude children are recorded as evidence, and only metrics read them
+# The repositories of other live Claude children are recorded as evidence, read by metrics and the one verify rerun
 
 Ticket 0454. Decision
 [2026-12-10-same-repository-parallel-is-a-goal](2026-12-10-same-repository-parallel-is-a-goal.md)
@@ -14,9 +14,12 @@ not be read. One helper (`otherChildRepos` in `src/ops/load.ts`) writes it in tw
 `runner.session` gains `otherChildRepos: { start, end }`, taken when the child is launched and
 when it exits. Payload only: no schema change, nothing back-filled.
 
-**Evidence only.** Only `src/ops/metrics.ts` reads the field
-(`failureByCompany`, `deliveredByCompany`). No gate, hint, flake rule, admission rule, or
-controller decision may read it, as with the load figures of
+**Evidence only.** Two things read the field: `orch metrics` (`src/ops/metrics.ts`:
+`failureByCompany`, `deliveredByCompany`), and `busyReason` in `src/core/verification.ts`, which
+`orch verify` (`src/ops/verify.ts`) calls to decide its one rerun of a failed run on a busy machine
+([2026-12-10-verify-reruns-once-under-load](2026-12-10-verify-reruns-once-under-load.md)).
+`src/ops/run.ts` and `src/ops/load.ts` only write it. No gate, hint, flake rule, admission rule,
+or controller decision may read it, as with the load figures of
 [2026-11-29-verification-wait-and-load](2026-11-29-verification-wait-and-load.md). A failure to
 read a child's job is recorded as `null`, never raised: evidence must not stop a run or a
 controller.
