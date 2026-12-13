@@ -119,12 +119,13 @@ export function listArtifacts(db: Db, jobId: string): Artifact[] {
 export function artifactsByJob(db: Db, jobIds: readonly string[]): Map<string, Artifact[]> {
   const out = new Map<string, Artifact[]>(jobIds.map((id) => [id, []]));
   if (jobIds.length === 0) return out;
+  // In index order: sorting each job's few rows by id here is cheaper than SQLite sorting all.
   const rows = db
     .select()
     .from(artifacts)
     .where(inArray(artifacts.jobId, [...jobIds]))
-    .orderBy(artifacts.id)
     .all();
   for (const a of rows) out.get(a.jobId)?.push(a);
+  for (const list of out.values()) list.sort((a, b) => a.id - b.id);
   return out;
 }

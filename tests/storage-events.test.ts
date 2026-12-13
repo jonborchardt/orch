@@ -2,9 +2,15 @@ import { inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { RunStatus } from '../src/core/verification.ts';
+import { artifactsByJob } from '../src/storage/artifacts.ts';
 import { appendEvent, eventsByJob, latestEventsByJob } from '../src/storage/events.ts';
-import { createJob } from '../src/storage/jobs.ts';
-import { type VerificationRun, verificationRuns } from '../src/storage/schema.ts';
+import { createJob, reviewsByJob } from '../src/storage/jobs.ts';
+import {
+  artifacts,
+  reviews,
+  type VerificationRun,
+  verificationRuns,
+} from '../src/storage/schema.ts';
 import { latestRunsByJob } from '../src/storage/verification.ts';
 import { type TempStore, tempStore } from './helpers.ts';
 
@@ -61,6 +67,22 @@ beforeAll(() => {
         startedAt: 'at',
       })
       .run();
+  }
+  // Paths and reviewers inserted against their index order, so index order is not id order.
+  for (const [i, [jobId, name, round]] of (
+    [
+      [two, 'z', 1],
+      [one, 'y', 2],
+      [one, 'b', 1],
+      [two, 'a', 2],
+      [one, 'a', 1],
+    ] as const
+  ).entries()) {
+    store.db
+      .insert(artifacts)
+      .values({ jobId, stage: 'build', round, path: `${name}.md`, bytes: i, createdAt: 'at' })
+      .run();
+    store.db.insert(reviews).values({ jobId, round, reviewer: name, createdAt: 'at' }).run();
   }
 });
 
@@ -121,5 +143,22 @@ describe('latestRunsByJob', () => {
     expect(latestRunsByJob(store.db, ids, 'passed').get(ids[0] ?? '')?.head).toBe('h4');
     expect(latestRunsByJob(store.db, ids).has(ids[2] ?? '')).toBe(false);
     expect(latestRunsByJob(store.db, [])).toEqual(new Map());
+  });
+});
+
+describe('artifactsByJob and reviewsByJob', () => {
+  it('group the rows of each job in id order, as the old read sorted by id did', () => {
+    const old = <T extends { id: number; jobId: string }>(rows: T[]) =>
+      new Map(ids.map((id) => [id, rows.filter((r) => r.jobId === id)]));
+    const allArtifacts = store.db.select().from(artifacts).orderBy(artifacts.id).all();
+    const allReviews = store.db.select().from(reviews).orderBy(reviews.id).all();
+    expect(artifactsByJob(store.db, ids)).toEqual(old(allArtifacts));
+    expect(reviewsByJob(store.db, ids)).toEqual(old(allReviews));
+    expect(
+      artifactsByJob(store.db, ids)
+        .get(ids[0] ?? '')
+        ?.map((a) => a.path),
+    ).toEqual(['y.md', 'b.md', 'a.md']);
+    expect(artifactsByJob(store.db, [])).toEqual(new Map());
   });
 });
