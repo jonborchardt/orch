@@ -219,6 +219,15 @@ export function artifactMismatches(
   return out;
 }
 
+/** The recorded migrations a build shipping `shipped` does not know: a newer orch wrote them. */
+export function unknownMigrations(
+  recorded: readonly string[],
+  shipped: readonly string[],
+): string[] {
+  const known = new Set(shipped);
+  return recorded.filter((m) => !known.has(m));
+}
+
 /**
  * Refuse a snapshot that recorded migrations this installation does not ship. With `database`,
  * the refusal is worded for opening that live database instead of restoring an archive.
@@ -228,8 +237,7 @@ export function requireKnownMigrations(
   shipped: readonly string[],
   database?: string,
 ): void {
-  const known = new Set(shipped);
-  const unknown = recorded.filter((m) => !known.has(m));
+  const unknown = unknownMigrations(recorded, shipped);
   if (unknown.length) {
     if (database !== undefined) {
       throw new ValidationError(

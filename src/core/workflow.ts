@@ -1249,16 +1249,19 @@ export function personMergeStep(
  *   would fail the same way (decision 2026-11-26-controller-waits-for-limits).
  * - `api-unreachable`: the Claude API did not answer past that wait; no session can run.
  * - `orch-rebuilt`: `orch` was rebuilt since the controller started; this process runs old code.
+ * - `database-newer`: the database records a migration this build does not ship; every `orch`
+ *   command a session runs is refused (decision 2026-12-12-newer-database-ends-the-run).
  * - `bad-config`: `factory.json` fails validation; no gate can be trusted until it loads.
  * - `claude-signed-out`: the Claude credential is signed out, revoked, or expired; nothing clears
  *   until a person signs in (decision 2026-12-07-signed-out-claude-ends-the-run).
- * All five are left for `orch resume` (decision 2026-11-25-environment-stops-are-resumable). A
+ * All six are left for `orch resume` (decision 2026-11-25-environment-stops-are-resumable). A
  * stop request and a lost lock end the run on their own and are not ticket codes.
  */
 export const RUN_ENDING_CODES: readonly string[] = [
   'usage-limit',
   'api-unreachable',
   'orch-rebuilt',
+  'database-newer',
   'bad-config',
   'claude-signed-out',
 ];

@@ -224,6 +224,7 @@ export const STOP_CODES = [
   CLAUDE_SIGNED_OUT,
   CHECKOUT_TIMEOUT,
   'orch-rebuilt',
+  'database-newer',
   'bad-config',
   'no-progress',
   'claude-failed',
@@ -242,7 +243,7 @@ export const REBUILT_REASON = 'orch was rebuilt since this controller started; r
  * Run-wide stops that leave the session unfinished with its ticket in flight, for `orch resume`
  * (decisions 2026-11-24-usage-limit-ends-run-resumably, 2026-11-25-environment-stops-are-resumable,
  * 2026-11-26-controller-waits-for-limits, 2026-11-27-controller-waits-for-slow-git,
- * 2026-12-07-signed-out-claude-ends-the-run).
+ * 2026-12-07-signed-out-claude-ends-the-run, 2026-12-12-newer-database-ends-the-run).
  */
 const RESUMABLE_CODES: readonly string[] = [
   USAGE_LIMIT,
@@ -250,10 +251,20 @@ const RESUMABLE_CODES: readonly string[] = [
   CLAUDE_SIGNED_OUT,
   CHECKOUT_TIMEOUT,
   'orch-rebuilt',
+  'database-newer',
   'bad-config',
 ];
 const resumable = (code: string | undefined): boolean =>
   code !== undefined && RESUMABLE_CODES.includes(code);
+
+/**
+ * The reason of a `database-newer` stop: every `orch` command a session ran would be refused
+ * (decision 2026-12-12-newer-database-ends-the-run).
+ */
+const newerReason = (migrations: readonly string[]): string =>
+  `the database was migrated by a newer orch than this controller's build (migrations it does ` +
+  `not know: ${migrations.join(', ')}), so every orch command a session runs is refused; ` +
+  'upgrade the installed orch, then run orch resume';
 
 /** The validation message of a `factory.json` that `loadConfig` rejects, or null when it loads. */
 function configProblem(store: Store): string | null {
@@ -429,8 +440,9 @@ interface Run {
   wait(seconds: number): Promise<void>;
   pause(ms: number): Promise<unknown>;
   /**
-   * Checked before each ticket and each child launch: a rebuilt `orch` or a `factory.json` that
-   * fails validation, as the run-wide stop it is; null when neither.
+   * Checked before each ticket and each child launch: a rebuilt `orch`, a database a newer orch
+   * migrated, or a `factory.json` that fails validation, as the run-wide stop it is; null when
+   * none.
    */
   environment(): Blocked | null;
   /** The same check without recording it in `halted`. */
@@ -2824,9 +2836,14 @@ async function drive(
       }
     },
     environmentBlock: () => {
-      const rebuilt = builtAt !== null && build() !== builtAt;
-      const reason = rebuilt ? REBUILT_REASON : configProblem(store);
-      return reason === null ? null : { code: rebuilt ? 'orch-rebuilt' : 'bad-config', reason };
+      // A rebuilt build first: it knows the migration, and the run is handed to it.
+      if (builtAt !== null && build() !== builtAt) {
+        return { code: 'orch-rebuilt', reason: REBUILT_REASON };
+      }
+      const newer = store.unknownMigrations();
+      if (newer.length > 0) return { code: 'database-newer', reason: newerReason(newer) };
+      const reason = configProblem(store);
+      return reason === null ? null : { code: 'bad-config', reason };
     },
     environment: () => {
       run.halted = run.environmentBlock();

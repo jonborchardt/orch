@@ -1604,6 +1604,7 @@ describe('endsRun: only run-wide outcomes end the queue', () => {
       'usage-limit',
       'api-unreachable',
       'orch-rebuilt',
+      'database-newer',
       'bad-config',
       'claude-signed-out',
     ]);
@@ -1616,6 +1617,7 @@ describe('endsRun: only run-wide outcomes end the queue', () => {
     ['usage-limit', {}, [true, true]],
     ['api-unreachable', {}, [true, true]],
     ['orch-rebuilt', {}, [true, true]],
+    ['database-newer', {}, [true, true]],
     ['bad-config', {}, [true, true]],
     ['claude-signed-out', {}, [true, true]],
     ['claude-signed-out', { transient: true, afterClaudeFailure: true }, [true, true]],
