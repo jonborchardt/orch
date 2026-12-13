@@ -44,8 +44,10 @@ const title = (rows: ReturnType<typeof board>, id: string) => rows.find((r) => r
 
 describe('board database reads', () => {
   it('are reused while the database is unchanged; a write by any connection is a miss', () => {
+    // After the seeded jobs were created, so their elapsed times are positive and grow.
+    const start = Date.now() + 60_000;
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-13T12:00:00Z'));
+    vi.setSystemTime(start);
     const caches = readCaches();
     const first = statements(() => board(store, {}, caches));
     expect(first.n).toBeGreaterThan(1);
@@ -55,7 +57,7 @@ describe('board database reads', () => {
     expect(hit.value).toEqual(board(store));
 
     // The clock still moves the rows: elapsed times are computed per call.
-    vi.setSystemTime(new Date('2026-12-13T13:00:00Z'));
+    vi.setSystemTime(start + 3_600_000);
     const later = statements(() => board(store, {}, caches));
     expect(later.n).toBe(1);
     expect(later.value).toEqual(board(store));
