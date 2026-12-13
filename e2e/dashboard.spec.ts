@@ -292,27 +292,28 @@ async function withinWidth(page: Page, l: Locator): Promise<void> {
 const WIDTHS = [800, 1000, 1440];
 
 for (const width of WIDTHS) {
-  test(`app bar at ${String(width)}px: labels inside, controls apart`, async ({ page }) => {
+  test(`Job filters row at ${String(width)}px: labels on screen, controls apart`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/#/jobs');
     await expect(page.getByRole('table', { name: 'Factory jobs' })).toBeVisible();
-    const bar = must(await page.locator('header').boundingBox());
-    // Field roots, in toolbar order, each with its shrunk label (which sits above the field).
+    // The app bar holds no filter; the Job filters row below it does (ticket 0493).
+    await expect(page.locator('header label')).toHaveCount(0);
+    const row = page.getByRole('search', { name: 'Job filters' });
+    // Field roots, in row order, each with its shrunk label (which sits above the field).
     const names = ['Filter', 'Repository', 'Show'];
     const controls: Box[] = [];
     for (const [i, name] of names.entries()) {
       const label = must(
-        await page
-          .locator('header label')
+        await row
+          .locator('label')
           .filter({ hasText: new RegExp(`^${name}$`) })
           .boundingBox(),
       );
-      expect(label.y, `${name} label top`).toBeGreaterThanOrEqual(Math.max(bar.y, 0));
-      expect(label.y + label.height, `${name} label bottom`).toBeLessThanOrEqual(
-        bar.y + bar.height,
-      );
+      expect(label.y, `${name} label top`).toBeGreaterThanOrEqual(0);
       expect(label.x + label.width, `${name} label right`).toBeLessThanOrEqual(width);
-      const field = must(await page.locator('header .MuiFormControl-root').nth(i).boundingBox());
+      const field = must(await row.locator('.MuiFormControl-root').nth(i).boundingBox());
       controls.push(union(field, label));
     }
     const others = [
@@ -321,7 +322,7 @@ for (const width of WIDTHS) {
     ];
     for (const [i, a] of controls.entries()) {
       for (const b of [...controls.slice(i + 1), ...others]) {
-        expect(overlaps(a, b), `${String(names[i])} overlaps another app-bar element`).toBe(false);
+        expect(overlaps(a, b), `${String(names[i])} overlaps another element`).toBe(false);
       }
     }
     if (width === 800) {
@@ -1472,7 +1473,8 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-// Ticket 0477: axe on the app bar, the whole banner with nothing excluded, in both themes. A
+// Ticket 0477: axe on the app bar, the whole banner with nothing excluded, in both themes, and
+// (ticket 0493) on the Job filters row below it, where the chips now are. A
 // Summary chip is filled where its count is not zero and outlined at zero, so the bar is scanned
 // under All repositories and under each repository the control offers, and the test fails unless
 // every coloured chip was scanned at zero somewhere. Each scan follows a reload, so the counts on
@@ -1502,6 +1504,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))');
       const { violations } = await new AxeBuilder({ page })
         .include('header')
+        .include('[role="search"][aria-label="Job filters"]')
         .withTags(WCAG_TAGS)
         .analyze();
       for (const v of violations) {

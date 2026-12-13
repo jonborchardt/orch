@@ -64,6 +64,40 @@ orch ui (optional, 127.0.0.1)            the same database: read models plus a f
 orch recover start (optional)            continues ci-stage jobs after a network outage
 ```
 
+The same picture as a diagram, with GitHub holding the pull request and its checks:
+
+```mermaid
+flowchart TD
+    U["You"]
+    subgraph ORCH["orch: control plane"]
+        UI["CLI and dashboard"]
+        R["Foreground controller: orch start, do, resume"]
+        G["Gates: transitions, artifacts, verification, merge decision"]
+        DB[("SQLite: tickets, jobs, events, evidence")]
+    end
+    subgraph EXEC["Claude Code: execution plane"]
+        C["claude -p /factory job"]
+        F["The /factory skill and its subagents"]
+        W["Isolated Git worktree per job"]
+    end
+    subgraph GH["GitHub"]
+        PR["Pull request"]
+        CI["Required checks"]
+    end
+    U -->|"tickets and decisions"| UI
+    U -->|"start, stop, resume"| R
+    UI --> G
+    R -->|"select ready ticket, resolve job"| DB
+    R -->|"launch, then read the job row"| C
+    C --> F
+    F -->|"edits, commits"| W
+    F -->|"every state change is an orch command"| G
+    G --> DB
+    G -->|"push, draft PR"| PR
+    PR --> CI
+    G -->|"read verdict for the exact head; merge that head"| PR
+```
+
 The controller does not implement a stage. For an agent stage it claims the job as `orch-runner`,
 launches the skill, waits for the process to exit, and reads the job row. In `ci` it reads
 GitHub's verdict with the same operation `orch gh ci` uses, because no agent is needed for that,

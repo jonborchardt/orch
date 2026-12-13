@@ -5,6 +5,14 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jonborchardt/orch.git"
+  },
+  "homepage": "https://github.com/jonborchardt/orch#readme",
+  "bugs": {
+    "url": "https://github.com/jonborchardt/orch/issues"
+  },
   "engines": {
     "node": ">=24.0.0"
   },

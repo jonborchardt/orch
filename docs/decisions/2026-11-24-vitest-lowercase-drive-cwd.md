@@ -3,7 +3,7 @@
 Ticket 0103. On Windows, `vitest run` failed every file with `Vitest failed to find the current
 suite` at `tests/setup.ts:20` (`afterAll`) when the process cwd had a lowercase drive letter
 (`c:\...`, `e:\...`), as Claude Code's Bash tool can start with. Git Bash itself is not the trigger:
-`cd /e/github2/orch` hands Node `E:\github2\orch` and passes. No Git Bash-specific variable or MSYS
+`cd /e/<checkout>` hands Node `E:\<checkout>` and passes. No Git Bash-specific variable or MSYS
 path conversion was involved.
 
 ## Cause (confirmed)

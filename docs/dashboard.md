@@ -245,8 +245,9 @@ for one `h2` and no skipped heading level, works Next, the navigator and present
 and Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
 the final review and the walkthrough.
 
-The e2e spec also runs axe on the app bar in both themes, with every Summary chip scanned filled
-and outlined (`MuiChip` and `MuiAppBar` in `web/src/theme.ts`).
+The e2e spec also runs axe on the app bar and the Jobs page's Job filters row in both themes, with
+every Summary chip scanned filled and outlined (`MuiChip` and `MuiAppBar` in `web/src/theme.ts`;
+the row gives an outlined chip the text colour as the app bar does).
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, the user's `mergeRepos`, and paused repositories, from `GET /api/repos/overview` (`reposOverview` in
@@ -557,7 +558,7 @@ finishes or a newer run passes. When other live jobs fail the same test (`flake.
 line reads **Likely machine-wide flaky test (also failing in ...)**, naming them. Filter by repository and by **Show**: `current` (the default, every
 unarchived job), `active`, `needs human`, `running`, `stale`, `failed` (failed or interrupted),
 `idle`, `finished`, `cancelled`, or `archived`, each labelled with its count; plus a free-text
-**Filter** box matching title, id, repository, stage, status, session, or branch. The app bar's
+**Filter** box matching title, id, repository, stage, status, session, or branch. The
 summary chips (`n running`, `n stale`, `n need human`, `n failed`, `n idle`) are toggle buttons for
 the matching Show option and carry its count; pressing the pressed chip again returns to `current`.
 Counts are taken from the selected repository's jobs, before the text filter, and are left off until
@@ -565,9 +566,12 @@ the first response arrives. The page refreshes every few seconds while visible. 
 the board or a job's detail shows a progress bar; after that a thin `Refreshing` bar in a fixed slot
 under the app bar shows while a poll is in flight. Archived jobs (see **Archive** below) are left
 out of every filter except `archived`, which shows only them, each marked with an `archived` chip.
-The Filter, Repository, and Show controls appear only on the board (`#/jobs`), wrapping together as one
-group; a job's detail page has no board to filter, so they are not rendered there, and their values
-are kept for the return to the board. The summary chips stay on every page.
+The chips and the Filter, Repository, and Show controls sit in a **Job filters** row
+(`role="search"`) below the app bar and the Factory status, laid out like the Tickets page's
+filter row; the app bar itself shows the same logo, sections, and Help on every section. The
+controls appear only on the board (`#/jobs`), wrapping together as one group; a job's detail page has no board to filter, so they are not rendered there, and their values
+are kept for the return to the board. The summary chips stay on every Jobs page, a job's detail
+included.
 
 The board is a plain MUI table (`web/src/JobBoard.tsx`, no data-grid package). Clicking a row, or
 focusing it and pressing Enter, opens the job; the buttons, links, and chips inside a row act on
