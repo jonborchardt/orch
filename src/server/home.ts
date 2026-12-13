@@ -5,6 +5,7 @@
  */
 import { awaitingStep, awaitingText, unaccepted } from '../core/acceptance.ts';
 import { ROLES, poolFor } from '../core/roles.ts';
+import { through } from '../core/memo.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { personMergeStep, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { choiceLinks, needsHuman, policyDrift } from '../ops/actions.ts';
@@ -20,6 +21,7 @@ import { acceptanceEntries, listJobs } from '../storage/jobs.ts';
 import { pausedRepos } from '../storage/tickets.ts';
 import { listRuns } from '../storage/verification.ts';
 import { board } from './api.ts';
+import type { ReadCaches } from './read-cache.ts';
 import type { HomeView, NeedsItem, RepoRow, ReposOverview } from './types.ts';
 
 const jobHref = (id: string) => `#/jobs/${id}`;
@@ -29,7 +31,9 @@ const jobHref = (id: string) => `#/jobs/${id}`;
  * completed jobs whose acceptance items wait for a person, completed jobs whose PR only a person may merge, jobs waiting on an accepted policy, then
  * in-progress tickets no job is working on.
  */
-export function home(store: Store, dashboardStale: boolean): HomeView {
+export function home(store: Store, dashboardStale: boolean, caches?: ReadCaches): HomeView {
+  // A job's policy drift runs its plan (Git): reused for JOB_READ_TTL_MS with the server's caches.
+  const drift = caches?.drift ?? policyDrift;
   const all = listJobs(store.db);
   const jobs = all.filter((j) => j.archivedAt === null);
   const needs: NeedsItem[] = [];
@@ -47,12 +51,12 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
   });
 
   for (const j of jobs) {
-    const view = needsHuman(store, j);
+    const view = needsHuman(store, j, undefined, drift);
     if (view === null) continue;
     item({ kind: 'needs-human', ...base(j), text: view.needed, choices: choiceLinks(j.id, view) });
   }
 
-  const rows = new Map(board(store).map((r) => [r.id, r]));
+  const rows = new Map(board(store, {}, caches).map((r) => [r.id, r]));
   const completed = jobs.filter((j) => j.status === 'completed' && j.prState !== 'merged');
   // From the items' own state, so it shows whether or not a controller ever stopped on the job.
   for (const j of completed) {
@@ -84,7 +88,7 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
   }
 
   for (const j of jobs) {
-    if (TERMINAL_STATUSES.includes(j.status) || seen.has(j.id) || !policyDrift(store, j)) continue;
+    if (TERMINAL_STATUSES.includes(j.status) || seen.has(j.id) || !drift(store, j)) continue;
     item({
       kind: 'accept-policy',
       ...base(j),
@@ -92,7 +96,8 @@ export function home(store: Store, dashboardStale: boolean): HomeView {
     });
   }
 
-  for (const t of listTickets(store, { status: 'in-progress' }).tickets) {
+  for (const t of listTickets(store, { status: 'in-progress' }, { lookup: caches?.lookup })
+    .tickets) {
     if (t.activeJob !== null) continue;
     const last = all.find((j) => j.ticketId === t.id);
     const state =
@@ -151,9 +156,9 @@ function readCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: st
  * repositories (so a paused one can always be resumed). Runs Git
  * for each repository (checkout, scope, readiness), so it is read on demand, never polled.
  */
-export function reposOverview(store: Store, at = Date.now()): ReposOverview {
+export function reposOverview(store: Store, at = Date.now(), caches?: ReadCaches): ReposOverview {
   const config = loadConfig(store);
-  const tickets = listTickets(store).tickets;
+  const tickets = listTickets(store, {}, { lookup: caches?.lookup }).tickets;
   const jobs = listJobs(store.db);
   const recorded = [...tickets, ...jobs];
   const paused = pausedRepos(store.db);
@@ -165,7 +170,7 @@ export function reposOverview(store: Store, at = Date.now()): ReposOverview {
       ...paused,
     ]),
   ].sort();
-  const boardRows = board(store);
+  const boardRows = board(store, {}, caches);
   const slots = runnerSlots(store.paths).flatMap((s) =>
     s.key === undefined ? [] : [{ key: s.key, commonDir: s.commonDir }],
   );
@@ -178,7 +183,12 @@ export function reposOverview(store: Store, at = Date.now()): ReposOverview {
   );
 
   const rows = identities.map((identity): RepoRow => {
-    const { checkout, reason, scope, readiness } = readCheckout(recorded, identity);
+    // Each checkout's Git reads are reused for REPO_READ_TTL_MS with the server's caches.
+    const { checkout, reason, scope, readiness } = through(
+      caches?.repo,
+      `checkout:${identity}`,
+      () => readCheckout(recorded, identity),
+    );
     const slotKeys =
       scope === null
         ? []

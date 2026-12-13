@@ -8,6 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { basename, isAbsolute, join } from 'node:path';
 
 import { CheckoutTimeoutError, NotFoundError, ValidationError } from '../core/errors.ts';
+import { ttlMemo } from '../core/memo.ts';
 import {
   displayPath,
   DEFAULT_PORT,
@@ -133,6 +134,44 @@ export const TICKET_VIEWS = ['all', 'order', 'ready', 'blocked'] as const;
 export type TicketListView = (typeof TICKET_VIEWS)[number];
 
 type Raw = Record<string, unknown>;
+
+/** How a ticket read asks Git for a checkout's common directory (`commonGitDirWithin`). */
+export type CheckoutLookup = typeof commonGitDirWithin;
+
+/**
+ * What only the dashboard's GET handlers pass to a ticket read (decision
+ * 2026-12-13-dashboard-read-caches): without it every read asks Git fresh, as the controller,
+ * the CLI, and every mutation do.
+ */
+export interface TicketReads {
+  /** `checkoutLookupCache`: a found checkout is reused for `CHECKOUT_LOOKUP_TTL_MS`. */
+  lookup?: CheckoutLookup | undefined;
+  /** A ticket page's merge receipt, cached per job row (`readCaches`). */
+  receipt?: typeof buildReceipt | undefined;
+}
+
+/** How long the dashboard reuses a checkout lookup that found the repository. */
+export const CHECKOUT_LOOKUP_TTL_MS = 30_000;
+/** Checkouts the dashboard's lookup remembers at once; the oldest is dropped first. */
+export const CHECKOUT_LOOKUP_MAX = 256;
+
+/**
+ * `lookup` remembering only a found checkout, for `CHECKOUT_LOOKUP_TTL_MS`: a missing or
+ * timed-out one is asked again on the next read, so the cache never makes a checkout ready.
+ * Created by the dashboard server alone and passed in; no read defaults to it.
+ */
+export function checkoutLookupCache(
+  now: () => number = Date.now,
+  lookup: CheckoutLookup = commonGitDirWithin,
+): CheckoutLookup {
+  const memo = ttlMemo(
+    CHECKOUT_LOOKUP_TTL_MS,
+    CHECKOUT_LOOKUP_MAX,
+    now,
+    (v) => typeof v === 'string',
+  );
+  return (cwd, timeoutMs) => memo.get(cwd, () => lookup(cwd, timeoutMs));
+}
 
 function text(raw: Raw, key: string): string | undefined {
   const v = raw[key];
@@ -321,10 +360,11 @@ function views(
   store: Store,
   checked: (t: LinkedTicket) => boolean,
   all: LinkedTicket[] = allTickets(store.db),
+  lookup?: CheckoutLookup,
 ): TicketView[] {
   const byId = new Map(all.map((t) => [t.id, t]));
   const active = activeJobsByTicket(store.db);
-  const repoCheck = repoProblemOf();
+  const repoCheck = repoProblemOf(lookup);
   const paused = pausedRepos(store.db);
   return all.map((t) => {
     const activeJob = active.get(t.id) ?? null;
@@ -390,8 +430,8 @@ function views(
   });
 }
 
-function viewOf(store: Store, id: number): TicketView {
-  const found = views(store, (t) => t.id === id).find((t) => t.id === id);
+function viewOf(store: Store, id: number, lookup?: CheckoutLookup): TicketView {
+  const found = views(store, (t) => t.id === id, undefined, lookup).find((t) => t.id === id);
   if (!found) throw new NotFoundError(`No ticket ${ticketKey(id)}`);
   return found;
 }
@@ -521,7 +561,7 @@ export interface TicketList {
  * proposed order of the open tickets; `ready` and `blocked` are that order split by whether
  * anything stands in the way. Reading never claims or starts anything.
  */
-export function listTickets(store: Store, raw: Raw = {}): TicketList {
+export function listTickets(store: Store, raw: Raw = {}, reads: TicketReads = {}): TicketList {
   const view = (text(raw, 'view') ?? 'all') as TicketListView;
   const check = (key: string, allowed: readonly string[]) => {
     const v = key === 'priority' ? text(raw, key)?.toUpperCase() : text(raw, key);
@@ -551,7 +591,7 @@ export function listTickets(store: Store, raw: Raw = {}): TicketList {
     (origin === undefined || t.origin === origin) &&
     (inRepo === undefined || inRepo(t));
   // Only the tickets this read returns spend its Git budget.
-  const all = views(store, matches, tickets);
+  const all = views(store, matches, tickets, reads.lookup);
   let rows = view === 'all' ? all : orderTickets(all);
   if (view === 'ready') rows = rows.filter((t) => t.ready);
   if (view === 'blocked') rows = rows.filter((t) => !t.ready);
@@ -862,9 +902,13 @@ export function questionLines(
  * store: of every repository, or only those `repoFilter` matches for `repo` (a
  * repository-scoped session's).
  */
-export function openQuestions(store: Store, repo?: string | null): TicketSummary[] {
+export function openQuestions(
+  store: Store,
+  repo?: string | null,
+  reads: TicketReads = {},
+): TicketSummary[] {
   const scope = repo == null ? {} : { repo };
-  return listTickets(store, { status: 'open', type: 'question', ...scope }).tickets.filter(
+  return listTickets(store, { status: 'open', type: 'question', ...scope }, reads).tickets.filter(
     (t) => t.waits !== null,
   );
 }
@@ -886,15 +930,15 @@ export function questionSections(questions: readonly TicketSummary[]): string[] 
   ];
 }
 
-export function showTicket(store: Store, id: unknown): TicketDetail {
+export function showTicket(store: Store, id: unknown, reads: TicketReads = {}): TicketDetail {
   const n = parseTicketId(id);
   const assetDir = ticketAssetDir(n, store.paths);
   const done = ticketJobs(store.db, n).findLast((j) => j.stage === 'completed');
   const finish = ticketFinish(store, n);
   const all = ticketJobs(store.db, n);
   const shown = all.find((j) => !TERMINAL_STATUSES.includes(j.status)) ?? all.at(-1);
-  const receipt = done ? buildReceipt(store, done) : null;
-  const ticket = viewOf(store, n);
+  const receipt = done ? (reads.receipt ?? buildReceipt)(store, done) : null;
+  const ticket = viewOf(store, n, reads.lookup);
   return {
     ticket,
     outcome: outcomeOf(store, ticket, done, receipt),

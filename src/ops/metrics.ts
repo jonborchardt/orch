@@ -1462,6 +1462,7 @@ function queueBlocks(
   filter: MetricsFilter,
   lo: number,
   hi: number,
+  slotsFor: typeof repoSlots,
 ): Pick<Metrics, 'liveness' | 'recovery'> {
   const keep = runFilter(filter);
   const slots = runnerSlots(store.paths)
@@ -1498,7 +1499,7 @@ function queueBlocks(
   const inSlot = (repo: string, slot: string | null): boolean => {
     if (slot === null) return true;
     let s = slotOf.get(repo);
-    if (s === undefined) slotOf.set(repo, (s = repoSlots([...tickets, ...all], [repo])));
+    if (s === undefined) slotOf.set(repo, (s = slotsFor([...tickets, ...all], [repo])));
     return s.inScope(slot);
   };
   const rows = liveness({
@@ -1575,7 +1576,12 @@ export function parseWindow(
  * ponytail: reads every matching job's events in one pass (about 20,000 rows today); narrow the
  * query to the cohort when that is slow.
  */
-export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
+export function metrics(
+  store: Store,
+  filter: MetricsFilter = {},
+  // Only the dashboard passes a cached one (decision 2026-12-13-dashboard-read-caches).
+  slotsFor: typeof repoSlots = repoSlots,
+): Metrics {
   const { db } = store;
   const since = filter.since === undefined ? null : Date.parse(filter.since);
   const until = filter.until === undefined ? null : Date.parse(filter.until);
@@ -1588,7 +1594,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
   if (filter.repo !== undefined) {
     jobs = jobs.filter(repoFilter(jobs, filter.repo));
     repos = new Set(jobs.map((j) => j.repo));
-    slots = repoSlots([...allTickets(db), ...all], [...repos].sort());
+    slots = slotsFor([...allTickets(db), ...all], [...repos].sort());
   }
   const inRepo = new Map(jobs.map((j) => [j.id, j]));
   if (filter.mode !== undefined) jobs = jobs.filter((j) => j.mode === filter.mode);
@@ -1832,6 +1838,7 @@ export function metrics(store: Store, filter: MetricsFilter = {}): Metrics {
           filter,
           since ?? -Infinity,
           until ?? Infinity,
+          slotsFor,
         );
 
   // Delivered tickets: each one's first verified ticket merge among completed cohort jobs.
