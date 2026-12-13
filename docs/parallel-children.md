@@ -499,6 +499,13 @@ by the judging rule, the minimum sample, and the "not shown" threshold of
 [2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md),
 which this design does not revise.
 
+**Note, 2026-12-13.** Step 6 is [parallel-children-report.md](parallel-children-report.md) and
+decision [2026-12-13-n-children-evaluation](decisions/2026-12-13-n-children-evaluation.md): read
+at 2026-12-13T10:20Z, the comparison is not judged at 2, 3, or 4 live children (`same-repo` 2
+deliveries and 2 runs at 2, `other-repo` none), no no-go event is found in the records, and the
+watched run at 2 and 2 is not recorded as done. The default stays 1 and every accepted value
+stays.
+
 ## One-job and one-child assumptions
 
 Each place the controller assumes one job or one child, in `src/ops/run.ts`,
