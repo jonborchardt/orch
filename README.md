@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/public/brand/orch-horizontal-dark.svg">
+  <img alt="orch" src="web/public/brand/orch-horizontal-light.svg" width="260">
+</picture>
+
 # orch
 
 **Give Claude Code a backlog. Get verified merges.** `orch` takes a backlog of small tickets
@@ -572,6 +577,7 @@ Details: [docs/operations.md](docs/operations.md#backup-and-restore).
   and denominator.
 - [docs/tickets.md](docs/tickets.md): the ticket queue, its CLI and HTTP API.
 - [docs/dashboard.md](docs/dashboard.md): the dashboard's views, actions, and security model.
+- [docs/brand.md](docs/brand.md): the logo, its assets, and the rules for using them.
 - [docs/development.md](docs/development.md): stack, layout, build, tests, migrations, install
   mechanics, Windows notes, CLI reference. `CLAUDE.md` has the rules for changing the code.
 - [docs/completion.md](docs/completion.md): when `orch` is finished (eight dimensions) and

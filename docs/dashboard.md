@@ -26,7 +26,8 @@ on Windows) and it keeps serving; a pipe that closes at once (`echo | orch ui`) 
 `#/repos/<encoded identity>` for one repository), **Tickets** (`#/tickets`, and `#/tickets/<id>`
 for one ticket), **Jobs** (`#/jobs`, and `#/jobs/<id>` for one job), **Runs** (`#/runs`),
 **Agents** (`#/agents`), and **Usage** (`#/usage`). Each is a link, so every view can be opened,
-reloaded, and bookmarked by its URL; any other hash is Home, and the `orch factory` brand links
+reloaded, and bookmarked by its URL; any other hash is Home, and the header logo (the horizontal
+lockup, named `orch`) links
 Home. The board's Show, Repository, Filter, and sort live in
 `#/jobs?show=&repo=&q=&sort=<column>:asc|desc` (defaults omitted, so the default board is
 `#/jobs`); a board hash from before Home (`#/?show=...`, any board parameter) is replaced, not
@@ -40,7 +41,8 @@ rests while any other section is. Usage does not poll its own data: it loads on 
 change, and from its Refresh button; the shared header's runner poll still runs there, as on every
 section. The tab title is `(<n>) orch` on the board when `n` jobs need a human (else `orch`), the
 job's title then ` · orch` on a loaded job page (`orch` while it loads), and `<Section> · orch`
-elsewhere, ticket detail included; the icon is an inline SVG, so nothing requests `/favicon.ico`.
+elsewhere, ticket detail included; the icon is the brand favicon under `web/public/brand/`, light
+or dark by the OS scheme ([brand.md](brand.md)), so nothing requests `/favicon.ico`.
 A further section is one entry in `SECTIONS` in `web/src/App.tsx` and one branch
 where the page body is chosen.
 

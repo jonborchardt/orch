@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { STATE } from './format.ts';
-import { fonts, statusColor, theme, weight } from './theme.ts';
+import { fonts, logo, statusColor, theme, weight } from './theme.ts';
 
 // Values captured from the theme on main before it moved out of main.tsx (ticket 0166): the move
 // states MUI's defaults explicitly and must not change what the dashboard renders.
@@ -98,6 +98,20 @@ describe('dashboard theme', () => {
     expect(style.transition).toContain('box-shadow');
     expect(style.transition).not.toContain('background-color');
     expect(style.color).toBe('rgba(0, 0, 0, 0.87)');
+  });
+
+  it('sizes the logo at or above its minimums, in ratio, with its clear space (docs/brand.md)', () => {
+    const { horizontal: h, stacked: s } = logo;
+    expect(h.width).toBeGreaterThanOrEqual(104);
+    expect(h.width / h.height).toBeCloseTo(260 / 100);
+    expect(s.width).toBeGreaterThanOrEqual(64);
+    expect(s.width / s.height).toBeCloseTo(150 / 165);
+    // A quarter of the icon's diameter: the icon is 100 of the lockup's 260 or 150 units wide.
+    expect(h.clear).toBeGreaterThanOrEqual(((h.width * 100) / 260) * 0.25);
+    expect(s.clear).toBeGreaterThanOrEqual(((s.width * 100) / 150) * 0.25);
+    // The app bar's padding and gaps (1.5 spacing units in App.tsx) are the header's clear space.
+    expect(theme.spacing(1.5)).toBe('calc(1.5 * var(--mui-spacing, 8px))');
+    expect(1.5 * 8).toBeGreaterThanOrEqual(h.clear);
   });
 
   it('maps the four job states to the colours they have always had', () => {

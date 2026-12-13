@@ -316,7 +316,7 @@ for (const width of WIDTHS) {
       controls.push(union(field, label));
     }
     const others = [
-      must(await page.getByRole('link', { name: 'orch factory' }).boundingBox()),
+      must(await page.getByRole('link', { name: 'orch' }).boundingBox()),
       must(await page.getByLabel('Summary').boundingBox()),
     ];
     for (const [i, a] of controls.entries()) {
@@ -469,7 +469,9 @@ test('every board action is reachable at 800px', async ({ page }) => {
   await archiveFromRow(page);
 });
 
-test('the board loads without a 404 or console error and has an inline icon', async ({ page }) => {
+test('the board loads without a 404 or console error and links the brand favicons', async ({
+  page,
+}) => {
   const missing: string[] = [];
   const errors: string[] = [];
   page.on('response', (r) => {
@@ -481,7 +483,13 @@ test('the board loads without a 404 or console error and has an inline icon', as
   await page.goto('/#/jobs');
   await expect(page.getByRole('table', { name: 'Factory jobs' })).toBeVisible();
   await expect(page).toHaveTitle(/orch$/);
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml,/);
+  for (const scheme of ['light', 'dark']) {
+    const icon = page.locator(`link[rel="icon"][media="(prefers-color-scheme: ${scheme})"]`);
+    await expect(icon).toHaveAttribute('href', `./brand/orch-favicon-${scheme}.svg`);
+    const res = await page.request.get(`/brand/orch-favicon-${scheme}.svg`);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('image/svg+xml');
+  }
   expect(missing).toEqual([]);
   expect(errors).toEqual([]);
 });
