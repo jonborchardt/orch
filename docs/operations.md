@@ -1424,9 +1424,9 @@ orch status                     # one block per controller
 orch stop --repo ~/src/api      # stop, stop next, and resume take --repo when several exist
 ```
 
-Each still works one ticket at a time (two with CI overlap on for its repository), and a second
-controller for the same repository (another clone or a worktree included) is refused, as is
-`orch start` for the whole queue while any other runs. What changes when two run (decision
+Each still works one ticket at a time (up to four with opt-in CI overlap on for its repository),
+and a second controller for the same repository (another clone or a worktree included) is refused,
+as is `orch start` for the whole queue while any other runs. What changes when two run (decision
 [2026-11-25-one-controller-per-repository](decisions/2026-11-25-one-controller-per-repository.md)):
 
 - Both use one Claude account, so a long run reaches its usage limit sooner; each controller then
