@@ -257,15 +257,6 @@ const RESUMABLE_CODES: readonly string[] = [
 const resumable = (code: string | undefined): boolean =>
   code !== undefined && RESUMABLE_CODES.includes(code);
 
-/**
- * The reason of a `database-newer` stop: every `orch` command a session ran would be refused
- * (decision 2026-12-12-newer-database-ends-the-run).
- */
-const newerReason = (migrations: readonly string[]): string =>
-  `the database was migrated by a newer orch than this controller's build (migrations it does ` +
-  `not know: ${migrations.join(', ')}), so every orch command a session runs is refused; ` +
-  'upgrade the installed orch, then run orch resume';
-
 /** The validation message of a `factory.json` that `loadConfig` rejects, or null when it loads. */
 function configProblem(store: Store): string | null {
   try {
@@ -2841,7 +2832,16 @@ async function drive(
         return { code: 'orch-rebuilt', reason: REBUILT_REASON };
       }
       const newer = store.unknownMigrations();
-      if (newer.length > 0) return { code: 'database-newer', reason: newerReason(newer) };
+      // Every orch command a session ran would be refused (decision 2026-12-12-newer-database-ends-the-run).
+      if (newer.length > 0) {
+        return {
+          code: 'database-newer',
+          reason:
+            `the database was migrated by a newer orch than this controller's build (migrations it does ` +
+            `not know: ${newer.join(', ')}), so every orch command a session runs is refused; ` +
+            'upgrade the installed orch, then run orch resume',
+        };
+      }
       const reason = configProblem(store);
       return reason === null ? null : { code: 'bad-config', reason };
     },
