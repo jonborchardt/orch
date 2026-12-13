@@ -310,6 +310,27 @@ const OPS = {
     }
   },
 
+  /**
+   * One queue pass with the user's `maxJobsInFlight` and `maxChildren` for the repository at the
+   * scenario's limits (ticket 0485, docs/parallel-children.md "The setting"): the controller may
+   * admit further tickets while children run, and run that many children at once. Reached
+   * through the setting, never `RunOptions.childLimit`. The user's file is put back as it was
+   * afterwards, so every other pass runs at 1 and 1. `opts` replace the quick ones.
+   */
+  settingPass: async (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) => {
+    const config = userConfig(c);
+    const id = runnerScope(c.repo).name;
+    config.write({
+      maxJobsInFlight: { [id]: c.limits.inFlight },
+      maxChildren: { [id]: c.limits.children },
+    });
+    try {
+      return await startSession(c.store, queue(c), pass(c, launch, opts));
+    } finally {
+      config.restore();
+    }
+  },
+
   // Queue passes that meet a condition the controller ends on (ticket 0317). Each is an ordinary
   // pass when the condition never bites: no child reports a limit, nothing is launched or merged.
   /**
@@ -424,6 +445,8 @@ export const TWO_OPS: readonly OpName[] = ['twoEntries', 'overlapPass'];
 export const N_OPS: readonly OpName[] = ['nEntries'];
 /** The operation ticket 0483 added: children.test.ts uses it. */
 export const CHILDREN_OPS: readonly OpName[] = ['childrenPass'];
+/** The operation ticket 0485 added: setting.test.ts uses it. */
+export const SETTING_OPS: readonly OpName[] = ['settingPass'];
 /** The operations ticket 0317 added: endings.test.ts uses each, sequences.test.ts none. */
 export const ENDING_OPS: readonly OpName[] = [
   'limitPass',

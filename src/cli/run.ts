@@ -35,8 +35,9 @@ each one's job with the /factory skill in a headless Claude Code session (claude
 merges through orch job merge's operation, and goes on to the next ticket. It runs only while this
 command runs; nothing is left behind when it exits. One controller per repository may run at a
 time, each in its own terminal and each one ticket at a time (a repository-scoped start with
-maxJobsInFlight 2 may hold two tickets in flight, still with one Claude child); a controller for
-the whole queue runs alone.
+maxJobsInFlight 2 to 4 may hold that many tickets in flight, with one Claude child unless
+maxChildren for the repository says up to 4, never above maxJobsInFlight); a controller for the
+whole queue runs alone.
 
   start           Work the whole queue, best ready ticket first, one at a time. A ticket whose job
                   needs a person, or whose merge only a person can unblock, is released, passed
@@ -47,8 +48,9 @@ the whole queue runs alone.
   start --repo <path>
                   The same, only for the repository containing <path>. Run one per repository,
                   in two terminals, to work two repositories at once. Only a repository-scoped
-                  start (start repo, start --repo) honours maxJobsInFlight 2: a whole-queue start
-                  and do ignore it, keep one job in flight, and say so at start
+                  start (start repo, start --repo) honours maxJobsInFlight and maxChildren above
+                  1 (both opt-in, in your factory.json, default 1): a whole-queue start and do
+                  ignore them, keep one job in flight and one Claude child, and say so at start
   do <ticket-id>  One ticket, to its outcome: start its job, or continue the unfinished one, or
                   merge the completed one. Refused while a controller covers the ticket's
                   repository
@@ -112,9 +114,16 @@ function controllerLines(s: ControllerStatus): string[] {
     }
   }
   if (s.wait !== null) lines.push(`wait        ${s.wait.reason}, until ${s.wait.until}`);
-  // Only when the user set maxJobsInFlight to 2: honoured (repository queue) or ignored.
+  // Only when the user set maxJobsInFlight above 1: honoured (repository queue) or ignored.
   const n = String(s.inFlight.length);
-  if (s.maxJobsInFlight === 2) lines.push(`in flight   ${n} of 2 (CI overlap, opt-in)`);
+  const children = s.maxChildren ?? 1;
+  if (s.maxJobsInFlight > 2 || children > 1) {
+    const alive = s.inFlight.filter((e) => e.childAlive).length;
+    lines.push(
+      `in flight   ${n} of ${String(s.maxJobsInFlight)}, ` +
+        `children ${String(alive)} of ${String(children)} (opt-in)`,
+    );
+  } else if (s.maxJobsInFlight === 2) lines.push(`in flight   ${n} of 2 (CI overlap, opt-in)`);
   else if (s.maxJobsInFlightIgnored !== null) {
     const kind = s.mode === 'ticket' ? 'one ticket' : 'whole queue';
     lines.push(`in flight   ${n} (${kind}: maxJobsInFlight applies to orch start --repo)`);

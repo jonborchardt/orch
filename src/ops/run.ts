@@ -45,7 +45,7 @@ import {
   SKIPPED,
   waitsFor,
 } from '../core/retake.ts';
-import { OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
+import { type InFlightLimit, OWN_ALLOWANCE_MODELS, runnerArgsFor } from '../core/roles.ts';
 import { scrub } from '../core/scrub.ts';
 import { checkoutWait, orderTickets, ticketKey, WAITING_ON_TICKET } from '../core/tickets.ts';
 import {
@@ -71,6 +71,7 @@ import { eventsAfter, latestEventsByJob, listEvents, maxEventId } from '../stora
 import {
   acceptanceEntries,
   attachSession,
+  baseReopens,
   claimJob,
   getJob,
   mergeEvidence,
@@ -98,6 +99,7 @@ import { otherChildRepos } from './load.ts';
 import { mailWatermark, reportJobMail, reportRunMail } from './mail.ts';
 import { mergeAuthorized, mergeJob } from './merge.ts';
 import { mergedHead } from './merge-view.ts';
+import { changedFiles } from './overlap.ts';
 import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts';
 import { runnerScope, scopesOverlap, ticketRunnerScope } from './repo.ts';
 import {
@@ -296,7 +298,8 @@ export interface RunOptions {
   onStep?: ((step: StepTrace) => void) | undefined;
   /**
    * Test only (ticket 0483, docs/parallel-children.md): how many Claude children the run may have
-   * at once, one per job. Every command runs with 1: no setting, flag, or route names this field.
+   * at once, one per job, instead of the user's `maxChildren` (`inFlightSetting`). No command,
+   * flag, or route names this field.
    */
   childLimit?: number | undefined;
 }
@@ -448,7 +451,10 @@ interface Run {
   limitWait: LimitWait | null;
   /** Children the run has launched; a child's number is its `seq`. */
   launches: number;
-  /** How many Claude children the run may have at once, one per job: 1 unless a test says more. */
+  /**
+   * How many Claude children the run may have at once, one per job: the user's `maxChildren` for
+   * a repository-scoped queue session, read with `maxJobsInFlight`; 1 otherwise.
+   */
   maxChildren: number;
   /** The run is ending and waits for its children's own exits (`drain`): nothing starts or waits. */
   draining: boolean;
@@ -458,7 +464,7 @@ interface Run {
    * user's `maxJobsInFlight` for a repository-scoped queue session, read once when the run
    * started or resumed; 1 for the whole queue and `orch do`, which never admit.
    */
-  maxJobsInFlight: 1 | 2;
+  maxJobsInFlight: InFlightLimit;
 }
 
 /** `code` says which budget or refusal stopped the job; it goes on `runner.stopped`. */
@@ -601,13 +607,14 @@ function leave(store: Store, jobId: string, note?: (job: Job) => Note | null): s
 const pickOf = (entry: InFlight | undefined) => (entry?.pick ? { pick: entry.pick } : {});
 /**
  * Which controller session and build a `runner.*` event came from, and the run's
- * `maxJobsInFlight` when it is 2 (absent is 1, as on events from before ticket 0289): evidence,
- * never decided on.
+ * `maxJobsInFlight` and `maxChildren`, each when above 1 (absent is 1, as on events from before
+ * tickets 0289 and 0485): evidence, never decided on.
  */
 const idsOf = (run: Run) => ({
   controllerSession: run.session.id ?? null,
   buildCommit: run.buildCommit,
-  ...(run.maxJobsInFlight === 2 ? { maxJobsInFlight: 2 } : {}),
+  ...(run.maxJobsInFlight > 1 ? { maxJobsInFlight: run.maxJobsInFlight } : {}),
+  ...(run.maxChildren > 1 ? { maxChildren: run.maxChildren } : {}),
 });
 
 /** Release a lease the controller took with `token`, when it still holds the lock and the lease. */
@@ -949,7 +956,7 @@ function endVisit(run: Run, e: Entry): void {
   e.ci = null;
   if (ci.token !== null) releaseIfHeld(run, jobId, ci.token);
   // Once per visit, never per read; a run that may hold one ticket has no admission to record.
-  if (run.maxJobsInFlight === 2) {
+  if (run.maxJobsInFlight > 1) {
     run.record({
       kind: 'admission',
       ticket: e.ticketId,
@@ -2136,16 +2143,24 @@ export function queueNext(store: Store, session: RunnerSession) {
   }
   // Beside a ticket in flight, independent work first (`preferIndependent`); it only reorders.
   const ready = listTickets(store, { view: 'ready', ...scope }).tickets.filter(open);
-  const inFlight = session.inFlight.map((e) => showTicket(store, e.ticketId).ticket);
-  const preferred = preferIndependent(ready, inFlight);
-  return { passed, next: preferred?.chosen, outOfOrder: preferred?.note };
+  // Nothing to reorder: no Git read, no body.
+  if (ready.length < 2 || session.inFlight.length === 0) return { passed, next: ready[0] };
+  const inFlight = session.inFlight.map((e) => ({
+    ...showTicket(store, e.ticketId).ticket,
+    // The files its job has changed so far; a read that fails names none.
+    changed: e.jobId === null ? [] : changedFiles(getJob(store.db, e.jobId)),
+  }));
+  const withBody = ready.map((t) => ({ ...t, body: showTicket(store, t.id).ticket.body }));
+  const preferred = preferIndependent(withBody, inFlight);
+  const next = preferred ? ready[withBody.indexOf(preferred.chosen)] : undefined;
+  return { passed, next, outOfOrder: preferred?.note };
 }
 
 /**
  * Take a ticket: it is in flight from here (counted as an attempt unless `orch resume` continues
  * it), and `begin` dispatches its job or finds the one it has. The queue takes one at a time:
  * only the entries of the record `orch resume` continues (`first`) join another in flight, and a
- * second ticket only by admission (`admitting`), under a run whose `maxJobsInFlight` is 2.
+ * further ticket only by admission (`admitting`), under a run whose `maxJobsInFlight` is above 1.
  */
 async function take(
   run: Run,
@@ -2312,23 +2327,33 @@ async function takeNext(
 }
 
 /**
- * Whether the admission rule (`admits`) lets the loop take a second ticket now, from the facts of
- * this run; the environment check runs only once every other fact holds. The
- * check is not a stop: `run.halted` is left as it was. A run that may hold one reads nothing.
- * The first condition that failed is kept on the first entry's `ci` visit, for `endVisit`.
+ * Whether the admission rule (`admits`) lets the loop take a further ticket now, from the facts
+ * of this run (docs/parallel-children.md "Admission"): an entry with a live child is exempt, and
+ * every other one must be waiting for a CI verdict. The environment check and the read of the
+ * jobs' reopens run only once every cheaper fact holds. The check is not a stop: `run.halted` is
+ * left as it was. A run that may hold one reads nothing. The first condition that failed is kept
+ * on the `ci` visit of every entry that has one, for `endVisit`; one that reads no entry
+ * (`setting`, `repoQueue`, `inFlight`) on the first entry's only.
  */
 function admitting(run: Run): boolean {
   if (run.maxJobsInFlight === 1) return false;
   const { store, session } = run;
-  const [e, ...rest] = run.entries;
-  const jobId = e === undefined ? null : jobOf(run, e);
+  const childless = run.entries
+    .filter((e) => e.child === null)
+    .map((e) => {
+      const jobId = jobOf(run, e);
+      return { job: jobId === null ? null : getJob(store.db, jobId), lastCi: e.ci?.last ?? null };
+    });
+  const [first, ...others] = childless;
   const facts: AdmissionFacts = {
     setting: run.maxJobsInFlight,
     repoQueue: session.mode === 'queue' && session.repo !== null,
     inFlight: run.entries.length,
-    job: jobId === null || rest.length > 0 ? null : getJob(store.db, jobId),
-    lastCi: e?.ci?.last ?? null,
-    childAlive: session.children.length > 0,
+    job: first?.job ?? null,
+    lastCi: first?.lastCi ?? null,
+    others,
+    allHaveChild: first === undefined,
+    childAlive: liveChildren(run).length >= run.maxChildren,
     waiting: session.wait !== null,
     stop: {
       next: stopRequests(store.paths, run.slot).next,
@@ -2339,15 +2364,26 @@ function admitting(run: Run): boolean {
     get environmentOk() {
       return run.environmentBlock() === null;
     },
+    // A job orch's own merge reopened is still in flight: nothing more that could merge under it.
+    get reopened() {
+      return session.inFlight.some(
+        (e) => e.jobId !== null && baseReopens(store.db, e.jobId).expected > 0,
+      );
+    },
   };
   const refusal = admissionRefusal(facts);
-  if (refusal !== null) refused(e, refusal);
+  // A refusal that reads no entry (the session is full, or not one that admits) stays on the
+  // first entry's visit, as decision 2026-12-04-controller-records-waits-and-admission reads it.
+  const ofSession = refusal === 'setting' || refusal === 'repoQueue' || refusal === 'inFlight';
+  if (refusal !== null) {
+    for (const e of ofSession ? run.entries.slice(0, 1) : run.entries) refused(e, refusal);
+  }
   return refusal === null;
 }
 
 /** Keep why admission did not happen on the entry's `ci` visit, once per distinct reason. */
-function refused(e: Entry | undefined, why: string): void {
-  if (e?.ci && !e.ci.refusedBy.includes(why)) e.ci.refusedBy.push(why);
+function refused(e: Entry, why: string): void {
+  if (e.ci && !e.ci.refusedBy.includes(why)) e.ci.refusedBy.push(why);
 }
 
 /**
@@ -2521,11 +2557,11 @@ async function runLoop(
         }
         continue;
       }
-      // CI overlap: while the one job waits for its verdict, a second ticket may be taken.
+      // Admission: while every job without a child waits for its verdict and a child slot is
+      // free, a further ticket may be taken.
       if (admitting(run)) {
-        const [waitingForCi] = run.entries;
         if ((await takeNext(run, ciWaitSeconds, true)) === null) continue;
-        refused(waitingForCi, 'no-ticket');
+        for (const e of run.entries) refused(e, 'no-ticket');
       }
       // Children run and a slot is free: one poll, as while none is free.
       if (liveChildren(run).length > 0) {
@@ -2707,19 +2743,19 @@ export function keepChildLeases(
 }
 
 /**
- * The session's `maxJobsInFlight` and whether the user's setting is ignored (`inFlightSetting`):
- * the setting for the repository of a repository-scoped queue session (by its scope's identity),
- * else 1. A `factory.json` that does not load is no setting here; the run's `environment` check
- * stops on it.
+ * The session's `maxJobsInFlight` and `maxChildren` and whether the user's settings are ignored
+ * (`inFlightSetting`): the settings for the repository of a repository-scoped queue session (by
+ * its scope's identity), else 1 and 1. A `factory.json` that does not load is no setting here;
+ * the run's `environment` check stops on it.
  */
 function maxJobsInFlight(store: Store, session: RunnerSession): InFlightSetting {
-  let settings: Record<string, 1 | 2> = {};
   try {
-    settings = loadConfig(store).maxJobsInFlight;
+    const config = loadConfig(store);
+    return inFlightSetting(session, config.maxJobsInFlight, config.maxChildren);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
+    return inFlightSetting(session, {});
   }
-  return inFlightSetting(session, settings);
 }
 
 /**
@@ -2802,7 +2838,7 @@ async function drive(
     limit: { waited: 0, waits: 0, since: 0 },
     limitWait: null,
     launches: 0,
-    maxChildren: Math.max(1, opts.childLimit ?? 1),
+    maxChildren: Math.max(1, opts.childLimit ?? inFlight.children),
     draining: false,
     onStep: opts.onStep,
     maxJobsInFlight: inFlight.limit,
@@ -2816,7 +2852,14 @@ async function drive(
       paths,
       slot,
       lock,
-      { kind, session, build: buildCommit, end, maxJobsInFlight: run.maxJobsInFlight },
+      {
+        kind,
+        session,
+        build: buildCommit,
+        end,
+        maxJobsInFlight: run.maxJobsInFlight,
+        maxChildren: run.maxChildren,
+      },
       run.log,
     );
   };
@@ -3319,8 +3362,13 @@ export interface ControllerStatus {
   /** What happens next, in one sentence. */
   next: string;
   /** The session's effective `maxJobsInFlight` (`inFlightSetting`, from the user config now); 1 without a session. */
-  maxJobsInFlight: 1 | 2;
-  /** Why the user's setting of 2 is ignored (whole queue, `orch do`); null when nothing is. */
+  maxJobsInFlight: InFlightLimit;
+  /**
+   * The session's effective `maxChildren` (`inFlightSetting`, from the user config now); absent
+   * is 1.
+   */
+  maxChildren?: InFlightLimit;
+  /** Why the user's setting above 1 is ignored (whole queue, `orch do`); null when nothing is. */
   maxJobsInFlightIgnored: string | null;
 }
 
@@ -3489,7 +3537,9 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
     next = `${doing}, ${after}.`;
   }
   const setting =
-    session === null ? { limit: 1 as const, ignored: null } : maxJobsInFlight(store, session);
+    session === null
+      ? { limit: 1 as const, children: 1 as const, ignored: null }
+      : maxJobsInFlight(store, session);
   return {
     key: slot.key ?? null,
     scope: slotName(slot),
@@ -3504,6 +3554,7 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
     wait,
     next,
     maxJobsInFlight: setting.limit,
+    maxChildren: setting.children,
     maxJobsInFlightIgnored: setting.ignored,
   };
 }
