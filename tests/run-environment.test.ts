@@ -1,10 +1,12 @@
 /**
- * A rebuilt `orch` or a `factory.json` that fails validation ends the run resumably, never as a
- * ticket failure (decision 2026-11-25-environment-stops-are-resumable). Uses tests/run-fixture.ts.
+ * A rebuilt `orch`, a database a newer orch migrated, or a `factory.json` that fails validation
+ * ends the run resumably, never as a ticket failure (decisions
+ * 2026-11-25-environment-stops-are-resumable, 2026-12-12-newer-database-ends-the-run). Uses
+ * tests/run-fixture.ts.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { summaryExitCode } from '../src/cli/run.ts';
@@ -20,6 +22,7 @@ import {
   clone,
   DEAD_PID,
   done,
+  eventsOf,
   jobsOf,
   type Launcher,
   launcher,
@@ -221,5 +224,90 @@ describe('a bad factory.json stops the session resumably', () => {
       [stranded, 'done'],
       [ready, 'done'],
     ]);
+  });
+});
+
+describe('a database migrated by a newer orch stops the session resumably (ticket 0489)', () => {
+  const FUTURE = '29990101000000_future';
+  /** What a newer orch's migration leaves: a recorded migration this build does not ship. */
+  const migrateAhead = () => {
+    store.db.run(
+      sql`INSERT INTO __drizzle_migrations (hash, created_at, name) VALUES ('x', 0, ${FUTURE})`,
+    );
+  };
+  const migrateBack = () => {
+    store.db.run(sql`DELETE FROM __drizzle_migrations WHERE name = ${FUTURE}`);
+  };
+  /** A ticket whose job waits in `review`, unowned, as job-402cac7c did. */
+  const inReview = () => {
+    const id = ticket('In review');
+    const job = dispatchJob(store, { ticket: id, session: 'earlier', cwd: clone }).job;
+    store.db
+      .update(jobs)
+      .set({ stage: 'review', status: 'pending', ownerSession: null, ownerToken: null })
+      .where(eq(jobs.id, job.id))
+      .run();
+    return { id, jobId: job.id };
+  };
+
+  it('migrated under a session: one launch, database-newer instead of no-progress, and resume continues', async () => {
+    expect(
+      endsRun('database-newer', { wholeQueue: false, transient: false, afterClaudeFailure: false }),
+    ).toBe(true);
+    const { id, jobId } = inReview();
+    // The session's orch commands are all refused: it registers nothing and exits.
+    const l = launcher(migrateAhead, done);
+
+    const s = await run(l);
+
+    expect(l.calls.map((c) => c.jobId)).toEqual([jobId]);
+    const stops = eventsOf(jobId, 'runner.stopped').map((e) => e.payload);
+    expect(stops.at(-1)).toMatchObject({ code: 'database-newer', next: 'orch resume' });
+    expect(String(stops.at(-1)?.['reason'])).toContain(FUTURE);
+    expect(stops.map((p) => p['code'])).not.toContain('no-progress');
+    const after = getJob(store.db, jobId);
+    expect([after.stage, after.ownerSession]).toEqual(['review', null]);
+    expect(s.reason).toContain(FUTURE);
+    expect(s.handoff).toBeUndefined(); // this build cannot hand off to one it does not know
+    expect(s.tickets).toMatchObject([
+      { ticketId: id, outcome: 'blocked', code: 'database-newer', next: 'orch resume' },
+    ]);
+    expect(s).toMatchObject({ stopped: false, interrupted: true });
+    expect(summaryExitCode(s)).toBe(1);
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [{ ticketId: id, jobId }] });
+
+    migrateBack();
+    const r = await resumeSession(store, {}, { launch: l.launch, ...quick });
+    expect(l.calls.map((c) => c.jobId)).toEqual([jobId, jobId]);
+    expect(r.tickets.map((t) => [t.ticketId, t.outcome])).toEqual([[id, 'done']]);
+  });
+
+  it('already newer before the first ticket: no session is launched', async () => {
+    const { jobId } = inReview();
+    migrateAhead();
+    const l = launcher(done);
+
+    const s = await run(l);
+
+    expect(l.calls).toHaveLength(0);
+    expect(s.reason).toContain(FUTURE);
+    expect(s.tickets).toHaveLength(0);
+    expect(s).toMatchObject({ stopped: false, interrupted: true });
+    expect(summaryExitCode(s)).toBe(1);
+    expect(lastSession()).toMatchObject({ finished: null, inFlight: [] });
+    expect(getJob(store.db, jobId).stage).toBe('review');
+  });
+
+  it('a rebuilt orch wins over a newer database: the new build knows the migration', async () => {
+    ticket('Waits');
+    migrateAhead();
+    const l = launcher(done);
+
+    // Reads: drive's start is v1, the queue's pre-ticket check sees v2.
+    const s = await run(l, rebuiltAfter(1));
+
+    expect(l.calls).toHaveLength(0);
+    expect(s.reason).toBe(REBUILT_REASON);
+    expect(s.handoff).toEqual({ repo: null });
   });
 });

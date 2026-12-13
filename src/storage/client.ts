@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 
-import { requireKnownMigrations } from '../core/backup.ts';
+import { requireKnownMigrations, unknownMigrations } from '../core/backup.ts';
 import {
   databasePath,
   migrationsDir,
@@ -25,6 +25,11 @@ export interface Store {
   db: Db;
   paths: RuntimePaths;
   file: string;
+  /**
+   * Migrations the database records now that this build does not ship: another, newer orch
+   * migrated it after this store was opened. Empty when there is none.
+   */
+  unknownMigrations(): string[];
   close(): void;
 }
 
@@ -80,6 +85,8 @@ export function openStore(
     db,
     paths,
     file,
+    unknownMigrations: () =>
+      unknownMigrations(recordedMigrations(client), shippedMigrations(migrations)),
     close: () => {
       client.close();
     },
