@@ -185,13 +185,14 @@ export const LOOPS: Readonly<Record<string, FlowLoop>> = {
   'gate>build': 'rework',
   'gate>human': 'escalate',
 };
+const VERDICT_TABS: readonly TabName[] = ['Reviews', 'Findings', 'Events'];
 /** The job tabs a send-back's verdict lives on; Reviews opens at the newest pass's round. */
 const LOOP_TABS: Record<FlowLoop, readonly TabName[]> = {
   changes: ['Spec', 'Artifacts'],
   fix: ['Verification'],
   repair: ['PR', 'Verification'],
-  rework: ['Reviews', 'Findings', 'Events'],
-  escalate: ['Reviews', 'Findings', 'Events'],
+  rework: VERDICT_TABS,
+  escalate: VERDICT_TABS,
 };
 
 /** The job tabs with more about a step's passes. */
@@ -485,7 +486,10 @@ export function FlowGraphView({
   const active = hot ?? (picked?.kind === 'edge' ? picked.id : null);
   const lit = graph.edges.find((e) => e.id === active);
   const dimmed = (id: NodeId) => lit !== undefined && id !== lit.from && id !== lit.to;
-  const loops = graph.edges.filter((e) => LOOPS[e.id] !== undefined);
+  const loops = graph.edges.flatMap((e) => {
+    const loop = LOOPS[e.id];
+    return loop ? [{ e, loop }] : [];
+  });
   // Untaken lines under taken ones, the last taken on top.
   const rank = { untaken: 0, taken: 1, last: 2 } as const;
   const edges = [...graph.edges].sort((a, b) => rank[edgeState(a)] - rank[edgeState(b)]);
@@ -654,8 +658,7 @@ export function FlowGraphView({
           useFlexGap
           sx={{ flexWrap: 'wrap', listStyle: 'none', p: 0, m: 0, mt: 1 }}
         >
-          {loops.map((e) => {
-            const loop = LOOPS[e.id] ?? 'rework';
+          {loops.map(({ e, loop }) => {
             const y = G.legend.height / 2;
             return (
               <Box

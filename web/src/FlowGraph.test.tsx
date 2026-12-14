@@ -533,13 +533,13 @@ it('routes the five loops apart, each label on its own line (ci and local full s
   const segs = (pts: (readonly [number, number])[]): Seg[] =>
     pts.slice(1).map((p, i): Seg => [pts[i] ?? p, p]);
   const overlap = ([a, b]: Seg, [c, d]: Seg) => {
-    const lo = (x: number, y: number) => Math.min(x, y);
-    const hi = (x: number, y: number) => Math.max(x, y);
     if (a[1] === b[1] && c[1] === d[1] && a[1] === c[1]) {
-      return Math.min(hi(a[0], b[0]), hi(c[0], d[0])) > Math.max(lo(a[0], b[0]), lo(c[0], d[0]));
+      const [x1, x2] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])];
+      return Math.min(x2, Math.max(c[0], d[0])) > Math.max(x1, Math.min(c[0], d[0]));
     }
     if (a[0] === b[0] && c[0] === d[0] && a[0] === c[0]) {
-      return Math.min(hi(a[1], b[1]), hi(c[1], d[1])) > Math.max(lo(a[1], b[1]), lo(c[1], d[1]));
+      const [y1, y2] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+      return Math.min(y2, Math.max(c[1], d[1])) > Math.max(y1, Math.min(c[1], d[1]));
     }
     return false;
   };
