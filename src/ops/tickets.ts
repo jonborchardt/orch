@@ -1042,6 +1042,7 @@ function flowAuthority(job: Job, events: readonly FlowEvent[]): Authority {
   try {
     return authorityOf(policyAt(job.repoPath, job.baseBranch));
   } catch {
+    // The map is display only: a base it cannot read draws the local shape.
     return 'local';
   }
 }

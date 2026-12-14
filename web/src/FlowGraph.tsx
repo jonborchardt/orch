@@ -194,6 +194,12 @@ const TABS_OF = (id: NodeId): readonly TabName[] => {
   return TABS[id] ?? ['Overview'];
 };
 
+/**
+ * A step control at its end: it looks disabled but stays focusable, so the press that reaches
+ * the end does not drop keyboard focus. Its handler does nothing there.
+ */
+const atEnd = (end: boolean) => (end ? { 'aria-disabled': true, className: 'Mui-disabled' } : {});
+
 const ACTOR_NAME: Record<Actor, string> = {
   claude: 'Claude',
   orch: 'orch',
@@ -212,9 +218,10 @@ function Card({
   colour: string;
   front: number;
   onPick: (id: NodeId) => void;
-  onFront: (id: NodeId, pass: number) => void;
+  onFront: (id: NodeId, pass: number, of: number) => void;
 }) {
   const at = placeOf(n.id);
+  const titleButton = useRef<HTMLButtonElement>(null);
   const reached = n.passes.length > 0;
   const pass = n.passes[front];
   // Older passes under the card, newest first; the one brought forward is on the card.
@@ -254,6 +261,7 @@ function Card({
         </Typography>
         {/* The title is the button; it stretches over the whole card (its ::after). */}
         <ButtonBase
+          ref={titleButton}
           aria-label={`${n.title}: show its passes`}
           aria-current={n.state === 'current' ? 'step' : undefined}
           onClick={() => {
@@ -323,7 +331,9 @@ function Card({
               key={p.round}
               aria-label={`${n.title} r${String(p.round)} · ${p.result}: bring this pass forward`}
               onClick={() => {
-                onFront(n.id, i);
+                onFront(n.id, i, n.passes.length);
+                // The strip pressed leaves the stack; focus stays in the card.
+                titleButton.current?.focus();
               }}
               sx={{
                 display: 'block',
@@ -371,7 +381,8 @@ export function FlowGraphView({
 }) {
   const theme = useTheme();
   const P = (theme.vars ?? theme).palette;
-  const [front, setFront] = useState<Partial<Record<NodeId, number>>>({});
+  // The pass brought forward per card, with the pass count it was picked at: a newer pass resets it.
+  const [front, setFront] = useState<Partial<Record<NodeId, { pass: number; of: number }>>>({});
   const [picked, setPicked] = useState<NodeId | null>(null);
   const [playing, setPlaying] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -383,8 +394,8 @@ export function FlowGraphView({
   const onPick = useCallback((id: NodeId) => {
     setPicked(id);
   }, []);
-  const onFront = useCallback((id: NodeId, pass: number) => {
-    setFront((f) => ({ ...f, [id]: pass }));
+  const onFront = useCallback((id: NodeId, pass: number, of: number) => {
+    setFront((f) => ({ ...f, [id]: { pass, of } }));
   }, []);
   useEffect(() => {
     if (picked !== null) heading.current?.focus();
@@ -508,7 +519,11 @@ export function FlowGraphView({
               key={n.id}
               node={n}
               colour={actorColour(n.actor)}
-              front={Math.min(front[n.id] ?? n.passes.length - 1, n.passes.length - 1)}
+              front={
+                front[n.id]?.of === n.passes.length
+                  ? (front[n.id]?.pass ?? n.passes.length - 1)
+                  : n.passes.length - 1
+              }
               onPick={onPick}
               onFront={onFront}
             />
@@ -549,7 +564,7 @@ export function FlowGraphView({
         <Button
           variant="outlined"
           aria-label="Previous event"
-          disabled={position <= 0}
+          {...atEnd(position <= 0)}
           onClick={() => {
             const s = steps[position - 1];
             if (s) onAt(s.id);
@@ -577,7 +592,7 @@ export function FlowGraphView({
         <Button
           variant="outlined"
           aria-label="Next event"
-          disabled={position >= M - 1}
+          {...atEnd(position >= M - 1)}
           onClick={() => {
             const s = steps[position + 1];
             if (s) onAt(s.id);
@@ -587,7 +602,7 @@ export function FlowGraphView({
         </Button>
         <Button
           variant="outlined"
-          disabled={flow.at === null}
+          {...atEnd(flow.at === null)}
           onClick={() => {
             setPlaying(false);
             onAt(null);
@@ -596,9 +611,15 @@ export function FlowGraphView({
           Now
         </Button>
       </Stack>
-      {/* The map's one live region: always mounted, so every change of step is announced. A
-          polite region, not a status role, so the page's own status notices stay the only ones. */}
-      <Typography variant="body2" aria-live="polite" aria-atomic="true" sx={{ mt: 1 }}>
+      {/* The map's one live region: always mounted, so every change of step is announced, and
+          silent while Play runs so a screen reader does not read the whole run. A polite region,
+          not a status role, so the page's own status notices stay the only ones. */}
+      <Typography
+        variant="body2"
+        aria-live={playing ? 'off' : 'polite'}
+        aria-atomic="true"
+        sx={{ mt: 1 }}
+      >
         {caption}
       </Typography>
       {node && (

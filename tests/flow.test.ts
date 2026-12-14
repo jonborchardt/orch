@@ -452,6 +452,37 @@ describe('flowGraph', () => {
     expect(g.current).toBe('verify');
   });
 
+  it('treats a stage restarted after an interruption or a failure as the same visit', () => {
+    const events = [
+      ev('job.created'),
+      started('build'),
+      ev('verification.started', { runId: 1 }),
+      ev('verification.completed', { runId: 1, status: 'passed' }),
+      ev('job.interrupted'),
+      started('build'),
+      completed('build'),
+      started('simplify'),
+      ev('stage.failed', { stage: 'simplify' }),
+      started('simplify'),
+      ev('artifact.registered', { path: 'round-1/simplify-review.md' }),
+      ev('job.interrupted'),
+      started('simplify'),
+      completed('simplify'),
+    ];
+    const g = flowGraph('full', 'local', events, []);
+    expect(taken(g)).toEqual({
+      'build>verify': 1,
+      'verify>simplify': 1,
+      'simplify>apply': 1,
+      'apply>select': 1,
+    });
+    expect(results(g, 'build')).toEqual(['committed']);
+    expect(results(g, 'verify')).toEqual(['passed']);
+    expect(results(g, 'simplify')).toEqual(['findings']);
+    expect(results(g, 'apply')).toEqual(['applied']);
+    expect(results(g, 'select')).toEqual([]);
+  });
+
   it('loops a challenge CHANGES back to the spec writer', () => {
     const events = [
       ev('job.created'),

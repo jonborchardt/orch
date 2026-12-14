@@ -151,6 +151,14 @@ describe('dashboard theme', () => {
           true,
         ]);
       }
+      // The reviewers' lines run over their frame.
+      for (const name of ['untaken', 'taken', 'last'] as const) {
+        expect([mode, name, getContrastRatio(p.flow[name], p.flow.frame) >= 3]).toEqual([
+          mode,
+          name,
+          true,
+        ]);
+      }
     }
   });
 });

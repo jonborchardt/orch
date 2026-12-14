@@ -123,7 +123,7 @@ const FLOW_LIGHT: FlowPalette = {
   you: '#b54708',
   frame: '#f4f0fd',
   frameBorder: '#d6bbfb',
-  untaken: '#8a919e',
+  untaken: '#7d8593',
   untakenBack: '#e56a5f',
   taken: '#344054',
   takenBack: '#d92d20',

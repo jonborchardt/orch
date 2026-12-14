@@ -457,6 +457,8 @@ export function stepLabel(e: FlowEvent): string {
       return `Verification ${str(p['status']) ?? 'completed'}`;
     case 'review.recorded':
       return `${String(p['reviewer'])} review ${str(p['verdict'])?.toUpperCase() ?? 'started'}`;
+    case 'artifact.replaced':
+      return `${String(p['path'])} replaced`;
     default:
       return `${String(p['path'])} registered`;
   }
@@ -517,6 +519,9 @@ export function flowGraph(
   let finished = false;
   // Steps that opened a pass since the stage last started.
   const seen = new Set<NodeId>();
+  // True while a stage visit is unfinished: a restart of that stage (after an interruption or a
+  // failure) continues the same visit instead of opening a new one.
+  let visiting = false;
 
   const openOf = (id: NodeId) => passes.get(id)?.findLast((p) => p.endedAt === null);
   const open = (id: NodeId, e: FlowEvent, result = 'in progress') => {
@@ -560,7 +565,21 @@ export function flowGraph(
     switch (e.type) {
       case 'stage.started': {
         const s = p['stage'] as Stage;
+        const again = visiting && s === stage;
         stage = s;
+        visiting = true;
+        if (again) {
+          // A failure closed the step that was running; the restart carries on with that pass.
+          for (const id of shape.nodes) {
+            const last = passes.get(id)?.at(-1);
+            if (nodeInfo(id).stage === s && last?.result === 'failed') {
+              last.result = 'in progress';
+              last.endedAt = null;
+              current = id;
+            }
+          }
+          break;
+        }
         seen.clear();
         const chain = CHAIN[s] ?? [];
         const live = shape.nodes.find((id) => nodeInfo(id).stage === s && openOf(id));
@@ -570,6 +589,7 @@ export function flowGraph(
       }
       case 'stage.completed': {
         const s = p['stage'] as Stage;
+        visiting = false;
         const chain = CHAIN[s] ?? [];
         let exit: string | null = null;
         if (s === 'review') {
@@ -690,6 +710,7 @@ export function flowGraph(
       case 'job.reworked': {
         const from = p['from'];
         const integration = p['integration'] === true;
+        visiting = false;
         const result =
           from === 'ci'
             ? integration
@@ -705,6 +726,7 @@ export function flowGraph(
       }
       case 'job.blocked': {
         const from = p['from'];
+        visiting = false;
         closeStage(from, e, 'escalated');
         if (from === 'review') {
           // The gate's verdict this step: relabel the pass its completion closed, else light it.

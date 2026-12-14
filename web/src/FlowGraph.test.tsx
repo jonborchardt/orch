@@ -12,7 +12,7 @@ import type {
   NodeId,
   TicketFlow,
 } from '../../src/server/types.ts';
-import { FlowGraphView, placeOf, route } from './FlowGraph.tsx';
+import { FlowGraphView, placeOf, route, TicketFlowGraph } from './FlowGraph.tsx';
 import { flowGrid, theme } from './theme.ts';
 
 // jsdom lays nothing out, so it has no scrolling to do.
@@ -343,4 +343,81 @@ it('shows a picked card’s passes under the map and moves focus to them', () =>
   expect(lines).toHaveTextContent(
     'From Review gate to Builder: REWORK-BUILD, taken 2 times, taken last',
   );
+});
+
+it('keeps focus in the card when a strip brings its pass forward', () => {
+  show(later());
+  const [, older] = screen.getAllByRole('button', {
+    name: /^Builder r\d · .*: bring this pass forward$/,
+  });
+  if (!older) throw new Error('no older strip');
+  act(() => {
+    older.focus();
+  });
+  fireEvent.click(older);
+  expect(card('Builder')).toHaveFocus();
+  expect(box('Builder')).toContainElement(document.activeElement as HTMLElement);
+});
+
+it('keeps focus on Next when it reaches the last event, and Previous at the first', () => {
+  const onAt = vi.fn();
+  const view = (at: number) => (
+    <ThemeProvider theme={theme} defaultMode="light">
+      <FlowGraphView flow={{ ...later(), at }} onAt={onAt} />
+    </ThemeProvider>
+  );
+  const { rerender } = render(view(2));
+  const next = screen.getByRole('button', { name: 'Next event' });
+  act(() => {
+    next.focus();
+  });
+  fireEvent.click(next);
+  expect(onAt).toHaveBeenLastCalledWith(3);
+  rerender(view(3));
+  expect(next).toHaveFocus();
+  expect(next).toHaveAttribute('aria-disabled', 'true');
+  onAt.mockClear();
+  fireEvent.click(next);
+  expect(onAt).not.toHaveBeenCalled();
+  const previous = screen.getByRole('button', { name: 'Previous event' });
+  rerender(view(1));
+  act(() => {
+    previous.focus();
+  });
+  expect(previous).toHaveFocus();
+  expect(previous).toHaveAttribute('aria-disabled', 'true');
+});
+
+it('silences the live region while Play runs', () => {
+  show({ ...later(), at: 1 });
+  const live = document.querySelector('[aria-live]');
+  expect(live).toHaveAttribute('aria-live', 'polite');
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+  expect(live).toHaveAttribute('aria-live', 'off');
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  expect(live).toHaveAttribute('aria-live', 'polite');
+});
+
+it('says so when no job has run for the ticket', async () => {
+  const empty: TicketFlow = {
+    jobId: null,
+    at: null,
+    authority: 'local',
+    steps: [],
+    graph: { authority: 'local', mode: 'full', nodes: [], edges: [], current: null },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(new Response(JSON.stringify(empty), { status: 200 }))),
+  );
+  try {
+    render(
+      <ThemeProvider theme={theme} defaultMode="light">
+        <TicketFlowGraph ticketId={1} refreshMs={60_000} />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText('No job has run for this ticket yet.')).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
