@@ -399,11 +399,26 @@ const HANDLES = [
 /** Fit padding, a fraction of the grid: the width decides the fit. */
 const FIT = { padding: 0.02 } as const;
 const hidden = { visibility: 'hidden' } as const;
-const fitOnce: OnInit = (flow) => void flow.fitView(FIT);
+/**
+ * The lowest zoom: a pass strip at the 24 CSS px target size (WCAG 2.2 2.5.8). Strips touch, so the
+ * spacing exception does not apply, and nothing else brings a pass forward.
+ */
+const MIN_ZOOM = 24 / G.strip;
+/**
+ * The one fit, when the map opens and on Fit to view: the region's width, unless that is below the
+ * floor; then the floor with the grid's top-left corner at the region's, so spec shows and the rest
+ * pans.
+ */
+async function fit(flow: ReactFlowInstance) {
+  await flow.fitView(FIT);
+  if (flow.getZoom() <= MIN_ZOOM) await flow.setViewport({ x: 0, y: 0, zoom: MIN_ZOOM });
+}
+const fitOnce: OnInit = (flow) => void fit(flow);
 
 /** Zoom in, zoom out, and fit to view, in the row under the map. */
 function Zoom() {
-  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const flow = useReactFlow();
+  const { zoomIn, zoomOut } = flow;
   return (
     <>
       <Button variant="outlined" onClick={() => void zoomIn()}>
@@ -412,7 +427,7 @@ function Zoom() {
       <Button variant="outlined" onClick={() => void zoomOut()}>
         Zoom out
       </Button>
-      <Button variant="outlined" onClick={() => void fitView(FIT)}>
+      <Button variant="outlined" onClick={() => void fit(flow)}>
         Fit to view
       </Button>
     </>
@@ -829,8 +844,8 @@ export function FlowGraphView({
                 instance.current = f;
                 fitOnce(f);
               }}
-              // Small enough to fit the grid on a phone, large enough to read a strip.
-              minZoom={0.25}
+              // No zoom a person can reach (fit, Zoom out, pinch) puts a strip below 24 CSS px.
+              minZoom={MIN_ZOOM}
               maxZoom={2}
               nodesDraggable={false}
               nodesConnectable={false}

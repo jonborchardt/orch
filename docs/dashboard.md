@@ -1197,7 +1197,8 @@ row 3 Select reviewers and Merge; row 4 the six reviewers in a "Reviewers" frame
 resolve escalation, Review gate, Approver. A card shows its actor (Claude, orch, GitHub, You) in
 small capitals with a top bar in that actor's colour, its title, what it does, what it produces,
 and its newest pass (`r2 · committed`, `r1 · CHANGES`, or `not reached`); older passes are strips
-under it, newest first, and clicking one brings that pass forward in the same slot. Cards are
+under it, newest first: one shows at a time, the rest scroll in the band (and focus brings them
+into view), and clicking one brings that pass forward in the same slot. Cards are
 joined by labelled orthogonal lines with arrows (`spec.md`, `PASS`, `commit`, `fix`, `CI repair`,
 `REWORK-BUILD` round the left, `approved → final PR` round the right, and the rest of `EDGES`).
 
@@ -1230,7 +1231,10 @@ send-back the result that sent it back), and a send-back links to the tab holdin
 per time taken, Reviews at that pass's round. Hovering, focusing, or picking a line highlights it and its two cards and dims the
 rest; **Close details** clears the pick and returns focus to the control that opened it. The map
 sits in a region named "Factory map" at the grid's own aspect ratio and opens fitted to the
-region's width, never scrolling sideways; React Flow supplies only the viewport (decision
+region's width, down to the zoom floor, where a pass strip is 24 CSS px (WCAG 2.5.8): no zoom goes
+below it. On a column narrower than the grid at that floor (about 670px), the map opens at the
+floor with the grid's top-left corner at the region's, so Spec writer shows first, and the rest
+pans; Fit to view does the same. React Flow supplies only the viewport (decision
 [2026-12-13-factory-map-zooms-with-react-flow](decisions/2026-12-13-factory-map-zooms-with-react-flow.md)).
 **Zoom in**, **Zoom out**, and **Fit to view** follow Now in the row under it; dragging pans, and a
 pinch or Ctrl+wheel zooms. The map fits once, when it opens: polling, Play, and the slider never

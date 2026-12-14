@@ -858,3 +858,27 @@ it('pans a focused line into view without changing the zoom', async () => {
   expect(left).toBeLessThan(400);
   expect(after).not.toEqual(before);
 });
+
+it('never zooms a pass strip below 24 CSS px, and anchors a narrow fit top-left', async () => {
+  // Narrower than the grid at the floor (about 670px with the 2% fit padding): the width fit
+  // would go below it.
+  const width = 400;
+  sized(width, (width * flowGrid.height) / flowGrid.width);
+  const { container } = show(later());
+  await waitFor(() => {
+    expect(viewport(container).zoom).toBeLessThan(1);
+  });
+  await settle();
+  expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24);
+  expect(viewport(container)).toMatchObject({ x: 0, y: 0 });
+  for (let i = 0; i < 4; i++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    await settle();
+    expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24);
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }));
+  await settle();
+  expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24);
+  expect(viewport(container)).toMatchObject({ x: 0, y: 0 });
+});
