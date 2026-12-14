@@ -216,9 +216,8 @@ The same loop, restricted to the tickets of the repository containing the curren
 #### Running up to four tickets at once (CI overlap)
 
 **What it is.** A repository's controller builds another ticket while an earlier one's job waits
-for its CI verdict. With `maxJobsInFlight` 2 to 4 it holds up to that many tickets in flight, never
-more than four. There is still one Claude child at a time unless `maxChildren` allows up to that
-many ([below](#several-claude-sessions-on-one-repository-maxchildren)). The admission rule and the rest of the design are in [ci-overlap.md](ci-overlap.md)
+for its CI verdict. With `maxJobsInFlight` 2 to 4 it holds up to that many tickets in flight.
+There is still one Claude child at a time unless `maxChildren` allows up to that many ([below](#several-claude-sessions-on-one-repository-maxchildren)). The admission rule and the rest of the design are in [ci-overlap.md](ci-overlap.md)
 (decision [2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md)).
 
 **It is off by default, and the measurement so far does not recommend turning it on**
