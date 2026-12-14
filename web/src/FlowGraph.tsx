@@ -1057,7 +1057,7 @@ export function FlowGraphView({
                   </Typography>
                 )}
                 {edge.passes.map((p) => (
-                  <Box key={p.eventId} data-testid="edge-pass">
+                  <Box key={p.eventId} data-testid="edge-pass" sx={{ mb: 1 }}>
                     <Typography variant="body2">
                       Round {p.round} · {localTime(p.at)} · {p.event}
                       {p.why === null ? '' : ` · sent back: ${p.why}`}
