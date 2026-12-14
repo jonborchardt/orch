@@ -300,7 +300,7 @@ const MIN_ZOOM = 24 / G.strip;
  * floor; then the floor with the grid's top-left corner at the region's, so spec shows and the rest
  * pans.
  */
-async function fit(flow: Pick<ReactFlowInstance, 'fitView' | 'getZoom' | 'setViewport'>) {
+async function fit(flow: ReactFlowInstance) {
   await flow.fitView(FIT);
   if (flow.getZoom() <= MIN_ZOOM) await flow.setViewport({ x: 0, y: 0, zoom: MIN_ZOOM });
 }
