@@ -14,19 +14,19 @@ is labelled with its tier:
 
 ## Environment
 
-| Item                            | Value                                                                                                                                                                                                                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Host                            | Windows 10 Pro N 10.0.19045, Git Bash                                                                                                                                                                                                                              |
-| `claude --version`              | 2.1.323 (Claude Code), the child ran `claude-opus-5-5`                                                                                                                                                                                                             |
-| `node --version`                | v24.19.0                                                                                                                                                                                                                                                           |
-| `orch` (controller and child)   | The installed `orch` (`E:\github2\orch\dist`, the primary checkout clean on `main` at `e4670b917d8cb80d5817ec8df511ec618d069bb3`, `dist/` built 2026-11-23 23:56, after that commit). The controller was run as `orch`, and the child's gates call the same binary |
-| Child arguments                 | The defaults (no `runnerClaudeArgs` set)                                                                                                                                                                                                                           |
-| Skill and agents the child read | The user's global `/factory` skill and agents, unchanged; the child wrote its own transcripts under `~/.claude/projects`, as Claude Code always does                                                                                                               |
+| Item                            | Value                                                                                                                                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host                            | Windows 10 Pro N 10.0.19045, Git Bash                                                                                                                                                                                                                         |
+| `claude --version`              | 2.1.323 (Claude Code), the child ran `claude-opus-5-5`                                                                                                                                                                                                        |
+| `node --version`                | v24.19.0                                                                                                                                                                                                                                                      |
+| `orch` (controller and child)   | The installed `orch` (`<checkout>\dist`, the primary checkout clean on `main` at `e4670b917d8cb80d5817ec8df511ec618d069bb3`, `dist/` built 2026-11-23 23:56, after that commit). The controller was run as `orch`, and the child's gates call the same binary |
+| Child arguments                 | The defaults (no `runnerClaudeArgs` set)                                                                                                                                                                                                                      |
+| Skill and agents the child read | The user's global `/factory` skill and agents, unchanged; the child wrote its own transcripts under `~/.claude/projects`, as Claude Code always does                                                                                                          |
 
 ### Isolation
 
 Every run used its own fresh temporary `ORCH_HOME` and its own disposable repository under
-`C:\Users\Jon\AppData\Local\Temp\orch0099\<scenario>\`. Nothing from these runs reached the real
+`<temp>\orch0099\<scenario>\`. Nothing from these runs reached the real
 store or a real repository:
 
 - This validation ran inside an outer `orch start` session. Each scenario shell set a fresh
@@ -69,7 +69,7 @@ conflicting commit) in every scenario.
 
 **Tier: real-with-stand-in-GitHub.** The stand-in is the shim above, in mode S1.
 
-**Setup.** `ORCH_HOME=C:\Users\Jon\AppData\Local\Temp\orch0099\s1\home` and the repository
+**Setup.** `ORCH_HOME=<temp>\orch0099\s1\home` and the repository
 `…\s1\val-s1`, with ticket 0001 "Add hello.txt containing exactly the line: Hello from S1".
 
 **Commands.**

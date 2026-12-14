@@ -1045,6 +1045,30 @@ describe('Shared header (ticket 0136)', () => {
     }
   });
 
+  it('holds only the logo, sections, and Help; the Jobs chips and filters are a row below (ticket 0493)', async () => {
+    for (const hash of ['#/jobs', '#/jobs/job-00000003', '#/tickets', '#/']) {
+      mockFetch();
+      window.location.hash = hash;
+      mount();
+      await screen.findByRole('region', { name: 'Factory status' });
+      const bar = must(screen.getByRole('navigation', { name: 'Sections' }).closest('header'));
+      expect(within(bar).queryByLabelText('Summary')).toBeNull();
+      expect(within(bar).queryByRole('searchbox', { name: 'Filter' })).toBeNull();
+      const row = screen.queryByRole('search', { name: 'Job filters' });
+      if (hash.startsWith('#/jobs')) {
+        expect(within(must(row)).getByLabelText('Summary')).toBeInTheDocument();
+        if (hash === '#/jobs') {
+          // Where they sit; which routes show them is the "only on the board" test's rule.
+          within(must(row)).getByRole('searchbox', { name: 'Filter' });
+          within(must(row)).getByRole('combobox', { name: 'Show' });
+        }
+      } else {
+        expect(row).toBeNull();
+      }
+      cleanup();
+    }
+  });
+
   it('has no plain Refresh button on a job detail page', async () => {
     mockFetch();
     window.location.hash = '#/jobs/job-00000003';
