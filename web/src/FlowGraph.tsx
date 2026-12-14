@@ -280,7 +280,11 @@ function CardNode({ data }: NodeProps<Node<CardData, 'card'>>) {
 
 const nodeTypes = { card: CardNode, grid: Backdrop };
 const edgeTypes = { route: Line };
-/** A card's one source and one target point; lines ignore them and follow `route`. */
+/**
+ * A card's one source and one target point; lines ignore them and follow `route`. Declared here so
+ * React Flow knows them without measuring; the hidden `Handle`s in `Card` must also exist, or it
+ * draws no edge.
+ */
 const HANDLES = [
   { type: 'source', position: Position.Bottom, x: 0, y: 0 },
   { type: 'target', position: Position.Top, x: 0, y: 0 },
@@ -577,6 +581,7 @@ export function FlowGraphView({
         focusable: false,
         selectable: false,
         data: { reviewers: graph.nodes.some((n) => n.id.startsWith('review-')) },
+        // undefined removes React Flow's default aria-roledescription.
         domAttributes: { 'aria-hidden': true, 'aria-roledescription': undefined },
       },
       ...graph.nodes.map((n): Node => {
@@ -591,6 +596,7 @@ export function FlowGraphView({
           measured: { width: at.w, height: at.h },
           handles: [...HANDLES],
           data: { node: n, colour: P.flow[n.actor], onPick },
+          // undefined removes React Flow's default aria-roledescription.
           domAttributes: { 'aria-roledescription': undefined },
         };
       }),
@@ -608,6 +614,7 @@ export function FlowGraphView({
         target: e.to,
         type: 'route',
         data: { edge: e },
+        // undefined removes React Flow's default aria-roledescription.
         domAttributes: { 'aria-hidden': true, 'aria-roledescription': undefined },
       }));
   }, [graph]);
@@ -655,6 +662,7 @@ export function FlowGraphView({
               preventScrolling={false}
               zoomOnDoubleClick={false}
               disableKeyboardA11y
+              // Not a colour: lets the page's paper show through React Flow's own background.
               style={{ background: 'transparent' }}
             />
           </Box>

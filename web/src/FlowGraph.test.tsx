@@ -18,6 +18,7 @@ import { flowGrid, theme } from './theme.ts';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 /** Give every element a laid-out size, as the ticket page's column would (jsdom has none). */
