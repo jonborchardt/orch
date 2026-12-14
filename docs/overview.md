@@ -52,7 +52,7 @@ code, reviews, and decisions, and changes state only by calling `orch`.
 ```
 you
  ├─ orch ticket / orch ui              tickets, priorities, dependencies, human decisions
- └─ orch start | do | resume           foreground controller (src/ops/run.ts), one ticket at a time (two with CI overlap)
+ └─ orch start | do | resume           foreground controller (src/ops/run.ts), one ticket at a time (up to four with opt-in CI overlap)
       └─ claude -p "/factory <job>"    headless Claude Code child in the job's worktree
            ├─ orch factory next        the plan: step, agents and models, artifacts, exact commands
            ├─ orch job / worktree / verify / gh   one-shot CLI: open DB, one operation, exit
@@ -62,6 +62,40 @@ you
 /factory in any Claude Code session      the same loop, started by you instead of the controller
 orch ui (optional, 127.0.0.1)            the same database: read models plus a few human actions
 orch recover start (optional)            continues ci-stage jobs after a network outage
+```
+
+The same picture as a diagram, with GitHub holding the pull request and its checks:
+
+```mermaid
+flowchart TD
+    U["You"]
+    subgraph ORCH["orch: control plane"]
+        UI["CLI and dashboard"]
+        R["Foreground controller: orch start, do, resume"]
+        G["Gates: transitions, artifacts, verification, merge decision"]
+        DB[("SQLite: tickets, jobs, events, evidence")]
+    end
+    subgraph EXEC["Claude Code: execution plane"]
+        C["claude -p /factory job"]
+        F["The /factory skill and its subagents"]
+        W["Isolated Git worktree per job"]
+    end
+    subgraph GH["GitHub"]
+        PR["Pull request"]
+        CI["Required checks"]
+    end
+    U -->|"tickets and decisions"| UI
+    U -->|"start, stop, resume"| R
+    UI --> G
+    R -->|"select ready ticket, resolve job"| DB
+    R -->|"launch, then read the job row"| C
+    C --> F
+    F -->|"edits, commits"| W
+    F -->|"every state change is an orch command"| G
+    G --> DB
+    G -->|"push, draft PR"| PR
+    PR --> CI
+    G -->|"read verdict for the exact head; merge that head"| PR
 ```
 
 The controller does not implement a stage. For an agent stage it claims the job as `orch-runner`,
@@ -362,7 +396,7 @@ following a written procedure, and that is what the tables describe.
 | topic                 | AO                                                                                                                                                                          | Gas Town                                                                                                            | orch                                                                                                                      | why                                                                                                                                  |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | What keeps running    | a daemon owned by the desktop app                                                                                                                                           | a daemon plus supervising agents that watch the workers and each other                                              | nothing: `orch start` is a foreground command and everything ends with it                                                 | One person's machine. A process the user started and can see cannot leave an agent working unnoticed                                 |
-| How much at once      | many sessions; no overall limit found                                                                                                                                       | many workers; an optional scheduler caps them                                                                       | one ticket at a time; two per repository with opt-in CI overlap                                                           | Serial work means no merge queue, few conflicts, and one verification run at a time on a single machine                              |
+| How much at once      | many sessions; no overall limit found                                                                                                                                       | many workers; an optional scheduler caps them                                                                       | one ticket at a time; up to four per repository with opt-in CI overlap                                                    | Serial work means no merge queue, few conflicts, and one verification run at a time on a single machine                              |
 | How a session starts  | an interactive terminal session, about thirty-five agent CLIs; Claude Code gets no permission flag by default, or `acceptEdits`, `auto`, or `bypassPermissions` when chosen | an interactive tmux session, `--dangerously-skip-permissions` by default, the confirmation dialogs answered for it  | a headless `claude -p` child, `--permission-mode auto` with a short allow-list, never a bypass; Claude Code only          | Nobody is there to answer a prompt, so the session gets exactly what the factory needs and no more                                   |
 | What decides a step   | an orchestrating agent, from its prompt                                                                                                                                     | agents, from written procedures ("agent decides, Go transports")                                                    | `orch factory next` returns the step; transitions and gates are TypeScript                                                | A stage counts only when its artifact and evidence were validated by code, not when an agent reports it                              |
 | Talking to a session  | CI failures, review comments, and conflicts are typed into the owning session                                                                                               | mail, and nudges typed into the session                                                                             | never; a session reads notices on its next `orch factory next`                                                            | Typing into a session is not something `orch` can do reliably, and a job must not depend on a message arriving                       |

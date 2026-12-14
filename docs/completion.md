@@ -26,8 +26,8 @@ roadmap is aimed at outcomes and not at a list of tickets.
 - **What "ordinary" excludes:** work that needs a person by design. That is accepting a
   verification policy a job proposed (or onboarding a repository that has none), merging a PR that
   changes `.github/workflows/`, and held questions: a decision only a person can make, which is a
-  `needs-human` stage the job cannot leave by itself. The full list is the README's
-  [What still needs a human](../README.md#what-still-needs-a-human).
+  `needs-human` stage the job cannot leave by itself. The full list is
+  [What still needs a human](operations.md#what-still-needs-a-human) in operations.md.
 - **Observed by:** `orch metrics`' unattended completion (`unattended.rate` in
   `src/ops/metrics.ts`, [metrics.md](metrics.md)): the share of finished controller-run jobs that
   went from creation to a verified merge with no human event on them (`job.resumed`, a dashboard

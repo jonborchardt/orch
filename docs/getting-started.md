@@ -116,7 +116,7 @@ orch init --check
 
 `orch init --check` prints `READY`, or exactly what is missing and the command that fixes it. It
 also prints a readiness grade from A to D
-([what it counts](../README.md#configure-a-repository)). The grade is advice; it blocks nothing.
+([what it counts](operations.md#configuring-a-repository)). The grade is advice; it blocks nothing.
 
 It also states three limits on what the factory can prove here:
 
@@ -160,7 +160,7 @@ A. Set them under Settings, Branches (or Rulesets) for the base branch:
 
 Without CI on the repository `orch` still works, on the evidence of the policy alone. More on
 policies, including `"authority": "ci"` for a repository whose CI runs the full suite:
-[README](../README.md#configure-a-repository).
+[operations.md](operations.md#configuring-a-repository).
 
 ## 4. Your first ticket
 
