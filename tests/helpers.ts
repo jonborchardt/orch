@@ -599,3 +599,15 @@ export function ghShim(repo = 'acme/alpha'): GhShim {
   shim.reset();
   return shim;
 }
+
+/** `at` as Claude prints a reset in Los Angeles: "Dec 16, 1pm". */
+export const pacific = (at: number): string =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    hour12: true,
+  })
+    .format(new Date(at))
+    .replace(/\s*([ap]m)$/i, (_, m: string) => m.toLowerCase());
