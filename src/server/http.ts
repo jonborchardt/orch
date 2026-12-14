@@ -36,6 +36,7 @@ import {
   showTicket,
   ticketAction,
   ticketAreas,
+  ticketFlow,
   ticketHistory,
 } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
@@ -347,6 +348,9 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         else if (!sub) send(res, 200, showTicket(store, id, reads));
         else if (sub === 'history' && rest.length === 0) {
           send(res, 200, ticketHistory(store, id, Object.fromEntries(url.searchParams)));
+        } else if (sub === 'flow' && rest.length === 0) {
+          // The ticket page's factory map; `?at=<eventId>` draws it at that event.
+          send(res, 200, ticketFlow(store, id, Object.fromEntries(url.searchParams)));
         } else throw new HttpError(404, 'Not found');
         return;
       }

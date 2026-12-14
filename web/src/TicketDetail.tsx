@@ -31,7 +31,16 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { Fragment, type ReactNode, useCallback, useId, useRef, useState } from 'react';
+import {
+  Fragment,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 import type {
   Area,
@@ -51,6 +60,11 @@ import { ApiFailure, errorText, fetchTicket, fetchTicketHistory, ticketAction } 
 import { ago, httpsHref, prNumber, sha7 } from './format.ts';
 import { EFFORTS, PRIORITIES, TYPES, ticketHref, ticketKey, ticketState } from './ticketState.ts';
 import { fonts, weight } from './theme.ts';
+
+// React Flow stays out of the main bundle: the map loads with the first ticket page.
+const TicketFlowGraph = lazy(() =>
+  import('./FlowGraph.tsx').then((m) => ({ default: m.TicketFlowGraph })),
+);
 
 /** A native select: compact, labelled, and the same control in every ticket form. */
 export function Pick({
@@ -831,6 +845,10 @@ export function TicketDetail({
       </Box>
 
       {detail.outcome && <Ended outcome={detail.outcome} />}
+      {/* Under how a closed ticket ended (ticket 0471), above everything else. */}
+      <Suspense fallback={<LinearProgress aria-label="Loading the factory map" sx={{ mt: 2 }} />}>
+        <TicketFlowGraph ticketId={id} refreshMs={refreshMs} />
+      </Suspense>
       {t.blockedBy.length > 0 && (
         <Alert severity="warning" role="note" sx={{ mt: 2 }} data-testid="ticket-blockers">
           <Reasons reasons={t.blockedBy} />

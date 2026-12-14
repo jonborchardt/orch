@@ -7,7 +7,20 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 
-import { CheckoutTimeoutError, NotFoundError, ValidationError } from '../core/errors.ts';
+import {
+  CheckoutTimeoutError,
+  NotFoundError,
+  UsageError,
+  ValidationError,
+} from '../core/errors.ts';
+import {
+  FLOW_EVENT_TYPES,
+  type FlowGraph,
+  flowGraph,
+  type FlowStep,
+  readsEvent,
+  stepLabel,
+} from '../core/flow.ts';
 import { ttlMemo } from '../core/memo.ts';
 import {
   displayPath,
@@ -49,7 +62,8 @@ import { ROLES } from '../core/roles.ts';
 import { findDuplicates } from '../core/ticket-duplicates.ts';
 import { parseBoxes, QUESTION_BOX_STATUSES, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Brief } from '../server/types.ts';
-import { findArtifact } from '../storage/artifacts.ts';
+import { findArtifact, listArtifacts } from '../storage/artifacts.ts';
+import { eventsByJob } from '../storage/events.ts';
 import type { Store } from '../storage/client.ts';
 import { getJob, listJobs } from '../storage/jobs.ts';
 import type { Job, Ticket, TicketEvent } from '../storage/schema.ts';
@@ -997,6 +1011,41 @@ function causeJob(raw: Raw): { id: string } | { ticket: number } {
 
 export function ticketHistory(store: Store, id: unknown, raw: Raw = {}): TicketEvent[] {
   return listTicketEvents(store.db, parseTicketId(id), count(raw, 'limit', 1));
+}
+
+/** The ticket page's factory map: its newest job's graph at event `at` (default now). */
+export interface TicketFlow {
+  /** The job drawn; null when the ticket has none. */
+  jobId: string | null;
+  /** The scrubber's stops, oldest first. */
+  steps: FlowStep[];
+  /** The event the graph is drawn at; null for now. */
+  at: number | null;
+  graph: FlowGraph;
+}
+
+export function ticketFlow(store: Store, id: unknown, raw: Raw = {}): TicketFlow {
+  const v = raw['at'];
+  let at: number | null = null;
+  if (v !== undefined && v !== null) {
+    if (typeof v !== 'string' || !/^[1-9]\d{0,14}$/.test(v)) {
+      throw new UsageError('at must be an event id (a positive integer)');
+    }
+    at = Number(v);
+  }
+  const job = ticketJobs(store.db, parseTicketId(id)).at(-1);
+  if (!job) return { jobId: null, steps: [], at: null, graph: flowGraph('full', [], []) };
+  // ponytail: every event of the job per poll; read only new ones if large jobs prove slow.
+  const read = (eventsByJob(store.db, [job.id], FLOW_EVENT_TYPES).get(job.id) ?? []).filter(
+    readsEvent,
+  );
+  const shown = at === null ? read : read.filter((e) => e.id <= at);
+  return {
+    jobId: job.id,
+    steps: read.map((e) => ({ id: e.id, at: e.createdAt, label: stepLabel(e) })),
+    at,
+    graph: flowGraph(job.mode, shown, listArtifacts(store.db, job.id)),
+  };
 }
 
 export function ticketAreas(store: Store): Area[] {
