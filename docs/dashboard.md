@@ -1187,22 +1187,41 @@ job's evidence summary (`src/ops/receipt.ts`), including the merge evidence once
 History is the ticket's events, oldest first.
 
 **Factory map** sits at the top of the ticket page, under the line a closed ticket leads with. It
-draws the ticket's newest job as a React Flow graph (`web/src/FlowGraph.tsx`, loaded lazily) from
-`GET /api/tickets/<id>/flow[?at=<eventId>]`, which returns the job id, the scrubber's stops, and
-the graph the pure `flowGraph` in `src/core/flow.ts` computed from the job's events up to `at`
-(all of them by default): the stations Spec, Challenge, Build, Simplify, Review, Approve, PR, CI,
-and Merge (Build, PR, CI, and Merge for a `fast` job), each pass a card (`r2`, its result, and its
-error marks: CI failure, CHANGES, escalation, failure, controller stop, interrupt, cancel). A
-station run more than once is a stack, newest on top; clicking a card brings it to the front and
-shows its details under the graph (role, result, blocking findings or n/a, duration, and links to
-the job's tabs). A return to an earlier station is a labelled loop edge (`r1 CHANGES
-correctness`); the current station's newest pass is highlighted wherever the stack puts it,
-stations not reached and the main path into them are dashed, and dashed
-ghost hints from the current station show where `transition` can take it next (`NEXT_STEPS`, kept
-in step with `transition` by `tests/flow.test.ts`). The map refreshes with the page's polling; the
-slider holds an earlier event until **Now** (decision
-[2026-12-13-ticket-flow-graph-uses-react-flow](decisions/2026-12-13-ticket-flow-graph-uses-react-flow.md)).
-A ticket with no job says so above the empty map, every station not reached.
+is a fixed state diagram of the ticket's newest job (`web/src/FlowGraph.tsx`, loaded lazily) from
+`GET /api/tickets/<id>/flow[?at=<eventId>]`, which returns the job id, the event stops, the job's
+`authority`, and the graph the pure `flowGraph` in `src/core/flow.ts` computed from the job's
+events up to `at` (all of them by default). Each step is a card at a hand-placed grid position
+(`flowGrid` in `web/src/theme.ts`): row 1 Spec writer, Spec challenger, Builder, Local
+verification; row 2, right to left, Simplifier, Builder · apply findings, Push and PR, GitHub CI;
+row 3 Select reviewers and Merge; row 4 the six reviewers in a "Reviewers" frame; row 5 You ·
+resolve escalation, Review gate, Approver. A card shows its actor (Claude, orch, GitHub, You) in
+small capitals with a top bar in that actor's colour, its title, what it does, what it produces,
+and its newest pass (`r2 · committed`, `r1 · CHANGES`, or `not reached`); older passes are strips
+under it, newest first, and clicking one brings that pass forward in the same slot. Cards are
+joined by labelled orthogonal lines with arrows (`spec.md`, `PASS`, `commit`, `fix`, `CI repair`,
+`REWORK-BUILD` round the left, `approved → final PR` round the right, and the rest of `EDGES`).
+
+The shape depends only on the authority and the mode: under `ci` the simplified change goes to
+the PR and CI before review and comes back to them after the approver; under `local` it goes to
+review first; a `fast` job shows only Builder, Local verification, Push and PR, GitHub CI, Merge,
+and You at the same positions. No column stores the authority: the route reads it from the job's
+whole event list (a start of pr after simplify is `ci`, of review `local`), else the job's
+authorized policy, else the policy at its base branch, else `local` (decision
+[2026-12-13-factory-map-is-a-fixed-grid](decisions/2026-12-13-factory-map-is-a-fixed-grid.md)).
+Events only recolour the map: a card not reached is gray with a dashed border, a reached one
+solid, the current one ringed in its actor's colour; a line not taken is light gray (light red
+for a send-back), a taken one dark (red for a send-back), the last taken blue, and one taken more
+than once reads `×N`. A reviewer the job did not run stays gray with its lines. A transition the
+map draws no line for (approver or PR rework, an integration rework, an escalation from any stage
+but review, a resume) only adds a pass to its target card.
+
+Below the map: Play/Pause, previous event, an Event slider, next event, and **Now**, and the
+caption `Step N of M · time · what happened` in the page's one live region; the slider holds an
+earlier event until **Now**, and the map refreshes with the page's polling. Clicking a card shows
+its actor, title, purpose, and every pass (round, result, start → end or now) under the map, with
+links to the job's tabs, and moves focus to that heading. The map scrolls in a region named
+"Factory map"; its lines are also listed in words for assistive technology. A ticket with no job
+says so above the empty map, every card not reached.
 
 A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
 header, before the blockers, worded from `outcome` in `GET /api/tickets/<id>` (`TicketOutcome`

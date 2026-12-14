@@ -48,19 +48,100 @@ export const visuallyHidden = {
 } as const;
 
 /**
- * The ticket page's factory map (FlowGraph.tsx), in pixels: a station card, the gap between
- * stations, how far each older pass peeks out of a stack, how far below the stations the ghost
- * outcomes sit, the drawing's height, and the dash of a ghost hint.
+ * The ticket page's factory map (FlowGraph.tsx), hand placed in pixels: a card and a reviewer
+ * card, the four columns' left edges, the five rows' tops, the pass strips under a card (a fixed
+ * band of `strips` rows that scrolls when a step has more older passes), the reviewers' frame, the
+ * buses the reviewer lines fan out from and join, the horizontal runs in the gaps between rows,
+ * the runs round the left and the right, a line's lanes on a card's side (fractions of its
+ * height), the arrowhead, the stroke widths, the dash of an untaken line, and the current card's
+ * ring. Nothing is laid out at run time.
  */
-export const flowLayout = {
-  cardWidth: 104,
-  cardHeight: 76,
-  gap: 24,
-  stack: 8,
-  ghostDrop: 130,
-  height: 300,
-  dash: '4 4',
+export const flowGrid = {
+  width: 1288,
+  height: 1168,
+  card: { width: 220, height: 104 },
+  reviewer: { width: 168, pitch: 200 },
+  cols: [48, 364, 680, 996],
+  rows: [48, 288, 528, 748, 964],
+  strip: 16,
+  strips: 3,
+  frame: { left: 32, top: 712, width: 1200, height: 204, labelX: 148, labelY: 732, radius: 8 },
+  bus: { fan: 696, gate: 936 },
+  gap1: [224, 256],
+  gap2: [456, 480, 504],
+  bottom: 1140,
+  left: 24,
+  right: 1264,
+  lane: { forward: 0.35, middle: 0.5, back: 0.7, early: 0.3, late: 0.6, side: 0.85 },
+  arrow: { length: 8, half: 4 },
+  stroke: { untaken: 1.5, taken: 2.5 },
+  dash: '6 4',
+  label: { gap: 6, halo: 4 },
+  ring: 3,
+  bar: 3,
+  playMs: 900,
 } as const;
+
+/** The actor line of a map card: small capitals, bold. */
+export const flowActorText = {
+  fontVariantCaps: 'all-small-caps',
+  fontWeight: weight.bold,
+} as const;
+
+/**
+ * The map's colours, per scheme: each actor's (its card's top bar, ring, and actor line), the
+ * reviewers' frame, and a line by state: untaken gray, untaken send-back light red, taken dark,
+ * taken send-back red, and the last taken blue.
+ */
+export interface FlowPalette {
+  claude: string;
+  orch: string;
+  github: string;
+  you: string;
+  frame: string;
+  frameBorder: string;
+  untaken: string;
+  untakenBack: string;
+  taken: string;
+  takenBack: string;
+  last: string;
+}
+
+declare module '@mui/material/styles' {
+  interface Palette {
+    flow: FlowPalette;
+  }
+  interface PaletteOptions {
+    flow?: FlowPalette;
+  }
+}
+
+const FLOW_LIGHT: FlowPalette = {
+  claude: '#6941c6',
+  orch: '#175cd3',
+  github: '#067647',
+  you: '#b54708',
+  frame: '#f4f0fd',
+  frameBorder: '#d6bbfb',
+  untaken: '#d0d5dd',
+  untakenBack: '#f3a59d',
+  taken: '#344054',
+  takenBack: '#d92d20',
+  last: '#1570ef',
+};
+const FLOW_DARK: FlowPalette = {
+  claude: '#b692f6',
+  orch: '#84caff',
+  github: '#75e0a7',
+  you: '#fdb022',
+  frame: '#1d1530',
+  frameBorder: '#53389e',
+  untaken: '#475467',
+  untakenBack: '#7a271a',
+  taken: '#d0d5dd',
+  takenBack: '#f97066',
+  last: '#53b1fd',
+};
 
 /** The one mapping from a job's state to its colour (a palette role). */
 export const statusColor = {
@@ -95,6 +176,7 @@ export const theme = createTheme({
         },
         background: { default: '#fff', paper: '#fff' },
         divider: 'rgba(0, 0, 0, 0.12)',
+        flow: FLOW_LIGHT,
       },
     },
     dark: {
@@ -118,6 +200,7 @@ export const theme = createTheme({
         },
         background: { default: '#121212', paper: '#121212' },
         divider: 'rgba(255, 255, 255, 0.12)',
+        flow: FLOW_DARK,
       },
     },
   },

@@ -1,5 +1,7 @@
 # The ticket page's factory map uses React Flow, as a web devDependency
 
+Superseded by [2026-12-13-factory-map-is-a-fixed-grid](2026-12-13-factory-map-is-a-fixed-grid.md).
+
 **Decision.** The ticket page's factory map (ticket 0494) draws its graph with
 [`@xyflow/react`](https://reactflow.dev) (React Flow, MIT). It is a `devDependency` in the root
 `package.json`, next to React, MUI, and Vite: it is bundled into `web/dist` by `vite build` and is

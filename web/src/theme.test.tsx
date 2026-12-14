@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { AppBar, Chip, type Palette, type Theme, ThemeProvider } from '@mui/material';
+import {
+  AppBar,
+  Chip,
+  getContrastRatio,
+  type Palette,
+  type Theme,
+  ThemeProvider,
+} from '@mui/material';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -125,5 +132,27 @@ describe('dashboard theme', () => {
     expect(STATE.blocked.color).toBe('error');
     expect(STATE.failed.color).toBe('error');
     expect(STATE.completed.color).toBe('success');
+  });
+
+  it('gives the factory map text at least 4.5:1 on what it is drawn on, light and dark', () => {
+    const schemes = (
+      theme as Theme & { colorSchemes: Record<'light' | 'dark', { palette: Palette }> }
+    ).colorSchemes;
+    for (const mode of ['light', 'dark'] as const) {
+      const p = schemes[mode].palette;
+      const paper = p.background.paper;
+      // The actor lines and the output line on a card; the reviewers' label on its frame.
+      const pairs: [string, string, string][] = [
+        ['claude', p.flow.claude, paper],
+        ['orch', p.flow.orch, paper],
+        ['github', p.flow.github, paper],
+        ['you', p.flow.you, paper],
+        ['output', p.primary.main, paper],
+        ['frame label', p.flow.claude, p.flow.frame],
+      ];
+      for (const [name, fg, bg] of pairs) {
+        expect([mode, name, getContrastRatio(fg, bg) >= 4.5]).toEqual([mode, name, true]);
+      }
+    }
   });
 });

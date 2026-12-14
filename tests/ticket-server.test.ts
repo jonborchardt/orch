@@ -130,7 +130,8 @@ describe('ticket API', () => {
     const none = await flow('/api/tickets/2/flow');
     expect(none).toMatchObject({ jobId: null, steps: [], at: null });
     expect(none.graph.current).toBeNull();
-    expect(none.graph.stations.every((s) => s.state === 'not-reached')).toBe(true);
+    expect(none.graph.nodes.every((s) => s.state === 'not-reached')).toBe(true);
+    expect(none.authority).toBe('local');
 
     const jobId = (await flow('/api/tickets/1/flow')).jobId ?? '';
     const ts = new Date().toISOString();
