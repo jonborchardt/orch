@@ -41,6 +41,7 @@ export type {
 export type {
   Actor,
   FlowEdge,
+  FlowEdgePass,
   FlowGraph,
   FlowNode,
   FlowPass,

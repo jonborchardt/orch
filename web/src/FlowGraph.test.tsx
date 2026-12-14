@@ -12,7 +12,8 @@ import type {
   NodeId,
   TicketFlow,
 } from '../../src/server/types.ts';
-import { FlowGraphView, placeOf, route, TicketFlowGraph } from './FlowGraph.tsx';
+import { FlowGraphView, labelAt, LOOPS, placeOf, route, TicketFlowGraph } from './FlowGraph.tsx';
+import { localTime } from './format.ts';
 import { flowGrid, theme } from './theme.ts';
 
 // jsdom lays nothing out, so it has no scrolling to do.
@@ -62,17 +63,28 @@ const edge = (
   label: string,
   count = 0,
   extra: Partial<FlowEdge> = {},
-): FlowEdge => ({
-  id: `${from}>${to}`,
-  from,
-  to,
-  label,
-  back: false,
-  source: { kind: 'sequence', stage: 'build' },
-  count,
-  last: false,
-  ...extra,
-});
+): FlowEdge => {
+  const back = extra.back ?? false;
+  return {
+    id: `${from}>${to}`,
+    from,
+    to,
+    label,
+    back,
+    source: { kind: 'sequence', stage: 'build' },
+    count,
+    // Each take left round N of the source step, at minute N.
+    passes: Array.from({ length: count }, (_, i) => ({
+      round: i + 1,
+      at: `2026-01-01T00:0${String(i + 1)}:00.000Z`,
+      eventId: 100 + i,
+      event: 'Review completed',
+      why: back ? 'REWORK' : null,
+    })),
+    last: false,
+    ...extra,
+  };
+};
 
 /** A ci job in its second build pass, after a review rework. */
 function flowAt(build: FlowPass[], counts: { rework: number; last: string }): TicketFlow {
@@ -338,11 +350,221 @@ it('shows a picked card’s passes under the map and moves focus to them', () =>
     'href',
     '#/jobs/job-1/build',
   );
-  // The lines are listed in words for assistive technology.
-  const lines = screen.getByRole('list', { name: 'Lines of the factory map' });
-  expect(lines).toHaveTextContent(
-    'From Review gate to Builder: REWORK-BUILD, taken 2 times, taken last',
+});
+
+const line = (name: string | RegExp) => screen.getByRole('button', { name });
+
+it('makes every line a named control in a visible drawing, with no separate list', () => {
+  const { container } = show(later());
+  const svg = container.querySelector('[data-testid="flow-graph"] svg');
+  expect(svg).not.toHaveAttribute('aria-hidden');
+  expect(screen.queryByRole('list', { name: 'Lines of the factory map' })).toBeNull();
+  const groups = [...container.querySelectorAll('[data-edge]')];
+  expect(groups).toHaveLength(later().graph.edges.length);
+  for (const g of groups) {
+    expect(g).toHaveAttribute('role', 'button');
+    expect(g).toHaveAttribute('tabindex', '0');
+  }
+  expect(line('From Review gate to Builder: REWORK-BUILD, taken 2 times, taken last')).toBe(
+    container.querySelector('[data-edge="gate>build"]'),
   );
+  expect(line('From Builder to Local verification: commit, taken 1 times')).toBeInTheDocument();
+  // Everything drawn inside a control is decoration.
+  for (const part of container.querySelectorAll('[data-edge] > *')) {
+    expect(part).toHaveAttribute('aria-hidden', 'true');
+  }
+});
+
+it('shows a clicked line’s passes under the map, with links to where its verdict lives', () => {
+  show(later());
+  fireEvent.click(line(/^From Review gate to Builder: REWORK-BUILD/));
+  const heading = screen.getByRole('heading', { name: 'Review gate → Builder', level: 3 });
+  expect(heading).toHaveFocus();
+  const details = heading.closest('section');
+  if (!details) throw new Error('no details');
+  expect(details).toHaveTextContent('Handover: REWORK-BUILD');
+  const rows = within(details).getAllByTestId('edge-pass');
+  expect(rows).toHaveLength(2);
+  rows.forEach((row, i) => {
+    const at = localTime(`2026-01-01T00:0${String(i + 1)}:00.000Z`);
+    expect(row).toHaveTextContent(
+      `Round ${String(i + 1)} · ${at} · Review completed · sent back: REWORK`,
+    );
+  });
+  const href = (name: string) => within(details).getByRole('link', { name }).getAttribute('href');
+  expect([href('Reviews'), href('Findings'), href('Events')]).toEqual([
+    '#/jobs/job-1/reviews/2',
+    '#/jobs/job-1/findings',
+    '#/jobs/job-1/events',
+  ]);
+});
+
+it('opens a line with Enter or Space, and Close details returns focus to it', () => {
+  show(later());
+  const fix = line(/^From Local verification to Builder: fix/);
+  act(() => {
+    fix.focus();
+  });
+  fireEvent.keyDown(fix, { key: 'Enter' });
+  expect(screen.getByRole('heading', { name: 'Local verification → Builder' })).toHaveFocus();
+  expect(screen.getByText('Not taken yet.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Verification' })).toHaveAttribute(
+    'href',
+    '#/jobs/job-1/verification',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+  expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
+  expect(fix).toHaveFocus();
+  const commit = line(/^From Builder to Local verification/);
+  fireEvent.keyDown(commit, { key: ' ' });
+  expect(screen.getByRole('heading', { name: 'Builder → Local verification' })).toBeVisible();
+  // A forward line has no verdict to link to.
+  expect(screen.queryByRole('link', { name: 'Verification' })).toBeNull();
+});
+
+it('gives each loop its own colour and dash in every state; state is width and opacity', () => {
+  const LOOP_IDS = ['challenge>spec', 'verify>build', 'ci>build', 'gate>build', 'gate>human'];
+  const flowOf = (count: number, last: boolean): TicketFlow => {
+    const base = later();
+    const edges = LOOP_IDS.map((id) => {
+      const [from, to] = id.split('>') as [NodeId, NodeId];
+      return edge(from, to, id, count, { back: true, last });
+    });
+    edges.push(edge('build', 'verify', 'commit', count, { last }));
+    return { ...base, graph: { ...base.graph, edges } };
+  };
+  interface Look {
+    id: string;
+    width: string;
+    opacity: string;
+  }
+  const read = (flow: TicketFlow): Record<string, Look | undefined> => {
+    const { container, unmount } = show(flow);
+    const out = Object.fromEntries(
+      [...container.querySelectorAll('[data-edge]')].map((g): [string, Look] => {
+        const path = g.querySelector<SVGPathElement>('[data-line]');
+        if (!path) throw new Error('no line');
+        const st = path.style;
+        return [
+          g.getAttribute('data-edge') ?? '',
+          { id: `${st.stroke}|${st.strokeDasharray}`, width: st.strokeWidth, opacity: st.opacity },
+        ];
+      }),
+    );
+    unmount();
+    return out;
+  };
+  const untaken = read(flowOf(0, false));
+  const taken = read(flowOf(1, false));
+  const last = read(flowOf(1, true));
+  const ids = LOOP_IDS.map((id) => untaken[id]?.id);
+  // Five loops, five pairs, none a forward line's in any state.
+  expect(new Set(ids).size).toBe(5);
+  for (const forward of [untaken, taken, last]) {
+    expect(ids).not.toContain(forward['build>verify']?.id);
+  }
+  for (const id of LOOP_IDS) {
+    expect([id, taken[id]?.id, last[id]?.id]).toEqual([id, untaken[id]?.id, untaken[id]?.id]);
+    expect(untaken[id]?.width).not.toBe(taken[id]?.width);
+    expect(untaken[id]?.opacity).not.toBe(taken[id]?.opacity);
+    expect([untaken[id]?.opacity, taken[id]?.opacity]).toEqual([
+      String(flowGrid.untakenOpacity),
+      '1',
+    ]);
+    // The last taken loop is wider, never another colour.
+    expect(last[id]?.width).toBe(String(flowGrid.stroke.last));
+  }
+});
+
+it('names each loop in a legend with a sample of its line', () => {
+  const { container } = show(later());
+  const legend = screen.getByRole('list', { name: 'Send-back loops' });
+  expect(
+    within(legend)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent),
+  ).toEqual([
+    'fix: Local verification → Builder',
+    'REWORK-BUILD: Review gate → Builder',
+    'escalate: Review gate → Resolve escalation',
+  ]);
+  for (const loop of ['fix', 'rework', 'escalate']) {
+    const style = (sel: string) => {
+      const el = container.querySelector<SVGElement>(sel);
+      if (!el) throw new Error(`nothing at ${sel}`);
+      return [el.style.stroke, el.style.strokeDasharray];
+    };
+    expect(style(`[data-legend="${loop}"] line`)).toEqual(
+      style(`[data-loop="${loop}"] [data-line]`),
+    );
+  }
+});
+
+it('highlights a selected line and its two cards, dims the rest, and restores on close', () => {
+  const { container } = show(later());
+  const dimmedOf = (sel: string) =>
+    [...container.querySelectorAll(sel)]
+      .filter((x) => x.getAttribute('data-dimmed') === 'true')
+      .map((x) => x.getAttribute(sel.slice(1, -1)));
+  expect(dimmedOf('[data-edge]')).toEqual([]);
+  expect(dimmedOf('[data-node]')).toEqual([]);
+  fireEvent.click(line(/^From Review gate to Builder/));
+  const edges = later().graph.edges.map((e) => e.id);
+  expect(dimmedOf('[data-edge]').sort()).toEqual(edges.filter((id) => id !== 'gate>build').sort());
+  const nodes = later().graph.nodes.map((n) => n.id);
+  expect(dimmedOf('[data-node]').sort()).toEqual(
+    nodes.filter((id) => id !== 'gate' && id !== 'build').sort(),
+  );
+  // Hovering another line highlights it instead; leaving it returns to the selection.
+  const fix = container.querySelector('[data-edge="verify>build"]');
+  if (!fix) throw new Error('no fix line');
+  fireEvent.mouseEnter(fix);
+  expect(fix).toHaveAttribute('data-dimmed', 'false');
+  expect(box('Review gate')).toHaveAttribute('data-dimmed', 'true');
+  fireEvent.mouseLeave(fix);
+  expect(fix).toHaveAttribute('data-dimmed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+  expect(dimmedOf('[data-edge]')).toEqual([]);
+  expect(dimmedOf('[data-node]')).toEqual([]);
+});
+
+it('routes the five loops apart, each label on its own line (ci and local full shapes)', () => {
+  type Seg = [readonly [number, number], readonly [number, number]];
+  const segs = (pts: (readonly [number, number])[]): Seg[] =>
+    pts.slice(1).map((p, i): Seg => [pts[i] ?? p, p]);
+  const overlap = ([a, b]: Seg, [c, d]: Seg) => {
+    const lo = (x: number, y: number) => Math.min(x, y);
+    const hi = (x: number, y: number) => Math.max(x, y);
+    if (a[1] === b[1] && c[1] === d[1] && a[1] === c[1]) {
+      return Math.min(hi(a[0], b[0]), hi(c[0], d[0])) > Math.max(lo(a[0], b[0]), lo(c[0], d[0]));
+    }
+    if (a[0] === b[0] && c[0] === d[0] && a[0] === c[0]) {
+      return Math.min(hi(a[1], b[1]), hi(c[1], d[1])) > Math.max(lo(a[1], b[1]), lo(c[1], d[1]));
+    }
+    return false;
+  };
+  // Every loop is in both full shapes; local and ci differ only in forward lines.
+  const loops = Object.keys(LOOPS).map((id) => {
+    const [from, to] = id.split('>') as [NodeId, NodeId];
+    return { id, from, to };
+  });
+  for (const [i, a] of loops.entries()) {
+    for (const b of loops.slice(i + 1)) {
+      const shared = segs(route(a)).some((s) => segs(route(b)).some((t) => overlap(s, t)));
+      expect([a.id, b.id, shared]).toEqual([a.id, b.id, false]);
+    }
+  }
+  const gap = flowGrid.label.gap;
+  for (const e of loops) {
+    const pts = route(e);
+    const at = labelAt(e, pts);
+    const near = segs(pts).some(([p, q]) => {
+      const dx = Math.max(Math.min(p[0], q[0]) - at.x, 0, at.x - Math.max(p[0], q[0]));
+      const dy = Math.max(Math.min(p[1], q[1]) - at.y, 0, at.y - Math.max(p[1], q[1]));
+      return Math.hypot(dx, dy) <= gap;
+    });
+    expect([e.id, near]).toEqual([e.id, true]);
+  }
 });
 
 it('keeps focus in the card when a strip brings its pass forward', () => {

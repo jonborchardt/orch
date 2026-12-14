@@ -53,8 +53,10 @@ export const visuallyHidden = {
  * band of `strips` rows that scrolls when a step has more older passes), the reviewers' frame, the
  * buses the reviewer lines fan out from and join, the horizontal runs in the gaps between rows,
  * the runs round the left and the right, a line's lanes on a card's side (fractions of its
- * height), the arrowhead, the stroke widths, the dash of an untaken line, and the current card's
- * ring. Nothing is laid out at run time.
+ * height), the arrowhead, the stroke widths (the last taken send-back is the widest), the dash of
+ * an untaken forward line and each send-back loop's own dash, an untaken loop's opacity, the
+ * opacity of a line dimmed while another is highlighted, a line's click target and focus ring
+ * widths, the legend's line sample, and the current card's ring. Nothing is laid out at run time.
  */
 export const flowGrid = {
   width: 1288,
@@ -74,8 +76,12 @@ export const flowGrid = {
   right: 1264,
   lane: { forward: 0.35, middle: 0.5, back: 0.7, early: 0.3, late: 0.6, side: 0.85 },
   arrow: { length: 8, half: 4 },
-  stroke: { untaken: 1.5, taken: 2.5 },
+  stroke: { untaken: 1.5, taken: 2.5, last: 4, hit: 14, focus: 8 },
   dash: '6 4',
+  loopDash: { changes: '12 4', fix: '2 3', repair: '10 3 2 3', rework: 'none', escalate: '6 2' },
+  untakenOpacity: 0.7,
+  dim: 0.25,
+  legend: { width: 40, height: 12 },
   label: { gap: 6, halo: 4 },
   ring: 3,
   bar: 3,
@@ -88,12 +94,16 @@ export const flowActorText = {
   fontWeight: weight.bold,
 } as const;
 
+/** The map's five send-back loops, each drawn in its own colour and dash. */
+export type FlowLoop = 'changes' | 'fix' | 'repair' | 'rework' | 'escalate';
+
 /**
  * The map's colours, per scheme: each actor's (its card's top bar, ring, and actor line), the
- * reviewers' frame, and a line by state: untaken gray, untaken send-back light red, taken dark,
- * taken send-back red, and the last taken blue. Every line is at least 3:1 on the page.
+ * reviewers' frame, a forward line by state (untaken gray, taken dark, the last taken blue), and
+ * each send-back loop's own colour, the same in every state. Every line is at least 3:1 on the
+ * page, an untaken loop at `flowGrid.untakenOpacity`.
  */
-export interface FlowPalette {
+export interface FlowPalette extends Record<FlowLoop, string> {
   claude: string;
   orch: string;
   github: string;
@@ -101,9 +111,7 @@ export interface FlowPalette {
   frame: string;
   frameBorder: string;
   untaken: string;
-  untakenBack: string;
   taken: string;
-  takenBack: string;
   last: string;
 }
 
@@ -124,10 +132,13 @@ const FLOW_LIGHT: FlowPalette = {
   frame: '#f4f0fd',
   frameBorder: '#d6bbfb',
   untaken: '#7d8593',
-  untakenBack: '#e56a5f',
   taken: '#344054',
-  takenBack: '#d92d20',
   last: '#1570ef',
+  changes: '#c11574',
+  fix: '#c4320a',
+  repair: '#0e7090',
+  rework: '#d92d20',
+  escalate: '#6938ef',
 };
 const FLOW_DARK: FlowPalette = {
   claude: '#b692f6',
@@ -137,10 +148,13 @@ const FLOW_DARK: FlowPalette = {
   frame: '#1d1530',
   frameBorder: '#53389e',
   untaken: '#5f6b7a',
-  untakenBack: '#a8433a',
   taken: '#d0d5dd',
-  takenBack: '#f97066',
   last: '#53b1fd',
+  changes: '#f670c7',
+  fix: '#fd853a',
+  repair: '#22ccee',
+  rework: '#f97066',
+  escalate: '#a48afb',
 };
 
 /** The one mapping from a job's state to its colour (a palette role). */

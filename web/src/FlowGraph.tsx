@@ -2,18 +2,20 @@
  * The ticket page's factory map (tickets 0494, 0502): a fixed state diagram of the steps a job
  * goes through, hand placed on a grid (`flowGrid` in theme.ts), with the server's flow graph of
  * the ticket's newest job recolouring it. Everything shown is what `/api/tickets/<id>/flow`
- * computed; this module only places it. Cards are buttons, lines are an SVG drawing hidden from
- * assistive technology and listed in words beside it.
+ * computed; this module only places it. Cards are buttons, and so is every line: an SVG group
+ * with a name, whose drawing is hidden from assistive technology. A send-back loop keeps its own
+ * colour and dash in every state; state is width and opacity (decision
+ * 2026-12-14-factory-map-lines-are-controls).
  */
 import { Box, Button, ButtonBase, Link, Slider, Stack, Typography, useTheme } from '@mui/material';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Actor, FlowEdge, FlowNode, NodeId, TicketFlow } from '../../src/server/types.ts';
 import { fetchTicketFlow, failureText } from './api.ts';
 import { localTime } from './format.ts';
 import { usePolled } from './polled.tsx';
 import { jobHref, type TabName } from './tabs.ts';
-import { flowActorText, flowGrid as G, visuallyHidden, weight } from './theme.ts';
+import { flowActorText, flowGrid as G, type FlowLoop, weight } from './theme.ts';
 
 /** A card's box on the grid. */
 interface Place {
@@ -132,8 +134,8 @@ export function route(e: Pick<FlowEdge, 'id' | 'from' | 'to'>): Pt[] {
 }
 
 /** Where an edge's label sits: on its longest horizontal run, or beside a reviewer's own drop. */
-function labelAt(
-  e: FlowEdge,
+export function labelAt(
+  e: Pick<FlowEdge, 'id' | 'from' | 'to'>,
   pts: Pt[],
 ): { x: number; y: number; anchor: 'start' | 'middle' | 'end'; vertical: boolean } {
   let best = 0;
@@ -175,6 +177,23 @@ function arrow(pts: Pt[]): string {
 const edgeState = (e: FlowEdge) => (e.count === 0 ? 'untaken' : e.last ? 'last' : 'taken');
 const edgeText = (e: FlowEdge) => `${e.label}${e.count > 1 ? ` ×${String(e.count)}` : ''}`;
 
+/** The send-back loops, each its own path on the map. */
+export const LOOPS: Readonly<Record<string, FlowLoop>> = {
+  'challenge>spec': 'changes',
+  'verify>build': 'fix',
+  'ci>build': 'repair',
+  'gate>build': 'rework',
+  'gate>human': 'escalate',
+};
+/** The job tabs a send-back's verdict lives on; Reviews opens at the newest pass's round. */
+const LOOP_TABS: Record<FlowLoop, readonly TabName[]> = {
+  changes: ['Spec', 'Artifacts'],
+  fix: ['Verification'],
+  repair: ['PR', 'Verification'],
+  rework: ['Reviews', 'Findings', 'Events'],
+  escalate: ['Reviews', 'Findings', 'Events'],
+};
+
 /** The job tabs with more about a step's passes. */
 const TABS: Partial<Record<NodeId, readonly TabName[]>> = {
   spec: ['Spec', 'Session'],
@@ -210,10 +229,13 @@ const ACTOR_NAME: Record<Actor, string> = {
 function Card({
   node: n,
   colour,
+  dimmed,
   onPick,
 }: {
   node: FlowNode;
   colour: string;
+  /** Another line is highlighted: the card reads in gray, still readable. */
+  dimmed: boolean;
   onPick: (id: NodeId) => void;
 }) {
   const at = placeOf(n.id);
@@ -222,6 +244,7 @@ function Card({
   const [pinned, setPinned] = useState<{ pass: number; of: number } | null>(null);
   const front = pinned?.of === n.passes.length ? pinned.pass : n.passes.length - 1;
   const reached = n.passes.length > 0;
+  const lit = reached && !dimmed;
   const pass = n.passes[front];
   // Older passes under the card, newest first; the one brought forward is on the card.
   const strips = n.passes.map((p, i) => ({ p, i })).filter(({ i }) => i !== front);
@@ -232,6 +255,7 @@ function Card({
         data-node={n.id}
         data-state={n.state}
         data-reached={String(reached)}
+        data-dimmed={String(dimmed)}
         style={{ left: at.x, top: at.y }}
         sx={{
           position: 'absolute',
@@ -245,16 +269,17 @@ function Card({
           borderColor: reached ? 'divider' : 'text.secondary',
           borderTopWidth: G.bar,
           borderTopStyle: 'solid',
-          borderTopColor: reached ? colour : 'text.secondary',
+          borderTopColor: lit ? colour : 'text.secondary',
           bgcolor: 'background.paper',
-          color: reached ? 'text.primary' : 'text.secondary',
-          boxShadow: n.state === 'current' ? `0 0 0 ${String(G.ring)}px ${colour}` : 'none',
+          color: lit ? 'text.primary' : 'text.secondary',
+          boxShadow:
+            n.state === 'current' && !dimmed ? `0 0 0 ${String(G.ring)}px ${colour}` : 'none',
         }}
       >
         <Typography
           variant="caption"
           component="span"
-          sx={{ display: 'block', ...flowActorText, color: reached ? colour : 'text.secondary' }}
+          sx={{ display: 'block', ...flowActorText, color: lit ? colour : 'text.secondary' }}
         >
           {ACTOR_NAME[n.actor]}
         </Typography>
@@ -300,7 +325,7 @@ function Card({
           variant="caption"
           component="span"
           noWrap
-          sx={{ display: 'block', color: reached ? 'primary.main' : 'text.secondary' }}
+          sx={{ display: 'block', color: lit ? 'primary.main' : 'text.secondary' }}
         >
           {n.produces}
         </Typography>
@@ -369,7 +394,10 @@ function Card({
   );
 }
 
-/** The map, its controls, and the details of the card picked, for one flow model. */
+/** A card or a line whose details show under the map. */
+type Picked = { kind: 'node'; id: NodeId } | { kind: 'edge'; id: string };
+
+/** The map, its controls, and the details of the card or line picked, for one flow model. */
 export function FlowGraphView({
   flow,
   onAt,
@@ -380,17 +408,29 @@ export function FlowGraphView({
 }) {
   const theme = useTheme();
   const P = (theme.vars ?? theme).palette;
-  const [picked, setPicked] = useState<NodeId | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  // The line hovered or focused: highlighted over the one picked.
+  const [hot, setHot] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  // The control that opened the details, focused again when they close.
+  const opener = useRef<HTMLElement | SVGElement | null>(null);
   const { graph, steps, jobId } = flow;
   const M = steps.length;
   const position = flow.at === null ? M - 1 : steps.findIndex((s) => s.id === flow.at);
   const step = steps[position];
 
-  const onPick = useCallback((id: NodeId) => {
-    setPicked(id);
+  const pick = useCallback((p: Picked) => {
+    const from = document.activeElement;
+    opener.current = from instanceof HTMLElement || from instanceof SVGElement ? from : null;
+    setPicked(p);
   }, []);
+  const onPick = useCallback(
+    (id: NodeId) => {
+      pick({ kind: 'node', id });
+    },
+    [pick],
+  );
   useEffect(() => {
     if (picked !== null) heading.current?.focus();
   }, [picked]);
@@ -411,13 +451,40 @@ export function FlowGraphView({
   }, [playing, position, steps, flow.at, onAt]);
 
   const actorColour = (a: Actor) => P.flow[a];
-  const stroke = (e: FlowEdge) => {
+  // A loop keeps its colour and dash in every state; state is width and opacity. A forward line
+  // keeps its look: gray dashed untaken, dark taken, blue taken last.
+  const look = (e: FlowEdge) => {
     const state = edgeState(e);
-    if (state === 'last') return P.flow.last;
-    if (state === 'taken') return e.back ? P.flow.takenBack : P.flow.taken;
-    return e.back ? P.flow.untakenBack : P.flow.untaken;
+    const loop = LOOPS[e.id];
+    const width = state === 'untaken' ? G.stroke.untaken : G.stroke.taken;
+    if (loop) {
+      return {
+        colour: P.flow[loop],
+        dash: G.loopDash[loop],
+        width: state === 'last' ? G.stroke.last : width,
+        opacity: state === 'untaken' ? G.untakenOpacity : 1,
+      };
+    }
+    const colour = { untaken: P.flow.untaken, taken: P.flow.taken, last: P.flow.last }[state];
+    return { colour, dash: state === 'untaken' ? G.dash : 'none', width, opacity: 1 };
   };
   const title = (id: NodeId) => graph.nodes.find((n) => n.id === id)?.title ?? id;
+  const lineName = (e: FlowEdge) =>
+    `From ${title(e.from)} to ${title(e.to)}${e.label === '' ? '' : `: ${e.label}`}, ${
+      e.count === 0 ? 'not taken' : `taken ${String(e.count)} times`
+    }${e.last ? ', taken last' : ''}`;
+  const pickEdge = (id: string) => {
+    pick({ kind: 'edge', id });
+  };
+  const onLineKey = (ev: KeyboardEvent, id: string) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    ev.preventDefault();
+    pickEdge(id);
+  };
+  const active = hot ?? (picked?.kind === 'edge' ? picked.id : null);
+  const lit = graph.edges.find((e) => e.id === active);
+  const dimmed = (id: NodeId) => lit !== undefined && id !== lit.from && id !== lit.to;
+  const loops = graph.edges.filter((e) => LOOPS[e.id] !== undefined);
   // Untaken lines under taken ones, the last taken on top.
   const rank = { untaken: 0, taken: 1, last: 2 } as const;
   const edges = [...graph.edges].sort((a, b) => rank[edgeState(a)] - rank[edgeState(b)]);
@@ -426,7 +493,13 @@ export function FlowGraphView({
     fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.caption.fontSize,
   };
-  const node = picked === null ? undefined : graph.nodes.find((n) => n.id === picked);
+  const node = picked?.kind === 'node' ? graph.nodes.find((n) => n.id === picked.id) : undefined;
+  const edge = picked?.kind === 'edge' ? graph.edges.find((e) => e.id === picked.id) : undefined;
+  const edgeLoop = edge && LOOPS[edge.id];
+  const close = () => {
+    setPicked(null);
+    opener.current?.focus();
+  };
   const caption = step
     ? `Step ${String(position + 1)} of ${String(M)} · ${localTime(step.at)} · ${step.label}`
     : 'No events yet.';
@@ -439,17 +512,19 @@ export function FlowGraphView({
         sx={{ overflowX: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}
       >
         <Box
-          sx={{ position: 'relative', width: G.width, height: G.height }}
+          sx={{
+            position: 'relative',
+            width: G.width,
+            height: G.height,
+            '& [data-edge]': { cursor: 'pointer', outline: 'none' },
+            '& [data-ring]': { visibility: 'hidden' },
+            '& [data-edge]:focus-visible [data-ring]': { visibility: 'visible' },
+          }}
           data-testid="flow-graph"
         >
-          <svg
-            width={G.width}
-            height={G.height}
-            aria-hidden="true"
-            style={{ position: 'absolute', left: 0, top: 0 }}
-          >
+          <svg width={G.width} height={G.height} style={{ position: 'absolute', left: 0, top: 0 }}>
             {reviewers && (
-              <g>
+              <g aria-hidden="true">
                 <rect
                   x={G.frame.left}
                   y={G.frame.top}
@@ -470,31 +545,81 @@ export function FlowGraphView({
             {edges.map((e) => {
               const pts = route(e);
               const at = labelAt(e, pts);
-              const colour = stroke(e);
+              const l = look(e);
               const state = edgeState(e);
+              const dim = lit !== undefined && lit.id !== e.id;
+              const d = pts
+                .map((p, i) => `${i === 0 ? 'M' : 'L'} ${String(p[0])} ${String(p[1])}`)
+                .join(' ');
               return (
-                <g key={e.id} data-edge={e.id} data-state={state} data-back={String(e.back)}>
-                  <path
-                    d={pts
-                      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${String(p[0])} ${String(p[1])}`)
-                      .join(' ')}
-                    style={{
-                      fill: 'none',
-                      stroke: colour,
-                      strokeWidth: state === 'untaken' ? G.stroke.untaken : G.stroke.taken,
-                      strokeDasharray: state === 'untaken' ? G.dash : 'none',
-                    }}
-                  />
-                  <polygon points={arrow(pts)} style={{ fill: colour }} />
+                <g
+                  key={e.id}
+                  data-edge={e.id}
+                  data-state={state}
+                  data-back={String(e.back)}
+                  data-loop={LOOPS[e.id]}
+                  data-dimmed={String(dim)}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={lineName(e)}
+                  onClick={() => {
+                    pickEdge(e.id);
+                  }}
+                  onKeyDown={(ev) => {
+                    onLineKey(ev, e.id);
+                  }}
+                  onMouseEnter={() => {
+                    setHot(e.id);
+                  }}
+                  onMouseLeave={() => {
+                    setHot(null);
+                  }}
+                  onFocus={() => {
+                    setHot(e.id);
+                  }}
+                  onBlur={() => {
+                    setHot(null);
+                  }}
+                >
+                  <g aria-hidden="true" style={{ opacity: dim ? G.dim : 1 }}>
+                    <path
+                      data-ring=""
+                      d={d}
+                      style={{ fill: 'none', stroke: P.primary.main, strokeWidth: G.stroke.focus }}
+                    />
+                    {/* The wide, invisible stroke the pointer hits. */}
+                    <path
+                      d={d}
+                      style={{
+                        fill: 'none',
+                        stroke: 'transparent',
+                        strokeWidth: G.stroke.hit,
+                        pointerEvents: 'stroke',
+                      }}
+                    />
+                    <path
+                      data-line=""
+                      d={d}
+                      style={{
+                        fill: 'none',
+                        stroke: l.colour,
+                        strokeWidth: l.width,
+                        strokeDasharray: l.dash,
+                        opacity: l.opacity,
+                      }}
+                    />
+                    <polygon points={arrow(pts)} style={{ fill: l.colour, opacity: l.opacity }} />
+                  </g>
                   {e.label !== '' && (
                     <text
+                      aria-hidden="true"
                       x={at.x}
                       y={at.y}
                       textAnchor={at.anchor}
                       dominantBaseline={at.vertical ? 'middle' : 'auto'}
                       style={{
                         ...text,
-                        fill: state === 'untaken' ? P.text.secondary : P.text.primary,
+                        fill: state === 'untaken' || dim ? P.text.secondary : P.text.primary,
                         fontWeight: state === 'untaken' ? weight.regular : weight.semibold,
                         stroke: P.background.paper,
                         strokeWidth: G.label.halo,
@@ -509,20 +634,56 @@ export function FlowGraphView({
             })}
           </svg>
           {graph.nodes.map((n) => (
-            <Card key={n.id} node={n} colour={actorColour(n.actor)} onPick={onPick} />
+            <Card
+              key={n.id}
+              node={n}
+              colour={actorColour(n.actor)}
+              dimmed={dimmed(n.id)}
+              onPick={onPick}
+            />
           ))}
         </Box>
       </Box>
-      <Box component="ul" aria-label="Lines of the factory map" sx={visuallyHidden}>
-        {graph.edges.map((e) => (
-          <li key={e.id}>
-            From {title(e.from)} to {title(e.to)}
-            {e.label === '' ? '' : `: ${e.label}`},{' '}
-            {e.count === 0 ? 'not taken' : `taken ${String(e.count)} times`}
-            {e.last ? ', taken last' : ''}
-          </li>
-        ))}
-      </Box>
+      {loops.length > 0 && (
+        <Stack
+          component="ul"
+          aria-label="Send-back loops"
+          direction="row"
+          spacing={2}
+          useFlexGap
+          sx={{ flexWrap: 'wrap', listStyle: 'none', p: 0, m: 0, mt: 1 }}
+        >
+          {loops.map((e) => {
+            const loop = LOOPS[e.id] ?? 'rework';
+            const y = G.legend.height / 2;
+            return (
+              <Box
+                component="li"
+                key={e.id}
+                data-legend={loop}
+                sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+              >
+                <svg width={G.legend.width} height={G.legend.height} aria-hidden="true">
+                  <line
+                    x1={0}
+                    y1={y}
+                    x2={G.legend.width}
+                    y2={y}
+                    style={{
+                      stroke: P.flow[loop],
+                      strokeWidth: G.stroke.taken,
+                      strokeDasharray: G.loopDash[loop],
+                    }}
+                  />
+                </svg>
+                <Typography variant="body2">
+                  {e.label}: {title(e.from)} → {title(e.to)}
+                </Typography>
+              </Box>
+            );
+          })}
+        </Stack>
+      )}
       <Stack
         direction="row"
         spacing={1}
@@ -605,55 +766,100 @@ export function FlowGraphView({
       >
         {caption}
       </Typography>
-      {node && (
+      {(node ?? edge) && (
         <Box
           component="section"
           aria-labelledby="flow-details-heading"
           sx={{ mt: 1, p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}
         >
-          <Typography
-            variant="caption"
-            component="p"
-            sx={{ ...flowActorText, color: actorColour(node.actor) }}
-          >
-            {ACTOR_NAME[node.actor]}
-          </Typography>
-          <Typography
-            variant="subtitle2"
-            component="h3"
-            id="flow-details-heading"
-            tabIndex={-1}
-            ref={heading}
-          >
-            {node.title}
-          </Typography>
-          <Typography variant="body2">
-            {node.does} · {node.produces}
-          </Typography>
-          {node.passes.length === 0 && (
-            <Typography variant="body2" color="text.secondary">
-              Not reached yet.
-            </Typography>
-          )}
-          {node.passes.map((p) => (
-            <Typography key={p.round} variant="body2">
-              Round {p.round}: {p.result} · {localTime(p.startedAt)} →{' '}
-              {p.endedAt === null ? 'now' : localTime(p.endedAt)}
-            </Typography>
-          ))}
-          {jobId !== null && (
-            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              {TABS_OF(node.id).map((tab) => (
-                <Link
-                  key={tab}
-                  variant="body2"
-                  href={jobHref(jobId, tab, node.passes.at(-1)?.round)}
-                >
-                  {tab}
-                </Link>
+          {node && (
+            <>
+              <Typography
+                variant="caption"
+                component="p"
+                sx={{ ...flowActorText, color: actorColour(node.actor) }}
+              >
+                {ACTOR_NAME[node.actor]}
+              </Typography>
+              <Typography
+                variant="subtitle2"
+                component="h3"
+                id="flow-details-heading"
+                tabIndex={-1}
+                ref={heading}
+              >
+                {node.title}
+              </Typography>
+              <Typography variant="body2">
+                {node.does} · {node.produces}
+              </Typography>
+              {node.passes.length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  Not reached yet.
+                </Typography>
+              )}
+              {node.passes.map((p) => (
+                <Typography key={p.round} variant="body2">
+                  Round {p.round}: {p.result} · {localTime(p.startedAt)} →{' '}
+                  {p.endedAt === null ? 'now' : localTime(p.endedAt)}
+                </Typography>
               ))}
-            </Stack>
+              {jobId !== null && (
+                <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                  {TABS_OF(node.id).map((tab) => (
+                    <Link
+                      key={tab}
+                      variant="body2"
+                      href={jobHref(jobId, tab, node.passes.at(-1)?.round)}
+                    >
+                      {tab}
+                    </Link>
+                  ))}
+                </Stack>
+              )}
+            </>
           )}
+          {edge && (
+            <>
+              <Typography
+                variant="subtitle2"
+                component="h3"
+                id="flow-details-heading"
+                tabIndex={-1}
+                ref={heading}
+              >
+                {title(edge.from)} → {title(edge.to)}
+              </Typography>
+              {edge.label !== '' && <Typography variant="body2">Handover: {edge.label}</Typography>}
+              {edge.passes.length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  Not taken yet.
+                </Typography>
+              )}
+              {edge.passes.map((p) => (
+                <Typography key={p.eventId} variant="body2" data-testid="edge-pass">
+                  Round {p.round} · {localTime(p.at)} · {p.event}
+                  {p.why === null ? '' : ` · sent back: ${p.why}`}
+                </Typography>
+              ))}
+              {jobId !== null && edgeLoop && (
+                <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                  {LOOP_TABS[edgeLoop].map((tab) => (
+                    <Link
+                      key={tab}
+                      variant="body2"
+                      href={jobHref(jobId, tab, edge.passes.at(-1)?.round)}
+                    >
+                      {tab}
+                    </Link>
+                  ))}
+                </Stack>
+              )}
+            </>
+          )}
+          <Button variant="outlined" onClick={close} sx={{ mt: 1 }}>
+            Close details
+          </Button>
         </Box>
       )}
     </Box>

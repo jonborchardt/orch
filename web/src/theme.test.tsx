@@ -1,13 +1,30 @@
 // @vitest-environment jsdom
-import { Chip, getContrastRatio, type Palette, type Theme, ThemeProvider } from '@mui/material';
+import {
+  Chip,
+  decomposeColor,
+  getContrastRatio,
+  type Palette,
+  recomposeColor,
+  type Theme,
+  ThemeProvider,
+} from '@mui/material';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { STATE } from './format.ts';
-import { fonts, logo, statusColor, theme, weight } from './theme.ts';
+import { flowGrid, fonts, logo, statusColor, theme, weight } from './theme.ts';
 
 // Values captured from the theme on main before it moved out of main.tsx (ticket 0166): the move
 // states MUI's defaults explicitly and must not change what the dashboard renders.
+/** `colour` at `opacity` over `background`, as the browser paints it. */
+const over = (background: string, colour: string, opacity: number) => {
+  const b = decomposeColor(background).values;
+  const values = decomposeColor(colour).values.map((v, i) =>
+    Math.round(v * opacity + (b[i] ?? 0) * (1 - opacity)),
+  ) as [number, number, number];
+  return recomposeColor({ type: 'rgb', values });
+};
+
 const PALETTE = {
   light: {
     primary: '#1976d2',
@@ -143,14 +160,21 @@ describe('dashboard theme', () => {
       for (const [name, fg, bg] of pairs) {
         expect([mode, name, getContrastRatio(fg, bg) >= 4.5]).toEqual([mode, name, true]);
       }
-      // Every line, taken or not, is a graphic: at least 3:1 on the page.
-      for (const name of ['untaken', 'untakenBack', 'taken', 'takenBack', 'last'] as const) {
+      // Every forward line, taken or not, is a graphic: at least 3:1 on the page.
+      for (const name of ['untaken', 'taken', 'last'] as const) {
         expect([mode, name, getContrastRatio(p.flow[name], paper) >= 3]).toEqual([
           mode,
           name,
           true,
         ]);
       }
+      // Each send-back loop too, also untaken: its colour at the untaken opacity over the page.
+      const loops = ['changes', 'fix', 'repair', 'rework', 'escalate'] as const;
+      for (const name of loops) {
+        const faded = over(paper, p.flow[name], flowGrid.untakenOpacity);
+        expect([mode, name, getContrastRatio(faded, paper) >= 3]).toEqual([mode, name, true]);
+      }
+      expect(new Set(loops.map((l) => p.flow[l])).size).toBe(loops.length);
       // The reviewers' lines run over their frame.
       for (const name of ['untaken', 'taken', 'last'] as const) {
         expect([mode, name, getContrastRatio(p.flow[name], p.flow.frame) >= 3]).toEqual([
