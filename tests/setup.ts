@@ -21,3 +21,14 @@ for (const key of Object.keys(process.env))
 afterAll(() => {
   cleanupTempDirs();
 });
+
+// React Flow (the factory map, on the ticket page) measures through ResizeObserver, which jsdom
+// lacks; jsdom has no layout, so observe nothing.
+if (!('ResizeObserver' in globalThis))
+  Object.assign(globalThis, {
+    ResizeObserver: class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    },
+  });

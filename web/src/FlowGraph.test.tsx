@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { ThemeProvider } from '@mui/material';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import type {
   Actor,
@@ -15,20 +15,8 @@ import type {
 import { FlowGraphView, placeOf, route, TicketFlowGraph } from './FlowGraph.tsx';
 import { flowGrid, theme } from './theme.ts';
 
-// React Flow measures its container and nodes; jsdom has no layout, so observe nothing.
-beforeEach(() => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe = vi.fn();
-      unobserve = vi.fn();
-      disconnect = vi.fn();
-    },
-  );
-});
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
