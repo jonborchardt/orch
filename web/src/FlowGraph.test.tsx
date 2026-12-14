@@ -365,7 +365,7 @@ it('makes every line a named control in a visible drawing, with no separate list
     expect(g).toHaveAttribute('role', 'button');
     expect(g).toHaveAttribute('tabindex', '0');
   }
-  expect(line('From Review gate to Builder: REWORK-BUILD, taken 2 times, taken last')).toBe(
+  expect(line('From Review gate to Builder: REWORK-BUILD ×2, taken 2 times, taken last')).toBe(
     container.querySelector('[data-edge="gate>build"]'),
   );
   expect(line('From Builder to Local verification: commit, taken 1 times')).toBeInTheDocument();

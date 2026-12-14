@@ -469,8 +469,9 @@ export function FlowGraphView({
     return { colour, dash: state === 'untaken' ? G.dash : 'none', width, opacity: 1 };
   };
   const title = (id: NodeId) => graph.nodes.find((n) => n.id === id)?.title ?? id;
+  // The name holds the drawn label verbatim, `×N` included (axe label-content-name-mismatch).
   const lineName = (e: FlowEdge) =>
-    `From ${title(e.from)} to ${title(e.to)}${e.label === '' ? '' : `: ${e.label}`}, ${
+    `From ${title(e.from)} to ${title(e.to)}${e.label === '' ? '' : `: ${edgeText(e)}`}, ${
       e.count === 0 ? 'not taken' : `taken ${String(e.count)} times`
     }${e.last ? ', taken last' : ''}`;
   const pickEdge = (id: string) => {
