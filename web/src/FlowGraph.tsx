@@ -17,7 +17,6 @@ import {
   Handle,
   type Node,
   type NodeProps,
-  type OnInit,
   type ReactFlowInstance,
   ReactFlowProvider,
   Position,
@@ -413,7 +412,6 @@ async function fit(flow: ReactFlowInstance) {
   await flow.fitView(FIT);
   if (flow.getZoom() <= MIN_ZOOM) await flow.setViewport({ x: 0, y: 0, zoom: MIN_ZOOM });
 }
-const fitOnce: OnInit = (flow) => void fit(flow);
 
 /** Zoom in, zoom out, and fit to view, in the row under the map. */
 function Zoom() {
@@ -842,7 +840,7 @@ export function FlowGraphView({
               // Once, when the map opens; later data never moves the viewport.
               onInit={(f) => {
                 instance.current = f;
-                fitOnce(f);
+                void fit(f);
               }}
               // No zoom a person can reach (fit, Zoom out, pinch) puts a strip below 24 CSS px.
               minZoom={MIN_ZOOM}
