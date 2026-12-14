@@ -258,7 +258,7 @@ function matches(row: BoardRow, f: StatusFilter): boolean {
   }
 }
 
-/** App-bar summary chips; each is a shortcut for its Show option and shares its count. */
+/** Summary chips in the Job filters row; each is a shortcut for its Show option and shares its count. */
 const CHIPS = [
   { filter: 'running', label: 'running', color: statusColor.running },
   { filter: 'stale', label: 'stale', color: 'warning' },

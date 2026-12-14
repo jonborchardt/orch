@@ -231,14 +231,6 @@ export const theme = createTheme({
         root: ({ theme: t }) => ({ transition: t.transitions.create('box-shadow') }),
       },
     },
-    MuiAppBar: {
-      styleOverrides: {
-        // The bar is grey (#f5f5f5 in light), where an outlined chip's text in its role's colour
-        // is 2.9:1 (warning) or 4.2:1 (primary). Its text is the bar's own text colour, 14:1 or
-        // more in both schemes; the border keeps the role's colour.
-        root: ({ theme: t }) => ({ '& .MuiChip-outlined': { color: t.vars.palette.text.primary } }),
-      },
-    },
     MuiButton: { defaultProps: { size: 'small' } },
     MuiTextField: { defaultProps: { size: 'small' } },
   },
