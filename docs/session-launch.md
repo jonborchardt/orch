@@ -112,7 +112,7 @@ Because the host cannot be pointed at a worktree ORCH created, but reliably crea
 `orch factory dispatch` creates only the job, the skill asks the host for an independent session on
 the repository with `worktree: true` and the prompt `/factory <id>`, and the child's
 `orch factory resume <id> --adopt <toplevel>` records the host-made worktree as the job's. Second
-demonstration, with the Phase 3 build and `ORCH_HOME=E:\github2\orch-phase3-state`: two jobs
+demonstration, with the Phase 3 build and `ORCH_HOME=<data>\orch-phase3-state`: two jobs
 dispatched for `repo-a` from this session (`job-71e79782`, `job-47d382cc`; a third dispatch for the
 same issue returned the first job with `duplicate: true`), two `create_session` calls, and each
 child ran only `orch factory resume --adopt` and `orch job session attach`. `orch factory list`
