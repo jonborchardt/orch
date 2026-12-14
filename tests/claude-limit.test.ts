@@ -7,18 +7,7 @@ import {
   limitUntil,
 } from '../src/core/claude-limit.ts';
 import { limitRecord } from '../src/ops/model-limit.ts';
-
-/** `at` as Claude prints a reset in Los Angeles: "Dec 16, 1pm". */
-const pacific = (at: number) =>
-  new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Los_Angeles',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    hour12: true,
-  })
-    .format(new Date(at))
-    .replace(/\s*([ap]m)$/i, (_, m: string) => m.toLowerCase());
+import { pacific } from './helpers.ts';
 
 const error = (result: string) => ({ isError: true, result });
 

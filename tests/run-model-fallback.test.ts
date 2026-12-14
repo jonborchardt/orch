@@ -33,6 +33,7 @@ import {
   store,
   ticket,
 } from './run-fixture.ts';
+import { pacific } from './helpers.ts';
 
 /** Set the role models, keeping the rest of the user config (the fixture's merge opt-in). */
 const config = (models: Record<string, unknown>) => {
@@ -62,18 +63,6 @@ const limited = (text: string): ChildExit => ({
   error: null,
   stderrTail: `starting\n${text}\n`,
 });
-
-/** `at` as Claude prints a reset in Los Angeles: "Dec 16, 1pm". */
-const pacific = (at: number) =>
-  new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Los_Angeles',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    hour12: true,
-  })
-    .format(new Date(at))
-    .replace(/\s*([ap]m)$/i, (_, m: string) => m.toLowerCase());
 
 const fallbacks = (jobId: string) => eventsOf(jobId, 'models.fallback').map((e) => e.payload);
 const agentsOf = (jobId: string) =>
