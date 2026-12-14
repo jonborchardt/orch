@@ -1657,3 +1657,53 @@ test('tour: walking every slide and following every link issues only GET request
   expect(requests).toContain('GET /api/jobs/job-16793858');
   expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
 });
+
+// Ticket 0507: axe `target-size` (WCAG 2.2 2.5.8) on the fitted factory map. The ticket page's
+// flow is answered from a fixture: the seeded ticket's own map, with the builder on its third pass
+// (two older strips, so one sits scrolled in the band) and spec on its second.
+for (const scheme of ['light', 'dark'] as const) {
+  test(`factory map ${scheme}: fitted pass strips meet the 24px target size`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const real = await page.request.get('/api/tickets/2/flow');
+    expect(real.ok()).toBe(true);
+    const flow = (await real.json()) as {
+      graph: { nodes: { id: string; state: string; passes: unknown[] }[]; current: string | null };
+    };
+    const pass = (round: number, result: string) => ({
+      round,
+      result,
+      startedAt: '2026-01-01T00:00:00.000Z',
+      endedAt: '2026-01-01T00:01:00.000Z',
+    });
+    const passes: Record<string, unknown[]> = {
+      spec: [pass(1, 'spec.md'), pass(2, 'spec.md')],
+      build: [pass(1, 'committed'), pass(2, 'committed'), pass(3, 'committed')],
+    };
+    flow.graph.nodes = flow.graph.nodes.map((n) =>
+      n.id in passes ? { ...n, state: 'reached', passes: passes[n.id] ?? [] } : n,
+    );
+    await page.route('**/api/tickets/2/flow*', (route) => route.fulfill({ json: flow }));
+    await page.goto('/#/tickets/2');
+    await page.addStyleTag({ content: NO_MOTION });
+    const map = page.getByRole('region', { name: 'Factory map' });
+    const strips = map.getByRole('button', { name: /: bring this pass forward$/ });
+    await expect(strips).toHaveCount(3);
+    // The fit has run: the viewport is scaled below 1.
+    await expect(map.locator('.react-flow__viewport')).toHaveAttribute('style', /scale\(0\.\d+\)/);
+    for (const strip of await strips.all()) {
+      const b = await strip.boundingBox();
+      expect(b?.width).toBeGreaterThanOrEqual(24);
+      expect(b?.height).toBeGreaterThanOrEqual(24);
+    }
+    await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))');
+    const { violations } = await new AxeBuilder({ page })
+      .include('[role="region"][aria-label="Factory map"]')
+      .withTags(WCAG_TAGS)
+      .analyze();
+    const found = violations
+      .filter((v) => v.id === 'target-size')
+      .flatMap((v) => v.nodes.map((n) => `${n.html} (${n.failureSummary ?? ''})`));
+    expect(found).toEqual([]);
+  });
+}
