@@ -9,7 +9,7 @@ import { type Model, OWN_ALLOWANCE_MODELS } from './roles.ts';
 export interface ClaudeLimit {
   /** A short label: "usage limit" or "rate limit". */
   limit: string;
-  /** The reset time exactly as printed, or null when none was given. */
+  /** The reset time as printed, less a closing `.` or `!`, or null when none was given. */
   resetsAt: string | null;
   /**
    * The model whose own allowance ran out, when the text names one of `OWN_ALLOWANCE_MODELS`
@@ -37,8 +37,12 @@ const FORMS: readonly { limit: string; re: RegExp }[] = [
   },
 ];
 
-/** `|<epoch>` right after the limit text, or what follows "resets" on the line. */
-const RESET = /limit reached\|(\d+)|\bresets\s+(.+)$/i;
+/**
+ * `|<epoch>` right after the limit text, or what follows "resets" on the line, without the
+ * sentence's closing punctuation ("resets Dec 16, 1pm (America/Los_Angeles)."; decision
+ * 2026-12-13-real-fable-limit-reset).
+ */
+const RESET = /limit reached\|(\d+)|\bresets\s+(.+?)[\s.!]*$/i;
 
 function find(text: string): ClaudeLimit | null {
   for (const line of text.split(/\r?\n/)) {
@@ -170,8 +174,9 @@ function fromWall(zone: string, local: number): number {
  * The ISO time a limit lifts, or null when it cannot be read: the epoch form
  * (`limit reached|<epoch>`), or a worded reset ("7pm", "7:30pm", "Nov 11, 7pm", optionally with a
  * zone in parentheses; none or an unknown one is UTC). A time of day not after `now` is tomorrow; a
- * month and day more than a day before `now` is next year (decision
- * 2026-12-07-worded-limit-resets). Pure: time comes only from `now`.
+ * month and day is its first occurrence no more than a day before `now`, so "Dec 31, 11pm" read
+ * on Jan 1 is last year's (decisions 2026-12-07-worded-limit-resets,
+ * 2026-12-13-real-fable-limit-reset). Pure: time comes only from `now`.
  */
 export function limitUntil(resetsAt: string | null | undefined, now: Date): string | null {
   if (resetsAt == null) return null;
@@ -197,7 +202,8 @@ export function limitUntil(resetsAt: string | null | undefined, now: Date): stri
   } else {
     mo = MONTHS.indexOf(mon.toLowerCase());
     d = Number(day);
-    if (at(y, mo, d) < now.getTime() - DAY) y += 1;
+    if (at(y - 1, mo, d) >= now.getTime() - DAY) y -= 1;
+    else if (at(y, mo, d) < now.getTime() - DAY) y += 1;
     const check = new Date(Date.UTC(y, mo, d));
     if (check.getUTCMonth() !== mo || check.getUTCDate() !== d) return null;
   }

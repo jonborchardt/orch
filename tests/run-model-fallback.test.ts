@@ -63,6 +63,18 @@ const limited = (text: string): ChildExit => ({
   stderrTail: `starting\n${text}\n`,
 });
 
+/** `at` as Claude prints a reset in Los Angeles: "Dec 16, 1pm". */
+const pacific = (at: number) =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    hour12: true,
+  })
+    .format(new Date(at))
+    .replace(/\s*([ap]m)$/i, (_, m: string) => m.toLowerCase());
+
 const fallbacks = (jobId: string) => eventsOf(jobId, 'models.fallback').map((e) => e.payload);
 const agentsOf = (jobId: string) =>
   Object.fromEntries(planJob(store, jobId).agents.map((a) => [a.role, a.model]));
@@ -172,6 +184,41 @@ describe('a fable limit falls back to the next pool model', () => {
     const until = eventsOf(other.jobId, 'models.limit').at(-1)?.payload['until'];
     expect(typeof until).toBe('string');
     expect(fallbacks(during.jobId)).toEqual(fell(ahead, until as string));
+  });
+
+  it('the real worded message: a reset ahead falls back before launch, a past one not (ticket 0497 AC6)', async () => {
+    /** Claude's real fable message for the whole hour `hours` away, in Los Angeles time. */
+    const real = (hours: number) => {
+      const at = (Math.floor(Date.now() / 3_600_000) + hours) * 3_600_000;
+      return {
+        text: `You've hit your Fable limit · resets ${pacific(at)} (America/Los_Angeles).`,
+        until: new Date(at).toISOString(),
+      };
+    };
+    const other = fableJob('Hit the real limit earlier');
+    const { token } = claimJob(store, other.jobId, { session: 'claude-other' });
+    const counts: number[] = [];
+    const count: Act = (job, input) => {
+      counts.push(fallbacks(job.id).length);
+      done(job, input);
+    };
+
+    reportLimit(store, other.jobId, { token }, { model: 'fable', text: real(-2).text });
+    const before = fableJob('After the real reset');
+    await one(launcher(count), before.ticketId);
+    expect(fallbacks(before.jobId)).toEqual([]);
+
+    const ahead = real(2);
+    reportLimit(store, other.jobId, { token }, { model: 'fable', text: ahead.text });
+    expect(eventsOf(other.jobId, 'models.limit').at(-1)?.payload['until']).toBe(ahead.until);
+    const during = fableJob('While the real limit holds');
+    const l = launcher(count);
+    const s = await one(l, during.ticketId);
+
+    expect(s.tickets.map((t) => t.outcome)).toEqual(['done']);
+    expect(l.calls).toHaveLength(1);
+    expect(counts).toEqual([0, 2]);
+    expect(fallbacks(during.jobId)).toEqual(fell(ahead.text, ahead.until));
   });
 });
 
