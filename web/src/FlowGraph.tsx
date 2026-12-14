@@ -243,7 +243,7 @@ function Line({ data }: EdgeProps<Edge<LineData, 'route'>>) {
         opacity: state === 'untaken' ? G.untakenOpacity : 1,
       }
     : {
-        colour: { untaken: P.flow.untaken, taken: P.flow.taken, last: P.flow.last }[state],
+        colour: P.flow[state],
         dash: state === 'untaken' ? G.dash : 'none',
         width,
         opacity: 1,
