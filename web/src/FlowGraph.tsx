@@ -234,6 +234,21 @@ const LOOP_TABS: Record<FlowLoop, readonly TabName[]> = {
   rework: VERDICT_TABS,
   escalate: VERDICT_TABS,
 };
+/** A loop's tab links; with a round, each opens at that round and its name says so. */
+const loopLinks = (jobId: string, loop: FlowLoop, round?: number) => (
+  <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+    {LOOP_TABS[loop].map((tab) => (
+      <Link
+        key={tab}
+        variant="body2"
+        aria-label={round === undefined ? undefined : `${tab}, round ${String(round)}`}
+        href={jobHref(jobId, tab, round)}
+      >
+        {tab}
+      </Link>
+    ))}
+  </Stack>
+);
 
 interface LineData extends Record<string, unknown> {
   edge: FlowEdge;
@@ -258,18 +273,22 @@ function Line({ data }: EdgeProps<Edge<LineData, 'route'>>) {
   // A loop keeps its colour and dash in every state; state is width and opacity. A forward line
   // keeps its look: gray dashed untaken, dark taken, blue taken last.
   const loop = LOOPS[e.id];
-  const width = state === 'untaken' ? G.stroke.untaken : G.stroke.taken;
   const look = loop
     ? {
         colour: P.flow[loop],
         dash: G.loopDash[loop],
-        width: { untaken: G.stroke.untakenLoop, taken: G.stroke.taken, last: G.stroke.last }[state],
+        width:
+          state === 'untaken'
+            ? G.stroke.untakenLoop
+            : state === 'last'
+              ? G.stroke.last
+              : G.stroke.taken,
         opacity: state === 'untaken' ? G.untakenOpacity : 1,
       }
     : {
         colour: P.flow[state],
         dash: state === 'untaken' ? G.dash : 'none',
-        width,
+        width: state === 'untaken' ? G.stroke.untaken : G.stroke.taken,
         opacity: 1,
       };
   const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${String(p[0])} ${String(p[1])}`).join(' ');
@@ -1029,31 +1048,13 @@ export function FlowGraphView({
                       {p.why === null ? '' : ` · sent back: ${p.why}`}
                     </Typography>
                     {/* Each pass links to its own round's verdict. */}
-                    {jobId !== null && edgeLoop && (
-                      <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                        {LOOP_TABS[edgeLoop].map((tab) => (
-                          <Link
-                            key={tab}
-                            variant="body2"
-                            aria-label={`${tab}, round ${String(p.round)}`}
-                            href={jobHref(jobId, tab, p.round)}
-                          >
-                            {tab}
-                          </Link>
-                        ))}
-                      </Stack>
-                    )}
+                    {jobId !== null && edgeLoop && loopLinks(jobId, edgeLoop, p.round)}
                   </Box>
                 ))}
-                {jobId !== null && edgeLoop && edge.passes.length === 0 && (
-                  <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                    {LOOP_TABS[edgeLoop].map((tab) => (
-                      <Link key={tab} variant="body2" href={jobHref(jobId, tab)}>
-                        {tab}
-                      </Link>
-                    ))}
-                  </Stack>
-                )}
+                {jobId !== null &&
+                  edgeLoop &&
+                  edge.passes.length === 0 &&
+                  loopLinks(jobId, edgeLoop)}
               </>
             )}
             <Button variant="outlined" onClick={close} sx={{ mt: 1 }}>
