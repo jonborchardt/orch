@@ -10,6 +10,7 @@ import {
   readsEvent,
   recordedAuthority,
   reviewerIds,
+  stepLabel,
 } from '../src/core/flow.ts';
 import type { Authority } from '../src/core/verification.ts';
 import {
@@ -481,6 +482,33 @@ describe('flowGraph', () => {
     expect(results(g, 'simplify')).toEqual(['findings']);
     expect(results(g, 'apply')).toEqual(['applied']);
     expect(results(g, 'select')).toEqual([]);
+  });
+
+  it('keeps a failed verification in the history when the build restarts', () => {
+    const head = [
+      ev('job.created'),
+      started('build'),
+      ev('verification.started', { runId: 1 }),
+      ev('verification.completed', { runId: 1, status: 'failed' }),
+      ev('job.interrupted'),
+      started('build'),
+    ];
+    const restarted = flowGraph('full', 'local', head, []);
+    expect(restarted.current).toBe('build');
+    expect(results(restarted, 'verify')).toEqual(['failed']);
+    const events = [
+      ...head,
+      ev('verification.started', { runId: 2 }),
+      ev('verification.completed', { runId: 2, status: 'passed' }),
+      completed('build'),
+    ];
+    const g = flowGraph('full', 'local', events, []);
+    expect(results(g, 'verify')).toEqual(['failed', 'passed']);
+    expect(count(g, 'build>verify')).toBe(2);
+  });
+
+  it('labels a replaced artifact', () => {
+    expect(stepLabel(ev('artifact.replaced', { path: 'build.md' }))).toBe('build.md replaced');
   });
 
   it('loops a challenge CHANGES back to the spec writer', () => {

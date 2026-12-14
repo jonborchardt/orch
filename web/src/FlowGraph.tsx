@@ -218,9 +218,9 @@ function Card({
 }) {
   const at = placeOf(n.id);
   const titleButton = useRef<HTMLButtonElement>(null);
-  // The pass brought forward; the card is keyed by its pass count, so a newer pass resets it.
-  const [pinned, setPinned] = useState<number | null>(null);
-  const front = pinned ?? n.passes.length - 1;
+  // The pass brought forward, with the pass count it was pinned at; a newer pass releases it.
+  const [pinned, setPinned] = useState<{ pass: number; of: number } | null>(null);
+  const front = pinned?.of === n.passes.length ? pinned.pass : n.passes.length - 1;
   const reached = n.passes.length > 0;
   const pass = n.passes[front];
   // Older passes under the card, newest first; the one brought forward is on the card.
@@ -330,7 +330,7 @@ function Card({
               key={p.round}
               aria-label={`${n.title} r${String(p.round)} · ${p.result}: bring this pass forward`}
               onClick={() => {
-                setPinned(i);
+                setPinned({ pass: i, of: n.passes.length });
                 // The strip pressed leaves the stack; focus stays in the card.
                 titleButton.current?.focus();
               }}
@@ -509,12 +509,7 @@ export function FlowGraphView({
             })}
           </svg>
           {graph.nodes.map((n) => (
-            <Card
-              key={`${n.id}:${String(n.passes.length)}`}
-              node={n}
-              colour={actorColour(n.actor)}
-              onPick={onPick}
-            />
+            <Card key={n.id} node={n} colour={actorColour(n.actor)} onPick={onPick} />
           ))}
         </Box>
       </Box>

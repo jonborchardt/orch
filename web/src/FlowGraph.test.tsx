@@ -359,6 +359,39 @@ it('keeps focus in the card when a strip brings its pass forward', () => {
   expect(box('Builder')).toContainElement(document.activeElement as HTMLElement);
 });
 
+it('keeps focus on a card when it gains a pass, and brings the newest forward', () => {
+  const view = (flow: TicketFlow) => (
+    <ThemeProvider theme={theme} defaultMode="light">
+      <FlowGraphView flow={flow} onAt={vi.fn()} />
+    </ThemeProvider>
+  );
+  const { rerender } = render(view(later()));
+  const [, older] = screen.getAllByRole('button', {
+    name: /^Builder r\d · .*: bring this pass forward$/,
+  });
+  if (!older) throw new Error('no older strip');
+  fireEvent.click(older);
+  expect(box('Builder')).toHaveTextContent('r1 · committed');
+  const title = card('Builder');
+  expect(title).toHaveFocus();
+  rerender(
+    view(
+      flowAt(
+        [
+          pass(1, 'committed'),
+          pass(2, 'committed'),
+          pass(3, 'committed'),
+          pass(4, 'in progress', true),
+        ],
+        { rework: 3, last: 'gate>build' },
+      ),
+    ),
+  );
+  expect(card('Builder')).toBe(title);
+  expect(title).toHaveFocus();
+  expect(box('Builder')).toHaveTextContent('r4 · in progress');
+});
+
 it('keeps focus on Next when it reaches the last event, and Previous at the first', () => {
   const onAt = vi.fn();
   const view = (at: number) => (

@@ -517,8 +517,10 @@ export function flowGraph(
   let stage: Stage | null = null;
   let current: NodeId | null = null;
   let finished = false;
-  // Steps that opened a pass since the stage last started.
+  // Steps that opened a pass since this stage visit began; a restart of an unfinished visit keeps them.
   const seen = new Set<NodeId>();
+  // Passes a `stage.failed` closed during the current visit; a restart reopens exactly these.
+  const failed = new Map<NodeId, FlowPass>();
   // True while a stage visit is unfinished: a restart of that stage (after an interruption or a
   // failure) continues the same visit instead of opening a new one.
   let visiting = false;
@@ -570,17 +572,16 @@ export function flowGraph(
         visiting = true;
         if (again) {
           // A failure closed the step that was running; the restart carries on with that pass.
-          for (const id of shape.nodes) {
-            const last = passes.get(id)?.at(-1);
-            if (nodeInfo(id).stage === s && last?.result === 'failed') {
-              last.result = 'in progress';
-              last.endedAt = null;
-              current = id;
-            }
+          for (const [id, pass] of failed) {
+            pass.result = 'in progress';
+            pass.endedAt = null;
+            current = id;
           }
+          failed.clear();
           break;
         }
         seen.clear();
+        failed.clear();
         const chain = CHAIN[s] ?? [];
         const live = shape.nodes.find((id) => nodeInfo(id).stage === s && openOf(id));
         if (live) go(live);
@@ -752,6 +753,10 @@ export function flowGraph(
         break;
       }
       case 'stage.failed':
+        for (const id of shape.nodes) {
+          const pass = nodeInfo(id).stage === p['stage'] ? openOf(id) : undefined;
+          if (pass) failed.set(id, pass);
+        }
         closeStage(p['stage'], e, 'failed');
         break;
       case 'job.cancelled':
