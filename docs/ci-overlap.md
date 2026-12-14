@@ -25,7 +25,7 @@ of `maxJobsInFlight` 2 with `maxChildren` absent: two tickets in flight with one
 ticket 0485 changed here is noted where it applies: `maxJobsInFlight` accepts 3 and 4, and
 admission has a sixth condition. Why you
 would or would not turn it on, and how, is in
-[operations.md](operations.md#running-up-to-four-tickets-at-once-ci-overlap); the first use on a
+[operations.md](operations.md#running-two-tickets-at-once-ci-overlap); the first use on a
 repository is the watched run under "Go or no-go". Names of functions are
 those in `src/ops/run.ts` and `src/ops/runner-state.ts` today; the admission rule is `admits` in
 `src/core/admission.ts`.
