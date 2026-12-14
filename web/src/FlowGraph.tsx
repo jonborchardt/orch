@@ -210,18 +210,17 @@ const ACTOR_NAME: Record<Actor, string> = {
 function Card({
   node: n,
   colour,
-  front,
   onPick,
-  onFront,
 }: {
   node: FlowNode;
   colour: string;
-  front: number;
   onPick: (id: NodeId) => void;
-  onFront: (id: NodeId, pass: number, of: number) => void;
 }) {
   const at = placeOf(n.id);
   const titleButton = useRef<HTMLButtonElement>(null);
+  // The pass brought forward; the card is keyed by its pass count, so a newer pass resets it.
+  const [pinned, setPinned] = useState<number | null>(null);
+  const front = pinned ?? n.passes.length - 1;
   const reached = n.passes.length > 0;
   const pass = n.passes[front];
   // Older passes under the card, newest first; the one brought forward is on the card.
@@ -331,7 +330,7 @@ function Card({
               key={p.round}
               aria-label={`${n.title} r${String(p.round)} · ${p.result}: bring this pass forward`}
               onClick={() => {
-                onFront(n.id, i, n.passes.length);
+                setPinned(i);
                 // The strip pressed leaves the stack; focus stays in the card.
                 titleButton.current?.focus();
               }}
@@ -381,8 +380,6 @@ export function FlowGraphView({
 }) {
   const theme = useTheme();
   const P = (theme.vars ?? theme).palette;
-  // The pass brought forward per card, with the pass count it was picked at: a newer pass resets it.
-  const [front, setFront] = useState<Partial<Record<NodeId, { pass: number; of: number }>>>({});
   const [picked, setPicked] = useState<NodeId | null>(null);
   const [playing, setPlaying] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -393,9 +390,6 @@ export function FlowGraphView({
 
   const onPick = useCallback((id: NodeId) => {
     setPicked(id);
-  }, []);
-  const onFront = useCallback((id: NodeId, pass: number, of: number) => {
-    setFront((f) => ({ ...f, [id]: { pass, of } }));
   }, []);
   useEffect(() => {
     if (picked !== null) heading.current?.focus();
@@ -516,16 +510,10 @@ export function FlowGraphView({
           </svg>
           {graph.nodes.map((n) => (
             <Card
-              key={n.id}
+              key={`${n.id}:${String(n.passes.length)}`}
               node={n}
               colour={actorColour(n.actor)}
-              front={
-                front[n.id]?.of === n.passes.length
-                  ? (front[n.id]?.pass ?? n.passes.length - 1)
-                  : n.passes.length - 1
-              }
               onPick={onPick}
-              onFront={onFront}
             />
           ))}
         </Box>
