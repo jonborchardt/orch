@@ -53,7 +53,8 @@ export const visuallyHidden = {
  * band of `strips` rows that scrolls when a step has more older passes), the reviewers' frame, the
  * buses the reviewer lines fan out from and join, the horizontal runs in the gaps between rows,
  * the runs round the left and the right, a line's lanes on a card's side (fractions of its
- * height), the arrowhead, the stroke widths (the last taken send-back is the widest), the dash of
+ * height), the arrowhead, the stroke widths (an untaken loop is wider than an untaken forward line
+ * so its dash reads; the last taken send-back is the widest), the dash of
  * an untaken forward line and each send-back loop's own dash, an untaken loop's opacity, the
  * opacity of a line dimmed while another is highlighted, a line's click target and focus ring
  * widths, the legend's line sample, and the current card's ring. Nothing is laid out at run time.
@@ -76,9 +77,9 @@ export const flowGrid = {
   right: 1264,
   lane: { forward: 0.35, middle: 0.5, back: 0.7, early: 0.3, late: 0.6, side: 0.85 },
   arrow: { length: 8, half: 4 },
-  stroke: { untaken: 1.5, taken: 2.5, last: 4, hit: 14, focus: 8 },
+  stroke: { untaken: 1.5, untakenLoop: 2, taken: 2.5, last: 4, hit: 14, focus: 8 },
   dash: '6 4',
-  loopDash: { changes: '12 4', fix: '2 3', repair: '10 3 2 3', rework: 'none', escalate: '6 2' },
+  loopDash: { changes: '12 4', fix: '4 4', repair: '10 3 2 3', rework: 'none', escalate: '6 2' },
   untakenOpacity: 0.7,
   dim: 0.25,
   legend: { width: 40, height: 12 },

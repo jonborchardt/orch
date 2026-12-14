@@ -810,12 +810,10 @@ export function flowGraph(
         passes: list,
       };
     }),
-    edges: shape.edges.map((x) => ({
-      ...x,
-      count: taken.get(x.id)?.length ?? 0,
-      passes: taken.get(x.id) ?? [],
-      last: x.id === lastEdge,
-    })),
+    edges: shape.edges.map((x) => {
+      const ps = taken.get(x.id) ?? [];
+      return { ...x, count: ps.length, passes: ps, last: x.id === lastEdge };
+    }),
     current,
   };
 }

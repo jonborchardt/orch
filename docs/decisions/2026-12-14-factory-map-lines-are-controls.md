@@ -12,7 +12,7 @@ the edge's passes under the map as a card does; hover (`onEdgeMouseEnter`) or fo
 No line or ancestor is `aria-hidden` any more; the drawing inside each button (paths, arrowhead,
 label) is. The visually hidden list of lines is gone: the controls carry the same words. A wide
 transparent stroke is the click target; a focus ring in the palette's primary colour shows on
-keyboard focus.
+keyboard focus, and focusing a line pans its route into view as a focused card does.
 
 A send-back loop's identity is its colour plus its dash (`FlowPalette` and `flowGrid.loopDash`
 in `web/src/theme.ts`), the same whether it was taken or not; its state is stroke width and

@@ -418,7 +418,7 @@ it('makes every line a named control in a visible drawing, with no separate list
   expect(line('From Review gate to Builder: REWORK-BUILD ×2, taken 2 times, taken last')).toBe(
     container.querySelector('[data-edge="gate>build"]')?.closest('.react-flow__edge'),
   );
-  expect(line('From Builder to Local verification: commit, taken 1 times')).toBeInTheDocument();
+  expect(line('From Builder to Local verification: commit, taken once')).toBeInTheDocument();
   // Everything drawn inside a control is decoration.
   for (const part of container.querySelectorAll('[data-edge] > *')) {
     expect(part).toHaveAttribute('aria-hidden', 'true');
@@ -441,9 +441,17 @@ it('shows a clicked line’s passes under the map, with links to where its verdi
       `Round ${String(i + 1)} · ${at} · Review completed · sent back: REWORK`,
     );
   });
+  // Each pass links to its own round's verdict, round 1's included.
   const href = (name: string) => within(details).getByRole('link', { name }).getAttribute('href');
-  expect([href('Reviews'), href('Findings'), href('Events')]).toEqual([
+  expect([href('Reviews, round 1'), href('Reviews, round 2')]).toEqual([
+    '#/jobs/job-1/reviews/1',
     '#/jobs/job-1/reviews/2',
+  ]);
+  // Round 1's link sits in round 1's row.
+  const [first] = rows;
+  if (!first) throw new Error('no pass');
+  expect(within(first).getByRole('link', { name: 'Reviews, round 1' })).toBeInTheDocument();
+  expect([href('Findings, round 2'), href('Events, round 2')]).toEqual([
     '#/jobs/job-1/findings',
     '#/jobs/job-1/events',
   ]);
@@ -523,6 +531,9 @@ it('gives each loop its own colour and dash in every state; state is width and o
       String(flowGrid.untakenOpacity),
       '1',
     ]);
+    // An untaken loop is wider than an untaken forward line, so its dash reads.
+    expect(untaken[id]?.width).toBe(String(flowGrid.stroke.untakenLoop));
+    expect(flowGrid.stroke.untakenLoop).toBeGreaterThan(flowGrid.stroke.untaken);
     // The last taken loop is wider, never another colour.
     expect(last[id]?.width).toBe(String(flowGrid.stroke.last));
   }
@@ -814,4 +825,36 @@ it('pans a focused card into view without changing the zoom', async () => {
   );
   expect(left).toBeGreaterThanOrEqual(0);
   expect(left + gate.w * after.zoom).toBeLessThanOrEqual(400 + 1e-3);
+});
+
+it('pans a focused line into view without changing the zoom', async () => {
+  sized(400, 300);
+  const { container } = show(later());
+  await waitFor(() => {
+    expect(viewport(container).zoom).toBeLessThan(1);
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  await settle();
+  const before = viewport(container);
+  // The send-back from the gate starts low on the grid, out of a small viewport.
+  const rework = later().graph.edges.find((e) => e.id === 'gate>build');
+  if (!rework) throw new Error('no line');
+  const ys = route(rework).map((p) => p[1]);
+  expect(Math.max(...ys) * before.zoom + before.y).toBeGreaterThan(300);
+  act(() => {
+    line(/^From Review gate to Builder/).focus();
+  });
+  await settle();
+  const after = viewport(container);
+  expect(after.zoom).toBe(before.zoom);
+  // Its route now starts inside the view (a route taller than the view shows from its top).
+  const pts = route(rework);
+  const top = Math.min(...pts.map((p) => p[1])) * after.zoom + after.y;
+  const left = Math.min(...pts.map((p) => p[0])) * after.zoom + after.x;
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(left).toBeGreaterThanOrEqual(0);
+  expect(top).toBeLessThan(300);
+  expect(left).toBeLessThan(400);
+  expect(after).not.toEqual(before);
 });

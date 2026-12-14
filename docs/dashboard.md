@@ -1223,20 +1223,19 @@ caption `Step N of M · time · what happened` in the page's one live region; th
 earlier event until **Now**, and the map refreshes with the page's polling. Clicking a card shows
 its actor, title, purpose, and every pass (round, result, start → end or now) under the map, with
 links to the job's tabs, and moves focus to that heading. Every line is a button too (named
-"From <step> to <step>: <label>, taken N times"; Enter or Space opens it): its details show the
+"From <step> to <step>: <label>, taken once" or "taken N times"; Enter or Space opens it): its details show the
 handover and each time it was taken (the source step's round, local time, the event, and for a
 send-back the result that sent it back), and a send-back links to the tab holding its verdict
-(Spec and Artifacts; Verification; PR and Verification; Reviews at the newest round, Findings,
-and Events). Hovering, focusing, or picking a line highlights it and its two cards and dims the
+(Spec and Artifacts; Verification; PR and Verification; Reviews, Findings, and Events), one set
+per time taken, Reviews at that pass's round. Hovering, focusing, or picking a line highlights it and its two cards and dims the
 rest; **Close details** clears the pick and returns focus to the control that opened it. The map
 sits in a region named "Factory map" at the grid's own aspect ratio and opens fitted to the
 region's width, never scrolling sideways; React Flow supplies only the viewport (decision
 [2026-12-13-factory-map-zooms-with-react-flow](decisions/2026-12-13-factory-map-zooms-with-react-flow.md)).
 **Zoom in**, **Zoom out**, and **Fit to view** follow Now in the row under it; dragging pans, and a
 pinch or Ctrl+wheel zooms. The map fits once, when it opens: polling, Play, and the slider never
-move the viewport. Focusing a card's button pans just enough to show it at the current zoom. A
-ticket with no job
-says so above the empty map, every card not reached.
+move the viewport. Focusing a card's button or a line pans just enough to show it at the current
+zoom. A ticket with no job says so above the empty map, every card not reached.
 
 A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
 header, before the blockers, worded from `outcome` in `GET /api/tickets/<id>` (`TicketOutcome`

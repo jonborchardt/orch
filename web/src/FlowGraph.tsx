@@ -18,6 +18,7 @@ import {
   type Node,
   type NodeProps,
   type OnInit,
+  type ReactFlowInstance,
   ReactFlowProvider,
   Position,
   ReactFlow,
@@ -193,6 +194,29 @@ function arrow(pts: Pt[]): string {
 const edgeState = (e: FlowEdge) => (e.count === 0 ? 'untaken' : e.last ? 'last' : 'taken');
 const edgeText = (e: FlowEdge) => `${e.label}${e.count > 1 ? ` ×${String(e.count)}` : ''}`;
 
+/**
+ * Pan, at the current zoom, just enough to bring a box of the grid into a viewport of the given
+ * size; a box larger than the view shows from its top left. A focused card or line calls it.
+ */
+function panInto(
+  flow: Pick<ReactFlowInstance, 'getViewport' | 'setViewport'>,
+  box: { x: number; y: number; w: number; h: number },
+  width: number,
+  height: number,
+) {
+  const v = flow.getViewport();
+  const into = (pos: number, size: number, view: number, offset: number) => {
+    const start = pos * v.zoom + offset;
+    const end = start + size * v.zoom;
+    if (start < 0) return offset - start;
+    if (end > view) return offset - Math.min(start, end - view);
+    return offset;
+  };
+  const x = into(box.x, box.w, width, v.x);
+  const y = into(box.y, box.h, height, v.y);
+  if (x !== v.x || y !== v.y) void flow.setViewport({ x, y, zoom: v.zoom });
+}
+
 /** The send-back loops, each its own path on the map. */
 export const LOOPS: Readonly<Record<string, FlowLoop>> = {
   'challenge>spec': 'changes',
@@ -202,7 +226,7 @@ export const LOOPS: Readonly<Record<string, FlowLoop>> = {
   'gate>human': 'escalate',
 };
 const VERDICT_TABS: readonly TabName[] = ['Reviews', 'Findings', 'Events'];
-/** The job tabs a send-back's verdict lives on; Reviews opens at the newest pass's round. */
+/** The job tabs a send-back's verdict lives on; each pass's Reviews link opens at its round. */
 const LOOP_TABS: Record<FlowLoop, readonly TabName[]> = {
   changes: ['Spec', 'Artifacts'],
   fix: ['Verification'],
@@ -239,7 +263,7 @@ function Line({ data }: EdgeProps<Edge<LineData, 'route'>>) {
     ? {
         colour: P.flow[loop],
         dash: G.loopDash[loop],
-        width: state === 'last' ? G.stroke.last : width,
+        width: { untaken: G.stroke.untakenLoop, taken: G.stroke.taken, last: G.stroke.last }[state],
         opacity: state === 'untaken' ? G.untakenOpacity : 1,
       }
     : {
@@ -256,8 +280,9 @@ function Line({ data }: EdgeProps<Edge<LineData, 'route'>>) {
       data-back={String(e.back)}
       data-loop={loop}
       data-dimmed={String(dim)}
+      style={{ opacity: dim ? G.dim : 1 }}
     >
-      <g aria-hidden="true" style={{ opacity: dim ? G.dim : 1 }}>
+      <g aria-hidden="true">
         <path
           data-ring=""
           d={d}
@@ -420,22 +445,12 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
   // Older passes under the card, newest first; the one brought forward is on the card.
   const strips = n.passes.map((p, i) => ({ p, i })).filter(({ i }) => i !== front);
   strips.reverse();
-  const { getViewport, setViewport } = useReactFlow();
+  const flow = useReactFlow();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
-  /** Pan, at the current zoom, just enough to bring the card and its strips into view. */
+  /** Bring the card and its strips into view. */
   const reveal = () => {
-    const v = getViewport();
-    const into = (pos: number, size: number, view: number, offset: number) => {
-      const start = pos * v.zoom + offset;
-      const end = start + size * v.zoom;
-      if (start < 0) return offset - start;
-      if (end > view) return offset - Math.min(start, end - view);
-      return offset;
-    };
-    const x = into(at.x, at.w, width, v.x);
-    const y = into(at.y, at.h + band, height, v.y);
-    if (x !== v.x || y !== v.y) void setViewport({ x, y, zoom: v.zoom });
+    panInto(flow, { ...at, h: at.h + band }, width, height);
   };
   return (
     <>
@@ -605,6 +620,9 @@ export function FlowGraphView({
   const heading = useRef<HTMLHeadingElement>(null);
   // The control that opened the details, focused again when they close.
   const opener = useRef<HTMLElement | SVGElement | null>(null);
+  // The React Flow instance and the box it fills, for panning a focused line into view.
+  const instance = useRef<ReactFlowInstance | null>(null);
+  const mapBox = useRef<HTMLDivElement>(null);
   const { graph, steps, jobId } = flow;
   const M = steps.length;
   const position = flow.at === null ? M - 1 : steps.findIndex((s) => s.id === flow.at);
@@ -703,7 +721,11 @@ export function FlowGraphView({
         // verbatim, `×N` included (axe label-content-name-mismatch).
         ariaRole: 'button',
         ariaLabel: `From ${title(e.from)} to ${title(e.to)}${e.label === '' ? '' : `: ${edgeText(e)}`}, ${
-          e.count === 0 ? 'not taken' : `taken ${String(e.count)} times`
+          e.count === 0
+            ? 'not taken'
+            : e.count === 1
+              ? 'taken once'
+              : `taken ${String(e.count)} times`
         }${e.last ? ', taken last' : ''}`,
         // Last, so these replace React Flow's own: focusable without being selectable, no
         // roledescription, and no description of a selection the map does not offer.
@@ -718,6 +740,16 @@ export function FlowGraphView({
           },
           onFocus: () => {
             setHot(e.id);
+            // Pan the whole route into view, as a focused card does.
+            const f = instance.current;
+            const box = mapBox.current;
+            if (!f || !box) return;
+            const pts = route(e);
+            const xs = pts.map((p) => p[0]);
+            const ys = pts.map((p) => p[1]);
+            const [x, y] = [Math.min(...xs), Math.min(...ys)];
+            const [w, h] = [Math.max(...xs) - x, Math.max(...ys) - y];
+            panInto(f, { x, y, w, h }, box.offsetWidth, box.offsetHeight);
           },
           onBlur: () => {
             setHot(null);
@@ -757,6 +789,7 @@ export function FlowGraphView({
               '& .react-flow__edge:focus-visible [data-ring]': { visibility: 'visible' },
             }}
             data-testid="flow-graph"
+            ref={mapBox}
           >
             <ReactFlow
               nodes={nodes}
@@ -773,7 +806,10 @@ export function FlowGraphView({
                 setHot(null);
               }}
               // Once, when the map opens; later data never moves the viewport.
-              onInit={fitOnce}
+              onInit={(f) => {
+                instance.current = f;
+                fitOnce(f);
+              }}
               // Small enough to fit the grid on a phone, large enough to read a strip.
               minZoom={0.25}
               maxZoom={2}
@@ -987,19 +1023,32 @@ export function FlowGraphView({
                   </Typography>
                 )}
                 {edge.passes.map((p) => (
-                  <Typography key={p.eventId} variant="body2" data-testid="edge-pass">
-                    Round {p.round} · {localTime(p.at)} · {p.event}
-                    {p.why === null ? '' : ` · sent back: ${p.why}`}
-                  </Typography>
+                  <Box key={p.eventId} data-testid="edge-pass">
+                    <Typography variant="body2">
+                      Round {p.round} · {localTime(p.at)} · {p.event}
+                      {p.why === null ? '' : ` · sent back: ${p.why}`}
+                    </Typography>
+                    {/* Each pass links to its own round's verdict. */}
+                    {jobId !== null && edgeLoop && (
+                      <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                        {LOOP_TABS[edgeLoop].map((tab) => (
+                          <Link
+                            key={tab}
+                            variant="body2"
+                            aria-label={`${tab}, round ${String(p.round)}`}
+                            href={jobHref(jobId, tab, p.round)}
+                          >
+                            {tab}
+                          </Link>
+                        ))}
+                      </Stack>
+                    )}
+                  </Box>
                 ))}
-                {jobId !== null && edgeLoop && (
+                {jobId !== null && edgeLoop && edge.passes.length === 0 && (
                   <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
                     {LOOP_TABS[edgeLoop].map((tab) => (
-                      <Link
-                        key={tab}
-                        variant="body2"
-                        href={jobHref(jobId, tab, edge.passes.at(-1)?.round)}
-                      >
+                      <Link key={tab} variant="body2" href={jobHref(jobId, tab)}>
                         {tab}
                       </Link>
                     ))}
