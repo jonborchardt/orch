@@ -289,8 +289,6 @@ const HANDLES = [
 const FIT = { padding: 0.02 } as const;
 const hidden = { visibility: 'hidden' } as const;
 const fitOnce: OnInit = (flow) => void flow.fitView(FIT);
-/** Small enough to fit the grid on a phone, large enough to read a strip. */
-const ZOOM = { min: 0.25, max: 2 } as const;
 
 /** Zoom in, zoom out, and fit to view, in the row under the map. */
 function Zoom() {
@@ -644,8 +642,9 @@ export function FlowGraphView({
               edgeTypes={edgeTypes}
               // Once, when the map opens; later data never moves the viewport.
               onInit={fitOnce}
-              minZoom={ZOOM.min}
-              maxZoom={ZOOM.max}
+              // Small enough to fit the grid on a phone, large enough to read a strip.
+              minZoom={0.25}
+              maxZoom={2}
               nodesDraggable={false}
               nodesConnectable={false}
               nodesFocusable={false}

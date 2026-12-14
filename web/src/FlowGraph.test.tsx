@@ -29,19 +29,13 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** Give every element a laid-out size, as the ticket page's column would (jsdom has none). */
 function sized(width: number, height: number) {
-  const proto = HTMLElement.prototype;
-  const saved = ['offsetWidth', 'offsetHeight'].map(
-    (k) => [k, Object.getOwnPropertyDescriptor(proto, k)] as const,
-  );
-  Object.defineProperty(proto, 'offsetWidth', { configurable: true, get: () => width });
-  Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => height });
-  return () => {
-    for (const [k, d] of saved) if (d) Object.defineProperty(proto, k, d);
-  };
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height);
 }
 /** A CSS `translate(x[, y])` (jsdom drops a zero y) and `scale(z)`. */
 function transform(t: string) {
@@ -523,89 +517,77 @@ const settle = () =>
 it('fits the map to the width of its container once, when it opens', async () => {
   // The ticket page's column, at the grid's own aspect ratio.
   const width = 1070;
-  const restore = sized(width, (width * flowGrid.height) / flowGrid.width);
-  try {
-    const { container } = show(later());
-    await waitFor(() => {
-      expect(viewport(container).zoom).toBeLessThan(1);
-    });
-    const fitted = width / flowGrid.width;
-    expect(viewport(container).zoom).toBeLessThanOrEqual(fitted + 1e-6);
-    expect(viewport(container).zoom).toBeGreaterThanOrEqual(fitted / 1.1);
-    // The viewport keeps the grid's aspect ratio, so its width decides the fit.
-    expect(screen.getByTestId('flow-graph').style.aspectRatio).toBe('1288 / 1168');
-    expect(screen.getByRole('region', { name: 'Factory map' })).not.toHaveStyle({
-      overflowX: 'auto',
-    });
-  } finally {
-    restore();
-  }
+  sized(width, (width * flowGrid.height) / flowGrid.width);
+  const { container } = show(later());
+  await waitFor(() => {
+    expect(viewport(container).zoom).toBeLessThan(1);
+  });
+  const fitted = width / flowGrid.width;
+  expect(viewport(container).zoom).toBeLessThanOrEqual(fitted + 1e-6);
+  expect(viewport(container).zoom).toBeGreaterThanOrEqual(fitted / 1.1);
+  // The viewport keeps the grid's aspect ratio, so its width decides the fit.
+  expect(screen.getByTestId('flow-graph').style.aspectRatio).toBe('1288 / 1168');
+  expect(screen.getByRole('region', { name: 'Factory map' })).not.toHaveStyle({
+    overflowX: 'auto',
+  });
 });
 
 it('zooms with named buttons and keeps the viewport when new data arrives', async () => {
-  const restore = sized(1070, 970);
-  try {
-    const view = (flow: TicketFlow) => (
-      <ThemeProvider theme={theme} defaultMode="light">
-        <FlowGraphView flow={flow} onAt={vi.fn()} />
-      </ThemeProvider>
-    );
-    const { container, rerender } = render(view(later()));
-    await waitFor(() => {
-      expect(viewport(container).zoom).toBeLessThan(1);
-    });
-    const fitted = viewport(container);
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
-    await settle();
-    const zoomed = viewport(container);
-    expect(zoomed.zoom).toBeGreaterThan(fitted.zoom);
-    // A poll's new object, then a later event: the user's zoom and pan stay.
-    rerender(view(later()));
-    await settle();
-    expect(viewport(container)).toEqual(zoomed);
-    rerender(view({ ...later(), at: 2 }));
-    await settle();
-    expect(viewport(container)).toEqual(zoomed);
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
-    await settle();
-    expect(viewport(container).zoom).toBeLessThan(zoomed.zoom);
-    fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }));
-    await settle();
-    expect(viewport(container).zoom).toBeCloseTo(fitted.zoom, 5);
-  } finally {
-    restore();
-  }
+  sized(1070, 970);
+  const view = (flow: TicketFlow) => (
+    <ThemeProvider theme={theme} defaultMode="light">
+      <FlowGraphView flow={flow} onAt={vi.fn()} />
+    </ThemeProvider>
+  );
+  const { container, rerender } = render(view(later()));
+  await waitFor(() => {
+    expect(viewport(container).zoom).toBeLessThan(1);
+  });
+  const fitted = viewport(container);
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  await settle();
+  const zoomed = viewport(container);
+  expect(zoomed.zoom).toBeGreaterThan(fitted.zoom);
+  // A poll's new object, then a later event: the user's zoom and pan stay.
+  rerender(view(later()));
+  await settle();
+  expect(viewport(container)).toEqual(zoomed);
+  rerender(view({ ...later(), at: 2 }));
+  await settle();
+  expect(viewport(container)).toEqual(zoomed);
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+  await settle();
+  expect(viewport(container).zoom).toBeLessThan(zoomed.zoom);
+  fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }));
+  await settle();
+  expect(viewport(container).zoom).toBeCloseTo(fitted.zoom, 5);
 });
 
 it('pans a focused card into view without changing the zoom', async () => {
-  const restore = sized(400, 300);
-  try {
-    const { container } = show(later());
-    await waitFor(() => {
-      expect(viewport(container).zoom).toBeLessThan(1);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
-    await settle();
-    const before = viewport(container);
-    // The gate sits low on the grid, out of a small viewport.
-    const gate = placeOf('gate');
-    expect(gate.y * before.zoom + before.y).toBeGreaterThan(300);
-    act(() => {
-      card('Review gate').focus();
-    });
-    await settle();
-    const after = viewport(container);
-    expect(after.zoom).toBe(before.zoom);
-    const top = gate.y * after.zoom + after.y;
-    const left = gate.x * after.zoom + after.x;
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top + (gate.h + flowGrid.strip * flowGrid.strips) * after.zoom).toBeLessThanOrEqual(
-      300 + 1e-3,
-    );
-    expect(left).toBeGreaterThanOrEqual(0);
-    expect(left + gate.w * after.zoom).toBeLessThanOrEqual(400 + 1e-3);
-  } finally {
-    restore();
-  }
+  sized(400, 300);
+  const { container } = show(later());
+  await waitFor(() => {
+    expect(viewport(container).zoom).toBeLessThan(1);
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  await settle();
+  const before = viewport(container);
+  // The gate sits low on the grid, out of a small viewport.
+  const gate = placeOf('gate');
+  expect(gate.y * before.zoom + before.y).toBeGreaterThan(300);
+  act(() => {
+    card('Review gate').focus();
+  });
+  await settle();
+  const after = viewport(container);
+  expect(after.zoom).toBe(before.zoom);
+  const top = gate.y * after.zoom + after.y;
+  const left = gate.x * after.zoom + after.x;
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top + (gate.h + flowGrid.strip * flowGrid.strips) * after.zoom).toBeLessThanOrEqual(
+    300 + 1e-3,
+  );
+  expect(left).toBeGreaterThanOrEqual(0);
+  expect(left + gate.w * after.zoom).toBeLessThanOrEqual(400 + 1e-3);
 });
