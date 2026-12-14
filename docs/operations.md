@@ -78,7 +78,7 @@ file in common with the job's own changes, is pushed without running `orch verif
 for the head before the merge stands and CI on the merged head is the proof. Every condition is
 checked again at each push, so anything else (a commit orch did not merge, a shared file, an edit
 inside the merge, a conflict, a changed `factory.json`) still runs the local checks first. It
-saves most with two tickets in flight ([CI overlap](#running-two-tickets-at-once-ci-overlap)).
+saves most with more than one ticket in flight ([CI overlap](#running-up-to-four-tickets-at-once-ci-overlap)).
 Leave it off when the local policy has a check CI does not run: that check would not run on the
 merged head. `orch metrics` counts the skipped runs, and the PR's merge receipt names the run and
 the CI pass that stand in for one
@@ -213,11 +213,12 @@ cd ~/code/my-app && orch start repo
 
 The same loop, restricted to the tickets of the repository containing the current directory.
 
-#### Running two tickets at once (CI overlap)
+#### Running up to four tickets at once (CI overlap)
 
-**What it is.** A repository's controller builds a second ticket while the first one's job waits
-for its CI verdict. There is still one Claude child at a time and never more than two tickets in
-flight. The admission rule and the rest of the design are in [ci-overlap.md](ci-overlap.md)
+**What it is.** A repository's controller builds another ticket while an earlier one's job waits
+for its CI verdict. With `maxJobsInFlight` 2 to 4 it holds up to that many tickets in flight, never
+more than four. There is still one Claude child at a time unless `maxChildren` allows up to that
+many ([below](#several-claude-sessions-on-one-repository-maxchildren)). The admission rule and the rest of the design are in [ci-overlap.md](ci-overlap.md)
 (decision [2026-12-03-ci-overlap-mode](decisions/2026-12-03-ci-overlap-mode.md)).
 
 **It is off by default, and the measurement so far does not recommend turning it on**
@@ -246,7 +247,7 @@ Why you would not (setting 1 to setting 2, the report's comparable window):
 of one repository building at the same time, each with its own Claude child, is a goal (decision
 [2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md)).
 It is built as `maxChildren`, [below](#several-claude-sessions-on-one-repository-maxchildren);
-`maxJobsInFlight` 2 without it is still CI overlap with one child, as this section describes.
+`maxJobsInFlight` above 1 without it is still CI overlap with one child, as this section describes.
 
 **Turning it on and off.** The setting lives in your own `<config>/factory.json`, the file whose
 path `orch factory config` prints, keyed by repository identity. It is never read from a

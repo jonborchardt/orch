@@ -204,7 +204,7 @@ What the code guarantees (`drive` and `runLoop` in `src/ops/run.ts`):
 - one Claude session at a time in each controller, and one ticket at a time. CI overlap, a
   second ticket built while one job waits for CI, is opt-in per repository, off by default, and
   not recommended by the measurement so far
-  ([why you would or would not](docs/operations.md#running-two-tickets-at-once-ci-overlap)).
+  ([why you would or would not](docs/operations.md#running-up-to-four-tickets-at-once-ci-overlap)).
   Several tickets of one repository building at once, each with its own Claude session
   (`maxChildren`, up to 4), is opt-in per repository too, off by default, and not evaluated yet
   ([how](docs/operations.md#several-claude-sessions-on-one-repository-maxchildren)); merges stay
@@ -327,7 +327,7 @@ repository identity), added to the defaults; `orch init --check` names any check
 list does not cover. `"maxJobsInFlight"` (keyed by repository identity) is CI overlap: opt-in,
 off by default (absent is 1), and not recommended by the measurement so far; what it trades and
 how to turn it on and off are in
-[docs/operations.md](docs/operations.md#running-two-tickets-at-once-ci-overlap).
+[docs/operations.md](docs/operations.md#running-up-to-four-tickets-at-once-ci-overlap).
 `"maxJobsInFlight"` accepts 1 to 4, and `"maxChildren"` (same keys, 1 to 4, never above the
 repository's `maxJobsInFlight`, absent is 1) is how many of those tickets may have a Claude
 session at once: opt-in, honoured only by `orch start --repo <path>`, and described in
