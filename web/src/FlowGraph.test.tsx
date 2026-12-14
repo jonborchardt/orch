@@ -582,7 +582,8 @@ it('pans a focused card into view without changing the zoom', async () => {
 });
 
 it('never zooms a pass strip below 24 CSS px, and anchors a narrow fit top-left', async () => {
-  // Narrower than the grid at the floor (1288 * 0.5 = 644px): the width fit would go below it.
+  // Narrower than the grid at the floor (about 670px with the 2% fit padding): the width fit
+  // would go below it.
   const width = 400;
   sized(width, (width * flowGrid.height) / flowGrid.width);
   const { container } = show(later());
@@ -595,7 +596,7 @@ it('never zooms a pass strip below 24 CSS px, and anchors a narrow fit top-left'
   for (let i = 0; i < 4; i++) {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     await settle();
-    expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24 - 1e-9);
+    expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24);
   }
   fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
   fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }));
