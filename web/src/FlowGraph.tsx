@@ -244,7 +244,7 @@ function Backdrop({ data }: NodeProps<Node<{ reviewers: boolean }, 'grid'>>) {
   const P = (theme.vars ?? theme).palette;
   if (!data.reviewers) return null;
   return (
-    <svg width={G.width} height={G.height} aria-hidden="true" style={{ display: 'block' }}>
+    <svg width={G.width} height={G.height} style={{ display: 'block' }}>
       <rect
         x={G.frame.left}
         y={G.frame.top}
@@ -274,11 +274,8 @@ interface CardData extends Record<string, unknown> {
   colour: string;
   onPick: (id: NodeId) => void;
 }
-function CardNode({ data }: NodeProps<Node<CardData, 'card'>>) {
-  return <Card node={data.node} colour={data.colour} onPick={data.onPick} />;
-}
 
-const nodeTypes = { card: CardNode, grid: Backdrop };
+const nodeTypes = { card: Card, grid: Backdrop };
 const edgeTypes = { route: Line };
 /**
  * A card's one source and one target point; lines ignore them and follow `route`. Declared here so
@@ -344,15 +341,8 @@ const ACTOR_NAME: Record<Actor, string> = {
   you: 'You',
 };
 
-function Card({
-  node: n,
-  colour,
-  onPick,
-}: {
-  node: FlowNode;
-  colour: string;
-  onPick: (id: NodeId) => void;
-}) {
+function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
+  const { node: n, colour, onPick } = data;
   const at = placeOf(n.id);
   const titleButton = useRef<HTMLButtonElement>(null);
   // The pass brought forward, with the pass count it was pinned at; a newer pass releases it.
@@ -578,8 +568,6 @@ export function FlowGraphView({
         height: G.height,
         measured: { width: G.width, height: G.height },
         zIndex: -1,
-        focusable: false,
-        selectable: false,
         data: { reviewers: graph.nodes.some((n) => n.id.startsWith('review-')) },
         // undefined removes React Flow's default aria-roledescription.
         domAttributes: { 'aria-hidden': true, 'aria-roledescription': undefined },
