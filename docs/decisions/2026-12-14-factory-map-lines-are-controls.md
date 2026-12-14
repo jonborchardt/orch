@@ -1,20 +1,25 @@
 # The factory map's lines are controls, and each loop has its own colour and dash
 
-Amends [2026-12-13-factory-map-is-a-fixed-grid](2026-12-13-factory-map-is-a-fixed-grid.md).
+Amends [2026-12-13-factory-map-is-a-fixed-grid](2026-12-13-factory-map-is-a-fixed-grid.md) and
+[2026-12-13-factory-map-zooms-with-react-flow](2026-12-13-factory-map-zooms-with-react-flow.md).
 
-**Decision.** Every line of the ticket page's factory map (ticket 0505) is a keyboard control: its
-SVG `<g>` has `role="button"`, `tabIndex=0`, a name ("From <step> to <step>: <label>, taken N
-times"), and opens with a click, Enter, or Space, showing the edge's passes under the map as a card
-does. The `<svg>` is no longer `aria-hidden`; its decoration (the reviewers' frame, each line's
-paths, arrowhead, and label) is, so no hidden element holds focus. The visually hidden list of
-lines is gone: the controls carry the same words. A wide transparent stroke is the click target;
-a focus ring in the palette's primary colour shows on keyboard focus.
+**Decision.** Every line of the ticket page's factory map (ticket 0505) is a keyboard control:
+React Flow's element around the `route` edge is the button (`ariaRole: 'button'`, a name "From
+<step> to <step>: <label as drawn>, taken N times", and through `domAttributes`, which React Flow
+applies last, `tabIndex=0`, Enter and Space, focus and blur, and no `aria-roledescription` or
+`aria-describedby`), while lines stay unselectable. A click (`onEdgeClick`), Enter, or Space shows
+the edge's passes under the map as a card does; hover (`onEdgeMouseEnter`) or focus highlights it.
+No line or ancestor is `aria-hidden` any more; the drawing inside each button (paths, arrowhead,
+label) is. The visually hidden list of lines is gone: the controls carry the same words. A wide
+transparent stroke is the click target; a focus ring in the palette's primary colour shows on
+keyboard focus.
 
 A send-back loop's identity is its colour plus its dash (`FlowPalette` and `flowGrid.loopDash`
 in `web/src/theme.ts`), the same whether it was taken or not; its state is stroke width and
 opacity (faded at `flowGrid.untakenOpacity` when untaken, `flowGrid.stroke.last` when taken
-last). So the 0502 decision's "gray and dashed until reached" and "hidden from assistive
-technology" no longer hold for lines; a forward line keeps its gray dashed, dark, and blue looks.
+last). So the earlier decisions' "gray and dashed until reached", lines "hidden from assistive
+technology", and lines read "in words beside the map" no longer hold; a forward line keeps its
+gray dashed, dark, and blue looks.
 Each edge's passes (`passes` on `FlowEdge`, from `flowGraph` in `src/core/flow.ts`) carry the
 source pass's round, the taking event, and for a send-back the source pass's result.
 

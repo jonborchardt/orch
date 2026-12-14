@@ -1207,7 +1207,7 @@ review first; a `fast` job shows only Builder, Local verification, Push and PR, 
 and You at the same positions. No column stores the authority: the route reads it from the job's
 whole event list (a start of pr after simplify is `ci`, of review `local`), else the job's
 authorized policy, else the policy at its base branch, else `local` (decision
-[2026-12-13-factory-map-is-a-fixed-grid](decisions/2026-12-13-factory-map-is-a-fixed-grid.md)).
+[2026-12-13-factory-map-zooms-with-react-flow](decisions/2026-12-13-factory-map-zooms-with-react-flow.md)).
 Events only recolour the map: a card not reached is gray with a dashed border, a reached one
 solid, the current one ringed in its actor's colour; a forward line not taken is gray and dashed,
 a taken one dark, the last taken blue, and one taken more than once reads `×N`. Each of the five
@@ -1229,7 +1229,13 @@ send-back the result that sent it back), and a send-back links to the tab holdin
 (Spec and Artifacts; Verification; PR and Verification; Reviews at the newest round, Findings,
 and Events). Hovering, focusing, or picking a line highlights it and its two cards and dims the
 rest; **Close details** clears the pick and returns focus to the control that opened it. The map
-scrolls in a region named "Factory map". A ticket with no job
+sits in a region named "Factory map" at the grid's own aspect ratio and opens fitted to the
+region's width, never scrolling sideways; React Flow supplies only the viewport (decision
+[2026-12-13-factory-map-zooms-with-react-flow](decisions/2026-12-13-factory-map-zooms-with-react-flow.md)).
+**Zoom in**, **Zoom out**, and **Fit to view** follow Now in the row under it; dragging pans, and a
+pinch or Ctrl+wheel zooms. The map fits once, when it opens: polling, Play, and the slider never
+move the viewport. Focusing a card's button pans just enough to show it at the current zoom. A
+ticket with no job
 says so above the empty map, every card not reached.
 
 A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the

@@ -2,6 +2,9 @@
 
 Supersedes [2026-12-13-ticket-flow-graph-uses-react-flow](2026-12-13-ticket-flow-graph-uses-react-flow.md).
 
+Superseded by [2026-12-13-factory-map-zooms-with-react-flow](2026-12-13-factory-map-zooms-with-react-flow.md),
+which keeps the fixed grid and puts it in a React Flow viewport for zoom.
+
 **Decision.** The ticket page's factory map (ticket 0502) is a fixed state diagram: one card per
 step at a constant position (`flowGrid` in `web/src/theme.ts`, the cells in
 `web/src/FlowGraph.tsx`), joined by orthogonal SVG lines whose points are computed from those
