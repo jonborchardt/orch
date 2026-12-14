@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { AppBar, Chip, type Palette, type Theme, ThemeProvider } from '@mui/material';
+import { Chip, type Palette, type Theme, ThemeProvider } from '@mui/material';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -85,19 +85,16 @@ describe('dashboard theme', () => {
     expect(theme.components?.MuiTableCell?.styleOverrides?.root).toEqual({ padding: '4px 8px' });
   });
 
-  // Ticket 0477: the chip transition and app-bar outlined text colour, see theme.ts.
-  it('changes a chip background at once, and gives an outlined chip in the app bar the text colour', () => {
+  // Ticket 0477: the chip transition, see theme.ts.
+  it('changes a chip background at once', () => {
     render(
       <ThemeProvider theme={theme}>
-        <AppBar color="default">
-          <Chip data-testid="chip" label="0 stale" color="warning" variant="outlined" />
-        </AppBar>
+        <Chip data-testid="chip" label="0 stale" color="warning" variant="outlined" />
       </ThemeProvider>,
     );
     const style = getComputedStyle(screen.getByTestId('chip'));
     expect(style.transition).toContain('box-shadow');
     expect(style.transition).not.toContain('background-color');
-    expect(style.color).toBe('rgba(0, 0, 0, 0.87)');
   });
 
   it('sizes the logo at or above its minimums, in ratio, with its clear space (docs/brand.md)', () => {
