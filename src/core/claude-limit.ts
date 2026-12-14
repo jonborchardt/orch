@@ -202,6 +202,7 @@ export function limitUntil(resetsAt: string | null | undefined, now: Date): stri
   } else {
     mo = MONTHS.indexOf(mon.toLowerCase());
     d = Number(day);
+    // Last year first: a reset just past (Dec 31 read on Jan 1) must not jump a year ahead.
     if (at(y - 1, mo, d) >= now.getTime() - DAY) y -= 1;
     else if (at(y, mo, d) < now.getTime() - DAY) y += 1;
     const check = new Date(Date.UTC(y, mo, d));

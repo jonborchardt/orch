@@ -28,7 +28,8 @@ describe('claudeLimit', () => {
     expect(claudeLimit('', error(text))).toEqual({ limit, resetsAt, model: null });
   });
 
-  // Best-known forms: no real fable exhaustion text could be collected (ticket 0179).
+  // Forms with no known real sample (ticket 0179); the real message Claude prints is
+  // covered by 'reads the real fable message' below (ticket 0497).
   it.each([
     ['Fable limit reached', null],
     ['Fable limit reached|1764000000', '1764000000'],
