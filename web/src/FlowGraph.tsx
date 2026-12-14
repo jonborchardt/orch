@@ -3,10 +3,26 @@
  * goes through, hand placed on a grid (`flowGrid` in theme.ts), with the server's flow graph of
  * the ticket's newest job recolouring it. Everything shown is what `/api/tickets/<id>/flow`
  * computed; this module only places it. Cards are buttons, lines are an SVG drawing hidden from
- * assistive technology and listed in words beside it.
+ * assistive technology and listed in words beside it. React Flow (ticket 0504) only adds the
+ * viewport: zoom, pan, and one fit when the map opens; every position is a constant here.
  */
+import '@xyflow/react/dist/base.css';
+
 import { Box, Button, ButtonBase, Link, Slider, Stack, Typography, useTheme } from '@mui/material';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type Edge,
+  type EdgeProps,
+  Handle,
+  type Node,
+  type NodeProps,
+  type OnInit,
+  ReactFlowProvider,
+  Position,
+  ReactFlow,
+  useReactFlow,
+  useViewportStore,
+} from '@xyflow/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Actor, FlowEdge, FlowNode, NodeId, TicketFlow } from '../../src/server/types.ts';
 import { fetchTicketFlow, failureText } from './api.ts';
@@ -175,6 +191,125 @@ function arrow(pts: Pt[]): string {
 const edgeState = (e: FlowEdge) => (e.count === 0 ? 'untaken' : e.last ? 'last' : 'taken');
 const edgeText = (e: FlowEdge) => `${e.label}${e.count > 1 ? ` ×${String(e.count)}` : ''}`;
 
+/** One line of the map: its `route`, arrow, and label, drawn in grid coordinates. */
+function Line({ data }: EdgeProps<Edge<{ edge: FlowEdge }, 'route'>>) {
+  const theme = useTheme();
+  const P = (theme.vars ?? theme).palette;
+  const e = data?.edge;
+  if (!e) return null;
+  const pts = route(e);
+  const at = labelAt(e, pts);
+  const state = edgeState(e);
+  let colour = e.back ? P.flow.untakenBack : P.flow.untaken;
+  if (state === 'taken') colour = e.back ? P.flow.takenBack : P.flow.taken;
+  if (state === 'last') colour = P.flow.last;
+  return (
+    <g data-edge={e.id} data-state={state} data-back={String(e.back)}>
+      <path
+        d={pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${String(p[0])} ${String(p[1])}`).join(' ')}
+        style={{
+          fill: 'none',
+          stroke: colour,
+          strokeWidth: state === 'untaken' ? G.stroke.untaken : G.stroke.taken,
+          strokeDasharray: state === 'untaken' ? G.dash : 'none',
+        }}
+      />
+      <polygon points={arrow(pts)} style={{ fill: colour }} />
+      {e.label !== '' && (
+        <text
+          x={at.x}
+          y={at.y}
+          textAnchor={at.anchor}
+          dominantBaseline={at.vertical ? 'middle' : 'auto'}
+          style={{
+            fontFamily: theme.typography.fontFamily,
+            fontSize: theme.typography.caption.fontSize,
+            fill: state === 'untaken' ? P.text.secondary : P.text.primary,
+            fontWeight: state === 'untaken' ? weight.regular : weight.semibold,
+            stroke: P.background.paper,
+            strokeWidth: G.label.halo,
+            paintOrder: 'stroke',
+          }}
+        >
+          {edgeText(e)}
+        </text>
+      )}
+    </g>
+  );
+}
+
+/** The whole grid under the cards: it gives the fit its bounds and draws the reviewers' frame. */
+function Backdrop({ data }: NodeProps<Node<{ reviewers: boolean }, 'grid'>>) {
+  const theme = useTheme();
+  const P = (theme.vars ?? theme).palette;
+  if (!data.reviewers) return null;
+  return (
+    <svg width={G.width} height={G.height} aria-hidden="true" style={{ display: 'block' }}>
+      <rect
+        x={G.frame.left}
+        y={G.frame.top}
+        width={G.frame.width}
+        height={G.frame.height}
+        rx={G.frame.radius}
+        style={{ fill: P.flow.frame, stroke: P.flow.frameBorder }}
+      />
+      <text
+        x={G.frame.labelX}
+        y={G.frame.labelY}
+        style={{
+          fontFamily: theme.typography.fontFamily,
+          fontSize: theme.typography.caption.fontSize,
+          fill: P.flow.claude,
+          fontWeight: weight.bold,
+        }}
+      >
+        REVIEWERS · in parallel
+      </text>
+    </svg>
+  );
+}
+
+interface CardData extends Record<string, unknown> {
+  node: FlowNode;
+  colour: string;
+  onPick: (id: NodeId) => void;
+}
+function CardNode({ data }: NodeProps<Node<CardData, 'card'>>) {
+  return <Card node={data.node} colour={data.colour} onPick={data.onPick} />;
+}
+
+const nodeTypes = { card: CardNode, grid: Backdrop };
+const edgeTypes = { route: Line };
+/** A card's one source and one target point; lines ignore them and follow `route`. */
+const HANDLES = [
+  { type: 'source', position: Position.Bottom, x: 0, y: 0 },
+  { type: 'target', position: Position.Top, x: 0, y: 0 },
+] as const;
+/** Fit padding, a fraction of the grid: the width decides the fit. */
+const FIT = { padding: 0.02 } as const;
+const hidden = { visibility: 'hidden' } as const;
+const fitOnce: OnInit = (flow) => void flow.fitView(FIT);
+/** Small enough to fit the grid on a phone, large enough to read a strip. */
+const ZOOM = { min: 0.25, max: 2 } as const;
+
+/** Zoom in, zoom out, and fit to view, in the row under the map. */
+function Zoom() {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  return (
+    <>
+      <Button variant="outlined" onClick={() => void zoomIn()}>
+        Zoom in
+      </Button>
+      <Button variant="outlined" onClick={() => void zoomOut()}>
+        Zoom out
+      </Button>
+      <Button variant="outlined" onClick={() => void fitView(FIT)}>
+        Fit to view
+      </Button>
+    </>
+  );
+}
+
 /** The job tabs with more about a step's passes. */
 const TABS: Partial<Record<NodeId, readonly TabName[]>> = {
   spec: ['Spec', 'Session'],
@@ -226,15 +361,34 @@ function Card({
   // Older passes under the card, newest first; the one brought forward is on the card.
   const strips = n.passes.map((p, i) => ({ p, i })).filter(({ i }) => i !== front);
   strips.reverse();
+  const { getViewport, setViewport } = useReactFlow();
+  const width = useViewportStore((s) => s.width);
+  const height = useViewportStore((s) => s.height);
+  /** Pan, at the current zoom, just enough to bring the card and its strips into view. */
+  const reveal = () => {
+    const v = getViewport();
+    const into = (pos: number, size: number, view: number, offset: number) => {
+      const start = pos * v.zoom + offset;
+      const end = start + size * v.zoom;
+      if (start < 0) return offset - start;
+      if (end > view) return offset - Math.min(start, end - view);
+      return offset;
+    };
+    const x = into(at.x, at.w, width, v.x);
+    const y = into(at.y, at.h + band, height, v.y);
+    if (x !== v.x || y !== v.y) void setViewport({ x, y, zoom: v.zoom });
+  };
   return (
     <>
+      <Handle type="target" position={Position.Top} isConnectable={false} style={hidden} />
+      <Handle type="source" position={Position.Bottom} isConnectable={false} style={hidden} />
       <Box
         data-node={n.id}
         data-state={n.state}
         data-reached={String(reached)}
-        style={{ left: at.x, top: at.y }}
         sx={{
-          position: 'absolute',
+          position: 'relative',
+          pointerEvents: 'auto',
           width: at.w,
           height: at.h,
           px: 1,
@@ -266,9 +420,7 @@ function Card({
           onClick={() => {
             onPick(n.id);
           }}
-          onFocus={(e) => {
-            e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          }}
+          onFocus={reveal}
           sx={{
             display: 'block',
             position: 'static',
@@ -318,8 +470,9 @@ function Card({
         <Box
           sx={{
             position: 'absolute',
-            left: at.x,
-            top: at.y + at.h,
+            pointerEvents: 'auto',
+            left: 0,
+            top: at.h,
             width: at.w,
             maxHeight: band,
             overflowY: 'auto',
@@ -334,6 +487,7 @@ function Card({
                 // The strip pressed leaves the stack; focus stays in the card.
                 titleButton.current?.focus();
               }}
+              onFocus={reveal}
               sx={{
                 display: 'block',
                 width: '100%',
@@ -411,252 +565,247 @@ export function FlowGraphView({
   }, [playing, position, steps, flow.at, onAt]);
 
   const actorColour = (a: Actor) => P.flow[a];
-  const stroke = (e: FlowEdge) => {
-    const state = edgeState(e);
-    if (state === 'last') return P.flow.last;
-    if (state === 'taken') return e.back ? P.flow.takenBack : P.flow.taken;
-    return e.back ? P.flow.untakenBack : P.flow.untaken;
-  };
   const title = (id: NodeId) => graph.nodes.find((n) => n.id === id)?.title ?? id;
-  // Untaken lines under taken ones, the last taken on top.
-  const rank = { untaken: 0, taken: 1, last: 2 } as const;
-  const edges = [...graph.edges].sort((a, b) => rank[edgeState(a)] - rank[edgeState(b)]);
-  const reviewers = graph.nodes.some((n) => n.id.startsWith('review-'));
-  const text = {
-    fontFamily: theme.typography.fontFamily,
-    fontSize: theme.typography.caption.fontSize,
-  };
+  const nodes = useMemo(
+    (): Node[] => [
+      {
+        id: 'grid',
+        type: 'grid',
+        position: { x: 0, y: 0 },
+        width: G.width,
+        height: G.height,
+        measured: { width: G.width, height: G.height },
+        zIndex: -1,
+        focusable: false,
+        selectable: false,
+        data: { reviewers: graph.nodes.some((n) => n.id.startsWith('review-')) },
+        domAttributes: { 'aria-hidden': true, 'aria-roledescription': undefined },
+      },
+      ...graph.nodes.map((n): Node => {
+        const at = placeOf(n.id);
+        return {
+          id: n.id,
+          type: 'card',
+          position: { x: at.x, y: at.y },
+          width: at.w,
+          height: at.h,
+          // Known sizes, so the fit and the lines need no measuring.
+          measured: { width: at.w, height: at.h },
+          handles: [...HANDLES],
+          data: { node: n, colour: P.flow[n.actor], onPick },
+          domAttributes: { 'aria-roledescription': undefined },
+        };
+      }),
+    ],
+    [graph, P, onPick],
+  );
+  const edges = useMemo((): Edge[] => {
+    // Untaken lines under taken ones, the last taken on top.
+    const rank = { untaken: 0, taken: 1, last: 2 } as const;
+    return [...graph.edges]
+      .sort((a, b) => rank[edgeState(a)] - rank[edgeState(b)])
+      .map((e) => ({
+        id: e.id,
+        source: e.from,
+        target: e.to,
+        type: 'route',
+        data: { edge: e },
+        domAttributes: { 'aria-hidden': true, 'aria-roledescription': undefined },
+      }));
+  }, [graph]);
   const node = picked === null ? undefined : graph.nodes.find((n) => n.id === picked);
   const caption = step
     ? `Step ${String(position + 1)} of ${String(M)} · ${localTime(step.at)} · ${step.label}`
     : 'No events yet.';
 
   return (
-    <Box>
-      <Box
-        role="region"
-        aria-label="Factory map"
-        sx={{ overflowX: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}
-      >
+    <ReactFlowProvider>
+      <Box>
         <Box
-          sx={{ position: 'relative', width: G.width, height: G.height }}
-          data-testid="flow-graph"
+          role="region"
+          aria-label="Factory map"
+          sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}
         >
-          <svg
-            width={G.width}
-            height={G.height}
-            aria-hidden="true"
-            style={{ position: 'absolute', left: 0, top: 0 }}
+          {/* The grid's own aspect ratio, so the width alone decides the fit. */}
+          <Box
+            style={{ aspectRatio: `${String(G.width)} / ${String(G.height)}` }}
+            sx={{
+              width: '100%',
+              // The library's credit link is grey on grey (2.8:1); ours meets 4.5:1 in both schemes.
+              '& .react-flow__attribution': { bgcolor: 'background.paper' },
+              '& .react-flow__attribution a': { color: 'text.secondary' },
+            }}
+            data-testid="flow-graph"
           >
-            {reviewers && (
-              <g>
-                <rect
-                  x={G.frame.left}
-                  y={G.frame.top}
-                  width={G.frame.width}
-                  height={G.frame.height}
-                  rx={G.frame.radius}
-                  style={{ fill: P.flow.frame, stroke: P.flow.frameBorder }}
-                />
-                <text
-                  x={G.frame.labelX}
-                  y={G.frame.labelY}
-                  style={{ ...text, fill: P.flow.claude, fontWeight: weight.bold }}
-                >
-                  REVIEWERS · in parallel
-                </text>
-              </g>
-            )}
-            {edges.map((e) => {
-              const pts = route(e);
-              const at = labelAt(e, pts);
-              const colour = stroke(e);
-              const state = edgeState(e);
-              return (
-                <g key={e.id} data-edge={e.id} data-state={state} data-back={String(e.back)}>
-                  <path
-                    d={pts
-                      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${String(p[0])} ${String(p[1])}`)
-                      .join(' ')}
-                    style={{
-                      fill: 'none',
-                      stroke: colour,
-                      strokeWidth: state === 'untaken' ? G.stroke.untaken : G.stroke.taken,
-                      strokeDasharray: state === 'untaken' ? G.dash : 'none',
-                    }}
-                  />
-                  <polygon points={arrow(pts)} style={{ fill: colour }} />
-                  {e.label !== '' && (
-                    <text
-                      x={at.x}
-                      y={at.y}
-                      textAnchor={at.anchor}
-                      dominantBaseline={at.vertical ? 'middle' : 'auto'}
-                      style={{
-                        ...text,
-                        fill: state === 'untaken' ? P.text.secondary : P.text.primary,
-                        fontWeight: state === 'untaken' ? weight.regular : weight.semibold,
-                        stroke: P.background.paper,
-                        strokeWidth: G.label.halo,
-                        paintOrder: 'stroke',
-                      }}
-                    >
-                      {edgeText(e)}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </svg>
-          {graph.nodes.map((n) => (
-            <Card key={n.id} node={n} colour={actorColour(n.actor)} onPick={onPick} />
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              // Once, when the map opens; later data never moves the viewport.
+              onInit={fitOnce}
+              minZoom={ZOOM.min}
+              maxZoom={ZOOM.max}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              nodesFocusable={false}
+              edgesFocusable={false}
+              elementsSelectable={false}
+              // A plain wheel scrolls the page; Ctrl+wheel or a pinch zooms, a drag pans.
+              zoomOnScroll={false}
+              preventScrolling={false}
+              zoomOnDoubleClick={false}
+              disableKeyboardA11y
+              style={{ background: 'transparent' }}
+            />
+          </Box>
+        </Box>
+        <Box component="ul" aria-label="Lines of the factory map" sx={visuallyHidden}>
+          {graph.edges.map((e) => (
+            <li key={e.id}>
+              From {title(e.from)} to {title(e.to)}
+              {e.label === '' ? '' : `: ${e.label}`},{' '}
+              {e.count === 0 ? 'not taken' : `taken ${String(e.count)} times`}
+              {e.last ? ', taken last' : ''}
+            </li>
           ))}
         </Box>
-      </Box>
-      <Box component="ul" aria-label="Lines of the factory map" sx={visuallyHidden}>
-        {graph.edges.map((e) => (
-          <li key={e.id}>
-            From {title(e.from)} to {title(e.to)}
-            {e.label === '' ? '' : `: ${e.label}`},{' '}
-            {e.count === 0 ? 'not taken' : `taken ${String(e.count)} times`}
-            {e.last ? ', taken last' : ''}
-          </li>
-        ))}
-      </Box>
-      <Stack
-        direction="row"
-        spacing={1}
-        useFlexGap
-        sx={{ alignItems: 'center', mt: 1, flexWrap: 'wrap' }}
-      >
-        <Button
-          variant="contained"
-          disabled={M < 2}
-          onClick={() => {
-            if (playing) {
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ alignItems: 'center', mt: 1, flexWrap: 'wrap' }}
+        >
+          <Button
+            variant="contained"
+            disabled={M < 2}
+            onClick={() => {
+              if (playing) {
+                setPlaying(false);
+                return;
+              }
+              const first = steps[0];
+              if (position >= M - 1 && first) onAt(first.id);
+              setPlaying(true);
+            }}
+          >
+            {playing ? 'Pause' : 'Play'}
+          </Button>
+          <Button
+            variant="outlined"
+            aria-label="Previous event"
+            {...atEnd(position <= 0)}
+            onClick={() => {
+              const s = steps[position - 1];
+              if (s) onAt(s.id);
+            }}
+          >
+            ‹
+          </Button>
+          <Typography variant="body2" aria-hidden="true">
+            Event
+          </Typography>
+          <Slider
+            aria-label="Event"
+            min={0}
+            max={Math.max(0, M - 1)}
+            step={1}
+            disabled={M === 0}
+            value={Math.max(0, position)}
+            getAriaValueText={(v) => `${String(v + 1)} of ${String(M)}`}
+            onChange={(_, v) => {
+              const s = steps[v];
+              if (s) onAt(s.id);
+            }}
+            sx={{ flex: 1, minWidth: theme.spacing(16) }}
+          />
+          <Button
+            variant="outlined"
+            aria-label="Next event"
+            {...atEnd(position >= M - 1)}
+            onClick={() => {
+              const s = steps[position + 1];
+              if (s) onAt(s.id);
+            }}
+          >
+            ›
+          </Button>
+          <Button
+            variant="outlined"
+            {...atEnd(flow.at === null)}
+            onClick={() => {
               setPlaying(false);
-              return;
-            }
-            const first = steps[0];
-            if (position >= M - 1 && first) onAt(first.id);
-            setPlaying(true);
-          }}
-        >
-          {playing ? 'Pause' : 'Play'}
-        </Button>
-        <Button
-          variant="outlined"
-          aria-label="Previous event"
-          {...atEnd(position <= 0)}
-          onClick={() => {
-            const s = steps[position - 1];
-            if (s) onAt(s.id);
-          }}
-        >
-          ‹
-        </Button>
-        <Typography variant="body2" aria-hidden="true">
-          Event
-        </Typography>
-        <Slider
-          aria-label="Event"
-          min={0}
-          max={Math.max(0, M - 1)}
-          step={1}
-          disabled={M === 0}
-          value={Math.max(0, position)}
-          getAriaValueText={(v) => `${String(v + 1)} of ${String(M)}`}
-          onChange={(_, v) => {
-            const s = steps[v];
-            if (s) onAt(s.id);
-          }}
-          sx={{ flex: 1, minWidth: theme.spacing(16) }}
-        />
-        <Button
-          variant="outlined"
-          aria-label="Next event"
-          {...atEnd(position >= M - 1)}
-          onClick={() => {
-            const s = steps[position + 1];
-            if (s) onAt(s.id);
-          }}
-        >
-          ›
-        </Button>
-        <Button
-          variant="outlined"
-          {...atEnd(flow.at === null)}
-          onClick={() => {
-            setPlaying(false);
-            onAt(null);
-          }}
-        >
-          Now
-        </Button>
-      </Stack>
-      {/* The map's one live region: always mounted, so every change of step is announced, and
+              onAt(null);
+            }}
+          >
+            Now
+          </Button>
+          <Zoom />
+        </Stack>
+        {/* The map's one live region: always mounted, so every change of step is announced, and
           silent while Play runs so a screen reader does not read the whole run. A polite region,
           not a status role, so the page's own status notices stay the only ones. */}
-      <Typography
-        variant="body2"
-        aria-live={playing ? 'off' : 'polite'}
-        aria-atomic="true"
-        sx={{ mt: 1 }}
-      >
-        {caption}
-      </Typography>
-      {node && (
-        <Box
-          component="section"
-          aria-labelledby="flow-details-heading"
-          sx={{ mt: 1, p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}
+        <Typography
+          variant="body2"
+          aria-live={playing ? 'off' : 'polite'}
+          aria-atomic="true"
+          sx={{ mt: 1 }}
         >
-          <Typography
-            variant="caption"
-            component="p"
-            sx={{ ...flowActorText, color: actorColour(node.actor) }}
+          {caption}
+        </Typography>
+        {node && (
+          <Box
+            component="section"
+            aria-labelledby="flow-details-heading"
+            sx={{ mt: 1, p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}
           >
-            {ACTOR_NAME[node.actor]}
-          </Typography>
-          <Typography
-            variant="subtitle2"
-            component="h3"
-            id="flow-details-heading"
-            tabIndex={-1}
-            ref={heading}
-          >
-            {node.title}
-          </Typography>
-          <Typography variant="body2">
-            {node.does} · {node.produces}
-          </Typography>
-          {node.passes.length === 0 && (
-            <Typography variant="body2" color="text.secondary">
-              Not reached yet.
+            <Typography
+              variant="caption"
+              component="p"
+              sx={{ ...flowActorText, color: actorColour(node.actor) }}
+            >
+              {ACTOR_NAME[node.actor]}
             </Typography>
-          )}
-          {node.passes.map((p) => (
-            <Typography key={p.round} variant="body2">
-              Round {p.round}: {p.result} · {localTime(p.startedAt)} →{' '}
-              {p.endedAt === null ? 'now' : localTime(p.endedAt)}
+            <Typography
+              variant="subtitle2"
+              component="h3"
+              id="flow-details-heading"
+              tabIndex={-1}
+              ref={heading}
+            >
+              {node.title}
             </Typography>
-          ))}
-          {jobId !== null && (
-            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              {TABS_OF(node.id).map((tab) => (
-                <Link
-                  key={tab}
-                  variant="body2"
-                  href={jobHref(jobId, tab, node.passes.at(-1)?.round)}
-                >
-                  {tab}
-                </Link>
-              ))}
-            </Stack>
-          )}
-        </Box>
-      )}
-    </Box>
+            <Typography variant="body2">
+              {node.does} · {node.produces}
+            </Typography>
+            {node.passes.length === 0 && (
+              <Typography variant="body2" color="text.secondary">
+                Not reached yet.
+              </Typography>
+            )}
+            {node.passes.map((p) => (
+              <Typography key={p.round} variant="body2">
+                Round {p.round}: {p.result} · {localTime(p.startedAt)} →{' '}
+                {p.endedAt === null ? 'now' : localTime(p.endedAt)}
+              </Typography>
+            ))}
+            {jobId !== null && (
+              <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                {TABS_OF(node.id).map((tab) => (
+                  <Link
+                    key={tab}
+                    variant="body2"
+                    href={jobHref(jobId, tab, node.passes.at(-1)?.round)}
+                  >
+                    {tab}
+                  </Link>
+                ))}
+              </Stack>
+            )}
+          </Box>
+        )}
+      </Box>
+    </ReactFlowProvider>
   );
 }
 

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { ThemeProvider } from '@mui/material';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type {
   Actor,
@@ -15,15 +15,50 @@ import type {
 import { FlowGraphView, placeOf, route, TicketFlowGraph } from './FlowGraph.tsx';
 import { flowGrid, theme } from './theme.ts';
 
-// jsdom lays nothing out, so it has no scrolling to do.
-const scrolled = vi.fn();
-beforeAll(() => {
-  Element.prototype.scrollIntoView = scrolled;
+// React Flow measures its container and nodes; jsdom has no layout, so observe nothing.
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
 });
-afterAll(() => {
-  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
-afterEach(cleanup);
+
+/** Give every element a laid-out size, as the ticket page's column would (jsdom has none). */
+function sized(width: number, height: number) {
+  const proto = HTMLElement.prototype;
+  const saved = ['offsetWidth', 'offsetHeight'].map(
+    (k) => [k, Object.getOwnPropertyDescriptor(proto, k)] as const,
+  );
+  Object.defineProperty(proto, 'offsetWidth', { configurable: true, get: () => width });
+  Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => height });
+  return () => {
+    for (const [k, d] of saved) if (d) Object.defineProperty(proto, k, d);
+  };
+}
+/** A CSS `translate(x[, y])` (jsdom drops a zero y) and `scale(z)`. */
+function transform(t: string) {
+  const [x = NaN, y = 0] = (/translate\(([^)]*)\)/.exec(t)?.[1] ?? '').split(',').map(parseFloat);
+  return { x, y, zoom: parseFloat(/scale\(([^)]*)\)/.exec(t)?.[1] ?? '1') };
+}
+/** The viewport's pan and zoom, from React Flow's transform. */
+function viewport(container: HTMLElement) {
+  return transform(
+    container.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform ?? '',
+  );
+}
+/** Where React Flow placed a card: its node's translate. */
+function placed(el: Element) {
+  const { x, y } = transform(el.closest<HTMLElement>('.react-flow__node')?.style.transform ?? '');
+  return [x, y];
+}
 
 const REVIEWERS: NodeId[] = [
   'review-security',
@@ -158,6 +193,36 @@ it('places every step of the ci shape in the ticket’s five rows, from constant
   }
 });
 
+it('puts every React Flow node of the ci shape at its constant place', () => {
+  const ids: NodeId[] = [
+    'spec',
+    'challenge',
+    'build',
+    'verify',
+    'simplify',
+    'apply',
+    'pr',
+    'ci',
+    'select',
+    'merge',
+    ...REVIEWERS,
+    'human',
+    'gate',
+    'approve',
+  ];
+  const flow = later();
+  const { container } = show({
+    ...flow,
+    graph: { ...flow.graph, nodes: ids.map((id) => node(id, id, 'orch')), edges: [] },
+  });
+  const cards = [...container.querySelectorAll('[data-node]')];
+  expect(cards.map((c) => c.getAttribute('data-node')).sort()).toEqual([...ids].sort());
+  for (const c of cards) {
+    const id = c.getAttribute('data-node') as NodeId;
+    expect([id, ...placed(c)]).toEqual([id, placeOf(id).x, placeOf(id).y]);
+  }
+});
+
 it('routes every line orthogonally from one card’s side to the other’s', () => {
   const ids: [NodeId, NodeId][] = [
     ['spec', 'challenge'],
@@ -251,13 +316,13 @@ it('stacks older passes as strips and brings one forward in the same slot', () =
   });
   // Newest first under the card.
   expect(strips.map((s) => s.textContent)).toEqual(['r2 · committed', 'r1 · committed']);
-  const before = [builder.style.left, builder.style.top];
-  expect(before).toEqual([`${String(placeOf('build').x)}px`, `${String(placeOf('build').y)}px`]);
+  const before = placed(builder);
+  expect(before).toEqual([placeOf('build').x, placeOf('build').y]);
   const [, older] = strips;
   if (!older) throw new Error('no older strip');
   fireEvent.click(older);
   expect(box('Builder')).toHaveTextContent('r1 · committed');
-  expect([box('Builder').style.left, box('Builder').style.top]).toEqual(before);
+  expect(placed(box('Builder'))).toEqual(before);
   expect(
     screen
       .getAllByRole('button', { name: /^Builder r\d · .*: bring this pass forward$/ })
@@ -270,8 +335,7 @@ it('keeps every step and line where it is from one event to another', () => {
     const { container, unmount } = show(flow);
     const cards = [...container.querySelectorAll('[data-node]')].map((c) => [
       c.getAttribute('data-node'),
-      (c as HTMLElement).style.left,
-      (c as HTMLElement).style.top,
+      ...placed(c),
     ]);
     const lines = [...container.querySelectorAll('[data-edge]')].map((g) => [
       g.getAttribute('data-edge'),
@@ -319,12 +383,11 @@ it('shows a picked card’s passes under the map and moves focus to them', () =>
   show(later());
   const scroller = screen.getByRole('region', { name: 'Factory map' });
   expect(scroller).toContainElement(card('Builder'));
-  // Focus scrolls a card into view and shows the keyboard's ring.
+  // Focus shows the keyboard's ring.
   fireEvent.keyDown(document.body, { key: 'Tab' });
   act(() => {
     card('Builder').focus();
   });
-  expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
   expect(card('Builder')).toHaveClass('Mui-focusVisible');
   fireEvent.click(card('Builder'));
   const heading = screen.getByRole('heading', { name: 'Builder', level: 3 });
@@ -443,14 +506,106 @@ it('says so when no job has run for the ticket', async () => {
     'fetch',
     vi.fn(() => Promise.resolve(new Response(JSON.stringify(empty), { status: 200 }))),
   );
+  render(
+    <ThemeProvider theme={theme} defaultMode="light">
+      <TicketFlowGraph ticketId={1} refreshMs={60_000} />
+    </ThemeProvider>,
+  );
+  expect(await screen.findByText('No job has run for this ticket yet.')).toBeInTheDocument();
+});
+
+/** Let React Flow's viewport settle (its pan and zoom run through a timer). */
+const settle = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
+
+it('fits the map to the width of its container once, when it opens', async () => {
+  // The ticket page's column, at the grid's own aspect ratio.
+  const width = 1070;
+  const restore = sized(width, (width * flowGrid.height) / flowGrid.width);
   try {
-    render(
-      <ThemeProvider theme={theme} defaultMode="light">
-        <TicketFlowGraph ticketId={1} refreshMs={60_000} />
-      </ThemeProvider>,
-    );
-    expect(await screen.findByText('No job has run for this ticket yet.')).toBeInTheDocument();
+    const { container } = show(later());
+    await waitFor(() => {
+      expect(viewport(container).zoom).toBeLessThan(1);
+    });
+    const fitted = width / flowGrid.width;
+    expect(viewport(container).zoom).toBeLessThanOrEqual(fitted + 1e-6);
+    expect(viewport(container).zoom).toBeGreaterThanOrEqual(fitted / 1.1);
+    // The viewport keeps the grid's aspect ratio, so its width decides the fit.
+    expect(screen.getByTestId('flow-graph').style.aspectRatio).toBe('1288 / 1168');
+    expect(screen.getByRole('region', { name: 'Factory map' })).not.toHaveStyle({
+      overflowX: 'auto',
+    });
   } finally {
-    vi.unstubAllGlobals();
+    restore();
+  }
+});
+
+it('zooms with named buttons and keeps the viewport when new data arrives', async () => {
+  const restore = sized(1070, 970);
+  try {
+    const view = (flow: TicketFlow) => (
+      <ThemeProvider theme={theme} defaultMode="light">
+        <FlowGraphView flow={flow} onAt={vi.fn()} />
+      </ThemeProvider>
+    );
+    const { container, rerender } = render(view(later()));
+    await waitFor(() => {
+      expect(viewport(container).zoom).toBeLessThan(1);
+    });
+    const fitted = viewport(container);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    await settle();
+    const zoomed = viewport(container);
+    expect(zoomed.zoom).toBeGreaterThan(fitted.zoom);
+    // A poll's new object, then a later event: the user's zoom and pan stay.
+    rerender(view(later()));
+    await settle();
+    expect(viewport(container)).toEqual(zoomed);
+    rerender(view({ ...later(), at: 2 }));
+    await settle();
+    expect(viewport(container)).toEqual(zoomed);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    await settle();
+    expect(viewport(container).zoom).toBeLessThan(zoomed.zoom);
+    fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }));
+    await settle();
+    expect(viewport(container).zoom).toBeCloseTo(fitted.zoom, 5);
+  } finally {
+    restore();
+  }
+});
+
+it('pans a focused card into view without changing the zoom', async () => {
+  const restore = sized(400, 300);
+  try {
+    const { container } = show(later());
+    await waitFor(() => {
+      expect(viewport(container).zoom).toBeLessThan(1);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    await settle();
+    const before = viewport(container);
+    // The gate sits low on the grid, out of a small viewport.
+    const gate = placeOf('gate');
+    expect(gate.y * before.zoom + before.y).toBeGreaterThan(300);
+    act(() => {
+      card('Review gate').focus();
+    });
+    await settle();
+    const after = viewport(container);
+    expect(after.zoom).toBe(before.zoom);
+    const top = gate.y * after.zoom + after.y;
+    const left = gate.x * after.zoom + after.x;
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top + (gate.h + flowGrid.strip * flowGrid.strips) * after.zoom).toBeLessThanOrEqual(
+      300 + 1e-3,
+    );
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left + gate.w * after.zoom).toBeLessThanOrEqual(400 + 1e-3);
+  } finally {
+    restore();
   }
 });

@@ -1219,8 +1219,14 @@ Below the map: Play/Pause, previous event, an Event slider, next event, and **No
 caption `Step N of M · time · what happened` in the page's one live region; the slider holds an
 earlier event until **Now**, and the map refreshes with the page's polling. Clicking a card shows
 its actor, title, purpose, and every pass (round, result, start → end or now) under the map, with
-links to the job's tabs, and moves focus to that heading. The map scrolls in a region named
-"Factory map"; its lines are also listed in words for assistive technology. A ticket with no job
+links to the job's tabs, and moves focus to that heading. The map sits in a region named
+"Factory map" at the grid's own aspect ratio and opens fitted to the region's width, never
+scrolling sideways; React Flow supplies only the viewport (decision
+[2026-12-13-factory-map-zooms-with-react-flow](decisions/2026-12-13-factory-map-zooms-with-react-flow.md)).
+**Zoom in**, **Zoom out**, and **Fit to view** follow Now in the row under it; dragging pans, and a
+pinch or Ctrl+wheel zooms. The map fits once, when it opens: polling, Play, and the slider never
+move the viewport. Focusing a card's button pans just enough to show it at the current zoom. Its
+lines are also listed in words for assistive technology. A ticket with no job
 says so above the empty map, every card not reached.
 
 A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
