@@ -39,15 +39,13 @@ export type {
   TicketView,
 } from '../ops/tickets.ts';
 export type {
+  Actor,
+  FlowEdge,
   FlowGraph,
-  FlowHint,
-  FlowLoop,
-  FlowMark,
+  FlowNode,
   FlowPass,
-  FlowStation,
   FlowStep,
-  FlowTarget,
-  StationId,
+  NodeId,
 } from '../core/flow.ts';
 export type { TicketEvent } from '../storage/schema.ts';
 export type {

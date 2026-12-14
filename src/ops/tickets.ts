@@ -15,10 +15,12 @@ import {
 } from '../core/errors.ts';
 import {
   FLOW_EVENT_TYPES,
+  type FlowEvent,
   type FlowGraph,
   flowGraph,
   type FlowStep,
   readsEvent,
+  recordedAuthority,
   stepLabel,
 } from '../core/flow.ts';
 import { ttlMemo } from '../core/memo.ts';
@@ -59,6 +61,7 @@ import {
 } from '../core/tickets.ts';
 import { briefFields, type QuestionOptionKind, questionState } from '../core/question.ts';
 import { ROLES } from '../core/roles.ts';
+import { type Authority, authorityOf } from '../core/verification.ts';
 import { findDuplicates } from '../core/ticket-duplicates.ts';
 import { parseBoxes, QUESTION_BOX_STATUSES, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Brief } from '../server/types.ts';
@@ -113,6 +116,7 @@ import {
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
 import { buildReceipt, type Receipt, receiptMarkdown, receiptSummary } from './receipt.ts';
 import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
+import { policyAt } from './verify.ts';
 
 export interface TicketView extends LinkedTicket {
   /** Zero-padded id, as shown to people (`0085`). */
@@ -1021,7 +1025,26 @@ export interface TicketFlow {
   steps: FlowStep[];
   /** The event the graph is drawn at; null for now. */
   at: number | null;
+  /** Whose verdict gates delivery, which fixes the map's shape (`flowAuthority`). */
+  authority: Authority;
   graph: FlowGraph;
+}
+
+/**
+ * The job's authority, decided once per request from all its events (never a prefix, so a scrub
+ * never swaps the shape): what its events show, else the policy a person authorized, else the
+ * policy at its base, else `local`.
+ */
+function flowAuthority(job: Job, events: readonly FlowEvent[]): Authority {
+  const recorded = recordedAuthority(events);
+  if (recorded) return recorded;
+  if (job.policy) return authorityOf(job.policy);
+  try {
+    return authorityOf(policyAt(job.repoPath, job.baseBranch));
+  } catch {
+    // The map is display only: a base it cannot read draws the local shape.
+    return 'local';
+  }
 }
 
 export function ticketFlow(store: Store, id: unknown, raw: Raw = {}): TicketFlow {
@@ -1034,17 +1057,22 @@ export function ticketFlow(store: Store, id: unknown, raw: Raw = {}): TicketFlow
     at = Number(v);
   }
   const job = ticketJobs(store.db, parseTicketId(id)).at(-1);
-  if (!job) return { jobId: null, steps: [], at: null, graph: flowGraph('full', [], []) };
+  if (!job) {
+    const graph = flowGraph('full', 'local', [], []);
+    return { jobId: null, steps: [], at: null, authority: 'local', graph };
+  }
   // ponytail: every event of the job per poll; read only new ones if large jobs prove slow.
   const read = (eventsByJob(store.db, [job.id], FLOW_EVENT_TYPES).get(job.id) ?? []).filter(
     readsEvent,
   );
   const shown = at === null ? read : read.filter((e) => e.id <= at);
+  const authority = flowAuthority(job, read);
   return {
     jobId: job.id,
     steps: read.map((e) => ({ id: e.id, at: e.createdAt, label: stepLabel(e) })),
     at,
-    graph: flowGraph(job.mode, shown, listArtifacts(store.db, job.id)),
+    authority,
+    graph: flowGraph(job.mode, authority, shown, listArtifacts(store.db, job.id)),
   };
 }
 

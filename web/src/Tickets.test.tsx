@@ -26,7 +26,6 @@ import type {
 } from '../../src/server/types.ts';
 import { App } from './App.tsx';
 import { localTime, shortDateTime } from './format.ts';
-import { stubResizeObserver } from './testLayout.ts';
 import { theme } from './theme.ts';
 
 // The full suite runs ~20 process-heavy files in parallel; the 1 s default flakes under that load.
@@ -288,8 +287,8 @@ function mockFetch() {
       const t = find(one[1] ?? '');
       if (!t) return missing(one[1] ?? '');
       if (one[2] === '/flow') {
-        const graph = { stations: [], loops: [], current: null, status: null, next: [] };
-        return json(200, { jobId: null, steps: [], at: null, graph });
+        const graph = { authority: 'local', mode: 'full', nodes: [], edges: [], current: null };
+        return json(200, { jobId: null, steps: [], at: null, authority: 'local', graph });
       }
       if (one[2]) return json(200, db.history);
       return json(200, {
@@ -320,8 +319,6 @@ function mockFetch() {
     return json(404, { error: { type: 'NotFoundError', message: `no ${url}` } });
   });
   vi.stubGlobal('fetch', f);
-  // The ticket page's factory map (React Flow) measures its container; jsdom has no layout.
-  stubResizeObserver();
   return f;
 }
 

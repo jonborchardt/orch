@@ -61,7 +61,7 @@ import { ago, httpsHref, prNumber, sha7 } from './format.ts';
 import { EFFORTS, PRIORITIES, TYPES, ticketHref, ticketKey, ticketState } from './ticketState.ts';
 import { fonts, weight } from './theme.ts';
 
-// React Flow stays out of the main bundle: the map loads with the first ticket page.
+// The factory map stays out of the main bundle: it loads with the first ticket page.
 const TicketFlowGraph = lazy(() =>
   import('./FlowGraph.tsx').then((m) => ({ default: m.TicketFlowGraph })),
 );

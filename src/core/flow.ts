@@ -1,131 +1,187 @@
 /**
- * The ticket page's factory map (ticket 0494): the fixed process as stations, overlaid with one
- * job's history. Pure: `flowGraph` reads a job's mode, its events in order, and its artifact rows
- * (only for markers, and only once their registration event is in the list), so calling it on a
- * prefix of the events gives the map at that moment. The next-step hints come from `NEXT_STEPS`,
- * which `tests/flow.test.ts` checks against `transition`; nothing here decides a transition.
+ * The ticket page's factory map (tickets 0494, 0502): a fixed state diagram of steps joined by
+ * edges, recoloured by one job's history. Pure: `flowGraph` reads a job's mode and authority, its
+ * events in order, and its artifact rows (only for markers, and only once their registration
+ * event is in the list), so calling it on a prefix of the events gives the map at that moment.
+ * The shape depends only on (authority, mode); events never add or remove a step or an edge.
+ * Every edge's provenance is `EDGES` below: a `NEXT_STEPS` row, which `tests/flow.test.ts` checks
+ * against `transition`, or a fixed sequence inside one stage. Nothing here decides a transition.
  */
-import { ROLES, type RoleKind } from './roles.ts';
-import {
-  type Action,
-  blockingCount,
-  challengeSlot,
-  type JobMode,
-  type Stage,
-  type Status,
-} from './workflow.ts';
+import { ROLES } from './roles.ts';
+import type { Authority } from './verification.ts';
+import { type Action, blockingCount, challengeSlot, type JobMode, type Stage } from './workflow.ts';
 import type { Artifact, Event } from '../storage/schema.ts';
 
-/** The main path, in order, ending in merge. `challenge` is the spec challenge inside the spec stage. */
-export const STATIONS = [
-  'spec',
-  'challenge',
-  'build',
-  'simplify',
-  'review',
-  'approve',
-  'pr',
-  'ci',
-  'merge',
-] as const;
-export type StationId = (typeof STATIONS)[number];
-/** A fast job visits only these (decision 2026-11-23-fast-mode). */
-const FAST_STATIONS: readonly StationId[] = ['build', 'pr', 'ci', 'merge'];
+export type Actor = 'claude' | 'orch' | 'github' | 'you';
 
-const LABELS: Record<StationId, string> = {
-  spec: 'Spec',
-  challenge: 'Challenge',
-  build: 'Build',
-  simplify: 'Simplify',
-  review: 'Review',
-  approve: 'Approve',
-  pr: 'PR',
-  ci: 'CI',
-  merge: 'Merge',
+const REVIEWERS = ROLES.filter((r) => r.kind === 'review');
+const REVIEW_TITLES: Record<string, string> = {
+  security: 'Security',
+  correctness: 'Correctness',
+  'code-quality': 'Code quality',
+  'ui-design': 'UI design',
+  ux: 'UX',
+  accessibility: 'Accessibility',
 };
 
-/** `open` until the pass ends; the rest say how it ended. */
-export type PassResult =
-  'open' | 'done' | 'pass' | 'changes' | 'rework' | 'escalated' | 'cancelled' | 'merged';
-export type MarkKind =
-  'ci-failure' | 'changes' | 'blocked' | 'failed' | 'stopped' | 'interrupted' | 'cancelled';
+type BaseId =
+  | 'spec'
+  | 'challenge'
+  | 'build'
+  | 'verify'
+  | 'simplify'
+  | 'apply'
+  | 'pr'
+  | 'ci'
+  | 'select'
+  | 'gate'
+  | 'approve'
+  | 'merge'
+  | 'human';
+/** A step of the map; a reviewer's is `review-<name>` for each review role of `ROLES`. */
+export type NodeId = BaseId | `review-${string}`;
+export const reviewerIds: readonly NodeId[] = REVIEWERS.map((r) => `review-${r.name}` as const);
 
-export interface FlowMark {
-  kind: MarkKind;
-  label: string;
-  at: string;
-  eventId: number;
+interface NodeInfo {
+  actor: Actor;
+  title: string;
+  /** What the step does, one line. */
+  does: string;
+  /** The file or command it produces. */
+  produces: string;
+  /** The stage whose events light it; needs-human for the person's step, completed for merge. */
+  stage: Stage;
 }
 
-export interface FlowPass {
-  /** The pass number on its station, from 1: round N. */
-  round: number;
-  startedAt: string;
-  endedAt: string | null;
-  result: PassResult;
-  /** Short text of the result, e.g. `CHANGES correctness`. */
-  label: string;
-  /** Review passes only: the round's blocking count; null when unknown ("n/a"). */
-  findings: number | null;
-  marks: FlowMark[];
+const INFO: Record<BaseId, NodeInfo> = {
+  spec: {
+    actor: 'claude',
+    title: 'Spec writer',
+    does: 'Ticket → testable spec',
+    produces: 'spec.md',
+    stage: 'spec',
+  },
+  challenge: {
+    actor: 'claude',
+    title: 'Spec challenger',
+    does: 'Spec vs request and conventions',
+    produces: 'spec-review-N.md',
+    stage: 'spec',
+  },
+  build: {
+    actor: 'claude',
+    title: 'Builder',
+    does: 'Edit code and tests · commit',
+    produces: 'Git HEAD + build.md',
+    stage: 'build',
+  },
+  verify: {
+    actor: 'orch',
+    title: 'Local verification',
+    does: 'The repository’s checks at HEAD',
+    produces: 'orch verify · HEAD',
+    stage: 'build',
+  },
+  simplify: {
+    actor: 'claude',
+    title: 'Simplifier',
+    does: 'Read the diff for excess',
+    produces: 'simplify-review.md',
+    stage: 'simplify',
+  },
+  apply: {
+    actor: 'claude',
+    title: 'Builder · apply findings',
+    does: 'Apply or explain · verify again',
+    produces: 'simplify.md',
+    stage: 'simplify',
+  },
+  pr: {
+    actor: 'orch',
+    title: 'Push and PR',
+    does: 'Base merge · push · draft PR',
+    produces: 'pr.md · PR',
+    stage: 'pr',
+  },
+  ci: {
+    actor: 'github',
+    title: 'GitHub CI',
+    does: 'Required checks on the PR head',
+    produces: 'orch gh ci',
+    stage: 'ci',
+  },
+  select: {
+    actor: 'orch',
+    title: 'Select reviewers',
+    does: 'Inspect changed paths',
+    produces: 'round N',
+    stage: 'review',
+  },
+  gate: {
+    actor: 'orch',
+    title: 'Review gate',
+    does: 'Collect verdicts · count blockers',
+    produces: 'consolidated.md',
+    stage: 'review',
+  },
+  approve: {
+    actor: 'claude',
+    title: 'Approver',
+    does: 'Scope and verified evidence',
+    produces: 'decision.md',
+    stage: 'approve',
+  },
+  merge: {
+    actor: 'orch',
+    title: 'Merge',
+    does: 'Verified merge · ticket done',
+    produces: 'merge receipt',
+    stage: 'completed',
+  },
+  human: {
+    actor: 'you',
+    title: 'Resolve escalation',
+    does: 'Budget spent or ESCALATE',
+    produces: 'needs-human',
+    stage: 'needs-human',
+  },
+};
+
+function nodeInfo(id: NodeId): NodeInfo {
+  if (id in INFO) return INFO[id as BaseId];
+  const name = id.slice('review-'.length);
+  const ui = REVIEWERS.find((r) => r.name === name)?.ui === true;
+  return {
+    actor: 'claude',
+    title: REVIEW_TITLES[name] ?? name,
+    does: ui ? 'UI paths only' : 'Always',
+    produces: `review-${name}.md`,
+    stage: 'review',
+  };
 }
 
-export interface FlowStation {
-  id: StationId;
-  label: string;
-  /** Who works the station: an agent name, the reviewers, or orch and GitHub. */
-  role: string;
-  state: 'done' | 'current' | 'not-reached';
-  passes: FlowPass[];
-  /** Marks that found no pass on the station (rare: a stop before the station was entered). */
-  marks: FlowMark[];
-}
+/** A NEXT_STEPS row's target: a stage, merge for completed, or an outcome. */
+export type FlowTarget =
+  | 'spec'
+  | 'build'
+  | 'simplify'
+  | 'review'
+  | 'approve'
+  | 'pr'
+  | 'ci'
+  | 'merge'
+  | 'needs-human'
+  | 'failed'
+  | 'cancelled';
 
-/** A return to an earlier station, one per return pass. */
-export interface FlowLoop {
-  from: StationId;
-  to: StationId;
-  /** The round of the pass it returns from. */
-  round: number;
-  label: string;
-  at: string;
-}
-
-export type FlowTarget = StationId | 'needs-human' | 'failed' | 'cancelled';
-export interface FlowHint {
-  action: Action;
-  to: FlowTarget;
-  label: string;
-}
-
-export interface FlowGraph {
-  stations: FlowStation[];
-  loops: FlowLoop[];
-  /** Where the job is; null before its first event and once it is finished. */
-  current: StationId | null;
-  /** The job's status at the end of the events; null before its first event. */
-  status: Status | null;
-  /** Where the job may go next from `current`; empty when finished. */
-  next: FlowHint[];
-}
-
-/** One scrubber stop: an event the rule reads. */
-export interface FlowStep {
-  id: number;
-  at: string;
-  label: string;
-}
-
-export type FlowEvent = Pick<Event, 'id' | 'type' | 'payload' | 'createdAt'>;
-
-/** A hint row; `return-stage` is the stage a needs-human job resumes to (its blocked event's). */
+/** A row of what `transition` can do; `return-stage` is the stage a needs-human job resumes to. */
 export interface NextStep {
   action: Action;
   to: FlowTarget | 'return-stage';
   label: string;
   /** Only for jobs of this mode. */
   mode?: JobMode;
-  /** Only under `ci` authority (a hint the graph still shows: it does not know the authority). */
+  /** Only under `ci` authority. */
   ci?: true;
 }
 
@@ -175,16 +231,153 @@ export const NEXT_STEPS: Readonly<Record<Exclude<Stage, 'completed'>, readonly N
   'needs-human': [{ action: 'resume', to: 'return-stage', label: 'may resume' }, CANCEL],
 };
 
-/** The station of a stage: completed is merge; needs-human and anything else is none. */
-export function stationOf(stage: unknown): StationId | null {
-  if (stage === 'completed') return 'merge';
-  return STATIONS.includes(stage as StationId) ? (stage as StationId) : null;
+/** Where an edge comes from: one `NEXT_STEPS` row, or a fixed sequence inside one stage. */
+export type EdgeSource =
+  | { kind: 'transition'; stage: Exclude<Stage, 'completed'>; action: Action; to: FlowTarget }
+  | { kind: 'sequence'; stage: Stage };
+
+export interface EdgeDef {
+  id: string;
+  from: NodeId;
+  to: NodeId;
+  /** The handover the line carries. */
+  label: string;
+  /** A send-back: drawn red. */
+  back: boolean;
+  source: EdgeSource;
+  /** Drawn only under this authority, or only for jobs of this mode. */
+  authority?: Authority;
+  mode?: JobMode;
 }
 
+const seq = (stage: Stage, from: NodeId, to: NodeId, label: string, back = false): EdgeDef => ({
+  id: `${from}>${to}`,
+  from,
+  to,
+  label,
+  back,
+  source: { kind: 'sequence', stage },
+});
+const row = (
+  stage: Exclude<Stage, 'completed'>,
+  action: Action,
+  target: FlowTarget,
+  from: NodeId,
+  to: NodeId,
+  label: string,
+  extra: Partial<Pick<EdgeDef, 'back' | 'authority' | 'mode'>> = {},
+): EdgeDef => ({
+  ...seq(stage, from, to, label),
+  source: { kind: 'transition', stage, action, to: target },
+  ...extra,
+});
+
+/** Every edge the map can draw: the closed provenance list. */
+export const EDGES: readonly EdgeDef[] = [
+  seq('spec', 'spec', 'challenge', 'spec.md'),
+  seq('spec', 'challenge', 'spec', 'CHANGES', true),
+  row('spec', 'complete', 'build', 'challenge', 'build', 'PASS'),
+  seq('build', 'build', 'verify', 'commit'),
+  seq('build', 'verify', 'build', 'fix', true),
+  row('build', 'complete', 'simplify', 'verify', 'simplify', 'verified diff', { mode: 'full' }),
+  row('build', 'complete', 'pr', 'verify', 'pr', 'verified diff', { mode: 'fast' }),
+  seq('simplify', 'simplify', 'apply', 'findings'),
+  row('simplify', 'complete', 'pr', 'apply', 'pr', 'clean HEAD', { authority: 'ci' }),
+  row('simplify', 'complete', 'review', 'apply', 'select', 'clean HEAD', { authority: 'local' }),
+  row('pr', 'complete', 'ci', 'pr', 'ci', 'push'),
+  row('ci', 'rework', 'build', 'ci', 'build', 'CI repair', { back: true }),
+  row('ci', 'complete', 'review', 'ci', 'select', 'green, not approved', { authority: 'ci' }),
+  row('ci', 'complete', 'merge', 'ci', 'merge', 'green + approved'),
+  ...reviewerIds.map((id) => seq('review', 'select', id, '')),
+  ...reviewerIds.map((id) => seq('review', id, 'gate', `${id}.md`)),
+  row('review', 'complete', 'approve', 'gate', 'approve', '0 blockers'),
+  row('review', 'complete', 'build', 'gate', 'build', 'REWORK-BUILD', { back: true }),
+  row('review', 'escalate', 'needs-human', 'gate', 'human', 'escalate', { back: true }),
+  row('approve', 'complete', 'pr', 'approve', 'pr', 'approved → final PR'),
+];
+
+const FAST_NODES: readonly NodeId[] = ['build', 'verify', 'pr', 'ci', 'merge', 'human'];
+const FULL_NODES: readonly NodeId[] = [
+  'spec',
+  'challenge',
+  'build',
+  'verify',
+  'simplify',
+  'apply',
+  'pr',
+  'ci',
+  'select',
+  ...reviewerIds,
+  'gate',
+  'approve',
+  'merge',
+  'human',
+];
+
+/** The fixed steps and edges of a job of `mode` under `authority`. */
+export function flowShape(
+  authority: Authority,
+  mode: JobMode,
+): { nodes: readonly NodeId[]; edges: readonly EdgeDef[] } {
+  const nodes = mode === 'fast' ? FAST_NODES : FULL_NODES;
+  const edges = EDGES.filter(
+    (e) =>
+      nodes.includes(e.from) &&
+      nodes.includes(e.to) &&
+      (e.authority === undefined || e.authority === authority) &&
+      (e.mode === undefined || e.mode === mode),
+  );
+  return { nodes, edges };
+}
+
+export interface FlowPass {
+  /** The pass number on its step, from 1: `rN`. */
+  round: number;
+  /** How it ended, or what it is doing while open: `committed`, `CHANGES`, `running`. */
+  result: string;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export interface FlowNode extends NodeInfo {
+  id: NodeId;
+  state: 'reached' | 'current' | 'not-reached';
+  passes: FlowPass[];
+}
+
+export interface FlowEdge extends EdgeDef {
+  /** How many times the job took it. */
+  count: number;
+  /** It is the edge the job took last. */
+  last: boolean;
+}
+
+export interface FlowGraph {
+  authority: Authority;
+  mode: JobMode;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  /** Where the job is; null before its first event and once it is finished. */
+  current: NodeId | null;
+}
+
+/** One scrubber stop: an event the rule reads. */
+export interface FlowStep {
+  id: number;
+  at: string;
+  label: string;
+}
+
+export type FlowEvent = Pick<Event, 'id' | 'type' | 'payload' | 'createdAt'>;
+
 const CONSOLIDATED = /^round-\d+\/consolidated\.md$/;
+const SIMPLIFY_REVIEW = /^round-\d+\/simplify-review\.md$/;
 const isFlowArtifact = (path: unknown) =>
   typeof path === 'string' &&
-  (path === 'spec.md' || challengeSlot(path) > 0 || CONSOLIDATED.test(path));
+  (path === 'spec.md' ||
+    challengeSlot(path) > 0 ||
+    CONSOLIDATED.test(path) ||
+    SIMPLIFY_REVIEW.test(path));
 
 /** Every event type the rule may read; `readsEvent` narrows further. */
 export const FLOW_EVENT_TYPES = [
@@ -202,6 +395,9 @@ export const FLOW_EVENT_TYPES = [
   'runner.stopped',
   'artifact.registered',
   'artifact.replaced',
+  'verification.started',
+  'verification.completed',
+  'review.recorded',
 ] as const;
 
 /** The events `flowGraph` reads, and so the scrubber's stops. */
@@ -213,10 +409,18 @@ export function readsEvent(e: Pick<Event, 'type' | 'payload'>): boolean {
   return (FLOW_EVENT_TYPES as readonly string[]).includes(e.type);
 }
 
-const nameOf = (stage: unknown) => {
-  const id = stationOf(stage);
-  return id ? LABELS[id] : String(stage);
+const STAGE_NAMES: Partial<Record<string, string>> = {
+  spec: 'Spec',
+  build: 'Build',
+  simplify: 'Simplify',
+  review: 'Review',
+  approve: 'Approve',
+  pr: 'PR',
+  ci: 'CI',
+  completed: 'Merge',
+  'needs-human': 'Needs human',
 };
+const nameOf = (stage: unknown) => STAGE_NAMES[String(stage)] ?? String(stage);
 const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
 
 /** A scrubber stop's short label. */
@@ -247,296 +451,345 @@ export function stepLabel(e: FlowEvent): string {
       return 'CI failing';
     case 'runner.stopped':
       return `Controller stopped${str(p['code']) ? ` (${String(p['code'])})` : ''}`;
+    case 'verification.started':
+      return 'Verification started';
+    case 'verification.completed':
+      return `Verification ${str(p['status']) ?? 'completed'}`;
+    case 'review.recorded':
+      return `${String(p['reviewer'])} review ${str(p['verdict'])?.toUpperCase() ?? 'started'}`;
+    case 'artifact.replaced':
+      return `${String(p['path'])} replaced`;
     default:
       return `${String(p['path'])} registered`;
   }
 }
 
-/** The stage a completion leaves for; ci's is review for a pre-review pass (job.completed ends it). */
-function afterCompletion(stage: Stage, mode: JobMode, changes: boolean): Stage {
-  switch (stage) {
-    case 'spec':
-      return 'build';
-    case 'build':
-      return mode === 'fast' ? 'pr' : 'simplify';
-    case 'simplify':
-      return 'review';
-    case 'review':
-      return changes ? 'build' : 'approve';
-    case 'approve':
-      return 'pr';
-    case 'pr':
-      return 'ci';
-    case 'ci':
-      return mode === 'fast' ? 'completed' : 'review';
-    default:
-      return stage;
-  }
+/**
+ * The authority a job's events show: after a simplify completion, a start of pr means `ci` and
+ * one of review means `local`; null before that evidence exists.
+ */
+export function recordedAuthority(events: readonly FlowEvent[]): Authority | null {
+  const i = events.findIndex(
+    (e) => e.type === 'stage.completed' && e.payload['stage'] === 'simplify',
+  );
+  if (i < 0) return null;
+  const next = events.slice(i + 1).find((e) => e.type === 'stage.started');
+  if (next?.payload['stage'] === 'pr') return 'ci';
+  if (next?.payload['stage'] === 'review') return 'local';
+  return null;
 }
 
-function roleOf(id: StationId, mode: JobMode): string {
-  const agent = (kind: RoleKind) => ROLES.find((r) => r.kind === kind)?.agent ?? kind;
-  switch (id) {
-    case 'spec':
-      return agent('spec');
-    case 'challenge':
-      return agent('spec-challenge');
-    case 'build':
-      return agent(mode === 'fast' ? 'fast-build' : 'build');
-    case 'simplify':
-      return agent('simplify');
-    case 'review':
-      return `reviewers: ${ROLES.filter((r) => r.kind === 'review')
-        .map((r) => r.name)
-        .join(', ')}`;
-    case 'approve':
-      return agent('approve');
-    default:
-      return 'orch and GitHub';
-  }
-}
+/** The main path of steps inside a stage, in order; the reviewers fan out between select and gate. */
+const CHAIN: Partial<Record<Stage, readonly NodeId[]>> = {
+  spec: ['spec', 'challenge'],
+  build: ['build', 'verify'],
+  simplify: ['simplify', 'apply'],
+  review: ['select', 'gate'],
+  approve: ['approve'],
+  pr: ['pr'],
+  ci: ['ci'],
+};
+/** What a step's pass says when its stage ends without an event of the step's own. */
+const DONE: Partial<Record<NodeId, string>> = {
+  spec: 'spec.md',
+  challenge: 'PASS',
+  build: 'committed',
+  verify: 'passed',
+  simplify: 'findings',
+  apply: 'applied',
+  approve: 'APPROVE',
+  pr: 'pushed',
+  ci: 'green',
+};
 
-/** The graph of a job of `mode` after `events` (oldest first); no events gives the empty map. */
+/** The map of a job of `mode` under `authority` after `events` (oldest first). */
 export function flowGraph(
   mode: JobMode,
+  authority: Authority,
   events: readonly FlowEvent[],
   artifacts: readonly Artifact[],
 ): FlowGraph {
-  const ids = mode === 'fast' ? FAST_STATIONS : STATIONS;
-  const stations = new Map<StationId, FlowStation>(
-    ids.map((id) => [
-      id,
-      {
-        id,
-        label: LABELS[id],
-        role: roleOf(id, mode),
-        state: 'not-reached',
-        passes: [],
-        marks: [],
-      },
-    ]),
-  );
-  const loops: FlowLoop[] = [];
+  const shape = flowShape(authority, mode);
+  const passes = new Map<NodeId, FlowPass[]>(shape.nodes.map((id) => [id, []]));
+  const counts = new Map<string, number>();
+  let lastEdge: string | null = null;
   const registered = new Set<string>();
-  const first: Stage = mode === 'fast' ? 'build' : 'spec';
-  let stage: Stage | null = events.length > 0 ? first : null;
-  let current: StationId | null = stationOf(stage);
-  let status: Status | null = events.length > 0 ? 'pending' : null;
-  // The station of the last stage.started: where a stop or an interrupt lands.
-  let entered: StationId | null = null;
-  // The station of the newest pass opened or closed, for loop edges.
-  let last: StationId | null = null;
-  let resumeTo: StationId | null = null;
+  let stage: Stage | null = null;
+  let current: NodeId | null = null;
   let finished = false;
+  // Steps that opened a pass since this stage visit began; a restart of an unfinished visit keeps them.
+  const seen = new Set<NodeId>();
+  // Passes a `stage.failed` closed during the current visit; a restart reopens exactly these.
+  const failed = new Map<NodeId, FlowPass>();
+  // True while a stage visit is unfinished: a restart of that stage (after an interruption or a
+  // failure) continues the same visit instead of opening a new one.
+  let visiting = false;
 
-  const openPass = (id: StationId | null) =>
-    id === null ? undefined : stations.get(id)?.passes.findLast((p) => p.result === 'open');
-  const open = (id: StationId | null, e: FlowEvent): void => {
-    const s = id === null ? undefined : stations.get(id);
-    if (!s || openPass(s.id)) return;
-    const from = last === null ? undefined : stations.get(last)?.passes.at(-1);
-    // A return pass: an earlier station opened after a pass that did not simply move on.
-    if (
-      last !== null &&
-      from &&
-      STATIONS.indexOf(s.id) < STATIONS.indexOf(last) &&
-      from.result !== 'done' &&
-      from.result !== 'pass'
-    ) {
-      const label = `r${String(from.round)} ${from.label}`;
-      loops.push({ from: last, to: s.id, round: from.round, label, at: e.createdAt });
-    }
-    s.passes.push({
-      round: s.passes.length + 1,
-      startedAt: e.createdAt,
-      endedAt: null,
-      result: 'open',
-      label: 'in progress',
-      findings: null,
-      marks: [],
-    });
-    last = s.id;
+  const openOf = (id: NodeId) => passes.get(id)?.findLast((p) => p.endedAt === null);
+  const open = (id: NodeId, e: FlowEvent, result = 'in progress') => {
+    const list = passes.get(id);
+    if (!list) return;
+    seen.add(id);
+    current = id;
+    if (openOf(id)) return;
+    list.push({ round: list.length + 1, result, startedAt: e.createdAt, endedAt: null });
   };
-  const close = (id: StationId | null, e: FlowEvent, result: PassResult, label: string) => {
-    const p = openPass(id);
-    if (!p || id === null) return;
+  const close = (id: NodeId, e: FlowEvent, result: string) => {
+    const p = openOf(id);
+    if (!p) return;
     p.endedAt = e.createdAt;
     p.result = result;
-    p.label = label;
-    last = id;
   };
-  const mark = (id: StationId | null, e: FlowEvent, kind: MarkKind, label: string) => {
-    const s = id === null ? undefined : stations.get(id);
-    if (!s) return;
-    const target = openPass(s.id) ?? s.passes.at(-1);
-    if (kind === 'ci-failure' && target?.marks.some((m) => m.kind === kind)) return;
-    (target?.marks ?? s.marks).push({ kind, label, at: e.createdAt, eventId: e.id });
+  // A step with no event of its own lights with its stage: a pass that opens and closes at once.
+  const touch = (id: NodeId, e: FlowEvent, result: string) => {
+    open(id, e);
+    close(id, e, result);
   };
-  // During the spec stage the open challenge, if any, is where the job is.
-  const specAt = (id: StationId | null) =>
-    id === 'spec' && openPass('challenge') ? 'challenge' : id;
-  const moveTo = (to: Stage) => {
-    stage = to;
-    status = 'pending';
-    current = stationOf(to);
+  const take = (id: string) => {
+    if (!shape.edges.some((x) => x.id === id)) return;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+    lastEdge = id;
+  };
+  const go = (to: NodeId | null) => {
+    if (to !== null && passes.has(to)) current = to;
+  };
+  const closeStage = (s: unknown, e: FlowEvent, result: string) => {
+    for (const id of shape.nodes) if (nodeInfo(id).stage === s) close(id, e, result);
   };
 
-  for (const e of events) {
+  for (const [i, e] of events.entries()) {
     const p = e.payload;
+    if (stage === null) {
+      const first = mode === 'fast' ? 'build' : 'spec';
+      stage = first;
+      go(first);
+    }
     switch (e.type) {
       case 'stage.started': {
-        const id = stationOf(p['stage']);
-        if (typeof p['stage'] === 'string') stage = p['stage'] as Stage;
-        status = 'running';
-        entered = id;
-        current = specAt(id);
-        if (current === id) open(id, e);
+        const s = p['stage'] as Stage;
+        const again = visiting && s === stage;
+        stage = s;
+        visiting = true;
+        if (again) {
+          // A failure closed the step that was running; the restart carries on with that pass.
+          for (const [id, pass] of failed) {
+            pass.result = 'in progress';
+            pass.endedAt = null;
+            current = id;
+          }
+          failed.clear();
+          break;
+        }
+        seen.clear();
+        failed.clear();
+        const chain = CHAIN[s] ?? [];
+        const live = shape.nodes.find((id) => nodeInfo(id).stage === s && openOf(id));
+        if (live) go(live);
+        else if (chain[0]) open(chain[0], e, s === 'ci' ? 'running' : 'in progress');
         break;
       }
       case 'stage.completed': {
-        const id = stationOf(p['stage']);
-        let changes = false;
-        if (id === 'review') {
-          const n = typeof p['round'] === 'number' ? p['round'] : openPass(id)?.round;
-          const path = `round-${String(n)}/consolidated.md`;
-          const findings =
+        const s = p['stage'] as Stage;
+        visiting = false;
+        const chain = CHAIN[s] ?? [];
+        let exit: string | null = null;
+        if (s === 'review') {
+          const n = typeof p['round'] === 'number' ? p['round'] : null;
+          const blocking =
             typeof p['blocking'] === 'number'
               ? p['blocking']
-              : registered.has(path) && n !== undefined
+              : n !== null && registered.has(`round-${String(n)}/consolidated.md`)
                 ? blockingCount([...artifacts], n)
-                : null;
-          const by = Array.isArray(p['changesRequestedBy'])
-            ? p['changesRequestedBy'].map(String)
-            : [];
-          changes = by.length > 0 || (findings ?? 0) > 0;
-          const pass = openPass(id);
-          if (pass) pass.findings = findings;
-          const label = by.length > 0 ? `CHANGES ${by.join(', ')}` : 'CHANGES';
-          if (changes) mark(id, e, 'changes', label);
-          close(id, e, changes ? 'changes' : 'pass', changes ? label : 'PASS');
+                : 0;
+          const by = Array.isArray(p['changesRequestedBy']) ? p['changesRequestedBy'] : [];
+          const rejected = blocking > 0 || (by.length > 0 && p['proceededAtLimit'] !== true);
+          close('select', e, 'selected');
+          open('gate', e);
+          close('gate', e, rejected ? 'REWORK' : `${String(blocking)} blockers`);
+          // At the round limit a rejection escalates in the same step instead of building again.
+          const next = events[i + 1];
+          const escalates = next?.type === 'job.blocked' && next.payload['from'] === 'review';
+          exit = !rejected ? 'gate>approve' : escalates ? null : 'gate>build';
         } else {
-          if (id === 'spec') close('challenge', e, 'done', 'done');
-          close(id, e, 'done', 'done');
+          // Steps the stage never opened light with it, each reached through the step before.
+          chain.forEach((id, k) => {
+            const before = chain[k - 1];
+            if (before !== undefined && !seen.has(id)) {
+              take(`${before}>${id}`);
+              open(id, e);
+            }
+            close(id, e, DONE[id] ?? 'done');
+          });
+          if (s === 'spec') exit = 'challenge>build';
+          if (s === 'build') exit = mode === 'fast' ? 'verify>pr' : 'verify>simplify';
+          if (s === 'simplify') exit = authority === 'ci' ? 'apply>pr' : 'apply>select';
+          if (s === 'approve') exit = 'approve>pr';
+          if (s === 'pr') exit = 'pr>ci';
+          // The pre-review pass under `ci` records the head it passed; the final one does not.
+          if (s === 'ci')
+            exit = mode === 'full' && p['head'] !== undefined ? 'ci>select' : 'ci>merge';
         }
-        if (stage !== null) moveTo(afterCompletion(stage, mode, changes));
+        if (exit !== null) {
+          take(exit);
+          go(shape.edges.find((x) => x.id === exit)?.to ?? null);
+        }
         break;
       }
-      case 'stage.failed':
-        mark(
-          specAt(stationOf(p['stage'])),
-          e,
-          'failed',
-          `Failed: ${str(p['reason']) ?? 'no reason'}`,
-        );
-        status = 'failed';
+      case 'verification.started':
+        if (stage !== 'build') break;
+        if (openOf('build')) {
+          close('build', e, 'committed');
+          take('build>verify');
+        }
+        open('verify', e, 'running');
         break;
-      case 'job.blocked': {
-        const id = specAt(stationOf(p['from']));
-        mark(id, e, 'blocked', `Escalated: ${str(p['reason']) ?? 'no reason'}`);
-        close(id, e, 'escalated', 'escalated');
-        const choices = Array.isArray(p['choices']) ? (p['choices'] as unknown[]) : [];
-        const back = choices.find(
-          (c): c is { to: unknown } =>
-            typeof c === 'object' && c !== null && (c as { kind?: unknown }).kind === 'resume',
-        );
-        resumeTo = stationOf(back?.to) ?? id;
-        stage = 'needs-human';
-        status = 'blocked';
-        current = id;
+      case 'verification.completed': {
+        if (stage !== 'build' || !openOf('verify')) break;
+        const status = str(p['status']) ?? 'done';
+        close('verify', e, status);
+        if (status !== 'passed') {
+          take('verify>build');
+          open('build', e);
+        }
         break;
       }
-      case 'job.resumed': {
-        const to = p['to'];
-        if (to === 'completed') {
-          open('merge', e);
-          close('merge', e, 'merged', 'delivery accepted');
-          status = 'completed';
-          finished = true;
-        } else if (typeof to === 'string') moveTo(to as Stage);
-        else status = 'pending';
+      case 'review.recorded': {
+        const id: NodeId = `review-${String(p['reviewer'])}`;
+        if (!passes.has(id)) break;
+        const sel = passes.get('select')?.at(-1);
+        close('select', e, 'selected');
+        if (!openOf(id)) {
+          take(`select>${id}`);
+          open(id, e, 'reviewing');
+        }
+        const verdict = str(p['verdict']);
+        if (verdict !== null) {
+          close(id, e, verdict.toUpperCase());
+          take(`${id}>gate`);
+        }
+        if (sel) {
+          const picked = reviewerIds.filter((r) => {
+            const last = passes.get(r)?.at(-1);
+            return last !== undefined && last.startedAt >= sel.startedAt;
+          });
+          sel.result = `${String(picked.length)} of ${String(reviewerIds.length)}`;
+        }
         break;
       }
-      case 'job.reworked': {
-        const id = stationOf(p['from']);
-        const integration = p['integration'] === true;
-        if (id === 'ci' && !integration) mark(id, e, 'ci-failure', 'CI failure');
-        const label = integration
-          ? 'base rework'
-          : id === 'ci'
-            ? 'CI failure'
-            : id === 'approve'
-              ? `REWORK-${p['scopeGap'] === 'spec' ? 'SPEC' : 'BUILD'}`
-              : 'rework';
-        close(id, e, 'rework', label);
-        moveTo(p['scopeGap'] === 'spec' ? 'spec' : 'build');
-        break;
-      }
-      case 'ci.observed':
-        if (p['ciStatus'] === 'failing') mark('ci', e, 'ci-failure', 'CI failure');
-        break;
-      case 'runner.stopped':
-        mark(specAt(entered), e, 'stopped', `Stopped: ${str(p['code']) ?? 'controller stopped'}`);
-        break;
-      case 'job.interrupted':
-        mark(specAt(entered), e, 'interrupted', 'Interrupted');
-        status = 'interrupted';
-        break;
-      case 'job.cancelled': {
-        const id = specAt(stationOf(p['stage']) ?? entered);
-        mark(id, e, 'cancelled', `Cancelled${str(p['reason']) ? `: ${String(p['reason'])}` : ''}`);
-        for (const s of stations.values()) close(s.id, e, 'cancelled', 'cancelled');
-        status = 'cancelled';
-        finished = true;
-        break;
-      }
-      case 'job.completed':
-        open('merge', e);
-        close('merge', e, 'merged', 'merged');
-        status = 'completed';
-        finished = true;
-        break;
       case 'artifact.registered':
       case 'artifact.replaced': {
         const path = p['path'];
         if (typeof path !== 'string') break;
         registered.add(path);
-        if (path === 'spec.md' && stage === 'spec') {
-          // The spec goes to its challenger.
-          close('spec', e, 'done', 'done');
+        if (path === 'spec.md' && stage === 'spec' && !openOf('challenge')) {
+          close('spec', e, 'spec.md');
+          take('spec>challenge');
           open('challenge', e);
-          current = 'challenge';
         } else if (challengeSlot(path) > 0) {
-          const verdict = artifacts.find((a) => a.path === path)?.marker === 'pass';
+          const pass = artifacts.find((a) => a.path === path)?.marker === 'pass';
           open('challenge', e);
-          if (!verdict) mark('challenge', e, 'changes', 'CHANGES');
-          close('challenge', e, verdict ? 'pass' : 'changes', verdict ? 'PASS' : 'CHANGES');
-          if (!verdict) {
-            // The spec writer revises it.
+          close('challenge', e, pass ? 'PASS' : 'CHANGES');
+          if (!pass) {
+            take('challenge>spec');
             open('spec', e);
-            current = 'spec';
           }
+        } else if (SIMPLIFY_REVIEW.test(path) && stage === 'simplify' && openOf('simplify')) {
+          close('simplify', e, 'findings');
+          take('simplify>apply');
+          open('apply', e);
+        } else if (CONSOLIDATED.test(path) && stage === 'review') {
+          close('select', e, 'selected');
+          open('gate', e, 'counting');
         }
         break;
       }
+      case 'ci.observed': {
+        const ci = openOf('ci');
+        if (ci) ci.result = 'red';
+        break;
+      }
+      case 'job.reworked': {
+        const from = p['from'];
+        const integration = p['integration'] === true;
+        visiting = false;
+        const result =
+          from === 'ci'
+            ? integration
+              ? 'base rework'
+              : 'red'
+            : from === 'approve'
+              ? `REWORK-${p['scopeGap'] === 'spec' ? 'SPEC' : 'BUILD'}`
+              : 'rework';
+        closeStage(from, e, result);
+        if (from === 'ci' && !integration) take('ci>build');
+        go(p['scopeGap'] === 'spec' ? 'spec' : 'build');
+        break;
+      }
+      case 'job.blocked': {
+        const from = p['from'];
+        visiting = false;
+        closeStage(from, e, 'escalated');
+        if (from === 'review') {
+          // The gate's verdict this step: relabel the pass its completion closed, else light it.
+          const gate = passes.get('gate')?.at(-1);
+          if (events[i - 1]?.type === 'stage.completed' && gate) gate.result = 'ESCALATE';
+          else touch('gate', e, 'ESCALATE');
+          take('gate>human');
+        }
+        stage = 'needs-human';
+        open('human', e, 'needs-human');
+        break;
+      }
+      case 'job.resumed': {
+        const to = p['to'];
+        close('human', e, typeof to === 'string' ? `resumed → ${nameOf(to)}` : 'resumed');
+        if (to === 'completed') {
+          touch('merge', e, 'delivery accepted');
+          finished = true;
+        } else if (typeof to === 'string') {
+          stage = to as Stage;
+          go(CHAIN[to as Stage]?.[0] ?? null);
+        }
+        break;
+      }
+      case 'stage.failed':
+        for (const id of shape.nodes) {
+          const pass = nodeInfo(id).stage === p['stage'] ? openOf(id) : undefined;
+          if (pass) failed.set(id, pass);
+        }
+        closeStage(p['stage'], e, 'failed');
+        break;
+      case 'job.cancelled':
+        for (const id of shape.nodes) close(id, e, 'cancelled');
+        finished = true;
+        break;
+      case 'job.completed':
+        if (passes.get('merge')?.length === 0) touch('merge', e, 'merged');
+        finished = true;
+        break;
       default:
         break;
     }
   }
 
   if (finished) current = null;
-  const hints =
-    finished || stage === null || stage === 'completed'
-      ? []
-      : NEXT_STEPS[stage].filter((r) => r.mode === undefined || r.mode === mode);
-  const next = hints.flatMap((r): FlowHint[] => {
-    const to = r.to === 'return-stage' ? resumeTo : r.to;
-    if (to === null) return [];
-    if (STATIONS.includes(to as StationId) && !stations.has(to as StationId)) return [];
-    return [{ action: r.action, to, label: r.label }];
-  });
-  const list = [...stations.values()].map((s): FlowStation => ({
-    ...s,
-    state: s.id === current ? 'current' : s.passes.length > 0 ? 'done' : 'not-reached',
-  }));
-  return { stations: list, loops, current, status, next };
+  return {
+    authority,
+    mode,
+    nodes: shape.nodes.map((id) => {
+      const list = passes.get(id) ?? [];
+      return {
+        id,
+        ...nodeInfo(id),
+        state: id === current ? 'current' : list.length > 0 ? 'reached' : 'not-reached',
+        passes: list,
+      };
+    }),
+    edges: shape.edges.map((x) => ({
+      ...x,
+      count: counts.get(x.id) ?? 0,
+      last: x.id === lastEdge,
+    })),
+    current,
+  };
 }

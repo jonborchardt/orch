@@ -1,387 +1,654 @@
 /**
- * The ticket page's factory map (ticket 0494): the server's flow graph of the ticket's newest job
- * drawn with React Flow, a details panel for the card clicked, and an event scrubber. Everything
- * shown is what `/api/tickets/<id>/flow` computed; this module only lays it out.
+ * The ticket page's factory map (tickets 0494, 0502): a fixed state diagram of the steps a job
+ * goes through, hand placed on a grid (`flowGrid` in theme.ts), with the server's flow graph of
+ * the ticket's newest job recolouring it. Everything shown is what `/api/tickets/<id>/flow`
+ * computed; this module only places it. Cards are buttons, lines are an SVG drawing hidden from
+ * assistive technology and listed in words beside it.
  */
-import '@xyflow/react/dist/style.css';
-
 import { Box, Button, ButtonBase, Link, Slider, Stack, Typography, useTheme } from '@mui/material';
-import { type Edge, Handle, type Node, type NodeProps, Position, ReactFlow } from '@xyflow/react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { FlowPass, FlowStation, StationId, TicketFlow } from '../../src/server/types.ts';
+import type { Actor, FlowEdge, FlowNode, NodeId, TicketFlow } from '../../src/server/types.ts';
 import { fetchTicketFlow, failureText } from './api.ts';
-import { duration, usePolled } from './polled.tsx';
+import { localTime } from './format.ts';
+import { usePolled } from './polled.tsx';
 import { jobHref, type TabName } from './tabs.ts';
-import { flowLayout as L, readableScale, weight } from './theme.ts';
+import { flowActorText, flowGrid as G, visuallyHidden, weight } from './theme.ts';
 
-const readable = readableScale('body2');
+/** A card's box on the grid. */
+interface Place {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+type Pt = readonly [number, number];
 
-/** The job tabs with more about a station's passes. */
-const TABS_OF: Record<StationId, readonly TabName[]> = {
+/** Column and row of every step but the reviewers, who share row 4. */
+const CELLS: Partial<Record<NodeId, readonly [number, number]>> = {
+  spec: [0, 0],
+  challenge: [1, 0],
+  build: [2, 0],
+  verify: [3, 0],
+  simplify: [3, 1],
+  apply: [2, 1],
+  pr: [1, 1],
+  ci: [0, 1],
+  select: [0, 2],
+  merge: [3, 2],
+  human: [0, 4],
+  gate: [1, 4],
+  approve: [2, 4],
+};
+const REVIEW_ROW = 3;
+
+/** Where a step's card sits: a constant per step, never computed from the job. */
+export function placeOf(id: NodeId): Place {
+  if (id.startsWith('review-')) {
+    const i = REVIEWER_ORDER.indexOf(id);
+    return {
+      x: G.cols[0] + Math.max(0, i) * G.reviewer.pitch,
+      y: G.rows[REVIEW_ROW],
+      w: G.reviewer.width,
+      h: G.card.height,
+    };
+  }
+  const [c, r] = CELLS[id] ?? [0, 0];
+  return { x: G.cols[c] ?? 0, y: G.rows[r] ?? 0, w: G.card.width, h: G.card.height };
+}
+/** The reviewers left to right, in the order of `ROLES`. */
+const REVIEWER_ORDER: readonly NodeId[] = [
+  'review-security',
+  'review-correctness',
+  'review-code-quality',
+  'review-ui-design',
+  'review-ux',
+  'review-accessibility',
+];
+
+const band = G.strip * G.strips;
+const left = (b: Place, f: number): Pt => [b.x, b.y + b.h * f];
+const right = (b: Place, f: number): Pt => [b.x + b.w, b.y + b.h * f];
+const top = (b: Place, f: number): Pt => [b.x + b.w * f, b.y];
+// A line entering or leaving below a card does so under its pass strips.
+const bottom = (b: Place, f: number): Pt => [b.x + b.w * f, b.y + b.h + band];
+/** An orthogonal path from `s` to `t` through horizontal run `y`. */
+const via = (s: Pt, y: number, t: Pt): Pt[] => [s, [s[0], y], [t[0], y], t];
+
+/** The orthogonal points of an edge, from its source card's side to its target's. */
+export function route(e: Pick<FlowEdge, 'id' | 'from' | 'to'>): Pt[] {
+  const a = placeOf(e.from);
+  const b = placeOf(e.to);
+  const L = G.lane;
+  switch (e.id) {
+    case 'spec>challenge':
+    case 'challenge>build':
+    case 'build>verify':
+      return [right(a, L.forward), left(b, L.forward)];
+    case 'challenge>spec':
+    case 'verify>build':
+      return [left(a, L.back), right(b, L.back)];
+    case 'verify>simplify':
+    case 'ci>select':
+      return [bottom(a, L.middle), top(b, L.middle)];
+    case 'simplify>apply':
+    case 'apply>pr':
+    case 'pr>ci':
+    case 'gate>human':
+      return [left(a, L.middle), right(b, L.middle)];
+    case 'gate>approve':
+      return [right(a, L.middle), left(b, L.middle)];
+    case 'verify>pr': {
+      const s = bottom(a, L.middle);
+      const t = right(b, L.middle);
+      return [s, [s[0], t[1]], t];
+    }
+    case 'apply>select':
+      return via(bottom(a, L.middle), G.gap2[1], top(b, L.back));
+    case 'ci>merge':
+      return via(bottom(a, L.side), G.gap2[2], top(b, L.middle));
+    case 'ci>build':
+      return via(top(a, L.early), G.gap1[0], bottom(b, L.early));
+    case 'gate>build': {
+      // REWORK-BUILD goes round the left.
+      const s = bottom(a, L.early);
+      const t = bottom(b, L.late);
+      return [s, [s[0], G.bottom], [G.left, G.bottom], [G.left, G.gap1[1]], [t[0], G.gap1[1]], t];
+    }
+    case 'approve>pr': {
+      // The approved change goes round the right to the final PR.
+      const s = bottom(a, L.middle);
+      const t = bottom(b, L.middle);
+      return [s, [s[0], G.bottom], [G.right, G.bottom], [G.right, G.gap2[0]], [t[0], G.gap2[0]], t];
+    }
+    default:
+      // Select reviewers fans out to each reviewer; each reviewer joins the gate.
+      return via(
+        bottom(a, L.middle),
+        e.from === 'select' ? G.bus.fan : G.bus.gate,
+        top(b, L.middle),
+      );
+  }
+}
+
+/** Where an edge's label sits: on its longest horizontal run, or beside a reviewer's own drop. */
+function labelAt(
+  e: FlowEdge,
+  pts: Pt[],
+): { x: number; y: number; anchor: 'start' | 'middle' | 'end'; vertical: boolean } {
+  let best = 0;
+  let longest = -1;
+  pts.slice(1).forEach((p, i) => {
+    const q = pts[i] ?? p;
+    const horizontal = q[1] === p[1];
+    const length = Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + (horizontal ? G.width : 0);
+    if (length > longest) {
+      longest = length;
+      best = i;
+    }
+  });
+  if (e.to === 'gate' && e.from.startsWith('review-')) best = 0;
+  const [p, q] = [pts[best] ?? [0, 0], pts[best + 1] ?? [0, 0]];
+  const vertical = p[0] === q[0];
+  // CI's line down to select reviewers is labelled on its left, clear of the line to merge.
+  const leftSide = e.id === 'ci>select';
+  if (!vertical) return { x: (p[0] + q[0]) / 2, y: p[1] - G.label.gap, anchor: 'middle', vertical };
+  return {
+    x: p[0] + (leftSide ? -G.label.gap : G.label.gap),
+    y: (p[1] + q[1]) / 2,
+    anchor: leftSide ? 'end' : 'start',
+    vertical,
+  };
+}
+
+/** The arrowhead at the end of the last segment. */
+function arrow(pts: Pt[]): string {
+  const t = pts.at(-1) ?? [0, 0];
+  const s = pts.at(-2) ?? t;
+  const len = Math.hypot(t[0] - s[0], t[1] - s[1]) || 1;
+  const [dx, dy] = [(t[0] - s[0]) / len, (t[1] - s[1]) / len];
+  const [bx, by] = [t[0] - dx * G.arrow.length, t[1] - dy * G.arrow.length];
+  const [nx, ny] = [-dy * G.arrow.half, dx * G.arrow.half];
+  return `${String(t[0])},${String(t[1])} ${String(bx + nx)},${String(by + ny)} ${String(bx - nx)},${String(by - ny)}`;
+}
+
+const edgeState = (e: FlowEdge) => (e.count === 0 ? 'untaken' : e.last ? 'last' : 'taken');
+const edgeText = (e: FlowEdge) => `${e.label}${e.count > 1 ? ` ×${String(e.count)}` : ''}`;
+
+/** The job tabs with more about a step's passes. */
+const TABS: Partial<Record<NodeId, readonly TabName[]>> = {
   spec: ['Spec', 'Session'],
   challenge: ['Spec', 'Artifacts'],
-  build: ['Build', 'Verification', 'Session'],
+  build: ['Build', 'Session'],
+  verify: ['Verification'],
   simplify: ['Build', 'Artifacts'],
-  review: ['Reviews', 'Findings'],
-  approve: ['Decision', 'Session'],
+  apply: ['Build', 'Artifacts'],
   pr: ['PR', 'Git'],
   ci: ['PR', 'Verification'],
+  approve: ['Decision', 'Session'],
   merge: ['PR', 'Git'],
+  human: ['Events'],
+};
+const TABS_OF = (id: NodeId): readonly TabName[] => {
+  if (id.startsWith('review-') || id === 'select' || id === 'gate') return ['Reviews', 'Findings'];
+  return TABS[id] ?? ['Overview'];
 };
 
-interface Picked {
-  station: StationId;
-  pass: number;
-}
-// Node data must be an index-signature record for React Flow.
-interface StationData extends Record<string, unknown> {
-  station: FlowStation;
-  current: boolean;
-  /** The pass index drawn on top. */
-  front: number;
-  picked: number | null;
-  onPick: (station: StationId, pass: number) => void;
-}
-interface GhostData extends Record<string, unknown> {
-  label: string;
-}
+/**
+ * A step control at its end: it looks disabled but stays focusable, so the press that reaches
+ * the end does not drop keyboard focus. Its handler does nothing there.
+ */
+const atEnd = (end: boolean) => (end ? { 'aria-disabled': true, className: 'Mui-disabled' } : {});
 
-const hidden = { opacity: 0 };
-function Handles() {
+const ACTOR_NAME: Record<Actor, string> = {
+  claude: 'Claude',
+  orch: 'orch',
+  github: 'GitHub',
+  you: 'You',
+};
+
+function Card({
+  node: n,
+  colour,
+  onPick,
+}: {
+  node: FlowNode;
+  colour: string;
+  onPick: (id: NodeId) => void;
+}) {
+  const at = placeOf(n.id);
+  const titleButton = useRef<HTMLButtonElement>(null);
+  // The pass brought forward, with the pass count it was pinned at; a newer pass releases it.
+  const [pinned, setPinned] = useState<{ pass: number; of: number } | null>(null);
+  const front = pinned?.of === n.passes.length ? pinned.pass : n.passes.length - 1;
+  const reached = n.passes.length > 0;
+  const pass = n.passes[front];
+  // Older passes under the card, newest first; the one brought forward is on the card.
+  const strips = n.passes.map((p, i) => ({ p, i })).filter(({ i }) => i !== front);
+  strips.reverse();
   return (
     <>
-      <Handle type="target" position={Position.Left} id="in" isConnectable={false} style={hidden} />
-      <Handle
-        type="source"
-        position={Position.Right}
-        id="out"
-        isConnectable={false}
-        style={hidden}
-      />
-      <Handle type="source" position={Position.Top} id="up" isConnectable={false} style={hidden} />
-      <Handle
-        type="target"
-        position={Position.Top}
-        id="up-in"
-        isConnectable={false}
-        style={hidden}
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="down"
-        isConnectable={false}
-        style={hidden}
-      />
-      <Handle
-        type="target"
-        position={Position.Bottom}
-        id="down-in"
-        isConnectable={false}
-        style={hidden}
-      />
+      <Box
+        data-node={n.id}
+        data-state={n.state}
+        data-reached={String(reached)}
+        style={{ left: at.x, top: at.y }}
+        sx={{
+          position: 'absolute',
+          width: at.w,
+          height: at.h,
+          px: 1,
+          py: 0.5,
+          borderRadius: 1,
+          border: 1,
+          borderStyle: reached ? 'solid' : 'dashed',
+          borderColor: reached ? 'divider' : 'text.secondary',
+          borderTopWidth: G.bar,
+          borderTopStyle: 'solid',
+          borderTopColor: reached ? colour : 'text.secondary',
+          bgcolor: 'background.paper',
+          color: reached ? 'text.primary' : 'text.secondary',
+          boxShadow: n.state === 'current' ? `0 0 0 ${String(G.ring)}px ${colour}` : 'none',
+        }}
+      >
+        <Typography
+          variant="caption"
+          component="span"
+          sx={{ display: 'block', ...flowActorText, color: reached ? colour : 'text.secondary' }}
+        >
+          {ACTOR_NAME[n.actor]}
+        </Typography>
+        {/* The title is the button; it stretches over the whole card (its ::after). */}
+        <ButtonBase
+          ref={titleButton}
+          aria-label={`${n.title}: show its passes`}
+          aria-current={n.state === 'current' ? 'step' : undefined}
+          onClick={() => {
+            onPick(n.id);
+          }}
+          onFocus={(e) => {
+            e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }}
+          sx={{
+            display: 'block',
+            position: 'static',
+            width: '100%',
+            textAlign: 'left',
+            color: 'inherit',
+            '&::after': { content: '""', position: 'absolute', inset: 0 },
+            '&.Mui-focusVisible::after': {
+              outline: G.ring,
+              outlineStyle: 'solid',
+              outlineColor: 'primary.main',
+              outlineOffset: G.ring * 2,
+            },
+          }}
+        >
+          <Typography
+            variant="body2"
+            component="span"
+            noWrap
+            sx={{ display: 'block', fontWeight: weight.bold }}
+          >
+            {n.title}
+          </Typography>
+        </ButtonBase>
+        <Typography variant="caption" component="span" noWrap sx={{ display: 'block' }}>
+          {n.does}
+        </Typography>
+        <Typography
+          variant="caption"
+          component="span"
+          noWrap
+          sx={{ display: 'block', color: reached ? 'primary.main' : 'text.secondary' }}
+        >
+          {n.produces}
+        </Typography>
+        <Typography
+          variant="caption"
+          component="span"
+          noWrap
+          sx={{ display: 'block', fontWeight: weight.bold }}
+          data-testid="pass-status"
+        >
+          {pass ? `r${String(pass.round)} · ${pass.result}` : 'not reached'}
+        </Typography>
+      </Box>
+      {strips.length > 0 && (
+        <Box
+          sx={{
+            position: 'absolute',
+            left: at.x,
+            top: at.y + at.h,
+            width: at.w,
+            maxHeight: band,
+            overflowY: 'auto',
+          }}
+        >
+          {strips.map(({ p, i }) => (
+            <ButtonBase
+              key={p.round}
+              aria-label={`${n.title} r${String(p.round)} · ${p.result}: bring this pass forward`}
+              onClick={() => {
+                setPinned({ pass: i, of: n.passes.length });
+                // The strip pressed leaves the stack; focus stays in the card.
+                titleButton.current?.focus();
+              }}
+              sx={{
+                display: 'block',
+                width: '100%',
+                height: G.strip,
+                px: 1,
+                textAlign: 'left',
+                border: 1,
+                borderTop: 0,
+                borderColor: 'divider',
+                bgcolor: 'background.paper',
+                color: 'text.primary',
+                '&.Mui-focusVisible': {
+                  outline: G.ring,
+                  outlineStyle: 'solid',
+                  outlineColor: 'primary.main',
+                  outlineOffset: -G.ring,
+                },
+              }}
+            >
+              <Typography
+                variant="caption"
+                component="span"
+                noWrap
+                sx={{ display: 'block', lineHeight: `${String(G.strip)}px` }}
+              >
+                r{p.round} · {p.result}
+              </Typography>
+            </ButtonBase>
+          ))}
+        </Box>
+      )}
     </>
   );
 }
 
-const card = { width: L.cardWidth, height: L.cardHeight, p: 0.75, borderRadius: 1 } as const;
-
-/** The marks that say more than the pass's own result. */
-const markText = (p: FlowPass) =>
-  p.marks
-    .map((m) => m.label)
-    .filter((l) => l !== p.label)
-    .join(', ');
-
-function StationNode({ data }: NodeProps<Node<StationData, 'station'>>) {
-  const { station: s, current, front, picked, onPick } = data;
-  const n = s.passes.length;
-  const span = L.stack * Math.max(0, n - 1);
-  if (n === 0) {
-    return (
-      <Box
-        sx={{
-          ...card,
-          border: 1,
-          borderStyle: 'dashed',
-          borderColor: current ? 'primary.main' : 'text.secondary',
-          color: 'text.secondary',
-          bgcolor: 'background.paper',
-        }}
-      >
-        <Handles />
-        <Typography variant="body2" sx={{ fontWeight: weight.semibold }}>
-          {s.label}
-        </Typography>
-        <Typography variant="body2">{current ? 'next' : 'not reached'}</Typography>
-      </Box>
-    );
-  }
-  // Stacking rank: the front pass on top, the others under it newest first.
-  const rank = (i: number) => (i === front ? n - 1 : i < front ? i : i - 1);
-  // The live pass is the newest, wherever a click has put it in the stack.
-  const live = current ? n - 1 : -1;
-  return (
-    <Box sx={{ position: 'relative', width: L.cardWidth + span, height: L.cardHeight + span }}>
-      <Handles />
-      {s.passes.map((p, i) => {
-        const r = rank(i);
-        const now = i === live;
-        const marked = p.marks.length > 0;
-        return (
-          // DOM order stays by pass, so focus stays on a card brought to the front.
-          <ButtonBase
-            key={p.round}
-            className="nodrag nopan"
-            aria-pressed={picked === i}
-            aria-current={now ? 'step' : undefined}
-            onClick={() => {
-              onPick(s.id, i);
-            }}
-            sx={{
-              ...card,
-              position: 'absolute',
-              left: (n - 1 - r) * L.stack,
-              top: (n - 1 - r) * L.stack,
-              zIndex: r,
-              display: 'block',
-              textAlign: 'left',
-              // React Flow makes a node that is neither draggable nor selectable inert; a card is not.
-              pointerEvents: 'all',
-              border: now ? 2 : 1,
-              borderColor: now ? 'primary.main' : marked ? 'error.main' : 'text.primary',
-              bgcolor: 'background.paper',
-              boxShadow: now ? 3 : 0,
-              color: 'text.primary',
-              outlineOffset: 2,
-              '&.Mui-focusVisible': {
-                // Above the whole stack, so a buried pass shows its label and full focus ring.
-                zIndex: n,
-                outline: 2,
-                outlineColor: 'primary.main',
-                outlineStyle: 'solid',
-              },
-            }}
-          >
-            <Typography variant="body2" component="span" sx={{ fontWeight: weight.semibold }}>
-              {s.label} r{p.round}
-            </Typography>
-            {/* Spaces between the lines, so the card's name reads as words. */}{' '}
-            <Typography
-              variant="body2"
-              component="span"
-              color={marked ? 'error' : undefined}
-              sx={{ display: 'block' }}
-              noWrap
-              title={p.label}
-            >
-              {p.label}
-            </Typography>{' '}
-            {markText(p) !== '' && (
-              <Typography
-                variant="body2"
-                component="span"
-                color="error"
-                noWrap
-                title={markText(p)}
-                sx={{ display: 'block' }}
-              >
-                {markText(p)}
-              </Typography>
-            )}
-          </ButtonBase>
-        );
-      })}
-    </Box>
-  );
-}
-
-function GhostNode({ data }: NodeProps<Node<GhostData, 'ghost'>>) {
-  return (
-    <Box
-      sx={{
-        ...card,
-        height: 'auto',
-        border: 1,
-        borderStyle: 'dashed',
-        borderColor: 'text.secondary',
-        color: 'text.secondary',
-        bgcolor: 'background.paper',
-      }}
-    >
-      <Handles />
-      <Typography variant="body2">{data.label}</Typography>
-    </Box>
-  );
-}
-
-const nodeTypes = { station: StationNode, ghost: GhostNode };
-
-/** The main path: solid into a station the job reached, dashed and fainter into the rest. */
-export function mainEdges(
-  stations: readonly FlowStation[],
-  stroke: { reached: string; faded: string },
-): Edge[] {
-  return stations.slice(1).map((s, i) => ({
-    id: `main-${s.id}`,
-    source: stations[i]?.id ?? '',
-    target: s.id,
-    sourceHandle: 'out',
-    targetHandle: 'in',
-    style:
-      s.state === 'not-reached'
-        ? { stroke: stroke.faded, strokeDasharray: L.dash }
-        : { stroke: stroke.reached },
-  }));
-}
-
-/** The graph, details, and scrubber for one flow model. */
+/** The map, its controls, and the details of the card picked, for one flow model. */
 export function FlowGraphView({
   flow,
   onAt,
 }: {
   flow: TicketFlow;
-  /** Scrub to an event id, or null for now. */
+  /** Show the map at an event id, or null for now. */
   onAt: (at: number | null) => void;
 }) {
   const theme = useTheme();
-  const palette = (theme.vars ?? theme).palette;
-  const [front, setFront] = useState<Partial<Record<StationId, number>>>({});
-  const [picked, setPicked] = useState<Picked | null>(null);
+  const P = (theme.vars ?? theme).palette;
+  const [picked, setPicked] = useState<NodeId | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   const { graph, steps, jobId } = flow;
-  const onPick = useCallback((station: StationId, pass: number) => {
-    setFront((f) => ({ ...f, [station]: pass }));
-    setPicked({ station, pass });
-  }, []);
-
-  const x = (i: number) => i * (L.cardWidth + L.gap);
-  const index = (id: string) => graph.stations.findIndex((s) => s.id === id);
-  const nodes: Node[] = graph.stations.map((s, i) => ({
-    id: s.id,
-    type: 'station',
-    position: { x: x(i), y: 0 },
-    draggable: false,
-    data: {
-      station: s,
-      current: s.id === graph.current,
-      front: Math.min(front[s.id] ?? s.passes.length - 1, s.passes.length - 1),
-      picked: picked?.station === s.id ? picked.pass : null,
-      onPick,
-    } satisfies StationData,
-  }));
-  const line = { stroke: palette.text.secondary };
-  const label = {
-    labelStyle: { fill: palette.text.primary, fontSize: theme.typography.body2.fontSize },
-    labelBgStyle: { fill: palette.background.paper },
-  };
-  const edges = mainEdges(graph.stations, {
-    reached: palette.text.primary,
-    faded: palette.text.secondary,
-  });
-  graph.loops.forEach((l, i) => {
-    edges.push({
-      id: `loop-${String(i)}`,
-      source: l.from,
-      target: l.to,
-      sourceHandle: 'up',
-      targetHandle: 'up-in',
-      label: l.label,
-      style: { stroke: palette.error.main },
-      ...label,
-    });
-  });
-  // Ghost hints, only from the current station.
-  const at = graph.current;
-  const outcomes = graph.next.filter((h) => index(h.to) < 0);
-  graph.next.forEach((h, i) => {
-    if (at === null) return;
-    const j = index(h.to);
-    const ghost = j < 0;
-    const k = outcomes.indexOf(h);
-    if (ghost) {
-      nodes.push({
-        id: `ghost-${h.to}`,
-        type: 'ghost',
-        position: {
-          x: x(index(at)) + (k - (outcomes.length - 1) / 2) * (L.cardWidth + L.stack * 2),
-          y: L.ghostDrop,
-        },
-        draggable: false,
-        data: { label: h.label } satisfies GhostData,
-      });
-    }
-    const forward = !ghost && j > index(at);
-    edges.push({
-      id: `hint-${String(i)}`,
-      source: at,
-      target: ghost ? `ghost-${h.to}` : h.to,
-      sourceHandle: forward ? 'out' : 'down',
-      targetHandle: forward ? 'in' : ghost ? 'up-in' : 'down-in',
-      // The main path already says where `next` goes.
-      label: ghost || h.label === 'next' ? undefined : h.label,
-      style: { ...line, strokeDasharray: L.dash },
-      ...label,
-    });
-  });
-
-  const station = picked ? graph.stations.find((s) => s.id === picked.station) : undefined;
-  const pass = picked && station ? station.passes[picked.pass] : undefined;
-  const position = flow.at === null ? steps.length - 1 : steps.findIndex((s) => s.id === flow.at);
+  const M = steps.length;
+  const position = flow.at === null ? M - 1 : steps.findIndex((s) => s.id === flow.at);
   const step = steps[position];
+
+  const onPick = useCallback((id: NodeId) => {
+    setPicked(id);
+  }, []);
+  useEffect(() => {
+    if (picked !== null) heading.current?.focus();
+  }, [picked]);
+  useEffect(() => {
+    // While a Play from the end waits for its first event, the map still shows now.
+    if (!playing || flow.at === null) return;
+    const t = setTimeout(() => {
+      const next = steps[position + 1];
+      if (next) onAt(next.id);
+      else {
+        setPlaying(false);
+        onAt(null);
+      }
+    }, G.playMs);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [playing, position, steps, flow.at, onAt]);
+
+  const actorColour = (a: Actor) => P.flow[a];
+  const stroke = (e: FlowEdge) => {
+    const state = edgeState(e);
+    if (state === 'last') return P.flow.last;
+    if (state === 'taken') return e.back ? P.flow.takenBack : P.flow.taken;
+    return e.back ? P.flow.untakenBack : P.flow.untaken;
+  };
+  const title = (id: NodeId) => graph.nodes.find((n) => n.id === id)?.title ?? id;
+  // Untaken lines under taken ones, the last taken on top.
+  const rank = { untaken: 0, taken: 1, last: 2 } as const;
+  const edges = [...graph.edges].sort((a, b) => rank[edgeState(a)] - rank[edgeState(b)]);
+  const reviewers = graph.nodes.some((n) => n.id.startsWith('review-'));
+  const text = {
+    fontFamily: theme.typography.fontFamily,
+    fontSize: theme.typography.caption.fontSize,
+  };
+  const node = picked === null ? undefined : graph.nodes.find((n) => n.id === picked);
+  const caption = step
+    ? `Step ${String(position + 1)} of ${String(M)} · ${localTime(step.at)} · ${step.label}`
+    : 'No events yet.';
 
   return (
     <Box>
       <Box
-        sx={{
-          height: L.height,
-          border: 1,
-          borderColor: 'divider',
-          borderRadius: 1,
-          // The library's credit link is grey on grey (2.8:1); ours meets 4.5:1 in both schemes.
-          '& .react-flow__attribution': { bgcolor: 'background.paper' },
-          '& .react-flow__attribution a': { color: 'text.secondary' },
-        }}
-        data-testid="flow-graph"
+        role="region"
+        aria-label="Factory map"
+        sx={{ overflowX: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}
       >
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          fitView
-          // Never smaller than its text stays readable; a wider map pans.
-          fitViewOptions={{ minZoom: readable }}
-          minZoom={readable}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          elementsSelectable={false}
-          nodesFocusable={false}
-          edgesFocusable={false}
-          zoomOnScroll={false}
-          preventScrolling={false}
-        />
+        <Box
+          sx={{ position: 'relative', width: G.width, height: G.height }}
+          data-testid="flow-graph"
+        >
+          <svg
+            width={G.width}
+            height={G.height}
+            aria-hidden="true"
+            style={{ position: 'absolute', left: 0, top: 0 }}
+          >
+            {reviewers && (
+              <g>
+                <rect
+                  x={G.frame.left}
+                  y={G.frame.top}
+                  width={G.frame.width}
+                  height={G.frame.height}
+                  rx={G.frame.radius}
+                  style={{ fill: P.flow.frame, stroke: P.flow.frameBorder }}
+                />
+                <text
+                  x={G.frame.labelX}
+                  y={G.frame.labelY}
+                  style={{ ...text, fill: P.flow.claude, fontWeight: weight.bold }}
+                >
+                  REVIEWERS · in parallel
+                </text>
+              </g>
+            )}
+            {edges.map((e) => {
+              const pts = route(e);
+              const at = labelAt(e, pts);
+              const colour = stroke(e);
+              const state = edgeState(e);
+              return (
+                <g key={e.id} data-edge={e.id} data-state={state} data-back={String(e.back)}>
+                  <path
+                    d={pts
+                      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${String(p[0])} ${String(p[1])}`)
+                      .join(' ')}
+                    style={{
+                      fill: 'none',
+                      stroke: colour,
+                      strokeWidth: state === 'untaken' ? G.stroke.untaken : G.stroke.taken,
+                      strokeDasharray: state === 'untaken' ? G.dash : 'none',
+                    }}
+                  />
+                  <polygon points={arrow(pts)} style={{ fill: colour }} />
+                  {e.label !== '' && (
+                    <text
+                      x={at.x}
+                      y={at.y}
+                      textAnchor={at.anchor}
+                      dominantBaseline={at.vertical ? 'middle' : 'auto'}
+                      style={{
+                        ...text,
+                        fill: state === 'untaken' ? P.text.secondary : P.text.primary,
+                        fontWeight: state === 'untaken' ? weight.regular : weight.semibold,
+                        stroke: P.background.paper,
+                        strokeWidth: G.label.halo,
+                        paintOrder: 'stroke',
+                      }}
+                    >
+                      {edgeText(e)}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+          {graph.nodes.map((n) => (
+            <Card key={n.id} node={n} colour={actorColour(n.actor)} onPick={onPick} />
+          ))}
+        </Box>
       </Box>
-      {station && pass && (
-        <Box component="section" aria-label="Pass details" sx={{ mt: 1 }}>
-          <Typography variant="subtitle2" component="h3">
-            {station.label} round {pass.round}
+      <Box component="ul" aria-label="Lines of the factory map" sx={visuallyHidden}>
+        {graph.edges.map((e) => (
+          <li key={e.id}>
+            From {title(e.from)} to {title(e.to)}
+            {e.label === '' ? '' : `: ${e.label}`},{' '}
+            {e.count === 0 ? 'not taken' : `taken ${String(e.count)} times`}
+            {e.last ? ', taken last' : ''}
+          </li>
+        ))}
+      </Box>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: 'center', mt: 1, flexWrap: 'wrap' }}
+      >
+        <Button
+          variant="contained"
+          disabled={M < 2}
+          onClick={() => {
+            if (playing) {
+              setPlaying(false);
+              return;
+            }
+            const first = steps[0];
+            if (position >= M - 1 && first) onAt(first.id);
+            setPlaying(true);
+          }}
+        >
+          {playing ? 'Pause' : 'Play'}
+        </Button>
+        <Button
+          variant="outlined"
+          aria-label="Previous event"
+          {...atEnd(position <= 0)}
+          onClick={() => {
+            const s = steps[position - 1];
+            if (s) onAt(s.id);
+          }}
+        >
+          ‹
+        </Button>
+        <Typography variant="body2" aria-hidden="true">
+          Event
+        </Typography>
+        <Slider
+          aria-label="Event"
+          min={0}
+          max={Math.max(0, M - 1)}
+          step={1}
+          disabled={M === 0}
+          value={Math.max(0, position)}
+          getAriaValueText={(v) => `${String(v + 1)} of ${String(M)}`}
+          onChange={(_, v) => {
+            const s = steps[v];
+            if (s) onAt(s.id);
+          }}
+          sx={{ flex: 1, minWidth: theme.spacing(16) }}
+        />
+        <Button
+          variant="outlined"
+          aria-label="Next event"
+          {...atEnd(position >= M - 1)}
+          onClick={() => {
+            const s = steps[position + 1];
+            if (s) onAt(s.id);
+          }}
+        >
+          ›
+        </Button>
+        <Button
+          variant="outlined"
+          {...atEnd(flow.at === null)}
+          onClick={() => {
+            setPlaying(false);
+            onAt(null);
+          }}
+        >
+          Now
+        </Button>
+      </Stack>
+      {/* The map's one live region: always mounted, so every change of step is announced, and
+          silent while Play runs so a screen reader does not read the whole run. A polite region,
+          not a status role, so the page's own status notices stay the only ones. */}
+      <Typography
+        variant="body2"
+        aria-live={playing ? 'off' : 'polite'}
+        aria-atomic="true"
+        sx={{ mt: 1 }}
+      >
+        {caption}
+      </Typography>
+      {node && (
+        <Box
+          component="section"
+          aria-labelledby="flow-details-heading"
+          sx={{ mt: 1, p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}
+        >
+          <Typography
+            variant="caption"
+            component="p"
+            sx={{ ...flowActorText, color: actorColour(node.actor) }}
+          >
+            {ACTOR_NAME[node.actor]}
+          </Typography>
+          <Typography
+            variant="subtitle2"
+            component="h3"
+            id="flow-details-heading"
+            tabIndex={-1}
+            ref={heading}
+          >
+            {node.title}
           </Typography>
           <Typography variant="body2">
-            Role: {station.role} · Result: {pass.label} · Findings (blocking):{' '}
-            {pass.findings === null ? 'n/a' : String(pass.findings)} · Duration:{' '}
-            {pass.endedAt === null
-              ? 'in progress'
-              : duration(Date.parse(pass.endedAt) - Date.parse(pass.startedAt))}
+            {node.does} · {node.produces}
           </Typography>
-          {pass.marks.map((m) => (
-            <Typography key={m.eventId} variant="body2" color="error">
-              {m.label} ({m.at})
+          {node.passes.length === 0 && (
+            <Typography variant="body2" color="text.secondary">
+              Not reached yet.
+            </Typography>
+          )}
+          {node.passes.map((p) => (
+            <Typography key={p.round} variant="body2">
+              Round {p.round}: {p.result} · {localTime(p.startedAt)} →{' '}
+              {p.endedAt === null ? 'now' : localTime(p.endedAt)}
             </Typography>
           ))}
           {jobId !== null && (
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              {TABS_OF[station.id].map((tab) => (
-                <Link key={tab} variant="body2" href={jobHref(jobId, tab, pass.round)}>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              {TABS_OF(node.id).map((tab) => (
+                <Link
+                  key={tab}
+                  variant="body2"
+                  href={jobHref(jobId, tab, node.passes.at(-1)?.round)}
+                >
                   {tab}
                 </Link>
               ))}
@@ -389,56 +656,22 @@ export function FlowGraphView({
           )}
         </Box>
       )}
-      {steps.length > 0 && (
-        <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', mt: 1 }}>
-          <Slider
-            aria-label="Event in the job's history"
-            min={0}
-            max={Math.max(0, steps.length - 1)}
-            step={1}
-            value={Math.max(0, position)}
-            getAriaValueText={(v) => steps[v]?.label ?? ''}
-            valueLabelDisplay="auto"
-            valueLabelFormat={(v) => steps[v]?.label ?? ''}
-            onChange={(_, v) => {
-              const s = steps[v];
-              if (s) onAt(s.id);
-            }}
-            sx={{ flex: 1 }}
-          />
-          <Button
-            variant="outlined"
-            disabled={flow.at === null}
-            onClick={() => {
-              onAt(null);
-            }}
-          >
-            Now
-          </Button>
-        </Stack>
-      )}
-      {/* A job with no history yet has no moment to name. */}
-      {step && (
-        <Typography variant="body2" color="text.secondary" role="status">
-          {flow.at === null ? 'Live' : 'At'}: {step.label} · {step.at}
-        </Typography>
-      )}
     </Box>
   );
 }
 
-/** The ticket page's map, polled with the page's interval; scrubbing holds until Now. */
+/** The ticket page's map, polled with the page's interval; a moment in the past holds until Now. */
 export function TicketFlowGraph({ ticketId, refreshMs }: { ticketId: number; refreshMs: number }) {
   const [at, setAt] = useState<number | null>(null);
   const fetcher = useCallback(() => fetchTicketFlow(ticketId, at), [ticketId, at]);
   const { data, error } = usePolled(fetcher, refreshMs);
   return (
-    <Box component="section" aria-label="Factory map" sx={{ mt: 2 }}>
+    <Box component="section" sx={{ mt: 2 }}>
       <Typography variant="subtitle1" component="h2">
         Factory map
       </Typography>
       {error !== null && (
-        <Typography variant="body2" color="error" role="status">
+        <Typography variant="body2" color="error" role="alert">
           The map could not refresh: {failureText(error)}
         </Typography>
       )}
