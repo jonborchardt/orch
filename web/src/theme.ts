@@ -63,8 +63,8 @@ export const flowGrid = {
   reviewer: { width: 168, pitch: 200 },
   cols: [48, 364, 680, 996],
   rows: [48, 288, 528, 748, 964],
-  strip: 16,
-  strips: 3,
+  strip: 24,
+  strips: 2,
   frame: { left: 32, top: 712, width: 1200, height: 204, labelX: 148, labelY: 732, radius: 8 },
   bus: { fan: 696, gate: 936 },
   gap1: [224, 256],
@@ -91,7 +91,7 @@ export const flowActorText = {
 /**
  * The map's colours, per scheme: each actor's (its card's top bar, ring, and actor line), the
  * reviewers' frame, and a line by state: untaken gray, untaken send-back light red, taken dark,
- * taken send-back red, and the last taken blue.
+ * taken send-back red, and the last taken blue. Every line is at least 3:1 on the page.
  */
 export interface FlowPalette {
   claude: string;
@@ -123,8 +123,8 @@ const FLOW_LIGHT: FlowPalette = {
   you: '#b54708',
   frame: '#f4f0fd',
   frameBorder: '#d6bbfb',
-  untaken: '#d0d5dd',
-  untakenBack: '#f3a59d',
+  untaken: '#8a919e',
+  untakenBack: '#e56a5f',
   taken: '#344054',
   takenBack: '#d92d20',
   last: '#1570ef',
@@ -136,8 +136,8 @@ const FLOW_DARK: FlowPalette = {
   you: '#fdb022',
   frame: '#1d1530',
   frameBorder: '#53389e',
-  untaken: '#475467',
-  untakenBack: '#7a271a',
+  untaken: '#5f6b7a',
+  untakenBack: '#a8433a',
   taken: '#d0d5dd',
   takenBack: '#f97066',
   last: '#53b1fd',

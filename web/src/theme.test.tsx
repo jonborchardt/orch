@@ -134,7 +134,7 @@ describe('dashboard theme', () => {
     expect(STATE.completed.color).toBe('success');
   });
 
-  it('gives the factory map text at least 4.5:1 on what it is drawn on, light and dark', () => {
+  it('gives the factory map text 4.5:1 and its lines 3:1 on what they are drawn on, light and dark', () => {
     const schemes = (
       theme as Theme & { colorSchemes: Record<'light' | 'dark', { palette: Palette }> }
     ).colorSchemes;
@@ -152,6 +152,14 @@ describe('dashboard theme', () => {
       ];
       for (const [name, fg, bg] of pairs) {
         expect([mode, name, getContrastRatio(fg, bg) >= 4.5]).toEqual([mode, name, true]);
+      }
+      // Every line, taken or not, is a graphic: at least 3:1 on the page.
+      for (const name of ['untaken', 'untakenBack', 'taken', 'takenBack', 'last'] as const) {
+        expect([mode, name, getContrastRatio(p.flow[name], paper) >= 3]).toEqual([
+          mode,
+          name,
+          true,
+        ]);
       }
     }
   });

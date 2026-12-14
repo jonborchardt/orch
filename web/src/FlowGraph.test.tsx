@@ -123,6 +123,12 @@ const show = (flow: TicketFlow, onAt = vi.fn()) =>
     </ThemeProvider>,
   );
 const card = (title: string) => screen.getByRole('button', { name: `${title}: show its passes` });
+/** The card a step's button stretches over. */
+const box = (title: string) => {
+  const found = card(title).closest<HTMLElement>('[data-node]');
+  if (!found) throw new Error(`no card ${title}`);
+  return found;
+};
 
 it('places every step of the ci shape in the ticket’s five rows, from constants', () => {
   const rows: Record<number, NodeId[]> = {
@@ -203,26 +209,26 @@ it('routes every line orthogonally from one card’s side to the other’s', () 
 
 it('draws a card of each actor with its actor line, title, purpose, output, and pass', () => {
   show(later());
-  const spec = card('Spec writer');
+  const spec = box('Spec writer');
   expect(spec).toHaveTextContent('Claude');
   expect(spec).toHaveTextContent('Spec writer does');
   expect(spec).toHaveTextContent('Spec writer.out');
   expect(spec).toHaveTextContent('r1 · spec.md');
-  expect(card('Local verification')).toHaveTextContent('orchLocal verification');
-  expect(card('GitHub CI')).toHaveTextContent('GitHub');
-  expect(card('GitHub CI')).toHaveTextContent('r1 · green');
-  expect(card('Review gate')).toHaveTextContent('r1 · REWORK');
-  const you = card('Resolve escalation');
+  expect(box('Local verification')).toHaveTextContent('orchLocal verification');
+  expect(box('GitHub CI')).toHaveTextContent('GitHub');
+  expect(box('GitHub CI')).toHaveTextContent('r1 · green');
+  expect(box('Review gate')).toHaveTextContent('r1 · REWORK');
+  const you = box('Resolve escalation');
   expect(you).toHaveTextContent('You');
   expect(you).toHaveTextContent('not reached');
 });
 
 it('greys unreached steps and their lines, rings the current one, and colours taken lines', () => {
   const { container } = show(later());
-  expect(card('Resolve escalation')).toHaveAttribute('data-reached', 'false');
-  expect(card('Resolve escalation')).toHaveAttribute('data-state', 'not-reached');
-  expect(card('UX')).toHaveAttribute('data-reached', 'false');
-  expect(card('Security')).toHaveAttribute('data-reached', 'true');
+  expect(box('Resolve escalation')).toHaveAttribute('data-reached', 'false');
+  expect(box('Resolve escalation')).toHaveAttribute('data-state', 'not-reached');
+  expect(box('UX')).toHaveAttribute('data-reached', 'false');
+  expect(box('Security')).toHaveAttribute('data-reached', 'true');
   expect(card('Builder')).toHaveAttribute('aria-current', 'step');
   expect(card('Security')).not.toHaveAttribute('aria-current');
   const line = (id: string) => container.querySelector(`[data-edge="${id}"]`);
@@ -238,7 +244,7 @@ it('greys unreached steps and their lines, rings the current one, and colours ta
 
 it('stacks older passes as strips and brings one forward in the same slot', () => {
   show(later());
-  const builder = card('Builder');
+  const builder = box('Builder');
   expect(builder).toHaveTextContent('r3 · in progress');
   const strips = screen.getAllByRole('button', {
     name: /^Builder r\d · .*: bring this pass forward$/,
@@ -246,11 +252,12 @@ it('stacks older passes as strips and brings one forward in the same slot', () =
   // Newest first under the card.
   expect(strips.map((s) => s.textContent)).toEqual(['r2 · committed', 'r1 · committed']);
   const before = [builder.style.left, builder.style.top];
+  expect(before).toEqual([`${String(placeOf('build').x)}px`, `${String(placeOf('build').y)}px`]);
   const [, older] = strips;
   if (!older) throw new Error('no older strip');
   fireEvent.click(older);
-  expect(card('Builder')).toHaveTextContent('r1 · committed');
-  expect([card('Builder').style.left, card('Builder').style.top]).toEqual(before);
+  expect(box('Builder')).toHaveTextContent('r1 · committed');
+  expect([box('Builder').style.left, box('Builder').style.top]).toEqual(before);
   expect(
     screen
       .getAllByRole('button', { name: /^Builder r\d · .*: bring this pass forward$/ })
@@ -281,8 +288,9 @@ it('steps through events with Play, previous, the slider, next, and Now', () => 
   const onAt = vi.fn();
   const flow = { ...later(), at: 2 };
   show(flow, onAt);
-  expect(screen.getAllByRole('status')).toHaveLength(1);
-  const status = screen.getByRole('status');
+  const live = document.querySelectorAll('[aria-live]');
+  expect(live).toHaveLength(1);
+  const status = live[0];
   expect(status).toHaveTextContent(/^Step 2 of 3 · .+ · Build started$/);
   const slider = screen.getByRole('slider', { name: 'Event' });
   expect(slider).toHaveAttribute('aria-valuetext', '2 of 3');

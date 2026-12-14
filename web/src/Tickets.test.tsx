@@ -288,8 +288,8 @@ function mockFetch() {
       const t = find(one[1] ?? '');
       if (!t) return missing(one[1] ?? '');
       if (one[2] === '/flow') {
-        const graph = { stations: [], loops: [], current: null, status: null, next: [] };
-        return json(200, { jobId: null, steps: [], at: null, graph });
+        const graph = { authority: 'local', mode: 'full', nodes: [], edges: [], current: null };
+        return json(200, { jobId: null, steps: [], at: null, authority: 'local', graph });
       }
       if (one[2]) return json(200, db.history);
       return json(200, {

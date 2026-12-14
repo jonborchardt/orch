@@ -222,26 +222,15 @@ function Card({
   strips.reverse();
   return (
     <>
-      <ButtonBase
-        aria-label={`${n.title}: show its passes`}
-        aria-current={n.state === 'current' ? 'step' : undefined}
+      <Box
         data-node={n.id}
         data-state={n.state}
         data-reached={String(reached)}
-        onClick={() => {
-          onPick(n.id);
-        }}
-        onFocus={(e) => {
-          e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        }}
+        style={{ left: at.x, top: at.y }}
         sx={{
           position: 'absolute',
-          left: at.x,
-          top: at.y,
           width: at.w,
           height: at.h,
-          display: 'block',
-          textAlign: 'left',
           px: 1,
           py: 0.5,
           borderRadius: 1,
@@ -254,12 +243,6 @@ function Card({
           bgcolor: 'background.paper',
           color: reached ? 'text.primary' : 'text.secondary',
           boxShadow: n.state === 'current' ? `0 0 0 ${String(G.ring)}px ${colour}` : 'none',
-          '&.Mui-focusVisible': {
-            outline: G.ring,
-            outlineStyle: 'solid',
-            outlineColor: 'primary.main',
-            outlineOffset: G.ring * 2,
-          },
         }}
       >
         <Typography
@@ -269,14 +252,40 @@ function Card({
         >
           {ACTOR_NAME[n.actor]}
         </Typography>
-        <Typography
-          variant="body2"
-          component="span"
-          noWrap
-          sx={{ display: 'block', fontWeight: weight.bold }}
+        {/* The title is the button; it stretches over the whole card (its ::after). */}
+        <ButtonBase
+          aria-label={`${n.title}: show its passes`}
+          aria-current={n.state === 'current' ? 'step' : undefined}
+          onClick={() => {
+            onPick(n.id);
+          }}
+          onFocus={(e) => {
+            e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }}
+          sx={{
+            display: 'block',
+            position: 'static',
+            width: '100%',
+            textAlign: 'left',
+            color: 'inherit',
+            '&::after': { content: '""', position: 'absolute', inset: 0 },
+            '&.Mui-focusVisible::after': {
+              outline: G.ring,
+              outlineStyle: 'solid',
+              outlineColor: 'primary.main',
+              outlineOffset: G.ring * 2,
+            },
+          }}
         >
-          {n.title}
-        </Typography>
+          <Typography
+            variant="body2"
+            component="span"
+            noWrap
+            sx={{ display: 'block', fontWeight: weight.bold }}
+          >
+            {n.title}
+          </Typography>
+        </ButtonBase>
         <Typography variant="caption" component="span" noWrap sx={{ display: 'block' }}>
           {n.does}
         </Typography>
@@ -297,7 +306,7 @@ function Card({
         >
           {pass ? `r${String(pass.round)} · ${pass.result}` : 'not reached'}
         </Typography>
-      </ButtonBase>
+      </Box>
       {strips.length > 0 && (
         <Box
           sx={{
@@ -587,8 +596,9 @@ export function FlowGraphView({
           Now
         </Button>
       </Stack>
-      {/* The one live region: always mounted, so every change of step is announced. */}
-      <Typography variant="body2" role="status" sx={{ mt: 1 }}>
+      {/* The map's one live region: always mounted, so every change of step is announced. A
+          polite region, not a status role, so the page's own status notices stay the only ones. */}
+      <Typography variant="body2" aria-live="polite" aria-atomic="true" sx={{ mt: 1 }}>
         {caption}
       </Typography>
       {node && (
@@ -628,7 +638,7 @@ export function FlowGraphView({
             </Typography>
           ))}
           {jobId !== null && (
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
               {TABS_OF(node.id).map((tab) => (
                 <Link
                   key={tab}
