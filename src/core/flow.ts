@@ -147,7 +147,7 @@ const INFO: Record<BaseId, NodeInfo> = {
   },
 };
 
-export function nodeInfo(id: NodeId): NodeInfo {
+function nodeInfo(id: NodeId): NodeInfo {
   if (id in INFO) return INFO[id as BaseId];
   const name = id.slice('review-'.length);
   const ui = REVIEWERS.find((r) => r.name === name)?.ui === true;
@@ -267,11 +267,7 @@ const row = (
   label: string,
   extra: Partial<Pick<EdgeDef, 'back' | 'authority' | 'mode'>> = {},
 ): EdgeDef => ({
-  id: `${from}>${to}`,
-  from,
-  to,
-  label,
-  back: false,
+  ...seq(stage, from, to, label),
   source: { kind: 'transition', stage, action, to: target },
   ...extra,
 });
@@ -557,8 +553,9 @@ export function flowGraph(
   for (const [i, e] of events.entries()) {
     const p = e.payload;
     if (stage === null) {
-      stage = mode === 'fast' ? 'build' : 'spec';
-      go(mode === 'fast' ? 'build' : 'spec');
+      const first = mode === 'fast' ? 'build' : 'spec';
+      stage = first;
+      go(first);
     }
     switch (e.type) {
       case 'stage.started': {

@@ -16,7 +16,7 @@ import { jobHref, type TabName } from './tabs.ts';
 import { flowActorText, flowGrid as G, visuallyHidden, weight } from './theme.ts';
 
 /** A card's box on the grid. */
-export interface Place {
+interface Place {
   x: number;
   y: number;
   w: number;
@@ -176,22 +176,22 @@ const edgeState = (e: FlowEdge) => (e.count === 0 ? 'untaken' : e.last ? 'last' 
 const edgeText = (e: FlowEdge) => `${e.label}${e.count > 1 ? ` ×${String(e.count)}` : ''}`;
 
 /** The job tabs with more about a step's passes. */
+const TABS: Partial<Record<NodeId, readonly TabName[]>> = {
+  spec: ['Spec', 'Session'],
+  challenge: ['Spec', 'Artifacts'],
+  build: ['Build', 'Session'],
+  verify: ['Verification'],
+  simplify: ['Build', 'Artifacts'],
+  apply: ['Build', 'Artifacts'],
+  pr: ['PR', 'Git'],
+  ci: ['PR', 'Verification'],
+  approve: ['Decision', 'Session'],
+  merge: ['PR', 'Git'],
+  human: ['Events'],
+};
 const TABS_OF = (id: NodeId): readonly TabName[] => {
   if (id.startsWith('review-') || id === 'select' || id === 'gate') return ['Reviews', 'Findings'];
-  const tabs: Partial<Record<NodeId, readonly TabName[]>> = {
-    spec: ['Spec', 'Session'],
-    challenge: ['Spec', 'Artifacts'],
-    build: ['Build', 'Session'],
-    verify: ['Verification'],
-    simplify: ['Build', 'Artifacts'],
-    apply: ['Build', 'Artifacts'],
-    pr: ['PR', 'Git'],
-    ci: ['PR', 'Verification'],
-    approve: ['Decision', 'Session'],
-    merge: ['PR', 'Git'],
-    human: ['Events'],
-  };
-  return tabs[id] ?? ['Overview'];
+  return TABS[id] ?? ['Overview'];
 };
 
 const ACTOR_NAME: Record<Actor, string> = {

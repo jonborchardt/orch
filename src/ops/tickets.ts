@@ -61,7 +61,7 @@ import {
 } from '../core/tickets.ts';
 import { briefFields, type QuestionOptionKind, questionState } from '../core/question.ts';
 import { ROLES } from '../core/roles.ts';
-import { type Authority, authorityOf, parsePolicyText, POLICY_FILE } from '../core/verification.ts';
+import { type Authority, authorityOf } from '../core/verification.ts';
 import { findDuplicates } from '../core/ticket-duplicates.ts';
 import { parseBoxes, QUESTION_BOX_STATUSES, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Brief } from '../server/types.ts';
@@ -116,6 +116,7 @@ import {
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
 import { buildReceipt, type Receipt, receiptMarkdown, receiptSummary } from './receipt.ts';
 import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
+import { policyAt } from './verify.ts';
 
 export interface TicketView extends LinkedTicket {
   /** Zero-padded id, as shown to people (`0085`). */
@@ -1038,9 +1039,8 @@ function flowAuthority(job: Job, events: readonly FlowEvent[]): Authority {
   const recorded = recordedAuthority(events);
   if (recorded) return recorded;
   if (job.policy) return authorityOf(job.policy);
-  const text = tryGit(job.repoPath, 'show', `${job.baseBranch}:${POLICY_FILE}`);
   try {
-    return text === undefined ? 'local' : authorityOf(parsePolicyText(text));
+    return authorityOf(policyAt(job.repoPath, job.baseBranch));
   } catch {
     return 'local';
   }

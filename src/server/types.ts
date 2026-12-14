@@ -40,7 +40,6 @@ export type {
 } from '../ops/tickets.ts';
 export type {
   Actor,
-  EdgeSource,
   FlowEdge,
   FlowGraph,
   FlowNode,
