@@ -4,7 +4,7 @@
  * Pure; storage/tickets.ts writes the brief as a `ticket.brief` event and ops/tickets.ts shows it.
  */
 import { ValidationError } from './errors.ts';
-import { ticketKey } from './tickets.ts';
+import { hasExample, ticketKey } from './tickets.ts';
 import { type BoxNote, briefBoxes, type BriefBox } from './workflow.ts';
 
 /** The ways to resolve an open question, in the order every surface lists them: (a) to (e). */
@@ -30,6 +30,11 @@ export interface QuestionBrief {
   type: AnswerType | null;
   /** The ticket the duplicate option points at, when one is known. */
   of: number | null;
+  /**
+   * Why orch asks the person at all (a held agent filing's hold reason), shown as "Why you're
+   * asked"; absent on a brief a person or a session writes, and on older briefs.
+   */
+  why?: string | null;
 }
 
 /** `v` trimmed; null when it is absent or blank. */
@@ -56,6 +61,11 @@ export function briefFields(raw: {
   const waitsFor = said(raw.waitsFor);
   const recordedBy = said(raw.recordedBy);
   if (asks === null) throw new ValidationError('A brief says what the question asks: --asks.');
+  if (!hasExample(asks)) {
+    throw new ValidationError(
+      `A brief's --asks carries an example, so it makes sense on its own: add "for example, ..." with what was seen (got: ${asks}).`,
+    );
+  }
   if (needs !== null && waitsFor !== null) {
     throw new ValidationError(
       'A brief says what the person must do (--needs) or the event it waits for (--waits-for), not both.',
@@ -107,6 +117,8 @@ export interface QuestionOption {
   ticks: string[];
   /** The unticked boxes it leaves on the closed ticket, moved nowhere: close-met; else none. */
   leaves: string[];
+  /** What taking it leads to, in one line. */
+  outcome: string;
 }
 
 /**
@@ -115,13 +127,15 @@ export interface QuestionOption {
  * split-met when unticked boxes are both met and not. The brief's `recommend` wins when that
  * option is offered; else close-met when no unticked box is short of met, else retype. Closing
  * is never recommended for a question with no brief or one that waits on an event (`waits`):
- * nothing says it is answered, so retype is. A box with no note is not met.
+ * nothing says it is answered, so retype is. A box with no note is not met. Each option's
+ * `outcome` says what it leads to; `priority` is the ticket's, named in retype's outcome.
  */
 export function questionOptions(
   id: number,
   boxes: readonly BriefBox[],
   brief: Pick<QuestionBrief, 'recommend' | 'type' | 'of'> | null,
   waits: 'person' | 'event' = 'person',
+  priority: string | null = null,
 ): QuestionOption[] {
   const key = ticketKey(id);
   const open = boxes.filter((b) => !b.ticked);
@@ -129,21 +143,30 @@ export function questionOptions(
   const rest = open.filter((b) => b.status !== 'met');
   const type = brief?.type ?? 'chore';
   const of = brief?.of == null ? '<id>' : ticketKey(brief.of);
-  const all: [QuestionOptionKind, string, string][] = [
+  const count = (n: number) => `${String(n)} box${n === 1 ? '' : 'es'}`;
+  const all: [QuestionOptionKind, string, string, string][] = [
     [
       'retype',
       `Answer: make it a ${type}`,
       `orch ticket edit ${key} --type ${type} --note <answer>`,
+      `Make it a ${type}: the controller can take it on its next run${priority === null ? '' : ` (${priority})`}.`,
     ],
   ];
-  if (open.length === 0) all.push(['close-met', 'Close as done', `orch ticket done ${key}`]);
-  else if (met.length > 0) {
+  if (open.length === 0) {
+    all.push([
+      'close-met',
+      'Close as done',
+      `orch ticket done ${key}`,
+      'Closed as done; nothing is built.',
+    ]);
+  } else if (met.length > 0) {
     // Said in the label, so this cannot be taken for the split: the other boxes go nowhere.
     const left = rest.length === 0 ? '' : `, leaving ${String(rest.length)} unticked`;
     all.push([
       'close-met',
       `Tick the met boxes and close${left}`,
       `orch ticket done ${key} --tick-met`,
+      `The met boxes are ticked and it closes as done; nothing is built${rest.length === 0 ? '' : `; ${count(rest.length)} stay unticked`}.`,
     ]);
   }
   if (met.length > 0 && rest.length > 0) {
@@ -151,21 +174,28 @@ export function questionOptions(
       'split-met',
       'Tick the met boxes and split the rest into a follow-up',
       `orch ticket split ${key} --boxes ${rest.map((b) => String(b.n)).join(',')} --tick-met`,
+      `The met boxes are ticked, the other ${count(rest.length)} move to a new open ticket, and this one closes.`,
     ]);
   }
   all.push(
-    ['drop', 'Drop', `orch ticket drop ${key}`],
-    ['duplicate', 'Mark a duplicate', `orch ticket duplicate ${key} --of ${of}`],
+    ['drop', 'Drop', `orch ticket drop ${key}`, 'Closed as dropped; nothing is built.'],
+    [
+      'duplicate',
+      'Mark a duplicate',
+      `orch ticket duplicate ${key} --of ${of}`,
+      `Closed as a duplicate of ${brief?.of == null ? 'the ticket you name' : of}; nothing is built here.`,
+    ],
   );
   const closable = brief !== null && waits === 'person';
   const offered = (kind: QuestionOptionKind | null | undefined) =>
     all.some(([k]) => k === kind) && (closable || kind !== 'close-met');
   const asked = offered(brief?.recommend) ? brief?.recommend : undefined;
   const recommended = asked ?? (closable && rest.length === 0 ? 'close-met' : 'retype');
-  return all.map(([finish, label, command]) => ({
+  return all.map(([finish, label, command, outcome]) => ({
     finish,
     label,
     command,
+    outcome,
     item: null,
     recommended: finish === recommended,
     ticks: finish === 'close-met' || finish === 'split-met' ? met.map((b) => b.item) : [],
@@ -185,7 +215,7 @@ export interface QuestionState {
 }
 
 export function questionState(
-  ticket: { id: number; body: string },
+  ticket: { id: number; body: string; priority?: string },
   brief: QuestionBrief | null,
 ): QuestionState {
   const boxes = briefBoxes(ticket.body, brief?.boxes ?? []);
@@ -200,6 +230,6 @@ export function questionState(
     boxes,
     waits,
     detail: waits === 'event' ? `waits for ${event ?? ''}` : `waits on you: ${needs}`,
-    options: questionOptions(ticket.id, boxes, brief, waits),
+    options: questionOptions(ticket.id, boxes, brief, waits, ticket.priority ?? null),
   };
 }

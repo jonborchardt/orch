@@ -40,6 +40,9 @@ const GENERIC_FINISH: FinishOption[] = [
     command: 'orch ticket split 0006',
     item: null,
     recommended: false,
+    outcome: 'The unticked boxes move to a new open follow-up ticket, and this one closes.',
+    holdOutcome:
+      'The unticked boxes move to a follow-up held as a question for a person, and this one closes.',
   },
   {
     finish: 'close',
@@ -47,6 +50,7 @@ const GENERIC_FINISH: FinishOption[] = [
     command: 'orch ticket done 0006 --tick-all',
     item: null,
     recommended: false,
+    outcome: 'Every box is ticked and the ticket closes as done.',
   },
   {
     finish: 'rework',
@@ -54,6 +58,7 @@ const GENERIC_FINISH: FinishOption[] = [
     command: 'orch ticket reopen 0006',
     item: null,
     recommended: false,
+    outcome: 'The ticket reopens and the controller works it again.',
   },
 ];
 const BETA = 'github.com/acme/beta';
@@ -195,6 +200,8 @@ let db: {
   finish: Record<number, TicketFinish>;
   /** What the server's `finishOptions` gives for a ticket with something to finish. */
   finishOptions: FinishOption[];
+  /** The artifact that raised an agent ticket (`originArtifact`), by ticket. */
+  originArtifacts: Record<number, string>;
   history: TicketEvent[];
   /** Every POST, in order. */
   posts: { url: string; body: Record<string, unknown> }[];
@@ -314,6 +321,7 @@ function mockFetch() {
         finish: t.status === 'in-progress' && !t.activeJob ? (db.finish[t.id] ?? null) : null,
         finishOptions:
           t.status === 'in-progress' && !t.activeJob && db.finish[t.id] ? db.finishOptions : [],
+        originArtifact: db.originArtifacts[t.id] ?? null,
       });
     }
     return json(404, { error: { type: 'NotFoundError', message: `no ${url}` } });
@@ -451,6 +459,7 @@ beforeEach(() => {
     causes: {},
     finish: {},
     finishOptions: GENERIC_FINISH,
+    originArtifacts: {},
     posts: [],
     refuse: null,
     gets: [],
@@ -1036,6 +1045,44 @@ describe('ticket detail', () => {
     const h = await header();
     expect(screen.queryByTestId('ticket-origin')).toBeNull();
     expect(h).not.toHaveTextContent(/filed by|origin|unknown|person/i);
+  });
+
+  it("links an agent ticket's origin ticket and the artifact that raised it (ticket 0510)", async () => {
+    const one = db.tickets.find((t) => t.id === 1);
+    if (!one) throw new Error('no ticket 1');
+    Object.assign(one, {
+      origin: 'agent',
+      originJob: 'job-x',
+      originTicket: 505,
+      originRole: 'correctness',
+      originCommit: null,
+    });
+    db.originArtifacts = { 1: 'round-2/review-correctness.md' };
+    const view = mount('#/tickets/1');
+    await header();
+    const origin = screen.getByTestId('ticket-origin');
+    expect(origin).toHaveTextContent(
+      'filed by agent correctness in job-x on ticket 0505, raised in round-2/review-correctness.md',
+    );
+    expect(within(origin).getByRole('link', { name: 'ticket 0505' })).toHaveAttribute(
+      'href',
+      '#/tickets/505',
+    );
+    expect(
+      within(origin).getByRole('link', { name: 'round-2/review-correctness.md' }),
+    ).toHaveAttribute('href', '/api/jobs/job-x/artifacts/round-2/review-correctness.md');
+    view.unmount();
+
+    // Without a registered artifact, only the job and the ticket are linked.
+    db.originArtifacts = {};
+    mount('#/tickets/1');
+    await header();
+    const bare = screen.getByTestId('ticket-origin');
+    expect(
+      within(bare)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['job-x', 'ticket 0505']);
   });
 
   it('shows the seed of an adopted ticket, and nothing for a ticket without one', async () => {
@@ -1921,6 +1968,27 @@ describe('finishing a merged ticket', () => {
     expect(db.posts).toEqual([]);
   });
 
+  it('shows what each way to finish leads to beside its button, split-and-hold too (ticket 0510)', async () => {
+    const section = await open();
+    const described = within(section)
+      .getAllByRole('button')
+      .map((b) => [b.textContent, b.getAttribute('aria-describedby')]);
+    const outcome = (id: string | null) =>
+      id === null ? null : (section.querySelector(`[id="${id}"]`)?.textContent ?? null);
+    expect(described.map(([label, id]) => [label, outcome(id ?? null)])).toEqual([
+      [
+        'Move to a follow-up and close',
+        'The unticked boxes move to a new open follow-up ticket, and this one closes.',
+      ],
+      [
+        'Hold a follow-up for a person and close',
+        'The unticked boxes move to a follow-up held as a question for a person, and this one closes.',
+      ],
+      ['They are done, close', 'Every box is ticked and the ticket closes as done.'],
+      ['Rework', 'The ticket reopens and the controller works it again.'],
+    ]);
+  });
+
   it('offers the four ways to finish only when the server says something is left', async () => {
     const section = await open();
     expect(offered()).toEqual(FINISH);
@@ -2137,7 +2205,14 @@ describe('a question ticket', () => {
     label: string,
     command: string,
     recommended = false,
-  ): FinishOption => ({ finish, label, command, item: null, recommended });
+  ): FinishOption => ({
+    finish,
+    label,
+    command,
+    item: null,
+    recommended,
+    outcome: `What ${label} leads to.`,
+  });
   const OPTIONS = [
     option(
       'retype',
@@ -2218,6 +2293,40 @@ describe('a question ticket', () => {
   };
   beforeEach(seed);
   const region = () => screen.findByRole('region', { name: 'Question' });
+
+  it("a held agent question shows what it asks, why you're asked, and each option's outcome (ticket 0510)", async () => {
+    const held = asked();
+    const what =
+      'Builder on r3 shows only one pass, for example `r2 · committed`; `r1` is hidden. ' +
+      'Show every pass, because a person cannot see that r1 ran.';
+    Object.assign(held, {
+      origin: 'agent',
+      originJob: 'job-x',
+      originRole: 'ux',
+      brief: {
+        ...held.brief,
+        asks: what,
+        needs: 'Build this as a feature, or drop it?',
+        why: 'an agent files a feature for a person to accept',
+      },
+    });
+    db.tickets = db.tickets.map((t) => (t.id === 21 ? held : t));
+    mount('#/tickets/21');
+    const brief = await region();
+    expect(brief).toHaveTextContent(`Asked: ${what}`);
+    expect(brief).toHaveTextContent('Needs: Build this as a feature, or drop it?');
+    expect(brief).toHaveTextContent(
+      "Why you're asked: an agent files a feature for a person to accept",
+    );
+    expect(brief).not.toHaveTextContent('held as a question');
+    const buttons = within(brief).getAllByRole('button');
+    expect(buttons).toHaveLength(OPTIONS.length);
+    for (const [i, button] of buttons.entries()) {
+      const id = button.getAttribute('aria-describedby') ?? '';
+      expect(brief.querySelector(`[id="${id}"]`)?.textContent).toBe(OPTIONS[i]?.outcome);
+    }
+    expect(within(brief).getAllByTestId('option-outcome')).toHaveLength(OPTIONS.length);
+  });
 
   it('shows the brief, and each option is one button whose confirm posts that ticket action', async () => {
     mount('#/tickets/21');

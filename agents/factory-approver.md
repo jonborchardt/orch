@@ -90,6 +90,11 @@ sixth and later tickets (five per job), and one three agent filings deep are hel
 for a person. Recommend filing remaining work the job depends on as `bug` or `chore`. A question
 filed on purpose (`--type question`) takes `--asks <what it asks>` and `--needs <what the person
 must decide>`, or `--waits-for <event> --recorded-by <who>`.
+The ticket's body needs a `## What` that says what was seen, with an example (the screen,
+values, or command, and what happened against what was expected), then the change you propose
+and why it is needed; orch refuses an agent's filing without one and asks a held one's
+`## What` as its question. `--asks` carries an example too: "for example, Builder on r3 shows
+only `r2 · committed`; `r1` is hidden".
 
 When the plan says the last review round counts no blocking finding but reviewers asked for
 changes, that round went on to you at the round limit: list each remaining finding of its

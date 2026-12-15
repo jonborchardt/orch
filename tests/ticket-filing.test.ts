@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { addTicket, ticketAction, ticketHistory } from '../src/ops/tickets.ts';
 import { createJob } from '../src/storage/jobs.ts';
-import { createTicket } from '../src/storage/tickets.ts';
+import { allTickets, createTicket } from '../src/storage/tickets.ts';
 import { makeRepo, type TempStore, tempStore } from './helpers.ts';
 
 let store: TempStore;
@@ -30,8 +30,19 @@ const jobFor = (ticketId?: number) =>
   }).id;
 const person = (priority = 'P3') =>
   createTicket(store, { title: `Person ${priority}`, repo, repoPath: alpha, priority }).id;
+/** An agent's `## What`: what was seen with an example, the change proposed, and why (ticket 0510). */
+const WHAT = [
+  '## What',
+  'The ticket page shows Asked: with the title only, for example 0508 reads "Asked: ticket 0508 Map".',
+  "Show the filing's own words instead, because a person cannot decide from the title alone.",
+].join('\n');
 const file = (fromJob: string | undefined, title: string, extra: Record<string, unknown> = {}) =>
-  addTicket(store, { title, repo: alpha, ...(fromJob ? { fromJob } : {}), ...extra });
+  addTicket(store, {
+    title,
+    repo: alpha,
+    ...(fromJob ? { fromJob, body: WHAT } : {}),
+    ...extra,
+  });
 const created = (id: number) =>
   ticketHistory(store, id).find((e) => e.type === 'ticket.created')?.payload['filing'];
 
@@ -77,6 +88,29 @@ describe('agent filing (ticket 0284)', () => {
     const third = file(jobFor(second.id), 'Depth 3', { type: 'bug' });
     expect(third.type).toBe('question');
     expect(created(third.id)).toMatch(/chain of agent-filed tickets is 3 deep \(at most 2\)/);
+  });
+
+  it('refuses an agent filing without a ## What that gives an example, and files nothing (ticket 0510)', () => {
+    const job = jobFor(person());
+    const before = allTickets(store.db).length;
+    const refused = (body: string | undefined, part: RegExp) => {
+      expect(() => file(job, 'Something', { type: 'bug', body })).toThrow(part);
+      expect(() => file(job, 'Something', { type: 'bug', body })).toThrow(
+        /what you expected\. Then the change you propose, and why it is needed/,
+      );
+    };
+    refused(undefined, /the body has no ## What section/);
+    refused('Just a note', /the body has no ## What section/);
+    refused('## What\n\n## Why\nx', /its ## What section is empty/);
+    refused('## What\nThe map is wrong.', /its ## What has no example/);
+    expect(allTickets(store.db)).toHaveLength(before);
+    const ok = file(job, 'Something', {
+      type: 'bug',
+      body: '## What\nThe map is wrong. For example, r1 is hidden. Show it, because it ran.',
+    });
+    expect(ok).toMatchObject({ origin: 'agent', type: 'bug' });
+    // A person's filing needs no body.
+    expect(file(undefined, 'Bare', { type: 'bug' })).toMatchObject({ origin: 'person' });
   });
 
   it("never alters a person's ticket", () => {

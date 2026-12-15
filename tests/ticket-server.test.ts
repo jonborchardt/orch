@@ -525,7 +525,13 @@ describe('ticket API', () => {
       priority: 'P0',
       filing: null,
     });
-    const filed = addTicket(store, { title: 'Filed', repo: alpha, fromJob: j.id, role: 'builder' });
+    const filed = addTicket(store, {
+      title: 'Filed',
+      repo: alpha,
+      fromJob: j.id,
+      role: 'builder',
+      body: '## What\nIt fails, for example on start. Guard it, because it loses work.',
+    });
     expect(filed).toMatchObject({ origin: 'agent', originJob: j.id, originRole: 'builder' });
 
     const agents = await body<TicketList>(get('/api/tickets?origin=agent'));
