@@ -1687,7 +1687,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.goto('/#/tickets/2');
     await page.addStyleTag({ content: NO_MOTION });
     const map = page.getByRole('region', { name: 'Factory map' });
-    const strips = map.getByRole('button', { name: /: bring this pass forward$/ });
+    const strips = map.getByRole('button', { name: /: bring this pass forward/ });
     await expect(strips).toHaveCount(3);
     // The fit has run: the viewport is scaled below 1.
     await expect(map.locator('.react-flow__viewport')).toHaveAttribute('style', /scale\(0\.\d+\)/);

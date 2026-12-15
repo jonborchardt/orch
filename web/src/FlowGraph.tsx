@@ -424,12 +424,19 @@ async function fit(flow: ReactFlowInstance) {
 function Zoom() {
   const flow = useReactFlow();
   const { zoomIn, zoomOut } = flow;
+  const floor = useViewportStore((s) => s.transform[2]) <= MIN_ZOOM;
   return (
     <>
       <Button variant="outlined" onClick={() => void zoomIn()}>
         Zoom in
       </Button>
-      <Button variant="outlined" onClick={() => void zoomOut()}>
+      <Button
+        variant="outlined"
+        {...atEnd(floor)}
+        onClick={() => {
+          if (!floor) void zoomOut();
+        }}
+      >
         Zoom out
       </Button>
       <Button variant="outlined" onClick={() => void fit(flow)}>
@@ -484,6 +491,10 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
   // Older passes under the card, newest first; the one brought forward is on the card.
   const strips = n.passes.map((p, i) => ({ p, i })).filter(({ i }) => i !== front);
   strips.reverse();
+  // The band shows one strip; the first one counts the older passes scrolled out below it.
+  const older = strips.length - 1;
+  const hiddenBelow =
+    older > 0 ? `, ${String(older)} older ${older === 1 ? 'pass' : 'passes'} below` : '';
   const flow = useReactFlow();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
@@ -593,10 +604,10 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
             overflowY: 'auto',
           }}
         >
-          {strips.map(({ p, i }) => (
+          {strips.map(({ p, i }, k) => (
             <ButtonBase
               key={p.round}
-              aria-label={`${n.title} r${String(p.round)} · ${p.result}: bring this pass forward`}
+              aria-label={`${n.title} r${String(p.round)} · ${p.result}: bring this pass forward${k === 0 ? hiddenBelow : ''}`}
               onClick={() => {
                 setPinned({ pass: i, of: n.passes.length });
                 // The strip pressed leaves the stack; focus stays in the card.
@@ -625,10 +636,16 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
               <Typography
                 variant="caption"
                 component="span"
-                noWrap
-                sx={{ display: 'block', lineHeight: `${String(G.strip)}px` }}
+                sx={{ display: 'flex', gap: 1, lineHeight: `${String(G.strip)}px` }}
               >
-                r{p.round} · {p.result}
+                <Typography variant="inherit" component="span" noWrap>
+                  r{p.round} · {p.result}
+                </Typography>
+                {k === 0 && older > 0 && (
+                  <Typography variant="inherit" component="span" sx={{ flexShrink: 0 }}>
+                    +{older} older
+                  </Typography>
+                )}
               </Typography>
             </ButtonBase>
           ))}
