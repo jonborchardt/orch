@@ -1,11 +1,17 @@
 {
   "verification": {
-    "authority": "ci",
     "commands": [
       { "id": "typecheck", "command": "npm", "args": ["run", "typecheck"], "required": true },
       { "id": "lint", "command": "npm", "args": ["run", "lint"], "required": true },
       { "id": "format", "command": "npm", "args": ["run", "format:check"], "required": true },
-      { "id": "build", "command": "npm", "args": ["run", "build"], "required": true }
+      { "id": "build", "command": "npm", "args": ["run", "build"], "required": true },
+      {
+        "id": "affected-tests",
+        "command": "npx",
+        "args": ["vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
+        "required": true,
+        "timeoutMs": 1800000
+      }
     ],
     "regression": { "command": "npx", "args": ["vitest", "run"], "timeoutMs": 1800000 }
   }
