@@ -14,28 +14,28 @@
 <rect x="360" y="370" width="220" height="210" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
 <text x="470.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Planning agents</text>
 <text x="470.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">High-capability model.</text>
-<text x="470.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Breaks the spec into</text>
-<text x="470.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">tasks, each with checkable</text>
-<text x="470.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">acceptance criteria.</text>
+<text x="470.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Breaks the spec into tasks</text>
+<text x="470.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">with checkable acceptance</text>
+<text x="470.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">criteria. A second agent</text>
+<text x="470.0" y="507" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">challenges them before</text>
+<text x="470.0" y="527" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">they are queued.</text>
 <path d="M580 475 L680 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
 <text x="630" y="465" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">1..N</text>
 <rect x="680" y="370" width="160" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
 <text x="760.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task queue</text>
 <text x="760.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Ordered, with</text>
 <text x="760.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">dependencies.</text>
-<path d="M840 475 L960 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
-<rect x="940" y="300" width="1040" height="500" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
-<text x="960" y="332" font-size="15" font-weight="700" text-anchor="start" fill="#6b7280">Build loop, per task. Bounded rounds; the same finding twice, or the budget spent, goes to a person.</text>
-<rect x="960" y="370" width="200" height="210" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
-<text x="1060.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task spec</text>
-<text x="1060.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Written by one agent,</text>
-<text x="1060.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">challenged by another,</text>
-<text x="1060.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">before any code.</text>
-<path d="M1160 475 L1220 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<path d="M840 475 L1220 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1180" y="300" width="800" height="500" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="1200" y="332" font-size="15" font-weight="700" text-anchor="start" fill="#6b7280">Build loop, per task. Bounded rounds; a repeated finding or a spent budget goes to a person.</text>
 <rect x="1220" y="370" width="200" height="210" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
 <text x="1320.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Impl agent</text>
-<text x="1320.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Cheaper model. One</text>
-<text x="1320.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">task, its own worktree.</text>
+<text x="1320.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Cheaper model, one task,</text>
+<text x="1320.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">in a remote session.</text>
+<text x="1320.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">It first checks the task</text>
+<text x="1320.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">against current code</text>
+<text x="1320.0" y="507" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">and can stop. It runs</text>
+<text x="1320.0" y="527" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">checks as it works.</text>
 <path d="M1420 445 L1480 445" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
 <path d="M1480 505 L1420 505" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
 <rect x="1480" y="370" width="220" height="210" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
@@ -46,14 +46,15 @@
 <path d="M1700 475 L1760 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
 <rect x="1760" y="370" width="200" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
 <text x="1860.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Verify</text>
-<text x="1860.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">The controller runs the</text>
-<text x="1860.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">repo's checks on the</text>
-<text x="1860.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">clean commit. Evidence</text>
-<text x="1860.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">is executed, never</text>
-<text x="1860.0" y="507" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">claimed.</text>
+<text x="1860.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">When the agent is done</text>
+<text x="1860.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">the controller reruns</text>
+<text x="1860.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">the checks on the clean</text>
+<text x="1860.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">commit and records it.</text>
+<text x="1860.0" y="507" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Evidence is executed,</text>
+<text x="1860.0" y="527" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">never claimed.</text>
 <rect x="1220" y="660" width="740" height="110" rx="8" fill="#fff" stroke="#9ca3af" stroke-width="2.5"/>
 <text x="1590.0" y="690" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Sandbox with tooling</text>
-<text x="1590.0" y="717" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Browser, fake database, external APIs.</text>
+<text x="1590.0" y="717" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">A Claude remote session to start. Browser, fake database, and external APIs as needed.</text>
 <path d="M1320 580 L1320 660" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
 <path d="M1590 580 L1590 660" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
 <path d="M1860 580 L1860 660" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
@@ -94,8 +95,8 @@
 <text x="2645" y="735" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">on accept / merge</text>
 <rect x="2700" y="90" width="420" height="130" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
 <text x="2910.0" y="120" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Incident</text>
-<text x="2910.0" y="147" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Writes the incident report and a fix plan; alerts the</text>
-<text x="2910.0" y="167" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">team.</text>
+<text x="2910.0" y="147" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Code alerts the team first. An agent then writes</text>
+<text x="2910.0" y="167" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">the incident report and a fix plan.</text>
 <rect x="1500" y="90" width="440" height="130" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
 <text x="1720.0" y="120" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Triage rules</text>
 <text x="1720.0" y="147" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Every fix is a ticket. Urgency only moves it up the</text>
@@ -122,9 +123,9 @@
 <text x="420" y="1030" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">rule; a model can only make the answer stricter.</text>
 <text x="420" y="1062" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Verify is its own step, run by code</text>
 <text x="420" y="1083" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">"Tests pass" is a recorded run bound to a commit, not something an agent reports about itself.</text>
-<text x="420" y="1115" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Each task gets its own challenged spec</text>
-<text x="420" y="1136" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">The team spec says what and why; the task spec says exactly what done means, before a cheaper model</text>
-<text x="420" y="1156" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">starts building.</text>
+<text x="420" y="1115" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Each task's criteria are challenged before the queue</text>
+<text x="420" y="1136" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">The team spec says what and why. Planning sets what done means for each task, and a second agent</text>
+<text x="420" y="1156" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">challenges it before a cheaper model starts building.</text>
 <text x="420" y="1188" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">The build loop is bounded</text>
 <text x="420" y="1209" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">A finding that survives two rounds is not going to be fixed by a third. Stop and ask a person.</text>
 <text x="420" y="1241" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Incidents cannot skip the gate</text>
@@ -140,10 +141,10 @@
 <!-- delete this group for the diagram without the tool mapping -->
 <g id="tools">
 <text x="150.0" y="563" font-size="12" font-style="italic" text-anchor="middle" fill="#6b7280">gap: none of the four</text>
-<rect x="447" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="470" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="420" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="444" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="473" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="496" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
 <rect x="710" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="734" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
 <rect x="763" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="786" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
-<rect x="1037" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="1060" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
 <rect x="1270" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="1294" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
 <rect x="1323" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="1346" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
 <rect x="1485" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="1508" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
@@ -178,13 +179,13 @@
 <text x="2080" y="989" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">orch: queue to merged PR, one ticket at a time</text>
 <text x="2080" y="1010" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">The state machine, task spec, builder, reviewers, verify, PR, merge gate and dashboard merge. The</text>
 <text x="2080" y="1030" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">repo-defined review rule is proposed, not built.</text>
-<text x="2080" y="1062" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">bang: planning through integration, in parallel</text>
+<text x="2080" y="1062" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">bang: planning through local integration, in parallel</text>
 <text x="2080" y="1083" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Epic to tasks, a swarm of implementers, a separate verifier, mixed models. Workflow state is not yet</text>
-<text x="2080" y="1103" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">one state machine.</text>
+<text x="2080" y="1103" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">one state machine. It merges to a local branch and opens no PR.</text>
 <text x="2080" y="1135" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">review-tools: the reviewer and human-review boxes</text>
 <text x="2080" y="1156" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">What is worth saying, and how to say it to someone who has not read the code.</text>
-<text x="2080" y="1188" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">DEGAS (milestone 1): the runtime under all of it</text>
-<text x="2080" y="1209" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Recorded agent actions, per-operation credentials, sandboxing.</text>
+<text x="2080" y="1188" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">DEGAS: the runtime under all of it, later</text>
+<text x="2080" y="1209" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Recorded agent actions and per-operation credentials today. Running our coding agents in it is on its roadmap.</text>
 <text x="2080" y="1241" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Nobody yet</text>
 <text x="2080" y="1262" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Team spec creation, and everything right of merge.</text>
 </g>
