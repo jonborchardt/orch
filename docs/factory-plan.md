@@ -42,7 +42,7 @@ Each stage is marked by who decides there: people, an agent (a model's judgment)
   - **Sandbox with tooling**: where the build and the checks run, with a browser, a throwaway database, and stand-ins for external APIs.
 - **Submit PR, watch CI** (code): the change becomes a pull request and its CI is watched to a result.
 - **Merge gate** (code): rules, not a model. CI green, verified on this commit, and the repository's own review rule. A model may add a flag, never clear one.
-- **Human review** (people): only when a rule asks for a person, who gets a summary written for someone who has not read the code.
+- **Human review** (people): only when a rule asks for a person. The reviewer gets a short written summary of what the change does, how it works, and what order to read it in, so they can review it without having followed the work.
 - **Deploy, smoke test** (code): on merge the change goes to dev, smoke tests run, and a pass promotes it to prod.
 - **Monitoring** (code): telemetry, SLOs, periodic smoke tests, alerting, and A/B tests on the running product.
 - **Incident report, fix plan** (agent): on a failure, an agent writes the incident report and a fix plan and alerts the team.
