@@ -871,9 +871,11 @@ export function finishOptions(
     item: null,
     recommended,
     outcome: FINISH_OUTCOMES[kind],
-    ...(kind === 'split' ? { holdOutcome: FINISH_OUTCOMES.hold } : {}),
   });
-  const split = way('split', 'Move to a follow-up and close');
+  const split: FinishOption = {
+    ...way('split', 'Move to a follow-up and close'),
+    holdOutcome: FINISH_OUTCOMES.hold,
+  };
   const rework = way('rework', 'Rework');
   const steps = finish?.steps ?? [];
   if (finish === null || steps.length === 0 || !steps.every((s): s is string => s !== null)) {
