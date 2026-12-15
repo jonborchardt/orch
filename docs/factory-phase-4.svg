@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1620" height="470" viewBox="0 0 1620 470" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><marker id="on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1d1d1d"/></marker><marker id="off" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d1d5db"/></marker></defs>
+<rect width="1620" height="470" fill="#f9fafb"/>
+<text x="30" y="34" font-size="22" font-weight="700" fill="#1d1d1d">After phase 4: Run: parallel and shared execution</text>
+<rect x="450" y="138" width="564" height="204" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="466" y="162" font-size="14" font-weight="700" fill="#6b7280">Build loop, per task</text>
+<path d="M142 211 L170 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M282 211 L310 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M422 211 L466 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M578 211 L606 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M718 211 L746 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M858 211 L886 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M662 276 L662 246" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M942 276 L942 246" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M998 211 L1058 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1170 211 L1198 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1254 246 L1254 276" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1310 211 L1338 211" fill="none" stroke="#d1d5db" stroke-width="2" marker-end="url(#off)"/>
+<path d="M1450 211 L1478 211" fill="none" stroke="#d1d5db" stroke-width="2" marker-end="url(#off)"/>
+<path d="M1534 176 L1534 106" fill="none" stroke="#d1d5db" stroke-width="2" marker-end="url(#off)"/>
+<path d="M1338 81 L562 81" fill="none" stroke="#d1d5db" stroke-width="2" marker-end="url(#off)"/>
+<path d="M366 106 L366 176" fill="none" stroke="#d1d5db" stroke-width="2" marker-end="url(#off)"/>
+<rect x="30" y="176" width="112" height="70" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="86.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Spec</text>
+<text x="86.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">creation</text>
+<rect x="170" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="226.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Planning</text>
+<text x="226.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agents</text>
+<rect x="310" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="366.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task</text>
+<text x="366.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">queue</text>
+<rect x="466" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="522.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task</text>
+<text x="522.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">spec</text>
+<rect x="606" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="662.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Impl</text>
+<text x="662.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agent</text>
+<rect x="746" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="802.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Reviewer</text>
+<text x="802.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agents</text>
+<rect x="886" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="942.0" y="217.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Verify</text>
+<rect x="606" y="276" width="392" height="50" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="5"/>
+<text x="802.0" y="307.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Sandbox with tooling</text>
+<rect x="1058" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1114.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Submit PR,</text>
+<text x="1114.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">watch CI</text>
+<rect x="1198" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1254.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Merge</text>
+<text x="1254.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">gate</text>
+<rect x="1184" y="276" width="140" height="50" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1254.0" y="307.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Human review</text>
+<rect x="1338" y="176" width="112" height="70" rx="8" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="1394.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#9ca3af">Deploy,</text>
+<text x="1394.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#9ca3af">smoke test</text>
+<rect x="1478" y="176" width="112" height="70" rx="8" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="1534.0" y="217.0" font-size="16" font-weight="700" text-anchor="middle" fill="#9ca3af">Monitoring</text>
+<rect x="1338" y="56" width="252" height="50" rx="8" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="1464.0" y="87.0" font-size="16" font-weight="700" text-anchor="middle" fill="#9ca3af">Incident report, fix plan</text>
+<rect x="310" y="56" width="252" height="50" rx="8" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="436.0" y="87.0" font-size="16" font-weight="700" text-anchor="middle" fill="#9ca3af">Triage: a fix is a ticket</text>
+<rect x="310" y="362" width="1000" height="40" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="810.0" y="388.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Deterministic control: one state machine owns every transition</text>
+<rect x="30" y="430" width="26" height="22" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="66" y="447" font-size="15" fill="#1d1d1d">A person</text>
+<rect x="162" y="430" width="26" height="22" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="198" y="447" font-size="15" fill="#1d1d1d">An agent</text>
+<rect x="294" y="430" width="26" height="22" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="330" y="447" font-size="15" fill="#1d1d1d">Code</text>
+<rect x="390" y="430" width="26" height="22" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="5"/>
+<text x="426" y="447" font-size="15" fill="#1d1d1d">New in this phase</text>
+<rect x="603" y="430" width="26" height="22" rx="8" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" stroke-dasharray="6 5"/>
+<text x="639" y="447" font-size="15" fill="#1d1d1d">Not built yet</text>
+<text x="1590" y="447" font-size="14" text-anchor="end" fill="#6b7280">Simplified from Taylor's software factory diagram</text>
+</svg>

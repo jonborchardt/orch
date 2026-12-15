@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1620" height="500" viewBox="0 0 1620 500" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><marker id="on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d1d1d"/></marker></defs>
+<rect width="1620" height="500" fill="#f9fafb"/>
+<text x="30" y="34" font-size="22" font-weight="700" fill="#1d1d1d">Which tool each box builds on</text>
+<rect x="450" y="138" width="564" height="204" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="466" y="162" font-size="14" font-weight="700" fill="#6b7280">Build loop, per task</text>
+<path d="M142 211 L170 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M282 211 L310 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M422 211 L466 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M578 211 L606 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M718 211 L746 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M858 211 L886 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M662 276 L662 246" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M942 276 L942 246" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M998 211 L1058 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1170 211 L1198 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1254 246 L1254 276" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1310 211 L1338 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1450 211 L1478 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1534 176 L1534 106" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M1338 81 L562 81" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M366 106 L366 176" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<rect x="30" y="176" width="112" height="70" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="86.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Spec</text>
+<text x="86.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">creation</text>
+<rect x="170" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="226.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Planning</text>
+<text x="226.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agents</text>
+<rect x="310" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="366.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task</text>
+<text x="366.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">queue</text>
+<rect x="466" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="522.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task</text>
+<text x="522.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">spec</text>
+<rect x="606" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="662.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Impl</text>
+<text x="662.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agent</text>
+<rect x="746" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="802.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Reviewer</text>
+<text x="802.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agents</text>
+<rect x="886" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="942.0" y="217.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Verify</text>
+<rect x="606" y="276" width="392" height="50" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="802.0" y="307.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Sandbox with tooling</text>
+<rect x="1058" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1114.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Submit PR,</text>
+<text x="1114.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">watch CI</text>
+<rect x="1198" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1254.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Merge</text>
+<text x="1254.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">gate</text>
+<rect x="1184" y="276" width="140" height="50" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1254.0" y="307.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Human review</text>
+<rect x="1338" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1394.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Deploy,</text>
+<text x="1394.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">smoke test</text>
+<rect x="1478" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1534.0" y="217.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Monitoring</text>
+<rect x="1338" y="56" width="252" height="50" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="1464.0" y="87.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Incident report, fix plan</text>
+<rect x="310" y="56" width="252" height="50" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="436.0" y="87.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Triage: a fix is a ticket</text>
+<rect x="310" y="362" width="1000" height="40" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="810.0" y="388.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Deterministic control: one state machine owns every transition</text>
+<rect x="47" y="167" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="67" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="91" y="167" width="34" height="18" rx="9" fill="#6b7280"/>
+<text x="108" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">new</text>
+<rect x="187" y="167" width="40" height="18" rx="9" fill="#d97706"/>
+<text x="207" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="231" y="167" width="34" height="18" rx="9" fill="#6b7280"/>
+<text x="248" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">new</text>
+<rect x="324" y="237" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="344" y="250" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="368" y="237" width="40" height="18" rx="9" fill="#d97706"/>
+<text x="388" y="250" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="502" y="167" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="522" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="620" y="167" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="640" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="664" y="167" width="40" height="18" rx="9" fill="#d97706"/>
+<text x="684" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="755" y="167" width="93" height="18" rx="9" fill="#7c3aed"/>
+<text x="802" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">review-tools</text>
+<rect x="760" y="237" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="780" y="250" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="804" y="237" width="40" height="18" rx="9" fill="#d97706"/>
+<text x="824" y="250" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="900" y="167" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="920" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="944" y="167" width="40" height="18" rx="9" fill="#d97706"/>
+<text x="964" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="756" y="317" width="40" height="18" rx="9" fill="#d97706"/>
+<text x="776" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="801" y="317" width="47" height="18" rx="9" fill="#0d9488"/>
+<text x="824" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">DEGAS</text>
+<rect x="1094" y="167" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="1114" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="1215" y="167" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="1235" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="1259" y="167" width="34" height="18" rx="9" fill="#6b7280"/>
+<text x="1276" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">new</text>
+<rect x="1185" y="317" width="93" height="18" rx="9" fill="#7c3aed"/>
+<text x="1232" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">review-tools</text>
+<rect x="1282" y="317" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="1303" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="1344" y="167" width="100" height="18" rx="9" fill="#7c3aed"/>
+<text x="1394" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">rollout-tools</text>
+<rect x="1377" y="237" width="34" height="18" rx="9" fill="#6b7280"/>
+<text x="1394" y="250" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">new</text>
+<rect x="1517" y="237" width="34" height="18" rx="9" fill="#6b7280"/>
+<text x="1534" y="250" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">new</text>
+<rect x="1398" y="47" width="93" height="18" rx="9" fill="#7c3aed"/>
+<text x="1445" y="60" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">oncall-tools</text>
+<rect x="1496" y="47" width="34" height="18" rx="9" fill="#6b7280"/>
+<text x="1513" y="60" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">new</text>
+<rect x="416" y="47" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="436" y="60" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="790" y="393" width="40" height="18" rx="9" fill="#2563eb"/>
+<text x="810" y="406" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="30" y="441" width="26" height="18" rx="9" fill="#7c3aed"/>
+<text x="64" y="455" font-size="15" fill="#1d1d1d">Sarah's plugins: review-tools, rollout-tools, oncall-tools</text>
+<rect x="554" y="441" width="26" height="18" rx="9" fill="#2563eb"/>
+<text x="588" y="455" font-size="15" fill="#1d1d1d">orch</text>
+<rect x="646" y="441" width="26" height="18" rx="9" fill="#d97706"/>
+<text x="680" y="455" font-size="15" fill="#1d1d1d">bang</text>
+<rect x="738" y="441" width="26" height="18" rx="9" fill="#0d9488"/>
+<text x="772" y="455" font-size="15" fill="#1d1d1d">DEGAS, later</text>
+<rect x="894" y="441" width="26" height="18" rx="9" fill="#6b7280"/>
+<text x="928" y="455" font-size="15" fill="#1d1d1d">new, or what we already run</text>
+<text x="1590" y="486" font-size="14" text-anchor="end" fill="#6b7280">Simplified from Taylor's software factory diagram</text>
+</svg>

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1620" height="520" viewBox="0 0 1620 520" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><marker id="on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d1d1d"/></marker></defs>
+<rect width="1620" height="520" fill="#f9fafb"/>
+<text x="30" y="34" font-size="22" font-weight="700" fill="#1d1d1d">Where state lives</text>
+<rect x="30" y="70" width="640" height="380" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="46" y="96" font-size="14" font-weight="700" fill="#6b7280">A runner: your laptop at first, a shared runner from phase 4</text>
+<rect x="820" y="70" width="520" height="380" rx="10" fill="#fff" stroke="#334155" stroke-width="2"/>
+<text x="836" y="96" font-size="14" font-weight="700" fill="#6b7280">GitHub: the shared record everyone sees</text>
+<path d="M280 155 L420 155" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<text x="350" y="145" font-size="13" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">ask for a step</text>
+<path d="M170 190 L170 250" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<text x="196" y="224" font-size="13" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">edit</text>
+<path d="M530 190 L530 250" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<text x="562" y="224" font-size="13" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">record</text>
+<path d="M420 180 L280 262" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<text x="380" y="232" font-size="13" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">run the checks</text>
+<path d="M640 140 L820 140" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<text x="730" y="130" font-size="13" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">write at each stage</text>
+<path d="M820 172 L640 172" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<text x="730" y="192" font-size="13" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">read fresh, every decision</text>
+<path d="M1340 260 L1400 260" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)" marker-start="url(#on)"/>
+<rect x="60" y="120" width="220" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="170.0" y="150.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Agents</text>
+<text x="170.0" y="170.0" font-size="14" text-anchor="middle" fill="#1d1d1d">write specs, code, reviews</text>
+<rect x="420" y="120" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="530.0" y="150.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Factory CLI</text>
+<text x="530.0" y="170.0" font-size="14" text-anchor="middle" fill="#1d1d1d">the state machine and gates</text>
+<rect x="60" y="250" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="170.0" y="280.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Git worktree</text>
+<text x="170.0" y="300.0" font-size="14" text-anchor="middle" fill="#1d1d1d">the code, one per task</text>
+<rect x="420" y="250" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="530.0" y="280.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Local job state</text>
+<text x="530.0" y="300.0" font-size="14" text-anchor="middle" fill="#1d1d1d">stage, budgets, artifacts</text>
+<text x="350" y="372" font-size="14" text-anchor="middle" fill="#1d1d1d">Local state is disposable: a crash resumes from it,</text>
+<text x="350" y="392" font-size="14" text-anchor="middle" fill="#1d1d1d">and nothing here is the record. Agents never write to GitHub;</text>
+<text x="350" y="412" font-size="14" text-anchor="middle" fill="#1d1d1d">they ask the CLI, and code decides.</text>
+<rect x="850" y="120" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="960.0" y="150.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Issue</text>
+<text x="960.0" y="170.0" font-size="14" text-anchor="middle" fill="#1d1d1d">the work, and who holds it</text>
+<rect x="1090" y="120" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1200.0" y="150.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Pull request</text>
+<text x="1200.0" y="170.0" font-size="14" text-anchor="middle" fill="#1d1d1d">the change</text>
+<rect x="850" y="220" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="960.0" y="250.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Check on a commit</text>
+<text x="960.0" y="270.0" font-size="14" text-anchor="middle" fill="#1d1d1d">evidence for that commit only</text>
+<rect x="1090" y="220" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1200.0" y="250.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Rule files in the repo</text>
+<text x="1200.0" y="270.0" font-size="14" text-anchor="middle" fill="#1d1d1d">read at the base of a change</text>
+<rect x="850" y="330" width="460" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1080.0" y="360.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Required checks, rulesets, merge queue</text>
+<text x="1080.0" y="380.0" font-size="14" text-anchor="middle" fill="#1d1d1d">GitHub refuses a merge the evidence does not support</text>
+<rect x="1400" y="120" width="190" height="280" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1495.0" y="215.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">People</text>
+<text x="1495.0" y="235.0" font-size="14" text-anchor="middle" fill="#1d1d1d">see all of it</text>
+<text x="1495.0" y="255.0" font-size="14" text-anchor="middle" fill="#1d1d1d">own each change</text>
+<text x="1495.0" y="275.0" font-size="14" text-anchor="middle" fill="#1d1d1d">agree the spec</text>
+<text x="1495.0" y="295.0" font-size="14" text-anchor="middle" fill="#1d1d1d">approve and merge</text>
+<text x="1495.0" y="315.0" font-size="14" text-anchor="middle" fill="#1d1d1d">where a rule asks</text>
+<rect x="30" y="476" width="26" height="22" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="66" y="493" font-size="15" fill="#1d1d1d">A person</text>
+<rect x="162" y="476" width="26" height="22" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="198" y="493" font-size="15" fill="#1d1d1d">An agent</text>
+<rect x="294" y="476" width="26" height="22" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="330" y="493" font-size="15" fill="#1d1d1d">Code</text>
+</svg>

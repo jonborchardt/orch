@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3720 1360" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d1d1d"/></marker></defs>
+<rect width="3720" height="1360" fill="#f9fafb"/>
+<g id="flow">
+<text x="40" y="56" font-size="30" font-weight="700" text-anchor="start" fill="#1d1d1d">Software factory, v2: agents do the work, code decides, people own intent and risk</text>
+<rect x="40" y="370" width="220" height="210" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2.5"/>
+<text x="150.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Spec creation</text>
+<text x="150.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">The team agrees what and</text>
+<text x="150.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">why. As detailed as it</text>
+<text x="150.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">needs to be; architecture</text>
+<text x="150.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">and design settled here.</text>
+<path d="M260 475 L360 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="310" y="465" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">approved</text>
+<rect x="360" y="370" width="220" height="210" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
+<text x="470.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Planning agents</text>
+<text x="470.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">High-capability model.</text>
+<text x="470.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Breaks the spec into</text>
+<text x="470.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">tasks, each with checkable</text>
+<text x="470.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">acceptance criteria.</text>
+<path d="M580 475 L680 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="630" y="465" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">1..N</text>
+<rect x="680" y="370" width="160" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="760.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task queue</text>
+<text x="760.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Ordered, with</text>
+<text x="760.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">dependencies.</text>
+<path d="M840 475 L960 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="940" y="300" width="1040" height="500" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="960" y="332" font-size="15" font-weight="700" text-anchor="start" fill="#6b7280">Build loop, per task. Bounded rounds; the same finding twice, or the budget spent, goes to a person.</text>
+<rect x="960" y="370" width="200" height="210" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
+<text x="1060.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task spec</text>
+<text x="1060.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Written by one agent,</text>
+<text x="1060.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">challenged by another,</text>
+<text x="1060.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">before any code.</text>
+<path d="M1160 475 L1220 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1220" y="370" width="200" height="210" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
+<text x="1320.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Impl agent</text>
+<text x="1320.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Cheaper model. One</text>
+<text x="1320.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">task, its own worktree.</text>
+<path d="M1420 445 L1480 445" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1480 505 L1420 505" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1480" y="370" width="220" height="210" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
+<text x="1590.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Reviewer agents</text>
+<text x="1590.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Separate contexts. Each</text>
+<text x="1590.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">finding says what happens</text>
+<text x="1590.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">if it is ignored.</text>
+<path d="M1700 475 L1760 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="1760" y="370" width="200" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="1860.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Verify</text>
+<text x="1860.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">The controller runs the</text>
+<text x="1860.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">repo's checks on the</text>
+<text x="1860.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">clean commit. Evidence</text>
+<text x="1860.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">is executed, never</text>
+<text x="1860.0" y="507" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">claimed.</text>
+<rect x="1220" y="660" width="740" height="110" rx="8" fill="#fff" stroke="#9ca3af" stroke-width="2.5"/>
+<text x="1590.0" y="690" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Sandbox with tooling</text>
+<text x="1590.0" y="717" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Browser, fake database, external APIs.</text>
+<path d="M1320 580 L1320 660" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1590 580 L1590 660" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1860 580 L1860 660" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1980 475 L2060 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="2060" y="370" width="140" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="2130.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Submit PR</text>
+<text x="2130.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">CI watched.</text>
+<path d="M2200 475 L2300 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="2300" y="370" width="250" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="2425.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Merge gate</text>
+<text x="2425.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Rules, not a model: CI green,</text>
+<text x="2425.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">verified on this commit, the</text>
+<text x="2425.0" y="467" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">repo's own review rule. A</text>
+<text x="2425.0" y="487" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">model may add a flag, never</text>
+<text x="2425.0" y="507" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">clear one.</text>
+<path d="M2550 475 L2660 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="2605" y="465" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">on merge</text>
+<rect x="2660" y="370" width="160" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="2740.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Deployed to dev</text>
+<path d="M2820 475 L2920 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="2920" y="370" width="160" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="3000.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Smoke testing</text>
+<path d="M3080 475 L3180 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="3130" y="465" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">on pass</text>
+<rect x="3180" y="370" width="160" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="3260.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Deploy to prod</text>
+<path d="M3340 475 L3440 475" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<rect x="3440" y="370" width="240" height="210" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="3560.0" y="400" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Monitoring</text>
+<text x="3560.0" y="427" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">OTel, SLOs, periodic smoke</text>
+<text x="3560.0" y="447" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">tests, alerting, A/B testing.</text>
+<rect x="2300" y="690" width="250" height="110" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2.5"/>
+<text x="2425.0" y="720" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Human review</text>
+<text x="2425.0" y="747" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Summary for a newcomer.</text>
+<path d="M2425 580 L2425 690" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="2437" y="640" font-size="14" font-style="italic" text-anchor="start" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">if a rule asks for a person</text>
+<path d="M2550 745 L2740 745 L2740 580" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="2645" y="735" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">on accept / merge</text>
+<rect x="2700" y="90" width="420" height="130" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
+<text x="2910.0" y="120" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Incident</text>
+<text x="2910.0" y="147" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Writes the incident report and a fix plan; alerts the</text>
+<text x="2910.0" y="167" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">team.</text>
+<rect x="1500" y="90" width="440" height="130" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="1720.0" y="120" font-size="17" font-weight="700" text-anchor="middle" fill="#1d1d1d">Triage rules</text>
+<text x="1720.0" y="147" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">Every fix is a ticket. Urgency only moves it up the</text>
+<text x="1720.0" y="167" font-size="15" font-weight="400" text-anchor="middle" fill="#1d1d1d">queue; nothing skips the merge gate.</text>
+<path d="M3560 370 L3560 155 L3120 155" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="3340" y="145" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">on failure</text>
+<path d="M2700 155 L1940 155" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1500 130 L150 130 L150 370" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="620" y="120" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">if the fix changes the design</text>
+<path d="M1500 180 L760 180 L760 370" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#a)"/>
+<text x="1130" y="170" font-size="14" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">otherwise, as a prioritised ticket</text>
+<rect x="680" y="840" width="1870" height="54" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="700" y="873" font-size="14" font-weight="700" text-anchor="start" fill="#334155">Deterministic control: one state machine owns every transition from queue to merge. Agents request a change; code checks the registered evidence and decides. Anything that can be a rule is a rule.</text>
+<text x="40" y="959" font-size="18" font-weight="700" text-anchor="start" fill="#1d1d1d">Who decides</text>
+<rect x="40" y="984" width="26" height="22" rx="6" fill="#f0faf2" stroke="#2f9e52" stroke-width="2.5"/>
+<text x="78" y="1000" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">A person</text>
+<rect x="40" y="1018" width="26" height="22" rx="6" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
+<text x="78" y="1034" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">An agent (probabilistic)</text>
+<rect x="40" y="1052" width="26" height="22" rx="6" fill="#eef2f7" stroke="#334155" stroke-width="2.5"/>
+<text x="78" y="1068" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Code (deterministic)</text>
+<text x="420" y="959" font-size="18" font-weight="700" text-anchor="start" fill="#1d1d1d">What changed from v1, and why</text>
+<text x="420" y="989" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">The decision model became a gate of rules</text>
+<text x="420" y="1010" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Whether a PR needs a person is too important to be a model's opinion. The repository states the</text>
+<text x="420" y="1030" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">rule; a model can only make the answer stricter.</text>
+<text x="420" y="1062" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Verify is its own step, run by code</text>
+<text x="420" y="1083" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">"Tests pass" is a recorded run bound to a commit, not something an agent reports about itself.</text>
+<text x="420" y="1115" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Each task gets its own challenged spec</text>
+<text x="420" y="1136" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">The team spec says what and why; the task spec says exactly what done means, before a cheaper model</text>
+<text x="420" y="1156" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">starts building.</text>
+<text x="420" y="1188" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">The build loop is bounded</text>
+<text x="420" y="1209" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">A finding that survives two rounds is not going to be fixed by a third. Stop and ask a person.</text>
+<text x="420" y="1241" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Incidents cannot skip the gate</text>
+<text x="420" y="1262" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">v1 let a model send an urgent fix straight to the queue. Urgency now buys priority, never a bypass.</text>
+<text x="1280" y="959" font-size="18" font-weight="700" text-anchor="start" fill="#1d1d1d">What stays the same</text>
+<text x="1280" y="989" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Understanding is shared at the spec, not at the PR</text>
+<text x="1280" y="1010" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">With fewer PR reviews, the team has to agree earlier. That also makes the reviews that</text>
+<text x="1280" y="1030" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">remain much easier.</text>
+<text x="1280" y="1062" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Low-risk changes go through without a person</text>
+<text x="1280" y="1083" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Small fixes and tweaks merge on evidence. High-risk changes are flagged and sent for</text>
+<text x="1280" y="1103" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">review.</text>
+</g>
+<!-- delete this group for the diagram without the tool mapping -->
+<g id="tools">
+<text x="150.0" y="563" font-size="12" font-style="italic" text-anchor="middle" fill="#6b7280">gap: none of the four</text>
+<rect x="447" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="470" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="710" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="734" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="763" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="786" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="1037" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="1060" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="1270" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="1294" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="1323" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="1346" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="1485" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="1508" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="1538" y="548" width="104" height="22" rx="11" fill="#7c3aed" stroke="#7c3aed" stroke-width="1.5"/><text x="1590" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">review-tools</text>
+<rect x="1648" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="1672" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="1810" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="1834" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="1863" y="548" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="1886" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="1510" y="738" width="54" height="22" rx="11" fill="#fff" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="4 3"/><text x="1537" y="753" font-size="12" font-weight="700" text-anchor="middle" fill="#0d9488">DEGAS</text>
+<rect x="1570" y="738" width="47" height="22" rx="11" fill="#fff" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3"/><text x="1594" y="753" font-size="12" font-weight="700" text-anchor="middle" fill="#d97706">bang</text>
+<rect x="1623" y="738" width="47" height="22" rx="11" fill="#fff" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4 3"/><text x="1646" y="753" font-size="12" font-weight="700" text-anchor="middle" fill="#2563eb">orch</text>
+<rect x="2080" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="2104" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="2133" y="548" width="47" height="22" rx="11" fill="#fff" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3"/><text x="2156" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#d97706">bang</text>
+<rect x="2402" y="548" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="2425" y="563" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<text x="2740.0" y="563" font-size="12" font-style="italic" text-anchor="middle" fill="#6b7280">gap: none of the four</text>
+<text x="3000.0" y="563" font-size="12" font-style="italic" text-anchor="middle" fill="#6b7280">gap: none of the four</text>
+<text x="3260.0" y="563" font-size="12" font-style="italic" text-anchor="middle" fill="#6b7280">gap: none of the four</text>
+<text x="3560.0" y="563" font-size="12" font-style="italic" text-anchor="middle" fill="#6b7280">gap: none of the four</text>
+<rect x="2346" y="768" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="2370" y="783" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="2399" y="768" width="104" height="22" rx="11" fill="#7c3aed" stroke="#7c3aed" stroke-width="1.5"/><text x="2451" y="783" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">review-tools</text>
+<text x="2910.0" y="203" font-size="12" font-style="italic" text-anchor="middle" fill="#6b7280">gap: none of the four</text>
+<rect x="1697" y="188" width="47" height="22" rx="11" fill="#fff" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4 3"/><text x="1720" y="203" font-size="12" font-weight="700" text-anchor="middle" fill="#2563eb">orch</text>
+<rect x="2570" y="856" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="2593" y="871" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="2623" y="856" width="47" height="22" rx="11" fill="#fff" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3"/><text x="2646" y="871" font-size="12" font-weight="700" text-anchor="middle" fill="#d97706">bang</text>
+<rect x="2676" y="856" width="54" height="22" rx="11" fill="#fff" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="4 3"/><text x="2703" y="871" font-size="12" font-weight="700" text-anchor="middle" fill="#0d9488">DEGAS</text>
+<rect x="40" y="1102" width="47" height="22" rx="11" fill="#2563eb" stroke="#2563eb" stroke-width="1.5"/><text x="63" y="1117" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
+<rect x="40" y="1132" width="47" height="22" rx="11" fill="#d97706" stroke="#d97706" stroke-width="1.5"/><text x="63" y="1147" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="40" y="1162" width="104" height="22" rx="11" fill="#7c3aed" stroke="#7c3aed" stroke-width="1.5"/><text x="92" y="1177" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">review-tools</text>
+<rect x="40" y="1192" width="54" height="22" rx="11" fill="#0d9488" stroke="#0d9488" stroke-width="1.5"/><text x="67" y="1207" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">DEGAS</text>
+<text x="160" y="1117" font-size="13" font-weight="400" text-anchor="start" fill="#6b7280">solid: does this today</text>
+<text x="160" y="1147" font-size="13" font-weight="400" text-anchor="start" fill="#6b7280">dashed: covers part of it</text>
+<text x="2080" y="959" font-size="18" font-weight="700" text-anchor="start" fill="#1d1d1d">Where the tools fit</text>
+<text x="2080" y="989" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">orch: queue to merged PR, one ticket at a time</text>
+<text x="2080" y="1010" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">The state machine, task spec, builder, reviewers, verify, PR, merge gate and dashboard merge. The</text>
+<text x="2080" y="1030" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">repo-defined review rule is proposed, not built.</text>
+<text x="2080" y="1062" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">bang: planning through integration, in parallel</text>
+<text x="2080" y="1083" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Epic to tasks, a swarm of implementers, a separate verifier, mixed models. Workflow state is not yet</text>
+<text x="2080" y="1103" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">one state machine.</text>
+<text x="2080" y="1135" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">review-tools: the reviewer and human-review boxes</text>
+<text x="2080" y="1156" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">What is worth saying, and how to say it to someone who has not read the code.</text>
+<text x="2080" y="1188" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">DEGAS (milestone 1): the runtime under all of it</text>
+<text x="2080" y="1209" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Recorded agent actions, per-operation credentials, sandboxing.</text>
+<text x="2080" y="1241" font-size="15" font-weight="700" text-anchor="start" fill="#1d1d1d">Nobody yet</text>
+<text x="2080" y="1262" font-size="15" font-weight="400" text-anchor="start" fill="#1d1d1d">Team spec creation, and everything right of merge.</text>
+</g>
+<text x="3680" y="56" font-size="18" font-weight="400" text-anchor="end" fill="#6b7280">Diagram: Taylor</text>
+</svg>

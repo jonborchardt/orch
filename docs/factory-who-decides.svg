@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1620" height="608" viewBox="0 0 1620 608" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs><marker id="on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d1d1d"/></marker></defs>
+<rect width="1620" height="608" fill="#f9fafb"/>
+<text x="30" y="34" font-size="22" font-weight="700" fill="#1d1d1d">Who decides, phase by phase</text>
+<text x="230" y="76" font-size="16" font-weight="700" fill="#6b7280">Who writes the code</text>
+<text x="570" y="76" font-size="16" font-weight="700" fill="#6b7280">Who checks the change</text>
+<text x="910" y="76" font-size="16" font-weight="700" fill="#6b7280">Who merges</text>
+<text x="1250" y="76" font-size="16" font-weight="700" fill="#6b7280">When a person is asked</text>
+<text x="30" y="128" font-size="17" font-weight="700" fill="#1d1d1d">Today</text>
+<rect x="230" y="90" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="390.0" y="117.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">A person</text>
+<text x="390.0" y="137.0" font-size="14" text-anchor="middle" fill="#1d1d1d">with or without Claude</text>
+<rect x="570" y="90" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="730.0" y="117.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">A colleague</text>
+<text x="730.0" y="137.0" font-size="14" text-anchor="middle" fill="#1d1d1d">and CI</text>
+<rect x="910" y="90" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1070.0" y="127.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">A person</text>
+<rect x="1250" y="90" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1410.0" y="127.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Always</text>
+<text x="30" y="206" font-size="17" font-weight="700" fill="#1d1d1d">After phase 1</text>
+<rect x="230" y="168" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="390.0" y="195.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">A person</text>
+<text x="390.0" y="215.0" font-size="14" text-anchor="middle" fill="#1d1d1d">with or without Claude</text>
+<rect x="570" y="168" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="730.0" y="195.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">A colleague</text>
+<text x="730.0" y="215.0" font-size="14" text-anchor="middle" fill="#1d1d1d">after agents review and code verifies</text>
+<rect x="910" y="168" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1070.0" y="205.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">A person</text>
+<rect x="1250" y="168" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1410.0" y="195.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Every pull request</text>
+<text x="1410.0" y="215.0" font-size="14" text-anchor="middle" fill="#1d1d1d">as today, with less left to catch</text>
+<text x="30" y="284" font-size="17" font-weight="700" fill="#1d1d1d">After phase 2</text>
+<rect x="230" y="246" width="320" height="64" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="390.0" y="273.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">An agent</text>
+<text x="390.0" y="293.0" font-size="14" text-anchor="middle" fill="#1d1d1d">one issue at a time</text>
+<rect x="570" y="246" width="320" height="64" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="730.0" y="273.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Code</text>
+<text x="730.0" y="293.0" font-size="14" text-anchor="middle" fill="#1d1d1d">verify and CI, after agents review</text>
+<rect x="910" y="246" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1070.0" y="273.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">A person</text>
+<text x="1070.0" y="293.0" font-size="14" text-anchor="middle" fill="#1d1d1d">every pull request</text>
+<rect x="1250" y="246" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1410.0" y="273.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">To merge, or at a stop</text>
+<text x="1410.0" y="293.0" font-size="14" text-anchor="middle" fill="#1d1d1d">a stop comes with a brief</text>
+<text x="30" y="362" font-size="17" font-weight="700" fill="#1d1d1d">After phase 3</text>
+<rect x="230" y="324" width="320" height="64" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="390.0" y="351.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">An agent</text>
+<text x="390.0" y="371.0" font-size="14" text-anchor="middle" fill="#1d1d1d">from a queue of planned tasks</text>
+<rect x="570" y="324" width="320" height="64" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="730.0" y="351.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Code</text>
+<text x="730.0" y="371.0" font-size="14" text-anchor="middle" fill="#1d1d1d">the merge gate, on evidence</text>
+<rect x="910" y="324" width="320" height="64" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1070.0" y="351.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Code, for low risk</text>
+<text x="1070.0" y="371.0" font-size="14" text-anchor="middle" fill="#1d1d1d">a person where a rule asks</text>
+<rect x="1250" y="324" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1410.0" y="351.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">When the repo's rule asks</text>
+<text x="1410.0" y="371.0" font-size="14" text-anchor="middle" fill="#1d1d1d">or at a stop</text>
+<text x="30" y="440" font-size="17" font-weight="700" fill="#1d1d1d">After phase 4</text>
+<rect x="230" y="402" width="320" height="64" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="390.0" y="429.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Agents</text>
+<text x="390.0" y="449.0" font-size="14" text-anchor="middle" fill="#1d1d1d">several tasks at once</text>
+<rect x="570" y="402" width="320" height="64" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="730.0" y="429.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Code</text>
+<text x="730.0" y="449.0" font-size="14" text-anchor="middle" fill="#1d1d1d">plus tests written to break it</text>
+<rect x="910" y="402" width="320" height="64" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1070.0" y="429.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Code, for low risk</text>
+<text x="1070.0" y="449.0" font-size="14" text-anchor="middle" fill="#1d1d1d">a person where a rule asks</text>
+<rect x="1250" y="402" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1410.0" y="429.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">When the repo's rule asks</text>
+<text x="1410.0" y="449.0" font-size="14" text-anchor="middle" fill="#1d1d1d">one message, with the brief</text>
+<text x="30" y="518" font-size="17" font-weight="700" fill="#1d1d1d">After phase 5</text>
+<rect x="230" y="480" width="320" height="64" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="390.0" y="507.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Agents</text>
+<text x="390.0" y="527.0" font-size="14" text-anchor="middle" fill="#1d1d1d">including fixes for incidents</text>
+<rect x="570" y="480" width="320" height="64" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="730.0" y="507.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Code</text>
+<text x="730.0" y="527.0" font-size="14" text-anchor="middle" fill="#1d1d1d">before merge and after deploy</text>
+<rect x="910" y="480" width="320" height="64" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="1070.0" y="507.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Code, for low risk</text>
+<text x="1070.0" y="527.0" font-size="14" text-anchor="middle" fill="#1d1d1d">and it promotes to prod</text>
+<rect x="1250" y="480" width="320" height="64" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="1410.0" y="507.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">A rule, a stop, or an incident</text>
+<text x="1410.0" y="527.0" font-size="14" text-anchor="middle" fill="#1d1d1d">the fix still goes through the gate</text>
+<rect x="30" y="570" width="26" height="22" rx="8" fill="#f0faf2" stroke="#2f9e52" stroke-width="2"/>
+<text x="66" y="587" font-size="15" fill="#1d1d1d">A person</text>
+<rect x="162" y="570" width="26" height="22" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<text x="198" y="587" font-size="15" fill="#1d1d1d">An agent</text>
+<rect x="294" y="570" width="26" height="22" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="330" y="587" font-size="15" fill="#1d1d1d">Code</text>
+</svg>
