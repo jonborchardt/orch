@@ -91,16 +91,14 @@ export const WHAT_SHAPE = [
 export function agentWhat(body: string | null | undefined): string {
   const text = body ?? '';
   const what = markdownSection(text, 'What');
+  if (what !== null && hasExample(what)) return what.split(/\s*\r?\n\s*/).join(' ');
   const missing = !text.split(/\r?\n/).some((l) => l.trimEnd() === '## What')
     ? 'the body has no ## What section'
     : what === null
       ? 'its ## What section is empty'
-      : hasExample(what)
-        ? null
-        : 'its ## What has no example (write "for example, ...")';
-  if (missing === null && what !== null) return what.split(/\s*\r?\n\s*/).join(' ');
+      : 'its ## What has no example (write "for example, ...")';
   throw new ValidationError(
-    `Not filed: an agent's ticket says in its body what was seen, with an example; ${missing ?? ''}. ` +
+    `Not filed: an agent's ticket says in its body what was seen, with an example; ${missing}. ` +
       `File again with a body (--body or --body-file) that has:\n${WHAT_SHAPE}`,
   );
 }

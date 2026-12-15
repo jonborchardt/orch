@@ -734,14 +734,13 @@ export interface TicketDetail {
   originArtifact: string | null;
 }
 
-/** The artifact each role kind writes: under `round-N/` for a reviewer and the simplifier. */
-const ROLE_ARTIFACTS: Partial<Record<RoleKind, (role: string) => string>> = {
-  review: (role) => `round/review-${role}.md`,
-  simplify: () => 'round/simplify-review.md',
-  approve: () => 'decision.md',
-  build: () => 'build.md',
-  'fast-build': () => 'build.md',
-  spec: () => 'spec.md',
+/** The artifact each role kind writes, its `round-N/` aside; a reviewer's is `review-<role>.md`. */
+const KIND_ARTIFACTS: Partial<Record<RoleKind, string>> = {
+  simplify: 'simplify-review.md',
+  approve: 'decision.md',
+  build: 'build.md',
+  'fast-build': 'build.md',
+  spec: 'spec.md',
 };
 
 /**
@@ -755,10 +754,11 @@ function originArtifact(
 ): string | null {
   if (t.origin !== 'agent' || t.originJob === null || t.originRole === null) return null;
   const role = ROLES.find((r) => r.name === t.originRole);
-  const file = role === undefined ? undefined : ROLE_ARTIFACTS[role.kind]?.(role.name);
+  const file =
+    role?.kind === 'review' ? `review-${role.name}.md` : role && KIND_ARTIFACTS[role.kind];
   if (file === undefined) return null;
   const rows = listArtifacts(store.db, t.originJob)
-    .filter((a) => a.path.replace(/^round-\d+\//, 'round/') === file)
+    .filter((a) => a.path.replace(/^round-\d+\//, '') === file)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return (rows.find((a) => a.createdAt >= t.createdAt) ?? rows.at(-1))?.path ?? null;
 }
