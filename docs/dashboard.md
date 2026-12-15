@@ -373,7 +373,9 @@ without a duration and how many. **Reviewers** (Role, Runs, Pass, Changes with i
 Average, Median) has every `review` role, one run per `reviews` row with a verdict, timed
 `completedAt - createdAt`, plus `spec-challenger`, one run per registered `spec-review-N.md`
 artifact (`SPEC_REVIEW_PATH` in `src/core/artifact-rules.ts`) whose `VERDICT` marker gives Pass or
-Changes; it has no start time, so its durations read Unavailable. **Stages** (Role, Runs,
+Changes; each pass is timed from the latest `spec.md` registration (`artifact.registered` or
+`artifact.replaced` event) at or before it and, for N > 1, after `spec-review-(N-1).md`, to its
+own registration; a pass with no such start is unmeasured. **Stages** (Role, Runs,
 Completed, Failed, Escalated, Sent back, Cancelled, Interrupted, Average, Median) has
 `spec-writer`, `builder` (full jobs), `fast-builder` (fast jobs), `simplifier`, and `approver`, one
 run per `stage.started` of their stage paired with its end by the same rule as `orch job usage`;
@@ -413,8 +415,9 @@ cause`) and it passed the last round. The cell reads `1 of 4 (CI repair 0, confi
 sum to the total; `suspected` is shown, never counted, and `rejected` is ignored. Captions say open
 findings and unattributed rounds are left out, that escapes come from recorded causes and inferred
 is a blame candidate, and that tokens per model are not measured for reviewers (per-role Tokens
-are). **Spec challenger by model** and
-**Same or different model as the author** give reviews and objections. **Builders by model**
+are). **Spec challenger by model** gives reviews, objections, and the Median of its measured
+passes (timed as in Reviewers); **Same or different model as the author** gives reviews and
+objections. **Builders by model**
 (builder, fast-builder, spec-writer by the job's draw) gives jobs, first-pass verification, mean
 review rounds, CI repairs, escalations, and whole-job tokens per job over jobs with recorded
 sessions (Unavailable when none has). **Notes** come from `src/core/model-notes.ts`: counts only

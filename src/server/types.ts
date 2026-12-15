@@ -701,8 +701,11 @@ export interface RateRow {
   objectionRate: number | null;
 }
 
-/** The spec challenger per model: verdicts of its registered spec reviews. */
-export type ChallengerModelRow = ModelKey & RateRow;
+/**
+ * The spec challenger per model: verdicts of its registered spec reviews. `medianMs` is the
+ * median of its measured passes (spec.md registration to spec-review-N.md), null when none is.
+ */
+export type ChallengerModelRow = ModelKey & RateRow & { medianMs: number | null };
 
 /**
  * A reviewer per model. Findings counts cover attributed blocking findings it raised (open ones

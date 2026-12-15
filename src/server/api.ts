@@ -474,6 +474,34 @@ const STAGE_COLUMN: Record<
   'job.interrupted': 'interrupted',
 };
 
+/**
+ * Each `spec-review-N.md` pass's duration: from the latest `spec.md` registration at or before
+ * it (and, for N > 1, after `spec-review-(N-1).md`) to its registration; null with no start.
+ */
+export function specChallengeMs(
+  artifacts: readonly Artifact[],
+  events: readonly Event[],
+): Map<string, number | null> {
+  const at = new Map(artifacts.map((a) => [a.path, a.createdAt]));
+  const specAt = events
+    .filter(
+      (e) =>
+        (e.type === 'artifact.registered' || e.type === 'artifact.replaced') &&
+        e.payload['path'] === 'spec.md',
+    )
+    .map((e) => e.createdAt);
+  const out = new Map<string, number | null>();
+  for (const a of artifacts) {
+    const n = Number(SPEC_REVIEW_PATH.exec(a.path)?.[1]);
+    if (!n) continue;
+    const after = n === 1 ? '' : at.get(`spec-review-${String(n - 1)}.md`);
+    const start =
+      after === undefined ? undefined : specAt.filter((t) => t <= a.createdAt && t > after).at(-1);
+    out.set(a.path, start === undefined ? null : span(start, a.createdAt));
+  }
+  return out;
+}
+
 function reviewerRow(
   role: string,
   verdicts: { verdict: string; ms: number | null }[],
@@ -498,14 +526,17 @@ export function agents(store: Store): AgentsView {
   const eventsOf = eventsByJob(store.db, ids, ['stage.started', ...ENDS]);
   const allReviews = [...reviewsOf.values()].flat();
   const artifactsOf = artifactsByJob(store.db, ids);
-  // The spec challenger records no review row; its verdicts are the registered spec reviews.
-  const specVerdicts = [...artifactsOf.values()]
-    .flat()
-    .flatMap((a) =>
+  // The spec challenger records no review row; its verdicts are the registered spec reviews,
+  // timed from spec.md's registration events (fetched apart so visits() sees only stages).
+  const registeredOf = eventsByJob(store.db, ids, ['artifact.registered', 'artifact.replaced']);
+  const specVerdicts = [...artifactsOf].flatMap(([id, artifacts]) => {
+    const ms = specChallengeMs(artifacts, registeredOf.get(id) ?? []);
+    return artifacts.flatMap((a) =>
       SPEC_REVIEW_PATH.test(a.path) && a.marker !== null
-        ? [{ verdict: a.marker.toLowerCase(), ms: null }]
+        ? [{ verdict: a.marker.toLowerCase(), ms: ms.get(a.path) ?? null }]
         : [],
     );
+  });
   const jobVisits = jobs.map((j) => ({ mode: j.mode, visits: visits(eventsOf.get(j.id) ?? []) }));
   const used = agentTokens(store);
   // Null until a recorded session is attributed; then a key with no tokens reads zero.
@@ -645,7 +676,7 @@ function modelMetrics(
   for (const c of listCauses(store.db)) {
     if (c.status !== 'rejected') getOr(causesOf, c.jobId, () => new Set()).add(c.status);
   }
-  const challengers = new Map<string, ChallengerModelRow>();
+  const challengers = new Map<string, ChallengerModelRow & { ms: (number | null)[] }>();
   const reviewers = new Map<string, ReviewerModelRow & { ms: (number | null)[] }>();
   const builders = new Map<string, BuilderAcc>();
   const reviewerRow = (k: ModelKey) =>
@@ -763,6 +794,7 @@ function modelMetrics(
     }
 
     // The spec challenger records no review row: its verdicts are the spec reviews.
+    const challengeMs = specChallengeMs(artifacts, events);
     for (const a of artifacts) {
       if (!SPEC_REVIEW_PATH.test(a.path) || a.marker === null) continue;
       const k = {
@@ -775,8 +807,11 @@ function modelMetrics(
         reviews: 0,
         objections: 0,
         objectionRate: null,
+        medianMs: null,
+        ms: [],
       }));
       row.reviews += 1;
+      row.ms.push(challengeMs.get(a.path) ?? null);
       if (a.marker === 'changes') row.objections += 1;
     }
 
@@ -821,9 +856,10 @@ function modelMetrics(
     }
   }
 
-  const challengerRows = ordered(challengers.values()).map((r) => ({
+  const challengerRows = ordered(challengers.values()).map(({ ms, ...r }) => ({
     ...r,
     objectionRate: rateOf(r.objections, r.reviews),
+    medianMs: timing(ms).medianMs,
   }));
   const reviewerRows = ordered(reviewers.values()).map(({ ms, ...r }) => ({
     ...r,
