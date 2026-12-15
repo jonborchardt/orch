@@ -86,14 +86,16 @@ Open questions for those talks:
 
 ## Why build, not adopt
 
-Most of this plan is adoption. The part we would write ourselves is small, and it is the part nothing we looked at provides.
+Most of this plan uses things we already have. The part we would write ourselves is small, and it is the part nothing we looked at provides.
 
-**What we use as it is**
+**What we would start from**
 
-- **GitHub** for the shared record: issues, pull requests, checks, rulesets, the merge queue.
-- **Claude Code** for every agent: its plugins, subagents, headless mode, and hooks.
-- **review-tools** for what a review should say and how.
-- **The deploy and monitoring we already run.**
+These are starting points to test, not commitments. Each is open to being changed or replaced, and the two most contested (the work tracker and the agent harness) are in the decisions for phase 0.
+
+- **GitHub** for the shared record: pull requests, checks, rulesets, the merge queue, and, to start, issues for tracking work.
+- **Claude Code** for the agents: its plugins, subagents, headless mode, and hooks. Whether it is the right harness for unattended runs is an open decision.
+- **review-tools** as the place to start for what a review should say and how. We expect to change and extend it.
+- **The deploy and monitoring we already run**, changed where automatic promotion or rollback needs it.
 
 **What we write**
 
@@ -204,13 +206,14 @@ Claude Code features worth checking before building the equivalent: the plugin m
 
 Each has a recommendation so that work can start, and the alternative worth weighing against it. All are from the open decisions in section 6 of the goals.
 
-| \#  | decision          | recommendation                                                                       | reasonable alternative                                                                                                          | reversible?          |
-| --- | ----------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| 1   | Work management   | GitHub Issues, with native dependencies                                              | Linear or another tracker the team already uses, mirrored to issues by the factory; costs a second system of record             | Costly after phase 3 |
-| 2   | Change ownership  | The person who dispatches an issue owns the change; the assignee field says so (2.1) | The repository's owner (CODEOWNERS) owns every factory change in it; clearer for on-call, a bottleneck for dispatch             | Yes                  |
-| 3   | Spec format       | Markdown with a checkbox list of acceptance criteria                                 | Gherkin scenarios for the criteria, executable from the start; more precise, slower to write and to adopt                       | Yes                  |
-| 4   | Data governance   | Confirm which repos may be sent to Claude before a second repo joins                 | Start with open-source or already-approved repos only and widen later                                                           | Blocks phase 3       |
-| 5   | Accounts and cost | A team API key with a spend cap for factory runs; personal seats for interactive use | Personal Claude seats for everything; no new billing, but one person's usage limit bounds each run and cost is not attributable | Yes                  |
+| \#  | decision                          | recommendation                                                                              | reasonable alternative                                                                                                                                                                                                        | reversible?                       |
+| --- | --------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 1   | Work tracker                      | GitHub Issues, with native dependencies, as the simplest thing to start with                | A dedicated tracker or queue built for driving agents. The concern with Issues: it is a weak place to track work and gets worse when agents are driven from it. Keeping the tracker behind one interface makes this swappable | Costly after phase 3              |
+| 2   | Agent harness for unattended runs | Claude Code in headless mode, since the skills, plugins, and review rules already run in it | Another harness that handles durability in unattended runs better. Keep the launch and resume of an agent behind one interface so the harness can be changed                                                                  | Yes, if kept behind one interface |
+| 3   | Change ownership                  | The person who dispatches an issue owns the change; the assignee field says so (2.1)        | The repository's owner (CODEOWNERS) owns every factory change in it; clearer for on-call, a bottleneck for dispatch                                                                                                           | Yes                               |
+| 4   | Spec format                       | Markdown with a checkbox list of acceptance criteria                                        | Gherkin scenarios for the criteria, executable from the start; more precise, slower to write and to adopt                                                                                                                     | Yes                               |
+| 5   | Data governance                   | Confirm which repos may be sent to Claude before a second repo joins                        | Start with open-source or already-approved repos only and widen later                                                                                                                                                         | Blocks phase 3                    |
+| 6   | Accounts and cost                 | A team API key with a spend cap for factory runs; personal seats for interactive use        | Personal Claude seats for everything; no new billing, but one person's usage limit bounds each run and cost is not attributable                                                                                               | Yes                               |
 
 ### Work plan
 
@@ -222,7 +225,7 @@ Each phase opens with the same picture: Taylor's software factory diagram ([soft
 
 **A day after this phase.** Nothing changes in how you work. You may be asked for an opinion on the open decisions.
 
-1. Make decisions 1 to 5. Record each as a short file in the new repo.
+1. Make decisions 1 to 6. Record each as a short file in the new repo.
 2. Create the repo: TypeScript, strict, a test runner, CI, a plugin marketplace manifest, a `CLAUDE.md`. Protect `main` with required checks from the start, since this repo defines the gates for the others.
 3. Collect the baseline from the GitHub history of the team's existing repositories, since the factory repo has none: time from PR open to merge, review rounds, reverts and corrective PRs, CI failure rate. Start a one-line log of what cannot be read from history: human review time and interventions (5).
 4. Write the factory repo's check file: the commands that mean "verified" there.
