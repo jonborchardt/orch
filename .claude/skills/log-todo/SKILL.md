@@ -70,12 +70,16 @@ area, a dependency cycle, a closed ticket); exit 3 is no such id.
    `orch` then decides when it may run and the output's `filing` says what it changed: a `bug` or `chore` is ready,
    its priority capped at the job's ticket's and at P2; a `feature` is held as a `question` until a person changes
    its type; so is a job's sixth and later ticket (five per job) and one three agent filings deep. File a ticket
-   the job must wait on as `bug` or `chore`.
+   the job must wait on as `bug` or `chore`. The ticket's body needs a `## What` that says what was seen, with an
+   example (the screen, values, or command, and what happened against what was expected), then the change you
+   propose and why it is needed; orch refuses an agent's filing without one and asks a held one's `## What` as its
+   question.
 
    A `question` says what it asks and what the person must do, or what it waits for: add
    `--asks "<what it asks>"` and `--needs "<what the person must decide>"`, or
    `--waits-for "<event>" --recorded-by "<who records its evidence>"`. Filed without them it is
-   flagged until someone runs `orch ticket brief <id> --asks ... --needs ...`.
+   flagged until someone runs `orch ticket brief <id> --asks ... --needs ...`. `--asks` carries an example, so the
+   question makes sense on its own: "for example, Builder on r3 shows only `r2 · committed`; `r1` is hidden".
 
    **Filing during a job (an agent):** exit 1 naming an existing ticket means it already covers this problem.
    Add what you found to it with `orch ticket note NNNN "<what you found>"` and file nothing. Only when you

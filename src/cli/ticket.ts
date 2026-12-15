@@ -95,6 +95,9 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               File a ticket for the repository containing the cwd (or --repo).
                               --from-job (default $ORCH_JOB) records an agent's origin: the job,
                               its ticket, its worktree's HEAD, and the role; else a person's.
+                              An agent's body needs a ## What: what was seen, with an example
+                              ("for example, ..."), the change proposed, and why it is needed;
+                              without one the filing is refused (exit 1). A held filing asks it.
                               An agent's ticket sharing a title, path:line, or file > test key
                               with an open or in-progress ticket of the repository is refused
                               (exit 1) unless --not-duplicate-of names that ticket, which links
@@ -131,7 +134,8 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                status is one of ${TICKET_STATUSES.join(', ')}
   show <id>                   The ticket, its origin, body, dependents, jobs, and assets; an
                               open question leads with its brief (Asked, Needs, Boxes) and its
-                              Options, each with a dashboard link and the command that does it
+                              Options, each with its outcome, dashboard link, and command; a
+                              merged ticket with boxes left leads with its Finish options
   brief <id> --asks <t> [--needs <t> | --waits-for <t> --recorded-by <t>]
       [--box "<n>:<met|not-met|person|event>=<evidence>"]... [--type ${ANSWER_TYPES.join('|')}]
       [--recommend ${QUESTION_OPTIONS.join('|')}] [--of <id>]
@@ -140,6 +144,8 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               and who records its evidence. --box says what is known of unticked
                               box n (numbered as split numbers them); --type is what the retype
                               option makes it, --of the ticket the duplicate option names.
+                              --asks carries an example ("for example, ..."), so the question
+                              makes sense on its own; without one it is refused (exit 1).
                               Refused (exit 1) unless the ticket is an open question
   history <id> [--limit <n>]  Its append-only history, oldest first
   jobs <id>                   Every job that worked on it
