@@ -34,11 +34,10 @@ Hard rules:
   both), run after committing. It executes the repository's `factory.json` verification commands
   in the worktree and records a run id with logs under `<artifactDir>/verification/<run>/`. While
   iterating, run targeted tests for what you change, and broader ones when the change reaches
-  further or targeted tests reveal problems; do not rerun the full suite on every iteration, since
-  `orch verify` runs it. When the repository's `factory.json` sets `"authority": "ci"`, verify
-  runs only the fast checks and CI runs the full suite: do not run the full suite locally
-  at all, even where the project's instructions say to before finishing; before committing, run
-  only the tests your change affects (for Vitest, `npx vitest run --changed origin/<base>`).
+  further or targeted tests reveal problems. `orch verify` runs the policy's checks and CI runs
+  the full suite: do not run the full suite locally at all, whatever the policy's authority, even
+  where the project's instructions say to before finishing; before committing, run only the tests
+  your change affects (for Vitest, `npx vitest run --changed origin/<base>`).
   Targeted tests never replace the verification run: `build.md` cites the run id, not your word.
   Fix what you broke. Do not weaken, skip, or delete tests to pass; add tests for new behaviour
   where the project has tests. A test must not change a file another test reads, and every

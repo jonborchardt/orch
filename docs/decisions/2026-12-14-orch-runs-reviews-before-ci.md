@@ -1,0 +1,53 @@
+# orch runs its reviews before GitHub CI: local authority with affected tests
+
+Supersedes the "ORCH opt-in" part of
+[2026-11-22-ci-authoritative-verification](2026-11-22-ci-authoritative-verification.md) (orch's
+own `factory.json` under `authority: ci`). The `ci` mode itself stays, for other repositories.
+
+**Decision.** orch's own `factory.json` drops `verification.authority` (absent means `local`) and
+adds a fifth required check after typecheck, lint, format, and build:
+`npx vitest run --changed origin/main --passWithNoTests` (`affected-tests`) with a `timeoutMs` of
+1800000; an orch job then runs build → local verify (fast checks plus the tests the change
+affects) → simplify → reviewers → gate → approver → PR → GitHub CI (the full suite, Windows
+shards) → merge. This is a policy change, not a new mode: the `local` order already exists in
+`transition`, and no code changed (ticket 0511).
+
+## Evidence
+
+117 orch jobs since 2026-12-07 under `ci`: review took 3.4 min median, CI 15.3 min median (P90
+21 min) per run; 264 CI runs, about 2.4 per job, because CI ran before review and again after
+each of the 68 rework rounds; CI per job 18.9 min median, P90 59 min. Running reviews first
+leaves one CI run per job in the common case.
+
+## Costs accepted
+
+- Reviewers judge a commit whose full suite has not run; a failure the full suite finds costs a
+  rework, review, and approval round late.
+- `--changed` follows imports only: tests that spawn the CLI (`node src/cli/main.ts`) or read a
+  file from disk (such as `factory.json` or a decision) are not selected, so they can fail first
+  in CI.
+- A broad change (or a change to a Vitest force-rerun trigger such as `package.json` or the
+  Vitest config) makes the affected set approach the full suite, which took 23.5 min locally.
+- `--changed origin/main` diffs against the current tip of `origin/main`, not the merge base, so
+  after a base fetch upstream files count too: more tests, never fewer.
+
+Gain: a reviewer's finding (including a secret or a sensitive path) is seen before the branch is
+pushed to GitHub, not after.
+
+## Why `timeoutMs` is 1800000
+
+A check's default timeout is 10 minutes (`DEFAULT_TIMEOUT_MS` in `src/core/verification.ts`); a
+broad change's affected set approaches the full suite. 30 minutes is the value the `regression`
+command already uses.
+
+## Why `regression` stays
+
+The bug-fix regression gate (`regressionRefusal` in `src/ops/verify.ts`, decision
+[2026-11-25-bug-regression-evidence](2026-11-25-bug-regression-evidence.md)) is independent of the
+authority and runs only for bug jobs. It proves a test fails at the merge base and passes at HEAD,
+which affected tests do not, so it is kept unchanged.
+
+## Follow-up measurement
+
+To be filled in after the merge and the policy's acceptance: the next 10 orch jobs, measured with
+`orch metrics --since <merge date>`.
