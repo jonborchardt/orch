@@ -500,13 +500,52 @@ describe('orch ticket', () => {
       baseBranch: 'main',
     }).id;
     store.close();
-    const held = orch(h, alpha, ['ticket', 'add', 'Shiny idea', '--from-job', job, '--json']);
-    expect(held.code).toBe(0);
+    const what = '--body=## What\nThe map hides r1, for example on 0505. Show it, because it ran.';
+    const held = orch(h, alpha, ['ticket', 'add', 'Shiny idea', '--from-job', job, what, '--json']);
+    expect(held.code, held.err).toBe(0);
     const filed = json<TicketView & { filing: string }>(held);
     expect(filed.type).toBe('question');
     expect(filed.filing).toMatch(/held as a question.*bug or chore/);
-    const text = orch(h, alpha, ['ticket', 'add', 'Other idea', '--from-job', job]);
+    const text = orch(h, alpha, ['ticket', 'add', 'Other idea', '--from-job', job, what]);
     expect(text.code).toBe(0);
     expect(text.out).toMatch(/filing\s+held as a question: an agent files a feature/);
+  });
+
+  it('refuses an agent filing without a ## What that gives an example, exit 1 (ticket 0510)', () => {
+    const h = tempDir();
+    const store = openStore(homePaths(h));
+    const job = createJob(store, {
+      title: 'j',
+      description: 'd',
+      repo: 'github.com/acme/alpha',
+      repoPath: alpha,
+      baseBranch: 'main',
+    }).id;
+    store.close();
+    const add = (env: NodeJS.ProcessEnv, ...args: string[]) =>
+      orch(h, alpha, ['ticket', 'add', 'Map idea', '--type', 'bug', ...args], env);
+    for (const [args, part] of [
+      [[], 'the body has no ## What section'],
+      [['--body=Some notes'], 'the body has no ## What section'],
+      [['--body=## What\n\n## Why\nx'], 'its ## What section is empty'],
+      [['--body=## What\nThe map is wrong.'], 'its ## What has no example'],
+    ] as const) {
+      for (const r of [add({}, '--from-job', job, ...args), add({ ORCH_JOB: job }, ...args)]) {
+        expect(r.code, r.err).toBe(1);
+        expect(r.err).toContain(part);
+        expect(r.err).toContain('## What\nWhat you saw, with an example');
+        expect(r.err).toContain('the change you propose, and why it is needed');
+      }
+    }
+    expect(json<{ total: number }>(orch(h, alpha, ['ticket', 'list', '--json'])).total).toBe(0);
+    const ok = add(
+      {},
+      '--from-job',
+      job,
+      '--body=## What\nWrong, for example r1. Fix it, because.',
+    );
+    expect(ok.code, ok.err).toBe(0);
+    // A person's filing with no body is still filed.
+    expect(add({ ORCH_JOB: '' }).code).toBe(0);
   });
 });

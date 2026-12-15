@@ -1106,11 +1106,13 @@ NNNN; no person needed`), or `awaiting CI` while that job is in the ci stage. Wi
 
 **Ticket detail** (`#/tickets/<id>`) shows the title, id, state, repository, status, priority,
 type, area, effort, where it came from when the row records an origin (`filed by agent`, with
-the role, the job as a link, and the short commit; or `person` or `orch`), and, when blocked, the
+the role, the job as a link, the origin ticket as a link, the short commit, and the artifact that
+raised it (`originArtifact`) as a link; or `person` or `orch`), and, when blocked, the
 reasons. An open `question` shows a **Question** section from the ticket's `brief`, `waits`, and
 `questionOptions` (computed by the server, `docs/tickets.md`): whether it waits on you or on an
-event, what it asks and needs, each box with its status and evidence, and one button per option,
-the recommended one marked. Each button opens a confirm and only its Confirm posts, the same
+event, what it asks and needs, why you're asked (a held agent filing's hold reason), each box
+with its status and evidence, and one button per option, the recommended one marked, with the
+option's `outcome` (what it leads to) beside it as the button's description. Each button opens a confirm and only its Confirm posts, the same
 ticket action the option's command runs: **Answer: make it a `<type>`** posts `edit` with the
 chosen type and the answer as `note`; **Tick the met boxes and close** posts `done` with
 `tickMet` (its confirm names the boxes that stay unticked and are not moved); **Tick the met boxes and split the rest into a follow-up** posts `split` with
@@ -1122,7 +1124,8 @@ with no brief says so and shows the `orch ticket brief` command; the dashboard h
 write one. A ticket whose PR merged while boxes stayed
 unticked (`finish` in `GET /api/tickets/<id>`, never a rule of the page) shows a **Needs a
 person** section: the unticked boxes, quoted, the merged job's Known gaps from its `build.md`,
-and four buttons, each opening a confirm that says what it will do. **Move to a follow-up and
+and four buttons, each with what it leads to beside it and opening a confirm that says what it
+will do. **Move to a follow-up and
 close** lets the person choose the boxes, the repository, area, and priority of the follow-up,
 and tick **Hold for a person**, which files it as a `question` the controller never picks up
 (**Hold a follow-up for a person and close** opens the same confirm with that ticked); it posts
