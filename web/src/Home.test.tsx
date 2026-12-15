@@ -132,7 +132,7 @@ function mount(hash?: string) {
 }
 
 describe('Navigation (ticket 0258 AC1)', () => {
-  it('lists Home, Repos, Tickets, Jobs, Runs, Agents, Usage in order, each a link', async () => {
+  it('lists Home, Repos, Tickets, Jobs, Agents, Runs, Usage in order, each a link', async () => {
     mount('#/');
     await screen.findByRole('list', { name: 'Needs you' });
     const nav = screen.getByRole('navigation', { name: 'Sections' });
@@ -145,8 +145,8 @@ describe('Navigation (ticket 0258 AC1)', () => {
       ['Repos', '#/repos'],
       ['Tickets', '#/tickets'],
       ['Jobs', '#/jobs'],
-      ['Runs', '#/runs'],
       ['Agents', '#/agents'],
+      ['Runs', '#/runs'],
       ['Usage', '#/usage'],
     ]);
     expect(document.title).toBe('Home · orch');

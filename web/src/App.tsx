@@ -215,8 +215,8 @@ const SECTIONS = [
   { label: 'Repos', href: '#/repos' },
   { label: 'Tickets', href: '#/tickets' },
   { label: 'Jobs', href: '#/jobs' },
-  { label: 'Runs', href: '#/runs' },
   { label: 'Agents', href: '#/agents' },
+  { label: 'Runs', href: '#/runs' },
   { label: 'Usage', href: '#/usage' },
 ] as const;
 
