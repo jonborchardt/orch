@@ -17,7 +17,7 @@ B = {
     "impl":    (606, 176, 112, 70, AGENT, ["Impl", "agent"], 2),
     "review":  (746, 176, 112, 70, AGENT, ["Reviewer", "agents"], 1),
     "verify":  (886, 176, 112, 70, CODE, ["Verify"], 1),
-    "sandbox": (606, 276, 392, 50, CODE, ["Sandbox with tooling"], 4),
+    "sandbox": (606, 276, 392, 50, CODE, ["Sandbox with tooling"], 2),
     "pr":      (1058, 176, 112, 70, CODE, ["Submit PR,", "watch CI"], 2),
     "gate":    (1198, 176, 112, 70, CODE, ["Merge", "gate"], 3),
     "human":   (1184, 276, 140, 50, PERSON, ["Human review"], 2),
@@ -145,7 +145,7 @@ def pills(cx, y, names):
 TAGS = {  # box: (tags on the top edge, tags on the bottom edge)
     "spec": (["orch", "new"], []), "plan": (["bang", "new"], []), "queue": ([], ["orch", "bang"]),
     "task": (["orch"], []), "impl": (["orch", "bang"], []), "review": (["review-tools"], ["orch", "bang"]),
-    "verify": (["orch", "bang"], []), "sandbox": ([], ["bang", "DEGAS"]), "pr": (["orch"], []),
+    "verify": (["orch", "bang"], []), "sandbox": ([], ["new", "bang", "DEGAS"]), "pr": (["orch"], []),
     "gate": (["orch", "new"], []), "human": ([], ["review-tools", "orch"]), "deploy": (["rollout-tools"], ["new"]),
     "monitor": ([], ["new"]), "incident": (["oncall-tools", "new"], []), "triage": (["orch"], []),
     "control": ([], ["orch"]),
@@ -202,9 +202,9 @@ open(f"{OUT}/factory-who-decides.svg", "w").write("\n".join(s) + "\n")
 # ---- where state lives
 s = head(1620, 520, "Where state lives")
 s.append('<rect x="30" y="70" width="640" height="380" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>')
-s.append('<text x="46" y="96" font-size="14" font-weight="700" fill="#6b7280">A runner: your laptop at first, a shared runner from phase 4</text>')
+s.append('<text x="46" y="96" font-size="14" font-weight="700" fill="#6b7280">Started from your machine; the agents work in a Claude remote session</text>')
 s.append(f'<rect x="820" y="70" width="520" height="380" rx="10" fill="#fff" stroke="{CODE[1]}" stroke-width="2"/>')
-s.append('<text x="836" y="96" font-size="14" font-weight="700" fill="#6b7280">GitHub: the shared record everyone sees</text>')
+s.append('<text x="836" y="96" font-size="14" font-weight="700" fill="#6b7280">The shared record everyone sees: GitHub to start</text>')
 s += arrow("M280 155 L420 155", "ask for a step", 350, 145)
 s += arrow("M170 190 L170 250", "edit", 196, 224)
 s += arrow("M530 190 L530 250", "record", 562, 224)
@@ -212,9 +212,9 @@ s += arrow("M420 180 L280 262", "run the checks", 380, 232)
 s += arrow("M640 140 L820 140", "write at each stage", 730, 130)
 s += arrow("M820 172 L640 172", "read fresh, every decision", 730, 192)
 s += arrow("M1340 260 L1400 260", both=True)
-s += card(60, 120, 220, 70, AGENT, "Agents", ["write specs, code, reviews"])
+s += card(60, 120, 220, 70, AGENT, "Agents", ["in a Claude remote session"])
 s += card(420, 120, 220, 70, CODE, "Factory CLI", ["the state machine and gates"])
-s += card(60, 250, 220, 70, CODE, "Git worktree", ["the code, one per task"])
+s += card(60, 250, 220, 70, CODE, "Remote checkout", ["the code, one per task"])
 s += card(420, 250, 220, 70, CODE, "Local job state", ["stage, budgets, artifacts"])
 s.append(f'<text x="350" y="372" font-size="14" text-anchor="middle" fill="{INK}">Local state is disposable: a crash resumes from it,</text>')
 s.append(f'<text x="350" y="392" font-size="14" text-anchor="middle" fill="{INK}">and nothing here is the record. Agents never write to GitHub;</text>')

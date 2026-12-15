@@ -10,8 +10,8 @@
 <path d="M578 211 L606 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M718 211 L746 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M858 211 L886 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
-<path d="M662 276 L662 246" fill="none" stroke="#d1d5db" stroke-width="2" marker-end="url(#off)"/>
-<path d="M942 276 L942 246" fill="none" stroke="#d1d5db" stroke-width="2" marker-end="url(#off)"/>
+<path d="M662 276 L662 246" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M942 276 L942 246" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M998 211 L1058 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M1170 211 L1198 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M1254 246 L1254 276" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
@@ -40,8 +40,8 @@
 <text x="802.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agents</text>
 <rect x="886" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
 <text x="942.0" y="217.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Verify</text>
-<rect x="606" y="276" width="392" height="50" rx="8" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" stroke-dasharray="6 5"/>
-<text x="802.0" y="307.0" font-size="16" font-weight="700" text-anchor="middle" fill="#9ca3af">Sandbox with tooling</text>
+<rect x="606" y="276" width="392" height="50" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
+<text x="802.0" y="307.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Sandbox with tooling</text>
 <rect x="1058" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
 <text x="1114.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Submit PR,</text>
 <text x="1114.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">watch CI</text>

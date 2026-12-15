@@ -89,10 +89,12 @@
 <text x="920" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
 <rect x="944" y="167" width="40" height="18" rx="9" fill="#d97706"/>
 <text x="964" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
-<rect x="756" y="317" width="40" height="18" rx="9" fill="#d97706"/>
-<text x="776" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
-<rect x="801" y="317" width="47" height="18" rx="9" fill="#0d9488"/>
-<text x="824" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">DEGAS</text>
+<rect x="737" y="317" width="34" height="18" rx="9" fill="#6b7280"/>
+<text x="754" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">new</text>
+<rect x="775" y="317" width="40" height="18" rx="9" fill="#d97706"/>
+<text x="795" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">bang</text>
+<rect x="820" y="317" width="47" height="18" rx="9" fill="#0d9488"/>
+<text x="843" y="330" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">DEGAS</text>
 <rect x="1094" y="167" width="40" height="18" rx="9" fill="#2563eb"/>
 <text x="1114" y="180" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">orch</text>
 <rect x="1215" y="167" width="40" height="18" rx="9" fill="#2563eb"/>

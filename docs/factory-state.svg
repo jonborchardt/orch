@@ -3,9 +3,9 @@
 <rect width="1620" height="520" fill="#f9fafb"/>
 <text x="30" y="34" font-size="22" font-weight="700" fill="#1d1d1d">Where state lives</text>
 <rect x="30" y="70" width="640" height="380" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
-<text x="46" y="96" font-size="14" font-weight="700" fill="#6b7280">A runner: your laptop at first, a shared runner from phase 4</text>
+<text x="46" y="96" font-size="14" font-weight="700" fill="#6b7280">Started from your machine; the agents work in a Claude remote session</text>
 <rect x="820" y="70" width="520" height="380" rx="10" fill="#fff" stroke="#334155" stroke-width="2"/>
-<text x="836" y="96" font-size="14" font-weight="700" fill="#6b7280">GitHub: the shared record everyone sees</text>
+<text x="836" y="96" font-size="14" font-weight="700" fill="#6b7280">The shared record everyone sees: GitHub to start</text>
 <path d="M280 155 L420 155" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <text x="350" y="145" font-size="13" font-style="italic" text-anchor="middle" fill="#1d1d1d" stroke="#f9fafb" stroke-width="5" paint-order="stroke">ask for a step</text>
 <path d="M170 190 L170 250" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
@@ -21,12 +21,12 @@
 <path d="M1340 260 L1400 260" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)" marker-start="url(#on)"/>
 <rect x="60" y="120" width="220" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
 <text x="170.0" y="150.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Agents</text>
-<text x="170.0" y="170.0" font-size="14" text-anchor="middle" fill="#1d1d1d">write specs, code, reviews</text>
+<text x="170.0" y="170.0" font-size="14" text-anchor="middle" fill="#1d1d1d">in a Claude remote session</text>
 <rect x="420" y="120" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
 <text x="530.0" y="150.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Factory CLI</text>
 <text x="530.0" y="170.0" font-size="14" text-anchor="middle" fill="#1d1d1d">the state machine and gates</text>
 <rect x="60" y="250" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
-<text x="170.0" y="280.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Git worktree</text>
+<text x="170.0" y="280.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Remote checkout</text>
 <text x="170.0" y="300.0" font-size="14" text-anchor="middle" fill="#1d1d1d">the code, one per task</text>
 <rect x="420" y="250" width="220" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="2"/>
 <text x="530.0" y="280.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Local job state</text>
