@@ -47,7 +47,7 @@ Each stage is marked by who decides there: people, an agent (a model's judgment)
 - **Monitoring** (code): telemetry, SLOs, periodic smoke tests, alerting, and A/B tests on the running product.
 - **Incident report, fix plan** (agent): on a failure, an agent writes the incident report and a fix plan and alerts the team.
 - **Triage** (code): every fix is a ticket. Urgency only moves it up the queue; a fix that changes the design goes back to spec. Nothing skips the merge gate.
-- **Deterministic control** (code): one state machine owns every transition from queue to merge. Agents request a change; code checks the registered evidence and decides.
+- **Deterministic control** (code): software, not a model, moves a task from one stage to the next, all the way from the queue to the merge. An agent cannot mark its own work done. It asks to move on, and the software checks that the required proof exists for the current commit (the checks ran and passed, the review was recorded) before allowing it.
 
 ## Why we are doing this: 2027
 
