@@ -1229,9 +1229,10 @@ its actor, title, purpose, and every pass (round, result, start → end or now) 
 links to the job's tabs, and moves focus to that heading. Every line is a button too (named
 "From <step> to <step>: <label>, taken once" or "taken N times"; Enter or Space opens it): its details show the
 handover and each time it was taken (the source step's round, local time, the event, and for a
-send-back the result that sent it back), and a send-back links to the tab holding its verdict
-(Spec and Artifacts; Verification; PR and Verification; Reviews, Findings, and Events), one set
-per time taken, Reviews at that pass's round. Hovering, focusing, or picking a line highlights it and its two cards and dims the
+send-back the result that sent it back), and a send-back links to the tabs holding its verdict
+(Spec and Artifacts; Verification; PR and Verification; Reviews, Findings, and Events) once below
+the passes; a review send-back's passes each also link to Reviews at that pass's round
+("Reviews, round N"). Hovering, focusing, or picking a line highlights it and its two cards and dims the
 rest; **Close details** clears the pick and returns focus to the control that opened it. The map
 sits in a region named "Factory map" at the grid's own aspect ratio and opens fitted to the
 region's width, down to the zoom floor, where a pass strip is 24 CSS px (WCAG 2.5.8): no zoom goes

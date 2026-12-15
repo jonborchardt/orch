@@ -225,7 +225,7 @@ export const LOOPS: Readonly<Record<string, FlowLoop>> = {
   'gate>human': 'escalate',
 };
 const VERDICT_TABS: readonly TabName[] = ['Reviews', 'Findings', 'Events'];
-/** The job tabs a send-back's verdict lives on; each pass's Reviews link opens at its round. */
+/** The job tabs a send-back's verdict lives on, linked once below the line's passes. */
 const LOOP_TABS: Record<FlowLoop, readonly TabName[]> = {
   changes: ['Spec', 'Artifacts'],
   fix: ['Verification'],
@@ -233,21 +233,28 @@ const LOOP_TABS: Record<FlowLoop, readonly TabName[]> = {
   rework: VERDICT_TABS,
   escalate: VERDICT_TABS,
 };
-/** A loop's tab links; with a round, each opens at that round and its name says so. */
-const loopLinks = (jobId: string, loop: FlowLoop, round?: number) => (
-  <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
-    {LOOP_TABS[loop].map((tab) => (
-      <Link
-        key={tab}
-        variant="body2"
-        aria-label={round === undefined ? undefined : `${tab}, round ${String(round)}`}
-        href={jobHref(jobId, tab, round)}
-      >
-        {tab}
-      </Link>
-    ))}
-  </Stack>
-);
+/**
+ * A loop's tab links. Without a round: every tab, plainly named. With a round: only the tabs
+ * `jobHref` opens at a round (Reviews), each named for that round; none for the other loops.
+ */
+const loopLinks = (jobId: string, loop: FlowLoop, round?: number) => {
+  const tabs = LOOP_TABS[loop].filter((tab) => round === undefined || tab === 'Reviews');
+  if (tabs.length === 0) return null;
+  return (
+    <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+      {tabs.map((tab) => (
+        <Link
+          key={tab}
+          variant="body2"
+          aria-label={round === undefined ? undefined : `${tab}, round ${String(round)}`}
+          href={jobHref(jobId, tab, round)}
+        >
+          {tab}
+        </Link>
+      ))}
+    </Stack>
+  );
+};
 
 interface LineData extends Record<string, unknown> {
   edge: FlowEdge;
@@ -1060,14 +1067,11 @@ export function FlowGraphView({
                       Round {p.round} · {localTime(p.at)} · {p.event}
                       {p.why === null ? '' : ` · sent back: ${p.why}`}
                     </Typography>
-                    {/* Each pass links to its own round's verdict. */}
+                    {/* Each pass links to its own round's verdict, where a tab opens one. */}
                     {jobId !== null && edgeLoop && loopLinks(jobId, edgeLoop, p.round)}
                   </Box>
                 ))}
-                {jobId !== null &&
-                  edgeLoop &&
-                  edge.passes.length === 0 &&
-                  loopLinks(jobId, edgeLoop)}
+                {jobId !== null && edgeLoop && loopLinks(jobId, edgeLoop)}
               </>
             )}
             <Button variant="outlined" onClick={close} sx={{ mt: 1 }}>
