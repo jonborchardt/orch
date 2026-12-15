@@ -29,9 +29,9 @@
 <rect x="310" y="176" width="112" height="70" rx="8" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" stroke-dasharray="6 5"/>
 <text x="366.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#9ca3af">Task</text>
 <text x="366.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#9ca3af">queue</text>
-<rect x="466" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
+<rect x="466" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="5"/>
 <text x="522.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task</text>
-<text x="522.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">spec</text>
+<text x="522.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">plan</text>
 <rect x="606" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="5"/>
 <text x="662.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Impl</text>
 <text x="662.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agent</text>

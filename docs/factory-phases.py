@@ -13,7 +13,7 @@ B = {
     "spec":    (30, 176, 112, 70, PERSON, ["Spec", "creation"], 3),
     "plan":    (170, 176, 112, 70, AGENT, ["Planning", "agents"], 3),
     "queue":   (310, 176, 112, 70, CODE, ["Task", "queue"], 3),
-    "task":    (466, 176, 112, 70, AGENT, ["Task", "spec"], 1),
+    "task":    (466, 176, 112, 70, AGENT, ["Task", "plan"], 2),
     "impl":    (606, 176, 112, 70, AGENT, ["Impl", "agent"], 2),
     "review":  (746, 176, 112, 70, AGENT, ["Reviewer", "agents"], 1),
     "verify":  (886, 176, 112, 70, CODE, ["Verify"], 1),

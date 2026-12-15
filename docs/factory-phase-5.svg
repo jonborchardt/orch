@@ -31,7 +31,7 @@
 <text x="366.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">queue</text>
 <rect x="466" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
 <text x="522.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task</text>
-<text x="522.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">spec</text>
+<text x="522.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">plan</text>
 <rect x="606" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
 <text x="662.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Impl</text>
 <text x="662.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agent</text>
