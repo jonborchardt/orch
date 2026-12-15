@@ -447,14 +447,32 @@ it('shows a clicked line’s passes under the map, with links to where its verdi
     '#/jobs/job-1/reviews/1',
     '#/jobs/job-1/reviews/2',
   ]);
-  // Round 1's link sits in round 1's row.
-  const [first] = rows;
-  if (!first) throw new Error('no pass');
-  expect(within(first).getByRole('link', { name: 'Reviews, round 1' })).toBeInTheDocument();
-  expect([href('Findings, round 2'), href('Events, round 2')]).toEqual([
-    '#/jobs/job-1/findings',
-    '#/jobs/job-1/events',
+  // Each row holds only its own round's Reviews link: only Reviews opens at a round.
+  rows.forEach((row, i) => {
+    const links = within(row).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('aria-label') ?? l.textContent)).toEqual([
+      `Reviews, round ${String(i + 1)}`,
+    ]);
+  });
+  // No other link claims a round.
+  const named = within(details)
+    .getAllByRole('link')
+    .map((l) => l.getAttribute('aria-label') ?? l.textContent);
+  expect(named.filter((n) => n.includes('round'))).toEqual([
+    'Reviews, round 1',
+    'Reviews, round 2',
   ]);
+  // The loop's whole tabs are linked once, below the rows, by their plain names.
+  for (const [name, to] of [
+    ['Reviews', '#/jobs/job-1/reviews'],
+    ['Findings', '#/jobs/job-1/findings'],
+    ['Events', '#/jobs/job-1/events'],
+  ] as const) {
+    const links = within(details).getAllByRole('link', { name });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', to);
+    expect(links[0]?.closest('[data-testid="edge-pass"]')).toBeNull();
+  }
 });
 
 it('opens a line with Enter or Space, and Close details returns focus to it', () => {
