@@ -45,7 +45,7 @@ Each stage is marked by who decides there: people, an agent (a model's judgment)
 - **Human review** (people): only when a rule asks for a person. The reviewer gets a short written summary of what the change does, how it works, and what order to read it in, so they can review it without having followed the work.
 - **Deploy, smoke test** (code): on merge the change goes to dev, smoke tests run, and a pass promotes it to prod.
 - **Monitoring** (code): telemetry, SLOs, periodic smoke tests, alerting, and A/B tests on the running product.
-- **Incident report, fix plan** (agent): on a failure, an agent writes the incident report and a fix plan and alerts the team.
+- **Incident report, fix plan** (agent): on a failure, the team is alerted first, by code, so the alert does not depend on a model. An agent then writes an incident report and a fix plan.
 - **Triage** (code): every fix is a ticket. Urgency only moves it up the queue; a fix that changes the design goes back to spec. Nothing skips the merge gate.
 - **Deterministic control** (code): software, not a model, moves a task from one stage to the next, all the way from the queue to the merge. An agent cannot mark its own work done. It asks to move on, and the software checks that the required proof exists for the current commit (the checks ran and passed, the review was recorded) before allowing it.
 
@@ -311,10 +311,10 @@ Re-check DEGAS here. If its coding-agent milestone has passed, per-operation cre
 
 ![The factory after phase 5](factory-phase-5.svg)
 
-**A day after this phase.** A merged change is deployed to dev, smoke-tested, and promoted without you. When an alert fires, you receive an incident report and a fix plan, and the fix is a ticket in the same queue as everything else. From time to time the factory proposes a change to its own rules as a pull request, with the evidence behind it, for a person to approve.
+**A day after this phase.** A merged change is deployed to dev, smoke-tested, and promoted without you. When something fails you are alerted straight away, an incident report and a fix plan follow, and the fix is a ticket in the same queue as everything else. From time to time the factory proposes a change to its own rules as a pull request, with the evidence behind it, for a person to approve.
 
 1. **Deploy to dev on merge, smoke tests, promote on pass**, all in the existing pipeline; the factory records the outcome against the change (3.8).
-2. **Alert to incident.** A triage skill writes the report and a fix plan and alerts the owner.
+2. **Alert to incident.** The owner is alerted as soon as the failure is detected, by code. A triage skill then writes the report and a fix plan.
 3. **Triage rules in code.** An incident becomes an issue with a priority. A fix that changes the design goes back to spec. Nothing skips the gate.
 4. **Retro loop.** Aggregate review feedback and intervention causes on a regular cadence; the factory proposes rule changes as PRs, each with its evidence; a person approves each (3.15). A recurring stop files a ticket against the factory.
 5. **Quality sweeps** (3.14): accessibility, dependencies, flaky tests, as ordinary tickets with a cap on how many are open.
