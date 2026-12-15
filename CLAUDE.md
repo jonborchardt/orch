@@ -8,7 +8,7 @@ is; this file is about how to change it.
 ```sh
 npm run check            # typecheck (CLI + web) + lint + format:check + test; a person runs it before finishing
 npx vitest run --changed origin/main   # only the tests a change affects; factory builders run this,
-                                       # not the full suite, which CI runs (authority: ci)
+                                       # never the full suite, which CI runs
 npm run dev -- <args>    # run the CLI from source (Node strips types natively)
 npm run build            # tsc -> dist/ and vite -> web/dist (the linked `orch` binary runs dist/)
 npm run db:generate      # after editing src/storage/schema.ts: write a migration under drizzle/
