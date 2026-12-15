@@ -307,10 +307,10 @@ it('stacks older passes as strips and brings one forward in the same slot', () =
   const builder = box('Builder');
   expect(builder).toHaveTextContent('r3 · in progress');
   const strips = screen.getAllByRole('button', {
-    name: /^Builder r\d · .*: bring this pass forward$/,
+    name: /^Builder r\d · .*: bring this pass forward/,
   });
   // Newest first under the card.
-  expect(strips.map((s) => s.textContent)).toEqual(['r2 · committed', 'r1 · committed']);
+  expect(strips.map((s) => s.textContent)).toEqual(['r2 · committed+1 older', 'r1 · committed']);
   const before = placed(builder);
   expect(before).toEqual([placeOf('build').x, placeOf('build').y]);
   const [, older] = strips;
@@ -320,9 +320,33 @@ it('stacks older passes as strips and brings one forward in the same slot', () =
   expect(placed(box('Builder'))).toEqual(before);
   expect(
     screen
-      .getAllByRole('button', { name: /^Builder r\d · .*: bring this pass forward$/ })
+      .getAllByRole('button', { name: /^Builder r\d · .*: bring this pass forward/ })
       .map((s) => s.textContent),
-  ).toEqual(['r3 · in progress', 'r2 · committed']);
+  ).toEqual(['r3 · in progress+1 older', 'r2 · committed']);
+});
+
+it('counts the older passes scrolled out of the band on its first strip', () => {
+  show(later());
+  const builder = box('Builder');
+  const band = builder.nextElementSibling as HTMLElement;
+  expect(band).toHaveStyle({ maxHeight: `${String(flowGrid.strip * flowGrid.strips)}px` });
+  const strips = within(band).getAllByRole('button');
+  expect(strips.map((s) => s.getAttribute('aria-label'))).toEqual([
+    'Builder r2 · committed: bring this pass forward, 1 older pass below',
+    'Builder r1 · committed: bring this pass forward',
+  ]);
+  expect(strips[0]).toHaveTextContent('+1 older');
+  expect(strips[1]).not.toHaveTextContent('older');
+});
+
+it('shows no older count when a card has a single strip', () => {
+  show(
+    flowAt([pass(1, 'committed'), pass(2, 'in progress', true)], { rework: 1, last: 'gate>build' }),
+  );
+  const [strip, ...rest] = screen.getAllByRole('button', { name: /^Builder r\d · / });
+  expect(rest).toEqual([]);
+  expect(strip).toHaveAccessibleName('Builder r1 · committed: bring this pass forward');
+  expect(strip).not.toHaveTextContent('older');
 });
 
 it('keeps every step and line where it is from one event to another', () => {
@@ -658,7 +682,7 @@ it('routes the five loops apart, each label on its own line (ci and local full s
 it('keeps focus in the card when a strip brings its pass forward', () => {
   show(later());
   const [, older] = screen.getAllByRole('button', {
-    name: /^Builder r\d · .*: bring this pass forward$/,
+    name: /^Builder r\d · .*: bring this pass forward/,
   });
   if (!older) throw new Error('no older strip');
   act(() => {
@@ -677,7 +701,7 @@ it('keeps focus on a card when it gains a pass, and brings the newest forward', 
   );
   const { rerender } = render(view(later()));
   const [, older] = screen.getAllByRole('button', {
-    name: /^Builder r\d · .*: bring this pass forward$/,
+    name: /^Builder r\d · .*: bring this pass forward/,
   });
   if (!older) throw new Error('no older strip');
   fireEvent.click(older);
@@ -889,12 +913,20 @@ it('never zooms a pass strip below 24 CSS px, and anchors a narrow fit top-left'
   await settle();
   expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24);
   expect(viewport(container)).toMatchObject({ x: 0, y: 0 });
+  // At the floor Zoom out looks disabled, stays focusable, and does nothing.
+  const out = screen.getByRole('button', { name: 'Zoom out' });
+  expect(out).toHaveAttribute('aria-disabled', 'true');
+  expect(out).not.toHaveAttribute('disabled');
+  const floor = viewport(container).zoom;
   for (let i = 0; i < 4; i++) {
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    fireEvent.click(out);
     await settle();
     expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24);
+    expect(viewport(container).zoom).toBe(floor);
   }
   fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  await settle();
+  expect(out).not.toHaveAttribute('aria-disabled');
   fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }));
   await settle();
   expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24);
