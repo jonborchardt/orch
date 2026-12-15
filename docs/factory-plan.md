@@ -36,9 +36,9 @@ Each stage is marked by who decides there: people, an agent (a model's judgment)
 - **Task queue** (decided by code): a shared, ordered list of tasks with their dependencies. Software, not a model, works out which task is ready and who holds it.
 - **Build loop, per task**: the four stages below, repeated for a bounded number of rounds. The same finding twice, or the budget spent, goes to a person.
   - **Task plan**: when a task is picked up, one agent writes how it will meet the task's acceptance criteria against the code as it is now, and another challenges that plan, before any code. It cannot change the criteria.
-  - **Impl agent**: a cheaper model builds one task in its own worktree.
+  - **Impl agent**: a cheaper model builds one task in its own worktree. It runs the repository's checks as it works.
   - **Reviewer agents**: separate contexts review the change. Each finding says what happens if it is ignored.
-  - **Verify** (code): the controller runs the repository's own checks on the clean commit. Evidence is executed, never claimed.
+  - **Verify** (code): when the agent says it is done, the controller runs the same checks once more on the clean commit and records the result. That run is the evidence; the agent's own runs are for its benefit.
   - **Sandbox with tooling**: where the build and the checks run, with a browser, a throwaway database, and stand-ins for external APIs.
 - **Submit PR, watch CI** (code): the change becomes a pull request and its CI is watched to a result.
 - **Merge gate** (code): rules, not a model. CI green, verified on this commit, and the repository's own review rule. A model may add a flag, never clear one.
