@@ -13,7 +13,6 @@ B = {
     "spec":    (30, 176, 112, 70, PERSON, ["Spec", "creation"], 3),
     "plan":    (170, 176, 112, 70, AGENT, ["Planning", "agents"], 3),
     "queue":   (310, 176, 112, 70, CODE, ["Task", "queue"], 3),
-    "task":    (466, 176, 112, 70, AGENT, ["Task", "plan"], 2),
     "impl":    (606, 176, 112, 70, AGENT, ["Impl", "agent"], 2),
     "review":  (746, 176, 112, 70, AGENT, ["Reviewer", "agents"], 1),
     "verify":  (886, 176, 112, 70, CODE, ["Verify"], 1),
@@ -30,7 +29,7 @@ B = {
 # (from, to, path)
 ARROWS = [
     ("spec", "plan", "M142 211 L170 211"), ("plan", "queue", "M282 211 L310 211"),
-    ("queue", "task", "M422 211 L466 211"), ("task", "impl", "M578 211 L606 211"),
+    ("queue", "impl", "M422 211 L606 211"),
     ("impl", "review", "M718 211 L746 211"), ("review", "verify", "M858 211 L886 211"),
     ("sandbox", "impl", "M662 276 L662 246"), ("sandbox", "verify", "M942 276 L942 246"),
     ("verify", "pr", "M998 211 L1058 211"), ("pr", "gate", "M1170 211 L1198 211"),
@@ -67,9 +66,9 @@ for n in range(7):  # 6 is the overview: everything solid, nothing marked new
          f'<rect width="1620" height="470" fill="{BG}"/>',
          f'<text x="30" y="34" font-size="22" font-weight="700" fill="{INK}">{"The factory, simplified" if whole else f"After phase {n}: {NAMES[n]}"}</text>']
     loop_on = state["impl"] != "later"
-    s.append(f'<rect x="450" y="138" width="564" height="204" rx="10" fill="none" '
+    s.append(f'<rect x="590" y="138" width="424" height="204" rx="10" fill="none" '
              f'stroke="{INK if loop_on else GREY_LINE}" stroke-width="2" stroke-dasharray="8 6"/>')
-    s.append(f'<text x="466" y="162" font-size="14" font-weight="700" fill="{"#6b7280" if loop_on else GREY}">'
+    s.append(f'<text x="606" y="162" font-size="14" font-weight="700" fill="{"#6b7280" if loop_on else GREY}">'
              'Build loop, per task</text>')
     for a, b, d in ARROWS:
         on = state[a] != "later" and state[b] != "later"
@@ -144,15 +143,15 @@ def pills(cx, y, names):
 # ---- which tool each box builds on: the overview, with tags on the box edges
 TAGS = {  # box: (tags on the top edge, tags on the bottom edge)
     "spec": (["orch", "new"], []), "plan": (["bang", "new"], []), "queue": ([], ["orch", "bang"]),
-    "task": (["orch"], []), "impl": (["orch", "bang"], []), "review": (["review-tools"], ["orch", "bang"]),
+    "impl": (["orch", "bang"], []), "review": (["review-tools"], ["orch", "bang"]),
     "verify": (["orch", "bang"], []), "sandbox": ([], ["new", "bang", "DEGAS"]), "pr": (["orch"], []),
     "gate": (["orch", "new"], []), "human": ([], ["review-tools", "orch"]), "deploy": (["rollout-tools"], ["new"]),
     "monitor": ([], ["new"]), "incident": (["oncall-tools", "new"], []), "triage": (["orch"], []),
     "control": ([], ["orch"]),
 }
 s = head(1620, 500, "Which tool each box builds on")
-s.append('<rect x="450" y="138" width="564" height="204" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>')
-s.append('<text x="466" y="162" font-size="14" font-weight="700" fill="#6b7280">Build loop, per task</text>')
+s.append('<rect x="590" y="138" width="424" height="204" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>')
+s.append('<text x="606" y="162" font-size="14" font-weight="700" fill="#6b7280">Build loop, per task</text>')
 for a, b, d in ARROWS:
     s += arrow(d)
 for k, v in B.items():

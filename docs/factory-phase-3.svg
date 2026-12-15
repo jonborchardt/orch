@@ -2,12 +2,11 @@
 <defs><marker id="on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1d1d1d"/></marker><marker id="off" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d1d5db"/></marker></defs>
 <rect width="1620" height="470" fill="#f9fafb"/>
 <text x="30" y="34" font-size="22" font-weight="700" fill="#1d1d1d">After phase 3: Walk: the gate and the queue</text>
-<rect x="450" y="138" width="564" height="204" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
-<text x="466" y="162" font-size="14" font-weight="700" fill="#6b7280">Build loop, per task</text>
+<rect x="590" y="138" width="424" height="204" rx="10" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="606" y="162" font-size="14" font-weight="700" fill="#6b7280">Build loop, per task</text>
 <path d="M142 211 L170 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M282 211 L310 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
-<path d="M422 211 L466 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
-<path d="M578 211 L606 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
+<path d="M422 211 L606 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M718 211 L746 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M858 211 L886 211" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
 <path d="M662 276 L662 246" fill="none" stroke="#1d1d1d" stroke-width="2" marker-end="url(#on)"/>
@@ -29,9 +28,6 @@
 <rect x="310" y="176" width="112" height="70" rx="8" fill="#eef2f7" stroke="#334155" stroke-width="5"/>
 <text x="366.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task</text>
 <text x="366.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">queue</text>
-<rect x="466" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
-<text x="522.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Task</text>
-<text x="522.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">plan</text>
 <rect x="606" y="176" width="112" height="70" rx="8" fill="#fff1f2" stroke="#e11d48" stroke-width="2"/>
 <text x="662.0" y="206.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">Impl</text>
 <text x="662.0" y="228.0" font-size="16" font-weight="700" text-anchor="middle" fill="#1d1d1d">agent</text>
