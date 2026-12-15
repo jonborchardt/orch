@@ -486,6 +486,73 @@ describe('GET /api/agents', () => {
     });
   });
 
+  it('times each spec challenge from the spec.md registration before it (ticket 0514)', async () => {
+    const art = (jobId: string, path: string, marker: string | null, ms: number) => ({
+      jobId,
+      stage: 'spec' as const,
+      round: null,
+      path,
+      bytes: 1,
+      marker,
+      createdAt: at(ms),
+    });
+    const registered = (jobId: string, type: string, path: string, ms: number) =>
+      appendEvent(store.db, jobId, type, { path }, null, at(ms));
+    const S = 1000;
+    // (a) one pass: spec.md at 4m10s, spec-review-1 at 7m40s -> 3m30s.
+    const a = seedJob({ createdAt: at(0) });
+    registered(a, 'artifact.registered', 'spec.md', 250 * S);
+    registered(a, 'artifact.registered', 'notes.md', 300 * S); // another path: not a start
+    // (b) two rounds: spec-review-2 runs from the rewrite after spec-review-1 (10m -> 15m).
+    const b = seedJob({ createdAt: at(0) });
+    registered(b, 'artifact.registered', 'spec.md', 0);
+    registered(b, 'artifact.replaced', 'spec.md', 10 * MIN);
+    // (c) no start: spec-review-2 without a rewrite after spec-review-1, and a job with no event.
+    const c = seedJob({ createdAt: at(0) });
+    registered(c, 'artifact.registered', 'spec.md', 0);
+    const d = seedJob({ createdAt: at(0) });
+    store.db
+      .insert(artifacts)
+      .values([
+        art(a, 'spec.md', null, 250 * S),
+        art(a, 'spec-review-1.md', 'pass', 460 * S),
+        art(b, 'spec.md', null, 10 * MIN),
+        art(b, 'spec-review-1.md', 'changes', 6 * MIN),
+        art(b, 'spec-review-2.md', 'pass', 15 * MIN),
+        art(c, 'spec.md', null, 0),
+        art(c, 'spec-review-1.md', 'changes', 2 * MIN),
+        art(c, 'spec-review-2.md', 'pass', 9 * MIN),
+        art(d, 'spec-review-1.md', 'pass', 4 * MIN),
+      ])
+      .run();
+    const view = await json<AgentsView>('/api/agents');
+    // Measured: 3m30s, 6m, 5m, 2m; unmeasured: c's spec-review-2 and d's spec-review-1.
+    expect(view.reviewers.find((r) => r.role === 'spec-challenger')).toEqual({
+      role: 'spec-challenger',
+      runs: 6,
+      pass: 4,
+      changes: 2,
+      unmeasured: 2,
+      averageMs: (210 * S + 6 * MIN + 5 * MIN + 2 * MIN) / 4,
+      medianMs: (210 * S + 5 * MIN) / 2,
+      totalMs: 210 * S + 6 * MIN + 5 * MIN + 2 * MIN,
+      tokens: null,
+    });
+    expect(view.byModel.challengers.map((r) => r.medianMs)).toEqual([(210 * S + 5 * MIN) / 2]);
+
+    // Only unmeasured passes: the per-model median is null, never zero.
+    store.db.delete(artifacts).where(eq(artifacts.jobId, a)).run();
+    store.db.delete(artifacts).where(eq(artifacts.jobId, b)).run();
+    store.db.delete(artifacts).where(eq(artifacts.jobId, c)).run();
+    const none = await json<AgentsView>('/api/agents');
+    expect(none.reviewers.find((r) => r.role === 'spec-challenger')).toMatchObject({
+      runs: 1,
+      unmeasured: 1,
+      medianMs: null,
+    });
+    expect(none.byModel.challengers.map((r) => r.medianMs)).toEqual([null]);
+  });
+
   it('maps each stage end to its column and splits builders by mode (AC5)', async () => {
     const full = seedJob({ createdAt: at(0) });
     ev(full, 'stage.started', 0, 'build');
@@ -798,10 +865,12 @@ describe('GET /api/agents per model (ticket 0169, AC4)', () => {
         escapes: { total: 2, of: 2, ciRepair: 1, confirmed: 1, inferred: 0, suspected: 0 },
       },
     ]);
-    expect(view.byModel.challengers).toEqual([
-      row('spec-challenger', null, null, 1, 0),
-      row('spec-challenger', 'sonnet', false, 2, 0),
+    // Driven passes run in real time: a measured one is a few ms, a same-ms one is unmeasured.
+    expect(view.byModel.challengers.map((r) => ({ ...r, medianMs: null }))).toEqual([
+      { ...row('spec-challenger', null, null, 1, 0), medianMs: null },
+      { ...row('spec-challenger', 'sonnet', false, 2, 0), medianMs: null },
     ]);
+    for (const r of view.byModel.challengers) expect(r.medianMs ?? 1).toBeGreaterThan(0);
     const builder = (model: string | null, over: Record<string, unknown>) => ({
       role: 'builder',
       model,
