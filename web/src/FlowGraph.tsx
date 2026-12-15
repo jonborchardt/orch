@@ -566,10 +566,10 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
           borderRadius: 1,
           border: 1,
           borderStyle: reached ? 'solid' : 'dashed',
-          borderColor: faded ? P.flow.unreachedBorder : reached ? 'divider' : 'text.secondary',
+          borderColor: faded ? P.flow.unreachedLine : reached ? 'divider' : 'text.secondary',
           borderTopWidth: G.bar,
           borderTopStyle: 'solid',
-          borderTopColor: faded ? P.flow.unreachedBorder : lit ? colour : 'text.secondary',
+          borderTopColor: faded ? P.flow.unreachedLine : lit ? colour : 'text.secondary',
           bgcolor: 'background.paper',
           color: lit ? 'text.primary' : quiet,
           boxShadow:

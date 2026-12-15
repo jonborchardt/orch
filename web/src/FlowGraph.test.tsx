@@ -999,7 +999,7 @@ it('draws steps not reached yet, and the lines into them, in the opaque unreache
         rgb(LIGHT.flow.unreachedText),
       ]);
     }
-    expect(getComputedStyle(el).borderTopColor).toBe(rgb(LIGHT.flow.unreachedBorder));
+    expect(getComputedStyle(el).borderTopColor).toBe(rgb(LIGHT.flow.unreachedLine));
   }
   for (const e of flow.graph.edges) {
     const g = container.querySelector<SVGGElement>(`[data-edge="${e.id}"]`);

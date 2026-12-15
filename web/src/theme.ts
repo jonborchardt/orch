@@ -120,7 +120,6 @@ export interface FlowPalette extends Record<FlowLoop, string> {
   taken: string;
   last: string;
   unreachedText: string;
-  unreachedBorder: string;
   unreachedLine: string;
 }
 
@@ -149,7 +148,6 @@ const FLOW_LIGHT: FlowPalette = {
   rework: '#d92d20',
   escalate: '#6938ef',
   unreachedText: '#80858e',
-  unreachedBorder: '#a3a8b0',
   unreachedLine: '#a3a8b0',
 };
 const FLOW_DARK: FlowPalette = {
@@ -168,7 +166,6 @@ const FLOW_DARK: FlowPalette = {
   rework: '#f97066',
   escalate: '#a48afb',
   unreachedText: '#666d7a',
-  unreachedBorder: '#4b5260',
   unreachedLine: '#4b5260',
 };
 

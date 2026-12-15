@@ -1248,7 +1248,7 @@ zoom. A ticket with no job says so above the empty map, every card not reached.
 A step the job has not reached yet (its node `state` is `not-reached`) sits further back: its
 card (`data-faded="true"`) draws every text, the actor, title, purpose, output, and pass, in the
 opaque `flow.unreachedText` (at least 3:1 on the page and the reviewers' frame), and its border
-and top bar in `flow.unreachedBorder`. A line into such a step (`edge.to`), forward or send-back,
+and top bar in `flow.unreachedLine`. A line into such a step (`edge.to`), forward or send-back,
 is faded too: stroke and arrowhead in `flow.unreachedLine` (at least 2:1, fainter than an untaken
 forward line), its label in `flow.unreachedText`, and a loop keeps its dash; its name ends ", into
 a step not reached yet". An untaken line into a reached step keeps its untaken look. The fade is
