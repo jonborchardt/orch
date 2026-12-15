@@ -412,9 +412,6 @@ const BOX_WORDS: Record<string, string> = {
 
 /** The label of the second button a split option gets: the same confirm with "Hold for a person" ticked. */
 const HOLD_LABEL = 'Hold a follow-up for a person and close';
-/** What the split-and-hold button leads to (the server's outcome covers only the plain split). */
-const HOLD_OUTCOME =
-  'The unticked boxes move to a follow-up held as a question for a person, and this one closes.';
 
 /** Each confirm's title (given the ticket key) and the label of its confirming button. */
 const FINISH_TEXT: Record<FinishOption, { title: (key: string) => string; confirm: string }> = {
@@ -1029,7 +1026,7 @@ export function TicketDetail({
                   <OptionRow
                     key={hold ? HOLD_LABEL : o.label}
                     id={rowId}
-                    outcome={hold ? HOLD_OUTCOME : o.outcome}
+                    outcome={hold ? o.holdOutcome : o.outcome}
                   >
                     <Button
                       variant={o.recommended ? 'contained' : 'outlined'}

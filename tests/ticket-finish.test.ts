@@ -302,6 +302,12 @@ describe('finish view', () => {
     ]);
     expect(lines[1]).toContain('move to a new open follow-up ticket');
     expect(showTicket(store, t.id).finishOptions.every((o) => (o.outcome ?? '') !== '')).toBe(true);
+    // The split-and-hold button's outcome comes from the server too, on the split option only.
+    expect(showTicket(store, t.id).finishOptions.map((o) => o.holdOutcome)).toEqual([
+      'The unticked boxes move to a follow-up held as a question for a person, and this one closes.',
+      undefined,
+      undefined,
+    ]);
   });
 });
 

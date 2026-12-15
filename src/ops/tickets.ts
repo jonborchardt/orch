@@ -837,11 +837,14 @@ export interface FinishOption {
   leaves?: string[];
   /** What taking it leads to, in one line: on every option with a button, never on a step. */
   outcome?: string;
+  /** Split only: what its "hold the follow-up for a person" variant leads to. */
+  holdOutcome?: string;
 }
 
-/** What each way to finish a merged ticket leads to. */
+/** What each way to finish a merged ticket leads to; `hold` is the split held for a person. */
 const FINISH_OUTCOMES = {
   split: 'The unticked boxes move to a new open follow-up ticket, and this one closes.',
+  hold: 'The unticked boxes move to a follow-up held as a question for a person, and this one closes.',
   close: 'Every box is ticked and the ticket closes as done.',
   rework: 'The ticket reopens and the controller works it again.',
 } as const;
@@ -868,6 +871,7 @@ export function finishOptions(
     item: null,
     recommended,
     outcome: FINISH_OUTCOMES[kind],
+    ...(kind === 'split' ? { holdOutcome: FINISH_OUTCOMES.hold } : {}),
   });
   const split = way('split', 'Move to a follow-up and close');
   const rework = way('rework', 'Rework');

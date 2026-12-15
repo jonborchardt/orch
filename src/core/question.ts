@@ -127,7 +127,8 @@ export interface QuestionOption {
  * split-met when unticked boxes are both met and not. The brief's `recommend` wins when that
  * option is offered; else close-met when no unticked box is short of met, else retype. Closing
  * is never recommended for a question with no brief or one that waits on an event (`waits`):
- * nothing says it is answered, so retype is. A box with no note is not met.
+ * nothing says it is answered, so retype is. A box with no note is not met. Each option's
+ * `outcome` says what it leads to; `priority` is the ticket's, named in retype's outcome.
  */
 export function questionOptions(
   id: number,

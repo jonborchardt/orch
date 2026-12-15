@@ -41,6 +41,8 @@ const GENERIC_FINISH: FinishOption[] = [
     item: null,
     recommended: false,
     outcome: 'The unticked boxes move to a new open follow-up ticket, and this one closes.',
+    holdOutcome:
+      'The unticked boxes move to a follow-up held as a question for a person, and this one closes.',
   },
   {
     finish: 'close',
