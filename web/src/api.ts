@@ -137,7 +137,6 @@ export const fetchTickets = (view: 'all' | 'order', repo?: string) =>
 export const fetchTicket = (id: number) => getJson<TicketDetail>(`/api/tickets/${String(id)}`);
 export const fetchTicketHistory = (id: number) =>
   getJson<TicketEvent[]>(`/api/tickets/${String(id)}/history`);
-/** The ticket's newest job as a factory map, drawn at event `at` (null: now). */
 /** `?at=` and `?job=` of a factory map request; none for the newest job now. */
 const flowQuery = (at: number | null, job: string | null = null) => {
   const q = new URLSearchParams();
@@ -146,6 +145,7 @@ const flowQuery = (at: number | null, job: string | null = null) => {
   const s = q.toString();
   return s === '' ? '' : `?${s}`;
 };
+/** The ticket's newest job (or `job`) as a factory map, drawn at event `at` (null: now). */
 export const fetchTicketFlow = (id: number, at: number | null, job: string | null = null) =>
   getJson<TicketFlow>(`/api/tickets/${String(id)}/flow${flowQuery(at, job)}`);
 export const fetchJobFlow = (id: string, at: number | null) =>

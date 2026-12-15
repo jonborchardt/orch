@@ -73,7 +73,7 @@ import { eventsByJob, eventsOfTypes, latestEventsByJob } from '../storage/events
 import type { Store } from '../storage/client.ts';
 import { acceptanceEntries, getJob, listJobs } from '../storage/jobs.ts';
 import { listRuns } from '../storage/verification.ts';
-import type { Event, Job, Ticket, TicketEvent } from '../storage/schema.ts';
+import type { Event, Job, Ticket, TicketEvent, VerificationRun } from '../storage/schema.ts';
 import {
   activeJobsByTicket,
   addArea,
@@ -1177,7 +1177,12 @@ function checksOf(e: Event): FlowCiRead['checks'] | null {
 }
 
 /** `FlowRepository` from the job's rows and its events up to the drawn moment (newest first). */
-function flowRepository(store: Store, job: Job, events: readonly Event[], at: number | null) {
+function flowRepository(
+  job: Job,
+  runRows: readonly VerificationRun[],
+  events: readonly Event[],
+  at: number | null,
+) {
   const started = new Map<number, number>();
   const completed = new Map<number, number>();
   for (const e of events) {
@@ -1187,7 +1192,7 @@ function flowRepository(store: Store, job: Job, events: readonly Event[], at: nu
     if (e.type === 'verification.completed') completed.set(run, e.id);
   }
   const worktree = job.worktreePath === null ? null : displayPath(job.worktreePath);
-  const runs = listRuns(store.db, job.id).flatMap((r): FlowRun[] =>
+  const runs = runRows.flatMap((r): FlowRun[] =>
     at !== null && !started.has(r.id)
       ? []
       : [
@@ -1244,7 +1249,12 @@ function controllerWait(store: Store, jobId: string): { reason: string; until: s
  * the controller's wait for this job, the tickets it is queued behind, its blocker, and in CI the
  * newest read of the checks at the CI head. Composed from what the server already computes.
  */
-function flowWaiting(store: Store, job: Job, events: readonly Event[]): string | null {
+function flowWaiting(
+  store: Store,
+  job: Job,
+  runs: readonly VerificationRun[],
+  events: readonly Event[],
+): string | null {
   // A missing item is the job's to produce, not the person's to decide.
   const decide = unaccepted(acceptanceEntries(store.db, job)).filter((e) => e.state !== 'missing');
   if (decide.length > 0) return `Waiting on you: ${awaitingText(decide)}`;
@@ -1256,7 +1266,7 @@ function flowWaiting(store: Store, job: Job, events: readonly Event[]): string |
   const blocker = blockerOf(job, liveness(job), {
     events: latest ?? new Map<string, Event>(),
     artifacts: listArtifacts(store.db, job.id),
-    latestRun: listRuns(store.db, job.id)[0] ?? null,
+    latestRun: runs[0] ?? null,
   });
   if (blocker !== null) return blocker.summary;
   if (job.stage !== 'ci' || job.ciHead === null) return null;
@@ -1280,7 +1290,8 @@ function jobFlowOf(store: Store, job: Job, jobs: string[], at: number | null): T
   const activity = eventsOfTypes(store.db, job.id, REPOSITORY_EVENTS).filter(
     (e) => at === null || e.id <= at,
   );
-  const repository = flowRepository(store, job, activity, at);
+  const runs = listRuns(store.db, job.id);
+  const repository = flowRepository(job, runs, activity, at);
   return {
     jobId: job.id,
     jobs,
@@ -1288,10 +1299,17 @@ function jobFlowOf(store: Store, job: Job, jobs: string[], at: number | null): T
     at,
     authority,
     graph,
-    waiting: at === null && graph.current !== null ? flowWaiting(store, job, activity) : null,
+    waiting: at === null && graph.current !== null ? flowWaiting(store, job, runs, activity) : null,
     repository,
   };
 }
+
+const NO_REPOSITORY: FlowRepository = {
+  verify: { runs: [] },
+  ci: { reads: [], prUrl: null },
+  pr: { branch: null, pushes: [], prUrl: null },
+  merge: null,
+};
 
 const newestFirst = (jobs: readonly Job[]) => jobs.map((j) => j.id).reverse();
 
@@ -1314,12 +1332,7 @@ export function ticketFlow(store: Store, id: unknown, raw: Raw = {}): TicketFlow
       authority: 'local',
       graph,
       waiting: null,
-      repository: {
-        verify: { runs: [] },
-        ci: { reads: [], prUrl: null },
-        pr: { branch: null, pushes: [], prUrl: null },
-        merge: null,
-      },
+      repository: NO_REPOSITORY,
     };
   }
   return jobFlowOf(store, job, newestFirst(all), at);
