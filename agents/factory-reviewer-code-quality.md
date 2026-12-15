@@ -67,6 +67,11 @@ Rules:
   decides how it runs: a `bug` or `chore` is ready; a `feature`, and the job's sixth and later
   tickets (five per job), are held as a `question` for a person. When orch refuses it as a duplicate
   of an existing ticket, add to that one with `orch ticket note <key>` instead.
+  The ticket's body needs a `## What` that says what was seen, with an example (the screen,
+  values, or command, and what happened against what was expected), then the change you propose
+  and why it is needed; orch refuses an agent's filing without one and asks a held one's
+  `## What` as its question. `--asks` carries an example too: "for example, Builder on r3 shows
+  only `r2 · committed`; `r1` is hidden".
 - Severity: BLOCKING (must fix before a human sees this PR), MAJOR (should fix in this job), MINOR
   (nice to fix). Each finding names `file:line`, what is wrong, and the concrete correction.
 - Every BLOCKING and MAJOR finding has a line starting `If ignored:` that names what happens on a

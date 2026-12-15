@@ -35,6 +35,8 @@ beforeAll(() => {
 const t = (env: NodeJS.ProcessEnv, ...args: string[]) =>
   orch(home, alpha, ['ticket', ...args, '--json'], env);
 const person = { ORCH_JOB: '' };
+/** An agent's filing carries a `## What` with an example (ticket 0510). */
+const WHAT = '--body=## What\nIt flakes, for example twice a day. Wait for it, because CI is red.';
 const total = () => json<TicketList>(t(person, 'list')).total;
 
 describe('duplicate filing', () => {
@@ -59,10 +61,10 @@ describe('duplicate filing', () => {
     expect(total()).toBe(before);
 
     // Naming another ticket waives nothing.
-    expect(t({ ORCH_JOB: jobId }, 'add', TITLE, '--not-duplicate-of', '1').code).toBe(1);
+    expect(t({ ORCH_JOB: jobId }, 'add', TITLE, '--not-duplicate-of', '1', WHAT).code).toBe(1);
     expect(total()).toBe(before);
 
-    const filed = t({ ORCH_JOB: jobId }, 'add', TITLE, '--not-duplicate-of', existing.key);
+    const filed = t({ ORCH_JOB: jobId }, 'add', TITLE, '--not-duplicate-of', existing.key, WHAT);
     expect(filed.code).toBe(0);
     expect(json<AddedTicket>(filed)).toMatchObject({
       origin: 'agent',
@@ -88,7 +90,7 @@ describe('duplicate filing', () => {
   it('compares only open and in-progress tickets of the same repository', () => {
     const closed = json<AddedTicket>(t(person, 'add', 'Old export bug at src/csv.ts:40'));
     expect(t(person, 'done', closed.key).code).toBe(0);
-    expect(t({ ORCH_JOB: jobId }, 'add', 'CSV export breaks at src/csv.ts:40').code).toBe(0);
+    expect(t({ ORCH_JOB: jobId }, 'add', 'CSV export breaks at src/csv.ts:40', WHAT).code).toBe(0);
     const inBeta = orch(
       home,
       beta,
@@ -96,6 +98,6 @@ describe('duplicate filing', () => {
       person,
     );
     expect(inBeta.code).toBe(0);
-    expect(t({ ORCH_JOB: jobId }, 'add', 'Parser fails at lib/parse.ts:9').code).toBe(0);
+    expect(t({ ORCH_JOB: jobId }, 'add', 'Parser fails at lib/parse.ts:9', WHAT).code).toBe(0);
   });
 });

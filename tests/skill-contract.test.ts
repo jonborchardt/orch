@@ -144,6 +144,29 @@ describe('agents', () => {
     expect(skill).toContain('earlier `round-*/consolidated.md`');
   });
 
+  it('every filing agent asks for a ## What with an example, a change and a reason (ticket 0510)', () => {
+    const norm = (s: string) => s.replace(/\s+/g, ' ');
+    const anchors = [
+      'needs a `## What` that says what was seen, with an example',
+      'the change you propose and why it is needed',
+      '`--asks` carries an example',
+    ];
+    const files = [
+      ...ROLES.filter((x) => x.kind === 'review' || x.kind === 'simplify').map((x) =>
+        join(agentsDir, `${x.agent}.md`),
+      ),
+      ...['factory-approver', 'factory-builder', 'factory-fast-builder'].map((a) =>
+        join(agentsDir, `${a}.md`),
+      ),
+      join(skillDir, 'SKILL.md'),
+    ];
+    expect(files).toHaveLength(11);
+    for (const file of files) {
+      const text = norm(readFileSync(file, 'utf8'));
+      for (const a of anchors) expect(text, file).toContain(a);
+    }
+  });
+
   it('round 2 reviews the response and a MAJOR finding names its consequence (ticket 0463)', () => {
     const norm = (s: string) => s.replace(/\s+/g, ' ');
     const read = (agent: string) => readFileSync(join(agentsDir, `${agent}.md`), 'utf8');

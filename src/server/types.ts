@@ -540,6 +540,8 @@ export interface Brief {
   recordedBy?: string | null;
   type?: 'bug' | 'feature' | 'chore' | null;
   of?: number | null;
+  /** Why orch asks the person at all (a held agent filing's hold reason); null when not said. */
+  why?: string | null;
 }
 
 export interface ActionResponse {

@@ -412,6 +412,9 @@ const BOX_WORDS: Record<string, string> = {
 
 /** The label of the second button a split option gets: the same confirm with "Hold for a person" ticked. */
 const HOLD_LABEL = 'Hold a follow-up for a person and close';
+/** What the split-and-hold button leads to (the server's outcome covers only the plain split). */
+const HOLD_OUTCOME =
+  'The unticked boxes move to a follow-up held as a question for a person, and this one closes.';
 
 /** Each confirm's title (given the ticket key) and the label of its confirming button. */
 const FINISH_TEXT: Record<FinishOption, { title: (key: string) => string; confirm: string }> = {
@@ -433,6 +436,30 @@ const FINISH_TEXT: Record<FinishOption, { title: (key: string) => string; confir
   drop: { title: (key) => `Drop question ${key}?`, confirm: 'Drop ticket' },
   duplicate: { title: (key) => `Mark question ${key} a duplicate?`, confirm: 'Mark duplicate' },
 };
+
+/** One option's button beside what it leads to; `id` names the outcome the button describes itself by. */
+function OptionRow({
+  id,
+  outcome,
+  children,
+}: {
+  id: string;
+  outcome: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <Stack
+      direction={{ xs: 'column', sm: 'row' }}
+      spacing={1}
+      sx={{ alignItems: { sm: 'center' } }}
+    >
+      {children}
+      <Typography id={id} variant="body2" data-testid="option-outcome">
+        {outcome}
+      </Typography>
+    </Stack>
+  );
+}
 
 /** What a merged ticket still needs: its unticked boxes, quoted, and the merged job's known gaps. */
 export function Remaining({ finish }: { finish: TicketFinish }) {
@@ -511,6 +538,7 @@ export function TicketDetail({
   const linkRowId = useId();
   const foldId = useId();
   const holdHelpId = useId();
+  const outcomeId = useId();
   const causeHelpId = useId();
   const causeTitleId = useId();
 
@@ -824,7 +852,23 @@ export function TicketDetail({
                       <Link href={`#/jobs/${t.originJob}`}>{t.originJob}</Link>
                     </>
                   )}
+                  {t.originTicket !== null && (
+                    <>
+                      {' on '}
+                      <Link href={ticketHref(t.originTicket)}>
+                        ticket {ticketKey(t.originTicket)}
+                      </Link>
+                    </>
+                  )}
                   {t.originCommit !== null && ` at ${t.originCommit.slice(0, 7)}`}
+                  {detail.originArtifact !== null && t.originJob !== null && (
+                    <>
+                      {', raised in '}
+                      <Link href={`/api/jobs/${t.originJob}/artifacts/${detail.originArtifact}`}>
+                        {detail.originArtifact}
+                      </Link>
+                    </>
+                  )}
                 </>
               )}
             </span>
@@ -892,6 +936,7 @@ export function TicketDetail({
             <>
               <Typography>Asked: {t.brief.asks}</Typography>
               {t.brief.needs != null && <Typography>Needs: {t.brief.needs}</Typography>}
+              {t.brief.why != null && <Typography>Why you're asked: {t.brief.why}</Typography>}
               {t.brief.waitsFor != null && (
                 <Typography>
                   Waits for: {t.brief.waitsFor}; evidence recorded by: {t.brief.recordedBy}
@@ -907,25 +952,28 @@ export function TicketDetail({
               </Box>
             </>
           )}
-          <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, flexWrap: 'wrap' }}>
+          {/* Each option beside what it leads to (the server's `outcome`). */}
+          <Stack spacing={1} sx={{ mt: 1 }}>
             {asked.flatMap((o) => {
               const option = o.finish;
               return option === null
                 ? []
                 : [
-                    <Button
-                      key={option}
-                      variant={o.recommended ? 'contained' : 'outlined'}
-                      color="inherit"
-                      disabled={busy}
-                      title={o.command ?? undefined}
-                      onClick={() => {
-                        openFinish(option);
-                      }}
-                    >
-                      {o.label}
-                      {o.recommended ? ' (recommended)' : ''}
-                    </Button>,
+                    <OptionRow key={option} id={`${outcomeId}-${option}`} outcome={o.outcome}>
+                      <Button
+                        variant={o.recommended ? 'contained' : 'outlined'}
+                        color="inherit"
+                        disabled={busy}
+                        title={o.command ?? undefined}
+                        aria-describedby={`${outcomeId}-${option}`}
+                        onClick={() => {
+                          openFinish(option);
+                        }}
+                      >
+                        {o.label}
+                        {o.recommended ? ' (recommended)' : ''}
+                      </Button>
+                    </OptionRow>,
                   ];
             })}
           </Stack>
@@ -970,24 +1018,33 @@ export function TicketDetail({
                 : [],
             )}
           </Box>
-          <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, flexWrap: 'wrap' }}>
+          <Stack spacing={1} sx={{ mt: 1 }}>
             {detail.finishOptions.flatMap((o) => {
               const option = o.finish;
               if (option === null) return [];
               const held = option === 'split' ? [false, true] : [false];
-              return held.map((hold) => (
-                <Button
-                  key={hold ? HOLD_LABEL : o.label}
-                  variant={o.recommended ? 'contained' : 'outlined'}
-                  color="inherit"
-                  disabled={busy}
-                  onClick={() => {
-                    openFinish(option, hold);
-                  }}
-                >
-                  {hold ? HOLD_LABEL : o.label}
-                </Button>
-              ));
+              return held.map((hold) => {
+                const rowId = `${outcomeId}-${option}${hold ? '-hold' : ''}`;
+                return (
+                  <OptionRow
+                    key={hold ? HOLD_LABEL : o.label}
+                    id={rowId}
+                    outcome={hold ? HOLD_OUTCOME : o.outcome}
+                  >
+                    <Button
+                      variant={o.recommended ? 'contained' : 'outlined'}
+                      color="inherit"
+                      disabled={busy}
+                      aria-describedby={rowId}
+                      onClick={() => {
+                        openFinish(option, hold);
+                      }}
+                    >
+                      {hold ? HOLD_LABEL : o.label}
+                    </Button>
+                  </OptionRow>
+                );
+              });
             })}
           </Stack>
         </Alert>

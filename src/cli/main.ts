@@ -24,6 +24,7 @@ import type { MergeResult } from '../ops/merge.ts';
 import {
   type AddedTicket,
   type AdoptPreview,
+  finishLines,
   questionLines,
   type TicketDetail,
   type TicketList,
@@ -348,8 +349,15 @@ export async function main(argv: string[]): Promise<number> {
         const result = await withStore(json, (store) => runTicket(store, rest, o));
         const listed = ['list', 'order', 'ready', 'blocked'].includes(rest[0] ?? '');
         if (rest[0] === 'show' && !json) {
-          // A question's brief leads, as lines; the key/value dump follows without them.
-          const asked = questionLines((result as TicketDetail).ticket);
+          // A question's brief, or a merged ticket's ways to finish, leads as lines; the
+          // key/value dump follows without them.
+          const d = result as TicketDetail;
+          const asked = [
+            ...questionLines(d.ticket),
+            ...(d.finish === null
+              ? []
+              : ['Finish:', ...finishLines(d.ticket.id, d.finish).map((l) => `  ${l}`)]),
+          ];
           if (asked.length > 0) console.log([...asked, ''].join('\n'));
           print(result, json);
           return 0;

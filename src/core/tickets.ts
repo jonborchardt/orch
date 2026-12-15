@@ -70,10 +70,47 @@ export function filingDepth(
 }
 
 /**
+ * Whether a question's text carries an example: the word `example` ("for example, ...", an
+ * `Example:` line). Only its presence is checked, never its quality (decision
+ * 2026-12-14-agent-questions-stand-alone).
+ */
+export const hasExample = (text: string): boolean => /\bexample/i.test(text);
+
+/** The shape of an agent filing's `## What`, as every refusal shows it. */
+export const WHAT_SHAPE = [
+  '## What',
+  'What you saw, with an example: for example, the screen, values, or command, and what happened',
+  'against what you expected. Then the change you propose, and why it is needed.',
+].join('\n');
+
+/**
+ * The `## What` of an agent's filing `body`, trimmed and joined on one line: what was seen with
+ * an example, the change proposed, and why. A ValidationError names the missing part (no
+ * section, an empty one, or no example) and shows `WHAT_SHAPE`.
+ */
+export function agentWhat(body: string | null | undefined): string {
+  const text = body ?? '';
+  const what = markdownSection(text, 'What');
+  const missing = !text.split(/\r?\n/).some((l) => l.trimEnd() === '## What')
+    ? 'the body has no ## What section'
+    : what === null
+      ? 'its ## What section is empty'
+      : hasExample(what)
+        ? null
+        : 'its ## What has no example (write "for example, ...")';
+  if (missing === null && what !== null) return what.split(/\s*\r?\n\s*/).join(' ');
+  throw new ValidationError(
+    `Not filed: an agent's ticket says in its body what was seen, with an example; ${missing ?? ''}. ` +
+      `File again with a body (--body or --body-file) that has:\n${WHAT_SHAPE}`,
+  );
+}
+
+/**
  * What an agent's filing is stored as (decision 2026-12-01-agent-filed-ticket-eligibility): the
  * priority capped at the originating ticket's and never above P2; held as a `question` when it
  * is a `feature`, the job's sixth or later filing (`filed` counts the earlier ones), or `depth`
- * reaches the limit. `reason` says what changed and why, null when nothing did.
+ * reaches the limit. `reason` says what changed and why, null when nothing did; `hold` is the
+ * hold's reason alone, null when it is not held.
  */
 export function agentFiling(req: {
   type: TicketType;
@@ -81,7 +118,7 @@ export function agentFiling(req: {
   originPriority: Priority | null;
   filed: number;
   depth: number;
-}): { type: TicketType; priority: Priority; reason: string | null } {
+}): { type: TicketType; priority: Priority; reason: string | null; hold: string | null } {
   const reasons: string[] = [];
   const holds: [boolean, string][] = [
     [
@@ -118,6 +155,7 @@ export function agentFiling(req: {
     type: hold === null ? req.type : 'question',
     priority: capped ? ceiling : req.priority,
     reason: reasons.length ? reasons.join(' ') : null,
+    hold,
   };
 }
 /** Days of elapsed wall-clock time, start to merge; one day is 24 hours (docs/tickets.md). */

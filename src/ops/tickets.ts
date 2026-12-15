@@ -33,6 +33,7 @@ import {
 } from '../core/paths.ts';
 import {
   agentFiling,
+  agentWhat,
   type Area,
   type BlockReason,
   blockReasons,
@@ -60,7 +61,7 @@ import {
   waitsOn,
 } from '../core/tickets.ts';
 import { briefFields, type QuestionOptionKind, questionState } from '../core/question.ts';
-import { ROLES } from '../core/roles.ts';
+import { type RoleKind, ROLES } from '../core/roles.ts';
 import { type Authority, authorityOf } from '../core/verification.ts';
 import { findDuplicates } from '../core/ticket-duplicates.ts';
 import { parseBoxes, QUESTION_BOX_STATUSES, TERMINAL_STATUSES } from '../core/workflow.ts';
@@ -437,6 +438,7 @@ function views(
               recordedBy: asked.recordedBy,
               type: asked.type,
               of: asked.of,
+              why: asked.why ?? null,
             },
       briefMissing: question !== null && asked === null,
       briefHint:
@@ -725,6 +727,40 @@ export interface TicketDetail {
   corrects: TicketCause[];
   /** Causes other tickets recorded against this ticket's jobs. */
   correctedBy: TicketCause[];
+  /**
+   * For an agent's ticket with an origin job and role: the path of that job's registered artifact
+   * the role writes, which raised it (`originArtifact`); null otherwise.
+   */
+  originArtifact: string | null;
+}
+
+/** The artifact each role kind writes: under `round-N/` for a reviewer and the simplifier. */
+const ROLE_ARTIFACTS: Partial<Record<RoleKind, (role: string) => string>> = {
+  review: (role) => `round/review-${role}.md`,
+  simplify: () => 'round/simplify-review.md',
+  approve: () => 'decision.md',
+  build: () => 'build.md',
+  'fast-build': () => 'build.md',
+  spec: () => 'spec.md',
+};
+
+/**
+ * The artifact of an agent ticket's origin job that its role writes: the earliest such row
+ * registered at or after the ticket was created (a review lists what it filed), else the latest.
+ * Null without an origin job or role, or without a matching registered artifact.
+ */
+function originArtifact(
+  store: Store,
+  t: Pick<TicketView, 'origin' | 'originJob' | 'originRole' | 'createdAt'>,
+): string | null {
+  if (t.origin !== 'agent' || t.originJob === null || t.originRole === null) return null;
+  const role = ROLES.find((r) => r.name === t.originRole);
+  const file = role === undefined ? undefined : ROLE_ARTIFACTS[role.kind]?.(role.name);
+  if (file === undefined) return null;
+  const rows = listArtifacts(store.db, t.originJob)
+    .filter((a) => a.path.replace(/^round-\d+\//, 'round/') === file)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return (rows.find((a) => a.createdAt >= t.createdAt) ?? rows.at(-1))?.path ?? null;
 }
 
 /** A merged ticket that needs a person: its PR is in, boxes are not ticked, and no job is working on it. */
@@ -799,7 +835,16 @@ export interface FinishOption {
   /** Question options only; see `QuestionOption` in core/question.ts. */
   ticks?: string[];
   leaves?: string[];
+  /** What taking it leads to, in one line: on every option with a button, never on a step. */
+  outcome?: string;
 }
+
+/** What each way to finish a merged ticket leads to. */
+const FINISH_OUTCOMES = {
+  split: 'The unticked boxes move to a new open follow-up ticket, and this one closes.',
+  close: 'Every box is ticked and the ticket closes as done.',
+  rework: 'The ticket reopens and the controller works it again.',
+} as const;
 
 /**
  * The ordered ways to finish ticket `id`, the one list every surface shows. When every remaining
@@ -822,6 +867,7 @@ export function finishOptions(
     command: `orch ticket ${{ split: 'split', close: 'done', rework: 'reopen' }[kind]} ${key}${kind === 'close' ? ' --tick-all' : ''}`,
     item: null,
     recommended,
+    outcome: FINISH_OUTCOMES[kind],
   });
   const split = way('split', 'Move to a follow-up and close');
   const rework = way('rework', 'Rework');
@@ -846,8 +892,8 @@ export function finishOptions(
 }
 
 /**
- * One line per option: a step with the box it is for; a way to finish with its dashboard link,
- * which only opens that option's confirm, and its command.
+ * One line per option: a step with the box it is for; a way to finish with what it leads to, its
+ * dashboard link, which only opens that option's confirm, and its command.
  */
 export function finishLines(
   id: number,
@@ -859,7 +905,7 @@ export function finishLines(
 function optionLine(key: string, o: FinishOption): string {
   return o.finish === null
     ? `${o.label} (box: "${o.item ?? ''}")`
-    : `${o.label}${o.recommended ? ' (recommended)' : ''}: http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or ${o.command ?? ''})`;
+    : `${o.label}${o.recommended ? ' (recommended)' : ''}: ${o.outcome ?? ''} http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or ${o.command ?? ''})`;
 }
 
 /** The event a question waits for and who records its evidence, as every text surface says it. */
@@ -901,10 +947,12 @@ export function questionLines(
             `Needs: ${b.needs ?? 'see the boxes waiting on you'}`,
             ...(b.waitsFor ? [`Waits for: ${event}; evidence recorded by: ${who}`] : []),
           ];
+  const why = b?.why ? [`Why you're asked: ${b.why}`] : [];
   const boxes = b?.boxes ?? [];
   return [
     `Asked: ticket ${t.key} ${b?.asks ?? t.title}`,
     ...needs,
+    ...why,
     ...(boxes.length === 0 ? [] : ['Boxes:']),
     ...boxes.map(
       (x) =>
@@ -974,6 +1022,7 @@ export function showTicket(store: Store, id: unknown, reads: TicketReads = {}): 
     },
     corrects: listCauses(store.db, { corrects: n }),
     correctedBy: listCauses(store.db, { correctedBy: n }),
+    originArtifact: originArtifact(store, ticket),
   };
 }
 
@@ -1139,7 +1188,7 @@ function applyFilingRule(
   store: Store,
   origin: Origin,
   f: { type?: string | undefined; priority?: string | undefined },
-): { type: TicketType; priority: Priority; reason: string | null } {
+): { type: TicketType; priority: Priority; reason: string | null; hold: string | null } {
   validateFields({ type: f.type, priority: f.priority }, []);
   const from = origin.originTicket === null ? null : getTicket(store.db, origin.originTicket);
   return agentFiling({
@@ -1200,15 +1249,18 @@ function fileTicket(
       ].join('\n'),
     );
   }
+  // Not a duplicate, an agent's filing says what was seen, with an example (ticket 0510).
+  const what = origin.origin === 'agent' ? agentWhat(f.body) : null;
   const related = [...new Set([...(idList(raw, 'related') ?? []), ...waived])];
   const rule = origin.origin === 'agent' ? applyFilingRule(store, origin, f) : null;
-  // A filing the rule holds says so in its brief: retype it to what was asked for.
+  // A filing the rule holds asks its `## What`; retype it to what was asked for, or drop it.
   const asked = (f.type ?? 'feature') as TicketType;
   const held: BriefInput | undefined =
     rule?.type === 'question' && asked !== 'question'
       ? {
-          asks: title.trim(),
-          needs: rule.reason,
+          asks: what ?? title.trim(),
+          needs: `Build this as a ${asked}, or drop it?`,
+          why: rule.hold,
           waitsFor: null,
           recordedBy: null,
           recommend: 'retype',

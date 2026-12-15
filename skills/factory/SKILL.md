@@ -194,6 +194,11 @@ question --asks "<what it asks>" --needs "<what the person must decide>"` (or `-
 "<event>" --recorded-by "<who records its evidence>"`); `orch ticket brief <id>` with the same
 flags and `--box "<n>:<met|not-met|person|event>=<evidence>"` writes or replaces the brief of an
 open question, which is also how you record that the event happened.
+The ticket's body needs a `## What` that says what was seen, with an example (the screen,
+values, or command, and what happened against what was expected), then the change you propose
+and why it is needed; orch refuses an agent's filing without one and asks a held one's
+`## What` as its question. `--asks` carries an example too: "for example, Builder on r3 shows
+only `r2 · committed`; `r1` is hidden".
 The job's sixth and later tickets (five per job) and a ticket three agent filings deep are held
 the same way. So file a blocker this job will `orch job wait --on` as `bug` or `chore`; while the
 job waits, the blocker sorts where the job's ticket would.

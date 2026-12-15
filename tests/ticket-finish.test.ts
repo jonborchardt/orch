@@ -3,6 +3,7 @@
  * `splitTicket`, `done` with `tickAll`, and the `finish` view of `showTicket`.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { eq } from 'drizzle-orm';
@@ -30,7 +31,7 @@ import { home } from '../src/server/home.ts';
 import { createJob } from '../src/storage/jobs.ts';
 import { artifacts, jobs } from '../src/storage/schema.ts';
 import { allTickets, splitTicket, ticketLifecycle } from '../src/storage/tickets.ts';
-import { makeRepo, type TempStore, tempStore } from './helpers.ts';
+import { makeRepo, orch, type TempStore, tempStore } from './helpers.ts';
 
 let store: TempStore;
 let alpha: string;
@@ -282,12 +283,25 @@ describe('finish view', () => {
     expect(showTicket(store, closed.id).finish).toBeNull();
   });
 
-  it('finishLines gives one confirm link and one command per option', () => {
+  it('finishLines gives what each option leads to, one confirm link, and one command', () => {
     expect(finishLines(218)).toEqual([
-      'Move to a follow-up and close: http://127.0.0.1:4777/#/tickets/0218?finish=split (or orch ticket split 0218)',
-      'They are done, close: http://127.0.0.1:4777/#/tickets/0218?finish=close (or orch ticket done 0218 --tick-all)',
-      'Rework: http://127.0.0.1:4777/#/tickets/0218?finish=rework (or orch ticket reopen 0218)',
+      'Move to a follow-up and close: The unticked boxes move to a new open follow-up ticket, and this one closes. http://127.0.0.1:4777/#/tickets/0218?finish=split (or orch ticket split 0218)',
+      'They are done, close: Every box is ticked and the ticket closes as done. http://127.0.0.1:4777/#/tickets/0218?finish=close (or orch ticket done 0218 --tick-all)',
+      'Rework: The ticket reopens and the controller works it again. http://127.0.0.1:4777/#/tickets/0218?finish=rework (or orch ticket reopen 0218)',
     ]);
+  });
+
+  it('orch ticket show leads a merged ticket with its finish options and outcomes (ticket 0510)', () => {
+    const t = merged('Shown');
+    const out = orch(store.home, tmpdir(), ['ticket', 'show', String(t.id)]);
+    expect(out.code, out.err).toBe(0);
+    const lines = out.out.split('\n');
+    expect(lines.slice(0, 4)).toEqual([
+      'Finish:',
+      ...finishLines(t.id, showTicket(store, t.id).finish).map((l) => `  ${l}`),
+    ]);
+    expect(lines[1]).toContain('move to a new open follow-up ticket');
+    expect(showTicket(store, t.id).finishOptions.every((o) => (o.outcome ?? '') !== '')).toBe(true);
   });
 });
 
@@ -366,6 +380,7 @@ describe('a box that is a step after the merge (ticket 0374)', () => {
         command: `orch ticket done ${showTicket(store, t.id).ticket.key} --tick-all`,
         item: null,
         recommended: true,
+        outcome: 'Every box is ticked and the ticket closes as done.',
       },
       expect.objectContaining({ finish: 'split', label: 'Move to a follow-up and close' }),
       expect.objectContaining({ finish: 'rework', label: 'Rework' }),
@@ -374,7 +389,7 @@ describe('a box that is a step after the merge (ticket 0374)', () => {
     expect(finishLines(t.id, detail.finish)).toEqual([
       'Do: run `orch install`, then tick box 1 and close (box: "one")',
       'Do: mail support, then tick box 2 and close (box: "two")',
-      `Done: tick boxes 1, 2 and close (recommended): http://127.0.0.1:4777/#/tickets/${key}?finish=close (or orch ticket done ${key} --tick-all)`,
+      `Done: tick boxes 1, 2 and close (recommended): Every box is ticked and the ticket closes as done. http://127.0.0.1:4777/#/tickets/${key}?finish=close (or orch ticket done ${key} --tick-all)`,
       ...generic.filter((l) => !l.startsWith('They are done')),
     ]);
     // Home's Needs you takes the same list.

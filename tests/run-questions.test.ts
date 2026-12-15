@@ -16,7 +16,7 @@ function seed() {
   const you = ticket('Ship the beta?', {
     type: 'question',
     body: '- [ ] measure it\n- [ ] sign off\n',
-    asks: 'Whether the beta ships',
+    asks: 'Whether the beta ships, for example on Friday',
     needs: 'say yes or no',
     box: ['1:met=p95 is 80 ms', '2:person=yours to give'],
   });
@@ -24,7 +24,7 @@ function seed() {
     title: 'Adopt the runner?',
     type: 'question',
     repo: beta.clone,
-    asks: 'Whether to adopt it',
+    asks: 'Whether to adopt it, for example on 2.0',
     waitsFor: 'the vendor ships 2.0',
     recordedBy: 'the next session',
   }).id;
@@ -45,7 +45,7 @@ describe('questions in orch status and the session report (AC6)', () => {
     ]);
     // What --json and GET /api/runner carry: the ticket row, with its brief and options.
     expect(status.questions[0]).toMatchObject({
-      brief: { asks: 'Whether the beta ships', needs: 'say yes or no' },
+      brief: { asks: 'Whether the beta ships, for example on Friday', needs: 'say yes or no' },
       questionOptions: showTicket(store, you).ticket.questionOptions,
     });
 
@@ -57,7 +57,7 @@ describe('questions in orch status and the session report (AC6)', () => {
     const mine = text.slice(at + 1, then - 1);
     expect(mine.slice(0, 7)).toEqual([
       `${key(you)} Ship the beta? (github.com/acme/alpha)`,
-      `     Asked: ticket ${key(you)} Whether the beta ships`,
+      `     Asked: ticket ${key(you)} Whether the beta ships, for example on Friday`,
       '     Needs: say yes or no',
       '     Boxes:',
       '       [met] measure it: p95 is 80 ms',
@@ -95,7 +95,9 @@ describe('questions in orch status and the session report (AC6)', () => {
     expect(ids(whole)).toEqual([you, event, bare]);
     const text = formatSummary(whole);
     expect(text).toContain('\nQuestions waiting on you (2)\n');
-    expect(text).toContain(`     Asked: ticket ${key(you)} Whether the beta ships`);
+    expect(text).toContain(
+      `     Asked: ticket ${key(you)} Whether the beta ships, for example on Friday`,
+    );
     expect(text).toContain(
       `\nQuestions waiting on an event (1)\n${key(event)} Adopt the runner? (github.com/acme/beta): waits for the vendor ships 2.0; evidence recorded by: the next session`,
     );

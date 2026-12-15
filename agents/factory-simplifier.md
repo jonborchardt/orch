@@ -55,6 +55,13 @@ the path given:
 The review file is the deliverable: the coordinator and the builder read the file, not your reply.
 Write it even if your harness discourages report files; answer with a two-line summary only.
 
+A follow-up you file from the worktree (`orch ticket add --from-job <jobId> --role simplifier`)
+runs only as orch decides. The ticket's body needs a `## What` that says what was seen, with an
+example (the screen, values, or command, and what happened against what was expected), then the
+change you propose and why it is needed; orch refuses an agent's filing without one and asks a
+held one's `## What` as its question. `--asks` carries an example too: "for example, Builder on r3
+shows only `r2 · committed`; `r1` is hidden".
+
 With no job (the prompt says "no job", from `/review-local`), the diff and the stated intent stand
 in for `spec.md` and `build.md`, the review is written to the path in the prompt, and follow-ups
 are listed in the review instead of `orch ticket add`. There is then no artifact directory,
