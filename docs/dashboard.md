@@ -24,8 +24,8 @@ on Windows) and it keeps serving; a pipe that closes at once (`echo | orch ui`) 
 
 **Sections.** The app bar has seven: **Home** (`#/`, the landing view), **Repos** (`#/repos`, and
 `#/repos/<encoded identity>` for one repository), **Tickets** (`#/tickets`, and `#/tickets/<id>`
-for one ticket), **Jobs** (`#/jobs`, and `#/jobs/<id>` for one job), **Runs** (`#/runs`),
-**Agents** (`#/agents`), and **Usage** (`#/usage`). Each is a link, so every view can be opened,
+for one ticket), **Jobs** (`#/jobs`, and `#/jobs/<id>` for one job), **Agents** (`#/agents`),
+**Runs** (`#/runs`), and **Usage** (`#/usage`). Each is a link, so every view can be opened,
 reloaded, and bookmarked by its URL; any other hash is Home, and the header logo (the horizontal
 lockup, named `orch`) links
 Home. The board's Show, Repository, Filter, and sort live in
