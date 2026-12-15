@@ -345,9 +345,23 @@ export interface FlowNode extends NodeInfo {
   passes: FlowPass[];
 }
 
+/** One time the job took an edge. */
+export interface FlowEdgePass {
+  /** The round of the source step's pass the line leaves. */
+  round: number;
+  /** The event that took the line: its time, id, and scrubber label. */
+  at: string;
+  eventId: number;
+  event: string;
+  /** For a send-back, the source pass's result (`CHANGES`, `failed`, `red`, ...); else null. */
+  why: string | null;
+}
+
 export interface FlowEdge extends EdgeDef {
-  /** How many times the job took it. */
+  /** How many times the job took it: `passes.length`. */
   count: number;
+  /** Every time the job took it, oldest first. */
+  passes: FlowEdgePass[];
   /** It is the edge the job took last. */
   last: boolean;
 }
@@ -511,7 +525,7 @@ export function flowGraph(
 ): FlowGraph {
   const shape = flowShape(authority, mode);
   const passes = new Map<NodeId, FlowPass[]>(shape.nodes.map((id) => [id, []]));
-  const counts = new Map<string, number>();
+  const taken = new Map<string, FlowEdgePass[]>();
   let lastEdge: string | null = null;
   const registered = new Set<string>();
   let stage: Stage | null = null;
@@ -545,9 +559,20 @@ export function flowGraph(
     open(id, e);
     close(id, e, result);
   };
-  const take = (id: string) => {
-    if (!shape.edges.some((x) => x.id === id)) return;
-    counts.set(id, (counts.get(id) ?? 0) + 1);
+  // Called once the source step's pass has closed with its result.
+  const take = (id: string, e: FlowEvent) => {
+    const edge = shape.edges.find((x) => x.id === id);
+    if (!edge) return;
+    const source = passes.get(edge.from)?.at(-1);
+    const list = taken.get(id) ?? [];
+    list.push({
+      round: source?.round ?? 0,
+      at: e.createdAt,
+      eventId: e.id,
+      event: stepLabel(e),
+      why: edge.back ? (source?.result ?? null) : null,
+    });
+    taken.set(id, list);
     lastEdge = id;
   };
   const go = (to: NodeId | null) => {
@@ -615,7 +640,7 @@ export function flowGraph(
           chain.forEach((id, k) => {
             const before = chain[k - 1];
             if (before !== undefined && !seen.has(id)) {
-              take(`${before}>${id}`);
+              take(`${before}>${id}`, e);
               open(id, e);
             }
             close(id, e, DONE[id] ?? 'done');
@@ -630,7 +655,7 @@ export function flowGraph(
             exit = mode === 'full' && p['head'] !== undefined ? 'ci>select' : 'ci>merge';
         }
         if (exit !== null) {
-          take(exit);
+          take(exit, e);
           go(shape.edges.find((x) => x.id === exit)?.to ?? null);
         }
         break;
@@ -639,7 +664,7 @@ export function flowGraph(
         if (stage !== 'build') break;
         if (openOf('build')) {
           close('build', e, 'committed');
-          take('build>verify');
+          take('build>verify', e);
         }
         open('verify', e, 'running');
         break;
@@ -648,7 +673,7 @@ export function flowGraph(
         const status = str(p['status']) ?? 'done';
         close('verify', e, status);
         if (status !== 'passed') {
-          take('verify>build');
+          take('verify>build', e);
           open('build', e);
         }
         break;
@@ -659,13 +684,13 @@ export function flowGraph(
         const sel = passes.get('select')?.at(-1);
         close('select', e, 'selected');
         if (!openOf(id)) {
-          take(`select>${id}`);
+          take(`select>${id}`, e);
           open(id, e, 'reviewing');
         }
         const verdict = str(p['verdict']);
         if (verdict !== null) {
           close(id, e, verdict.toUpperCase());
-          take(`${id}>gate`);
+          take(`${id}>gate`, e);
         }
         if (sel) {
           const picked = reviewerIds.filter((r) => {
@@ -683,19 +708,19 @@ export function flowGraph(
         registered.add(path);
         if (path === 'spec.md' && stage === 'spec' && !openOf('challenge')) {
           close('spec', e, 'spec.md');
-          take('spec>challenge');
+          take('spec>challenge', e);
           open('challenge', e);
         } else if (challengeSlot(path) > 0) {
           const pass = artifacts.find((a) => a.path === path)?.marker === 'pass';
           open('challenge', e);
           close('challenge', e, pass ? 'PASS' : 'CHANGES');
           if (!pass) {
-            take('challenge>spec');
+            take('challenge>spec', e);
             open('spec', e);
           }
         } else if (SIMPLIFY_REVIEW.test(path) && stage === 'simplify' && openOf('simplify')) {
           close('simplify', e, 'findings');
-          take('simplify>apply');
+          take('simplify>apply', e);
           open('apply', e);
         } else if (CONSOLIDATED.test(path) && stage === 'review') {
           close('select', e, 'selected');
@@ -721,7 +746,7 @@ export function flowGraph(
               ? `REWORK-${p['scopeGap'] === 'spec' ? 'SPEC' : 'BUILD'}`
               : 'rework';
         closeStage(from, e, result);
-        if (from === 'ci' && !integration) take('ci>build');
+        if (from === 'ci' && !integration) take('ci>build', e);
         go(p['scopeGap'] === 'spec' ? 'spec' : 'build');
         break;
       }
@@ -734,7 +759,7 @@ export function flowGraph(
           const gate = passes.get('gate')?.at(-1);
           if (events[i - 1]?.type === 'stage.completed' && gate) gate.result = 'ESCALATE';
           else touch('gate', e, 'ESCALATE');
-          take('gate>human');
+          take('gate>human', e);
         }
         stage = 'needs-human';
         open('human', e, 'needs-human');
@@ -785,11 +810,10 @@ export function flowGraph(
         passes: list,
       };
     }),
-    edges: shape.edges.map((x) => ({
-      ...x,
-      count: counts.get(x.id) ?? 0,
-      last: x.id === lastEdge,
-    })),
+    edges: shape.edges.map((x) => {
+      const ps = taken.get(x.id) ?? [];
+      return { ...x, count: ps.length, passes: ps, last: x.id === lastEdge };
+    }),
     current,
   };
 }

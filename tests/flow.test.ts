@@ -507,6 +507,50 @@ describe('flowGraph', () => {
     expect(count(g, 'build>verify')).toBe(2);
   });
 
+  it('records each time a line was taken: its round, event, and why for a send-back', () => {
+    const failed = ev('verification.completed', { runId: 1, status: 'failed' });
+    const red = ev('job.reworked', { from: 'ci', reason: 'red' });
+    const events = [
+      ...spec(),
+      started('build'),
+      ev('verification.started', { runId: 1 }),
+      failed,
+      ev('verification.started', { runId: 2 }),
+      ev('verification.completed', { runId: 2, status: 'passed' }),
+      completed('build'),
+      ...simplify(),
+      started('pr'),
+      completed('pr'),
+      started('ci'),
+      ev('ci.observed', { ciStatus: 'failing' }),
+      red,
+    ];
+    const g = flowGraph('full', 'ci', events, specPassed);
+    const edge = (x: string) => {
+      const found = g.edges.find((e) => e.id === x);
+      if (!found) throw new Error(`no edge ${x}`);
+      return found;
+    };
+    expect(edge('verify>build').passes).toEqual([
+      {
+        round: 1,
+        at: failed.createdAt,
+        eventId: failed.id,
+        event: 'Verification failed',
+        why: 'failed',
+      },
+    ]);
+    expect(edge('ci>build').passes).toEqual([
+      { round: 1, at: red.createdAt, eventId: red.id, event: 'Rework from CI', why: 'red' },
+    ]);
+    // The second verification is round 2 of its step; the line it leaves on is the forward one.
+    expect(edge('verify>simplify').passes.map((p) => [p.round, p.why])).toEqual([[2, null]]);
+    for (const e of g.edges) {
+      expect([e.id, e.passes.length]).toEqual([e.id, e.count]);
+      if (!e.back) expect(e.passes.every((p) => p.why === null)).toBe(true);
+    }
+  });
+
   it('labels a replaced artifact', () => {
     expect(stepLabel(ev('artifact.replaced', { path: 'build.md' }))).toBe('build.md replaced');
   });
