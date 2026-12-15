@@ -73,7 +73,7 @@ We start by exploring what we would want from an engineering orchestrator. orch 
 These are early talks. Nothing here is agreed, and the plan below does not depend on it.
 
 - **What we already get from them.** Our review tooling starts from review-tools, which Sarah Tattersall built on the Beaker team. Phase 1 of the plan is largely that work, adopted.
-- **What they might contribute.** They have thought hardest about what makes an agent's review worth reading, and their on-call triage and canary-analysis plugins are the closest thing either team has to the right-hand side of the factory (incidents, rollouts). They may help build parts of the factory, not only the review part.
+- **What they might contribute.** They have thought hardest about what makes an agent's review worth reading, and their [on-call triage](https://github.com/allenai/sarah-tattersall/tree/main/claude/oncall) and [canary-analysis](https://github.com/allenai/sarah-tattersall/tree/main/claude/rollouts) plugins (in the internal `allenai/sarah-tattersall` repository, beside [review-tools](https://github.com/allenai/sarah-tattersall/tree/main/claude/code-review)) are the closest thing either team has to the right-hand side of the factory (incidents, rollouts). They may help build parts of the factory, not only the review part.
 - **What they might use.** The factory itself, on their own repositories, once it is useful there.
 - **Why it would help both teams.** Two teams with different codebases and different opinions make better experiments than one, which is what 2027 asks for. Shared review rules also improve faster when feedback comes from more reviewers.
 
