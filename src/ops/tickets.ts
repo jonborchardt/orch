@@ -65,12 +65,15 @@ import { type RoleKind, ROLES } from '../core/roles.ts';
 import { type Authority, authorityOf } from '../core/verification.ts';
 import { findDuplicates } from '../core/ticket-duplicates.ts';
 import { parseBoxes, QUESTION_BOX_STATUSES, TERMINAL_STATUSES } from '../core/workflow.ts';
+import { awaitingText, unaccepted } from '../core/acceptance.ts';
+import { BLOCKER_EVENTS, blockerOf, liveness } from '../server/status.ts';
 import type { Brief } from '../server/types.ts';
 import { findArtifact, listArtifacts } from '../storage/artifacts.ts';
-import { eventsByJob } from '../storage/events.ts';
+import { eventsByJob, eventsOfTypes, latestEventsByJob } from '../storage/events.ts';
 import type { Store } from '../storage/client.ts';
-import { getJob, listJobs } from '../storage/jobs.ts';
-import type { Job, Ticket, TicketEvent } from '../storage/schema.ts';
+import { acceptanceEntries, getJob, listJobs } from '../storage/jobs.ts';
+import { listRuns } from '../storage/verification.ts';
+import type { Event, Job, Ticket, TicketEvent } from '../storage/schema.ts';
 import {
   activeJobsByTicket,
   addArea,
@@ -102,6 +105,7 @@ import {
   ticketJobs,
   ticketLifecycle,
   ticketsFiledBy,
+  waitingOn as ticketsWaitedOn,
 } from '../storage/tickets.ts';
 import { baseRef, commonGitDirWithin, refExists, remoteExists, statusLines } from '../git/repo.ts';
 import { git, sentencePart, tryGit } from '../git/run.ts';
@@ -117,6 +121,7 @@ import {
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
 import { buildReceipt, type Receipt, receiptMarkdown, receiptSummary } from './receipt.ts';
 import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
+import { runnerSlots } from './runner-state.ts';
 import { policyAt } from './verify.ts';
 
 export interface TicketView extends LinkedTicket {
@@ -1072,10 +1077,46 @@ export function ticketHistory(store: Store, id: unknown, raw: Raw = {}): TicketE
   return listTicketEvents(store.db, parseTicketId(id), count(raw, 'limit', 1));
 }
 
-/** The ticket page's factory map: its newest job's graph at event `at` (default now). */
+/** One `orch verify` run of the job, as the Local verification card lists it. */
+export interface FlowRun {
+  id: number;
+  head: string;
+  /** The job's worktree the run checked (`displayPath`); null once the job has none. */
+  worktree: string | null;
+  /** The run's status at the drawn moment: `running` until its completion event. */
+  status: string;
+  at: string;
+}
+
+/** One `ci.observed` that listed the PR head's checks, as the GitHub CI card lists it. */
+export interface FlowCiRead {
+  eventId: number;
+  at: string;
+  head: string | null;
+  checks: { name: string; status: string; conclusion: string }[];
+}
+
+/**
+ * What orch did on the source repository, per card, apart from the agents' passes: read from
+ * rows and events already recorded, up to the drawn moment, newest first.
+ */
+export interface FlowRepository {
+  verify: { runs: FlowRun[] };
+  ci: { reads: FlowCiRead[]; prUrl: string | null };
+  pr: {
+    branch: string | null;
+    pushes: { eventId: number; at: string; head: string | null }[];
+    prUrl: string | null;
+  };
+  merge: { at: string; head: string | null; mergeCommit: string | null } | null;
+}
+
+/** The factory map of one job: its graph at event `at` (default now). */
 export interface TicketFlow {
   /** The job drawn; null when the ticket has none. */
   jobId: string | null;
+  /** The ticket's jobs, newest first: the job switcher's order (Job 1 is the newest). */
+  jobs: string[];
   /** The scrubber's stops, oldest first. */
   steps: FlowStep[];
   /** The event the graph is drawn at; null for now. */
@@ -1083,6 +1124,9 @@ export interface TicketFlow {
   /** Whose verdict gates delivery, which fixes the map's shape (`flowAuthority`). */
   authority: Authority;
   graph: FlowGraph;
+  /** What the current card waits on (`flowWaiting`); null when nothing does, at `at`, or once finished. */
+  waiting: string | null;
+  repository: FlowRepository;
 }
 
 /**
@@ -1102,33 +1146,191 @@ function flowAuthority(job: Job, events: readonly FlowEvent[]): Authority {
   }
 }
 
-export function ticketFlow(store: Store, id: unknown, raw: Raw = {}): TicketFlow {
+function flowAt(raw: Raw): number | null {
   const v = raw['at'];
-  let at: number | null = null;
-  if (v !== undefined && v !== null) {
-    if (typeof v !== 'string' || !/^[1-9]\d{0,14}$/.test(v)) {
-      throw new UsageError('at must be an event id (a positive integer)');
-    }
-    at = Number(v);
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'string' || !/^[1-9]\d{0,14}$/.test(v)) {
+    throw new UsageError('at must be an event id (a positive integer)');
   }
-  const job = ticketJobs(store.db, parseTicketId(id)).at(-1);
-  if (!job) {
-    const graph = flowGraph('full', 'local', [], []);
-    return { jobId: null, steps: [], at: null, authority: 'local', graph };
+  return Number(v);
+}
+
+const REPOSITORY_EVENTS = [
+  'verification.started',
+  'verification.completed',
+  'ci.observed',
+  'branch.pushed',
+  'pr.recorded',
+  'pr.merged',
+] as const;
+const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+/** The checks a `ci.observed` listed, or null when it listed none (a `pr status` read). */
+function checksOf(e: Event): FlowCiRead['checks'] | null {
+  const checks = e.payload['checks'];
+  if (!Array.isArray(checks)) return null;
+  return checks.map((c: Record<string, unknown>) => ({
+    name: str(c['name']) ?? '?',
+    status: str(c['status']) ?? '',
+    conclusion: str(c['conclusion']) ?? '',
+  }));
+}
+
+/** `FlowRepository` from the job's rows and its events up to the drawn moment (newest first). */
+function flowRepository(store: Store, job: Job, events: readonly Event[], at: number | null) {
+  const started = new Map<number, number>();
+  const completed = new Map<number, number>();
+  for (const e of events) {
+    const run = e.payload['runId'];
+    if (typeof run !== 'number') continue;
+    if (e.type === 'verification.started') started.set(run, e.id);
+    if (e.type === 'verification.completed') completed.set(run, e.id);
   }
+  const worktree = job.worktreePath === null ? null : displayPath(job.worktreePath);
+  const runs = listRuns(store.db, job.id).flatMap((r): FlowRun[] =>
+    at !== null && !started.has(r.id)
+      ? []
+      : [
+          {
+            id: r.id,
+            head: r.head,
+            worktree,
+            status: at === null || completed.has(r.id) ? r.status : 'running',
+            at: r.startedAt,
+          },
+        ],
+  );
+  const of = (type: string) => events.filter((e) => e.type === type);
+  const reads = of('ci.observed').flatMap((e): FlowCiRead[] => {
+    const checks = checksOf(e);
+    return checks === null
+      ? []
+      : [{ eventId: e.id, at: e.createdAt, head: str(e.payload['head']), checks }];
+  });
+  const pushes = of('branch.pushed').map((e) => ({
+    eventId: e.id,
+    at: e.createdAt,
+    head: str(e.payload['head']),
+  }));
+  const recorded = of('pr.recorded')[0];
+  const prUrl = recorded ? str(recorded.payload['url']) : at === null ? job.prUrl : null;
+  const merged = of('pr.merged').find((e) => e.payload['ok'] === true);
+  return {
+    verify: { runs },
+    ci: { reads, prUrl },
+    pr: { branch: pushes.length > 0 || prUrl !== null ? job.branch : null, pushes, prUrl },
+    merge: merged
+      ? {
+          at: merged.createdAt,
+          head: str(merged.payload['head']),
+          mergeCommit: str(merged.payload['mergeCommit']),
+        }
+      : null,
+  } satisfies FlowRepository;
+}
+
+/** The controller's limit, outage, or checkout wait for this job, from its live slot. */
+function controllerWait(store: Store, jobId: string): { reason: string; until: string } | null {
+  for (const slot of runnerSlots(store.paths)) {
+    const s = slot.session;
+    if (slot.pid === null || !s?.wait || s.finished !== null) continue;
+    if (s.inFlight.some((e) => e.jobId === jobId)) return s.wait;
+  }
+  return null;
+}
+
+/**
+ * What the current card waits on, first match wins: acceptance items a person can decide now,
+ * the controller's wait for this job, the tickets it is queued behind, its blocker, and in CI the
+ * newest read of the checks at the CI head. Composed from what the server already computes.
+ */
+function flowWaiting(store: Store, job: Job, events: readonly Event[]): string | null {
+  // A missing item is the job's to produce, not the person's to decide.
+  const decide = unaccepted(acceptanceEntries(store.db, job)).filter((e) => e.state !== 'missing');
+  if (decide.length > 0) return `Waiting on you: ${awaitingText(decide)}`;
+  const wait = controllerWait(store, job.id);
+  if (wait !== null) return `Waiting for ${wait.reason} until ${wait.until}`;
+  const on = ticketsWaitedOn(store.db, job);
+  if (on.length > 0) return `Queued behind ${on.map(ticketKey).join(', ')}`;
+  const latest = latestEventsByJob(store.db, [job.id], BLOCKER_EVENTS).get(job.id);
+  const blocker = blockerOf(job, liveness(job), {
+    events: latest ?? new Map<string, Event>(),
+    artifacts: listArtifacts(store.db, job.id),
+    latestRun: listRuns(store.db, job.id)[0] ?? null,
+  });
+  if (blocker !== null) return blocker.summary;
+  if (job.stage !== 'ci' || job.ciHead === null) return null;
+  const read = events.find((e) => e.type === 'ci.observed' && e.payload['head'] === job.ciHead);
+  const checks = read ? checksOf(read) : null;
+  if (checks === null || checks.length === 0) return null;
+  const done = checks.filter((c) => c.status === 'completed').length;
+  return `CI: ${String(done)} of ${String(checks.length)} checks`;
+}
+
+/** The map of `job` at event `at` (null: now), with the ticket's jobs for the switcher. */
+function jobFlowOf(store: Store, job: Job, jobs: string[], at: number | null): TicketFlow {
   // ponytail: every event of the job per poll; read only new ones if large jobs prove slow.
   const read = (eventsByJob(store.db, [job.id], FLOW_EVENT_TYPES).get(job.id) ?? []).filter(
     readsEvent,
   );
   const shown = at === null ? read : read.filter((e) => e.id <= at);
   const authority = flowAuthority(job, read);
+  const graph = flowGraph(job.mode, authority, shown, listArtifacts(store.db, job.id));
+  // Newest first.
+  const activity = eventsOfTypes(store.db, job.id, REPOSITORY_EVENTS).filter(
+    (e) => at === null || e.id <= at,
+  );
+  const repository = flowRepository(store, job, activity, at);
   return {
     jobId: job.id,
+    jobs,
     steps: read.map((e) => ({ id: e.id, at: e.createdAt, label: stepLabel(e) })),
     at,
     authority,
-    graph: flowGraph(job.mode, authority, shown, listArtifacts(store.db, job.id)),
+    graph,
+    waiting: at === null && graph.current !== null ? flowWaiting(store, job, activity) : null,
+    repository,
   };
+}
+
+const newestFirst = (jobs: readonly Job[]) => jobs.map((j) => j.id).reverse();
+
+/** The ticket page's map: its newest job's, or `job` (one of the ticket's jobs), at `at`. */
+export function ticketFlow(store: Store, id: unknown, raw: Raw = {}): TicketFlow {
+  const at = flowAt(raw);
+  const all = ticketJobs(store.db, parseTicketId(id));
+  const want = text(raw, 'job');
+  const job = want === undefined ? all.at(-1) : all.find((j) => j.id === want);
+  if (want !== undefined && !job) {
+    throw new UsageError(`job must be one of the ticket's jobs; ${want} is not`);
+  }
+  if (!job) {
+    const graph = flowGraph('full', 'local', [], []);
+    return {
+      jobId: null,
+      jobs: [],
+      steps: [],
+      at: null,
+      authority: 'local',
+      graph,
+      waiting: null,
+      repository: {
+        verify: { runs: [] },
+        ci: { reads: [], prUrl: null },
+        pr: { branch: null, pushes: [], prUrl: null },
+        merge: null,
+      },
+    };
+  }
+  return jobFlowOf(store, job, newestFirst(all), at);
+}
+
+/** The job page's map: the same model as its ticket's map drawn at this job. */
+export function jobFlow(store: Store, id: string, raw: Raw = {}): TicketFlow {
+  const at = flowAt(raw);
+  const job = getJob(store.db, id);
+  const jobs = job.ticketId === null ? [job.id] : newestFirst(ticketJobs(store.db, job.ticketId));
+  return jobFlowOf(store, job, jobs, at);
 }
 
 export function ticketAreas(store: Store): Area[] {

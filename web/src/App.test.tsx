@@ -354,6 +354,24 @@ function mockFetch(): FetchMock {
       return json(200, data.readiness);
     if (/^\/api\/jobs\/job-[0-9a-f]{8}$/.test(url))
       return (hold.detail ?? Promise.resolve()).then(() => json(200, data.detail));
+    // The Overview's factory map (FlowGraph.test.tsx covers it): a job with no events yet.
+    const flow = /^\/api\/jobs\/(job-[0-9a-f]{8})\/flow(\?.*)?$/.exec(url);
+    if (flow)
+      return json(200, {
+        jobId: flow[1],
+        jobs: [flow[1]],
+        steps: [],
+        at: null,
+        authority: 'local',
+        graph: { authority: 'local', mode: 'full', nodes: [], edges: [], current: null },
+        waiting: null,
+        repository: {
+          verify: { runs: [] },
+          ci: { reads: [], prUrl: null },
+          pr: { branch: null, pushes: [], prUrl: null },
+          merge: null,
+        },
+      });
     return json(404, { error: { type: 'NotFoundError', message: `no ${url}` } });
   });
   vi.stubGlobal('fetch', f);
@@ -1159,10 +1177,13 @@ describe('Browser tab title (ticket 0030)', () => {
     await waitFor(() => {
       expect(document.title).toBe('Gamma blocked · orch');
     });
+    // The Overview's factory map (ticket 0495) reads its own route once it loads.
+    await screen.findByRole('region', { name: 'Factory map' });
     const urls = new Set((f.mock.calls as [string][]).map(([u]) => u.replace(/\?.*$/, '')));
     expect([...urls].sort()).toEqual([
       '/api/jobs',
       '/api/jobs/job-00000003',
+      '/api/jobs/job-00000003/flow',
       '/api/repos',
       '/api/runner',
     ]);
@@ -5301,7 +5322,8 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
   const commitName = (s: string) => `Commit ${s.slice(0, 8)} on GitHub`;
   const external = (a: Element) => {
     expect(a).toHaveAttribute('target', '_blank');
-    expect(a).toHaveAttribute('rel', 'noreferrer noopener');
+    // Both tokens, in any order: the factory map's library credit writes them the other way.
+    expect(a.getAttribute('rel')?.split(' ').sort()).toEqual(['noopener', 'noreferrer']);
   };
   type Plan = NonNullable<JobDetailView['plan']>;
   const check = (id: number, checkId: string, outputPath: string) => ({

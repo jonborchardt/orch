@@ -185,4 +185,31 @@ describe('dashboard theme', () => {
       }
     }
   });
+  it('draws a step not reached yet further back: its text 3:1, its lines 2:1, light and dark', () => {
+    const schemes = (
+      theme as Theme & { colorSchemes: Record<'light' | 'dark', { palette: Palette }> }
+    ).colorSchemes;
+    for (const mode of ['light', 'dark'] as const) {
+      const p = schemes[mode].palette;
+      const paper = p.background.paper;
+      // One colour for every text on a faded card (title, actor, purpose, output, pass) and every
+      // faded line label; reviewer cards and their labels sit on the frame.
+      const text = p.flow.unreachedText;
+      for (const [name, bg] of [
+        ['paper', paper],
+        ['frame', p.flow.frame],
+      ] as const) {
+        expect([mode, name, getContrastRatio(text, bg) >= 3]).toEqual([mode, name, true]);
+        expect([mode, name, getContrastRatio(p.flow.unreachedLine, bg) >= 2]).toEqual([
+          mode,
+          name,
+          true,
+        ]);
+      }
+      expect(getContrastRatio(p.flow.unreachedLine, paper)).toBeLessThan(
+        getContrastRatio(p.flow.untaken, paper),
+      );
+      expect(getContrastRatio(text, paper)).toBeLessThan(getContrastRatio(p.text.primary, paper));
+    }
+  });
 });

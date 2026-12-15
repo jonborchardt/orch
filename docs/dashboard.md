@@ -1245,6 +1245,41 @@ pinch or Ctrl+wheel zooms. The map fits once, when it opens: polling, Play, and 
 move the viewport. Focusing a card's button or a line pans just enough to show it at the current
 zoom. A ticket with no job says so above the empty map, every card not reached.
 
+A step the job has not reached yet (its node `state` is `not-reached`) sits further back: its
+card (`data-faded="true"`) draws every text, the actor, title, purpose, output, and pass, in the
+opaque `flow.unreachedText` (at least 3:1 on the page and the reviewers' frame), and its border
+and top bar in `flow.unreachedBorder`. A line into such a step (`edge.to`), forward or send-back,
+is faded too: stroke and arrowhead in `flow.unreachedLine` (at least 2:1, fainter than an untaken
+forward line), its label in `flow.unreachedText`, and a loop keeps its dash; its name ends ", into
+a step not reached yet". An untaken line into a reached step keeps its untaken look. The fade is
+colour only, never an opacity on a card, its title button, or a line, so focus rings stay at full
+strength; this narrows decision 2026-12-14-factory-map-lines-are-controls for lines into steps
+not reached (the legend still shows each loop's own colour).
+
+The current card says what it waits on, in place of its purpose and as its button's description
+(and in its details): `waiting` in the flow, composed by the server (`flowWaiting` in
+`src/ops/tickets.ts`), first match wins: acceptance items a person can decide now ("Waiting on
+you: 1 item awaits acceptance (a1 pending)"; an item still `missing` is the job's to produce and
+is skipped), the controller's limit, outage, or checkout wait for this job ("Waiting for ...
+until ..."), the tickets it is queued behind ("Queued behind 0012"), its blocker's summary, and
+in CI the newest read of the checks at the CI head ("CI: 2 of 6 checks"). It is null when nothing
+applies, at an earlier event, and once the job is finished.
+
+What orch ran on the source repository is `repository` in the flow, read from recorded rows and
+events up to `at`, apart from the agents' passes: Local verification lists each `orch verify` run
+(id, head, status, the job's worktree), GitHub CI each read of the PR head's checks (head, each
+check's name, status, conclusion) and the PR, Push and PR the branch, each push, and the PR, and
+Merge the verified merge. A card with any of it shows a small mark ("repo 2", named for example
+"orch ran 2 verification runs on the repository"), and its details list it under "On the
+repository", each run linking to the job's Verification tab.
+
+A ticket with more than one job shows "Job 1 of 2" above the map, newest first, with Previous job
+and Next job (disabled at either end, still focusable); switching asks
+`GET /api/tickets/<id>/flow?job=<jobId>` (a job of another ticket is refused with 400) and draws
+that job from now. The job page's Overview shows the same map for its job, from
+`GET /api/jobs/<id>/flow`, which the same `jobFlowOf` builds, so it matches the ticket route for
+that job and a job without a ticket also gets its map.
+
 A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
 header, before the blockers, worded from `outcome` in `GET /api/tickets/<id>` (`TicketOutcome`
 in `src/ops/tickets.ts`; null for an open or in-progress ticket, so they show no line). A done

@@ -35,6 +35,7 @@ import {
   listTickets,
   showTicket,
   ticketAction,
+  jobFlow,
   ticketAreas,
   ticketFlow,
   ticketHistory,
@@ -362,6 +363,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       if (root === 'jobs' && id && !sub) {
         send(res, 200, detail(store, assertJobId(id), caches));
+        return;
+      }
+      // The job page's factory map: the same model as its ticket's map, drawn at this job.
+      if (root === 'jobs' && id && sub === 'flow' && rest.length === 0) {
+        send(res, 200, jobFlow(store, assertJobId(id), Object.fromEntries(url.searchParams)));
         return;
       }
       // Advice for the Merge dialog, fetched when it opens; never part of the polled detail.
