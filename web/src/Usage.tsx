@@ -234,8 +234,14 @@ function Chart({
   );
 }
 
-export function UsagePage() {
-  const [hours, setHours] = useState<UsageRange>(24);
+/** `range` is App's, kept in `#/usage?range=<hours>` (ticket 0516). */
+export function UsagePage({
+  range: hours,
+  onRange,
+}: {
+  range: UsageRange;
+  onRange: (range: UsageRange) => void;
+}) {
   const [nonce, setNonce] = useState(0);
   const [data, setData] = useState<UsageView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -281,7 +287,7 @@ export function UsagePage() {
           value={hours}
           aria-label="Range"
           onChange={(_, v: UsageRange | null) => {
-            if (v !== null) setHours(v);
+            if (v !== null) onRange(v);
           }}
         >
           {RANGES.map((r) => (

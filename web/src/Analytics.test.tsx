@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { ThemeProvider } from '@mui/material';
-import { cleanup, configure, render, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -559,3 +567,117 @@ describe('Runs and Agents sections', () => {
     expect(tokens('opus')?.[0]?.textContent).toBe('opus');
   });
 });
+
+describe('Runs filters in the URL (ticket 0516)', () => {
+  const ALPHA = 'github.com/acme/alpha';
+  let urls: string[];
+  /** Full request URLs; `/api/repos` answers `repos`, or fails when it is null. */
+  const serve = (repos: string[] | null) => {
+    urls = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : '';
+        urls.push(url);
+        const path = url.split('?')[0];
+        const [status, body] =
+          path === '/api/repos'
+            ? repos
+              ? [200, repos]
+              : [500, { error: { type: 'Error', message: 'down' } }]
+            : path === '/api/runs'
+              ? [200, RUNS]
+              : path === '/api/runner'
+                ? [200, { controllers: [], last: null, build: null, waiting: [] }]
+                : [200, []];
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }),
+    );
+  };
+  const runsRequest = () => {
+    const last = urls.filter((u) => u.startsWith('/api/runs')).at(-1) ?? '';
+    return new URLSearchParams(last.split('?')[1] ?? '');
+  };
+  const pick = (label: string, value: string) => {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  };
+
+  it('a fresh load sets Repository and Period and requests them (AC3)', async () => {
+    serve([ALPHA]);
+    const hash = `#/runs?${new URLSearchParams({ repo: ALPHA, period: '30' }).toString()}`;
+    const link = mount(hash);
+    await screen.findByRole('table', { name: 'Runs' });
+    expect(screen.getByLabelText('Repository')).toHaveValue(ALPHA);
+    expect(screen.getByLabelText('Period')).toHaveValue('30');
+    expect(runsRequest().get('repo')).toBe(ALPHA);
+    expect(runsRequest().get('since')).not.toBeNull();
+    await waitFor(() => {
+      expect(urls).toContain('/api/repos');
+    });
+    expect(window.location.hash).toBe(hash);
+    expect(link('Runs')).toHaveAttribute('href', hash);
+  });
+
+  it('changes replace the URL, the default is #/runs, and the tab keeps them (AC3, AC6, AC7)', async () => {
+    serve([ALPHA]);
+    const link = mount('#/runs');
+    await screen.findByRole('table', { name: 'Runs' });
+    await waitFor(() => {
+      expect(within(screen.getByLabelText('Repository')).getAllByRole('option')).toHaveLength(2);
+    });
+    const length = window.history.length;
+    pick('Period', '7');
+    expect(window.location.hash).toBe('#/runs?period=7');
+    pick('Repository', ALPHA);
+    const both = `#/runs?${new URLSearchParams({ repo: ALPHA, period: '7' }).toString()}`;
+    expect(window.location.hash).toBe(both);
+    await waitFor(() => {
+      expect(runsRequest().get('repo')).toBe(ALPHA);
+    });
+    expect(window.history.length).toBe(length);
+    go('#/agents');
+    expect(link('Runs')).toHaveAttribute('href', both);
+    go('#/runs');
+    await screen.findByRole('table', { name: 'Runs' });
+    expect(window.location.hash).toBe(both);
+    go('#/runs?period=30');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Period')).toHaveValue('30');
+    });
+    expect(screen.getByLabelText('Repository')).toHaveValue('');
+    pick('Period', '');
+    expect(window.location.hash).toBe('#/runs');
+  });
+
+  it('a bad period or unknown repo falls back; a failed repo list keeps the repo (AC5)', async () => {
+    serve([ALPHA]);
+    mount('#/runs?period=5&repo=github.com%2Fnobody%2Fnothing');
+    await screen.findByRole('table', { name: 'Runs' });
+    expect(screen.getByLabelText('Period')).toHaveValue('');
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/runs');
+    });
+    expect(screen.getByLabelText('Repository')).toHaveValue('');
+    cleanup();
+    serve(null);
+    const hash = `#/runs?${new URLSearchParams({ repo: ALPHA }).toString()}`;
+    mount(hash);
+    await screen.findByRole('table', { name: 'Runs' });
+    await waitFor(() => {
+      expect(urls).toContain('/api/repos');
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(window.location.hash).toBe(hash);
+    expect(runsRequest().get('repo')).toBe(ALPHA);
+  });
+});
+
+function go(hash: string) {
+  window.location.hash = hash;
+  fireEvent(window, new HashChangeEvent('hashchange'));
+}

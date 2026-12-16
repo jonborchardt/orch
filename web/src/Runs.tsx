@@ -444,14 +444,33 @@ function Attribution({ headline: h }: { headline: RunsHeadline }) {
   );
 }
 
-export function RunsPage({ refreshMs = 4000 }: { refreshMs?: number }) {
-  const [repo, setRepo] = useState('');
-  const [days, setDays] = useState('');
-  const [repos, setRepos] = useState<string[]>([]);
+/** Repository and Period (`''` all history, or a `PERIODS` value), kept in `#/runs` by App. */
+export interface RunsFilters {
+  repo: string;
+  days: string;
+}
+
+export function RunsPage({
+  refreshMs = 4000,
+  filters,
+  onFilters,
+}: {
+  refreshMs?: number;
+  filters: RunsFilters;
+  onFilters: (f: Partial<RunsFilters>) => void;
+}) {
+  const { repo, days } = filters;
+  // Null until loaded; a failed request stays null, so it never resets the URL's repository.
+  const [repos, setRepos] = useState<string[] | null>(null);
   useEffect(() => {
     // Without the list the filter still offers every repository together.
     fetchRepos().then(setRepos, () => undefined);
   }, []);
+  // A repository the loaded list does not have (a stale or edited link) means All repositories.
+  const unknownRepo = repos !== null && repo !== '' && !repos.includes(repo);
+  useEffect(() => {
+    if (unknownRepo) onFilters({ repo: '' });
+  }, [unknownRepo]);
   // The window slides: `since` is taken at each request, and is a parameter, never a shown value.
   const fetcher = useCallback(
     () =>
@@ -485,8 +504,10 @@ export function RunsPage({ refreshMs = 4000 }: { refreshMs?: number }) {
           size="small"
           label="Repository"
           value={repo}
-          onChange={setRepo}
-          options={repos}
+          onChange={(v) => {
+            onFilters({ repo: v });
+          }}
+          options={repos ?? []}
           all="All repositories"
           width={180}
         />
@@ -494,7 +515,9 @@ export function RunsPage({ refreshMs = 4000 }: { refreshMs?: number }) {
           size="small"
           label="Period"
           value={days}
-          onChange={setDays}
+          onChange={(v) => {
+            onFilters({ days: v });
+          }}
           options={PERIODS}
           all="All history"
         />

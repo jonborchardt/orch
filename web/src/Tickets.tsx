@@ -28,6 +28,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Area, BoardRow, TicketSummary, TicketView } from '../../src/server/types.ts';
+import { type HashPage } from './hashParams.ts';
 import { usePolled } from './polled.tsx';
 import { type FinishOption, Pick, Reasons, TicketDetail, TicketFields } from './TicketDetail.tsx';
 import {
@@ -73,7 +74,7 @@ export interface TicketFilters {
   origin: string;
   text: string;
 }
-export const NO_FILTERS: TicketFilters = {
+const NO_FILTERS: TicketFilters = {
   show: 'current',
   repo: '',
   priority: '',
@@ -81,6 +82,36 @@ export const NO_FILTERS: TicketFilters = {
   type: '',
   origin: '',
   text: '',
+};
+/** One of `values`, or '' (Any) for an absent or unknown one. */
+const oneOf = (values: readonly string[], v: string | null) => values.find((x) => x === v) ?? '';
+
+/**
+ * The list's filters in `#/tickets?show=&repo=&priority=&area=&type=&origin=&q=` (ticket 0516).
+ * Repository and Area are free here; the page resets an unknown one once its data has loaded.
+ */
+export const TICKETS: HashPage<TicketFilters> = {
+  path: '#/tickets',
+  keys: ['show', 'repo', 'priority', 'area', 'type', 'origin', 'q'],
+  defaults: NO_FILTERS,
+  parse: (p) => ({
+    show: SHOWS.find((s) => s === p.get('show')) ?? 'current',
+    repo: p.get('repo') ?? '',
+    priority: oneOf(PRIORITIES, p.get('priority')),
+    area: p.get('area') ?? '',
+    type: oneOf(TYPES, p.get('type')),
+    origin: oneOf(ORIGINS, p.get('origin')),
+    text: p.get('q') ?? '',
+  }),
+  query: (f) => {
+    const p = new URLSearchParams();
+    if (f.show !== 'current') p.set('show', f.show);
+    for (const k of ['repo', 'priority', 'area', 'type', 'origin'] as const) {
+      if (f[k]) p.set(k, f[k]);
+    }
+    if (f.text) p.set('q', f.text);
+    return p;
+  },
 };
 
 function shown(t: TicketSummary, show: Show): boolean {
@@ -350,6 +381,7 @@ export function TicketsPage({
   onFilters: (f: TicketFilters) => void;
 }) {
   const [areas, setAreas] = useState<Area[]>([]);
+  const [areasLoaded, setAreasLoaded] = useState(false);
   // A refused write; kept until dismissed, where a poll's error clears with the next good poll.
   const [refused, setRefused] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -378,7 +410,13 @@ export function TicketsPage({
   const [dismissed, setDismissed] = useState<unknown>(null);
   const error = polled === null || polled === dismissed ? null : errorText(polled);
   useEffect(() => {
-    fetchAreas().then(setAreas, () => undefined);
+    fetchAreas().then(
+      (a) => {
+        setAreas(a);
+        setAreasLoaded(true);
+      },
+      () => undefined,
+    );
   }, []);
 
   const tickets = useMemo(() => data?.tickets ?? [], [data]);
@@ -389,6 +427,25 @@ export function TicketsPage({
     // Tickets in progress first, then the open ones as the server orders them; the rest by id.
     return rows.sort((a, b) => (rank.get(a.id) ?? -1) - (rank.get(b.id) ?? -1) || a.id - b.id);
   }, [tickets, filters, rank]);
+  // A repository or area the loaded data does not have (a stale or edited link) means Any, as on
+  // the board; nothing resets before the data, or after a failed areas request.
+  const unknownRepo =
+    data !== null && filters.repo !== '' && !tickets.some((t) => t.repo === filters.repo);
+  const unknownArea =
+    data !== null &&
+    areasLoaded &&
+    filters.area !== '' &&
+    !areas.some((a) => a.name === filters.area) &&
+    !tickets.some((t) => t.area === filters.area);
+  useEffect(() => {
+    if (unknownRepo || unknownArea) {
+      onFilters({
+        ...filters,
+        repo: unknownRepo ? '' : filters.repo,
+        area: unknownArea ? '' : filters.area,
+      });
+    }
+  }, [unknownRepo, unknownArea]); // runs once per finding, with the filters then current
   const repos = useMemo(() => {
     const seen = new Map<string, Repo>();
     for (const r of [...tickets, ...(data?.rows ?? [])]) {
@@ -476,6 +533,10 @@ export function TicketsPage({
           value={filters.text}
           onChange={(e) => {
             set('text')(e.target.value);
+          }}
+          // Lands a pending Search write in the URL now (App debounces only a text change).
+          onBlur={() => {
+            onFilters(filters);
           }}
           slotProps={{ inputLabel: { shrink: true } }}
           sx={{ minWidth: 180 }}
