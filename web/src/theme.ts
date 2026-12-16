@@ -105,7 +105,7 @@ export type FlowLoop = 'changes' | 'fix' | 'repair' | 'rework' | 'escalate';
  * card's border and top bar, and the lines into it, drawn opaque so the focus rings stay at full
  * strength. Every line into a reached step is at least 3:1 on the page, an untaken loop at
  * `flowGrid.untakenOpacity`. A step not reached yet sits further back: its text, and the labels of
- * the lines into it, at least 3:1 on the page and the reviewers' frame; those lines at least 2:1
+ * the lines into it, at least 4.5:1 on the page and the reviewers' frame; those lines at least 2:1
  * and fainter than an untaken forward line, since the faded card they point to and their name also
  * say the step is not reached.
  */
@@ -147,7 +147,7 @@ const FLOW_LIGHT: FlowPalette = {
   repair: '#0e7090',
   rework: '#d92d20',
   escalate: '#6938ef',
-  unreachedText: '#80858e',
+  unreachedText: '#646b7a',
   unreachedLine: '#a3a8b0',
 };
 const FLOW_DARK: FlowPalette = {
@@ -165,7 +165,7 @@ const FLOW_DARK: FlowPalette = {
   repair: '#22ccee',
   rework: '#f97066',
   escalate: '#a48afb',
-  unreachedText: '#666d7a',
+  unreachedText: '#7d8492',
   unreachedLine: '#4b5260',
 };
 

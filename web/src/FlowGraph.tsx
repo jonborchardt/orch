@@ -635,32 +635,41 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
             {n.title}
           </Typography>
         </ButtonBase>
-        {/* The current card says what it waits on in place of its purpose (in the details too). */}
+        {/* The current card says what it waits on in place of its purpose and output, wrapping over
+            their two lines (both stay in the details, the full text in the description too). */}
         {waiting === null ? (
-          <Typography variant="caption" component="span" noWrap sx={{ display: 'block' }}>
-            {n.does}
-          </Typography>
+          <>
+            <Typography variant="caption" component="span" noWrap sx={{ display: 'block' }}>
+              {n.does}
+            </Typography>
+            <Typography
+              variant="caption"
+              component="span"
+              noWrap
+              sx={{ display: 'block', color: lit ? 'primary.main' : quiet }}
+            >
+              {n.produces}
+            </Typography>
+          </>
         ) : (
           <Typography
             variant="caption"
             component="span"
-            noWrap
             id={waitingId}
             title={waiting}
             data-testid="waiting"
-            sx={{ display: 'block', fontWeight: weight.bold }}
+            sx={{
+              display: '-webkit-box',
+              WebkitBoxOrient: 'vertical',
+              WebkitLineClamp: 2,
+              overflow: 'hidden',
+              overflowWrap: 'anywhere',
+              fontWeight: weight.bold,
+            }}
           >
             {waiting}
           </Typography>
         )}
-        <Typography
-          variant="caption"
-          component="span"
-          noWrap
-          sx={{ display: 'block', color: lit ? 'primary.main' : quiet }}
-        >
-          {n.produces}
-        </Typography>
         <Typography
           variant="caption"
           component="span"

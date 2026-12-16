@@ -1250,7 +1250,7 @@ zoom. A ticket with no job says so above the empty map, every card not reached.
 
 A step the job has not reached yet (its node `state` is `not-reached`) sits further back: its
 card (`data-faded="true"`) draws every text, the actor, title, purpose, output, and pass, in the
-opaque `flow.unreachedText` (at least 3:1 on the page and the reviewers' frame), and its border
+opaque `flow.unreachedText` (at least 4.5:1 on the page and the reviewers' frame), and its border
 and top bar in `flow.unreachedLine`. A line into such a step (`edge.to`), forward or send-back,
 is faded too: stroke and arrowhead in `flow.unreachedLine` (at least 2:1, fainter than an untaken
 forward line), its label in `flow.unreachedText`, and a loop keeps its dash; its name ends ", into
@@ -1259,7 +1259,7 @@ colour only, never an opacity on a card, its title button, or a line, so focus r
 strength; this narrows decision 2026-12-14-factory-map-lines-are-controls for lines into steps
 not reached (the legend still shows each loop's own colour).
 
-The current card says what it waits on, in place of its purpose and as its button's description
+The current card says what it waits on, in place of its purpose and output lines, wrapping over their two lines, and as its button's description
 (and in its details): `waiting` in the flow, composed by the server (`flowWaiting` in
 `src/ops/tickets.ts`), first match wins: acceptance items a person can decide now ("Waiting on
 you: 1 item awaits acceptance (a1 pending)"; an item still `missing` is the job's to produce and

@@ -185,7 +185,7 @@ describe('dashboard theme', () => {
       }
     }
   });
-  it('draws a step not reached yet further back: its text 3:1, its lines 2:1, light and dark', () => {
+  it('draws a step not reached yet further back: its text 4.5:1, its lines 2:1, light and dark', () => {
     const schemes = (
       theme as Theme & { colorSchemes: Record<'light' | 'dark', { palette: Palette }> }
     ).colorSchemes;
@@ -199,7 +199,7 @@ describe('dashboard theme', () => {
         ['paper', paper],
         ['frame', p.flow.frame],
       ] as const) {
-        expect([mode, name, getContrastRatio(text, bg) >= 3]).toEqual([mode, name, true]);
+        expect([mode, name, getContrastRatio(text, bg) >= 4.5]).toEqual([mode, name, true]);
         expect([mode, name, getContrastRatio(p.flow.unreachedLine, bg) >= 2]).toEqual([
           mode,
           name,

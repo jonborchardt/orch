@@ -1054,6 +1054,9 @@ it('says what the current card waits on, on that card and in its description onl
   expect(card('Builder')).toHaveAccessibleDescription(waiting);
   expect(box('Builder')).toHaveTextContent(waiting);
   expect(screen.getAllByText(waiting)).toHaveLength(1);
+  // It wraps over the purpose and output lines instead of cutting off at one.
+  expect(getComputedStyle(screen.getByTestId('waiting')).whiteSpace).not.toBe('nowrap');
+  expect(box('Builder')).not.toHaveTextContent('Builder.out');
   for (const n of later().graph.nodes.filter((x) => x.id !== 'build')) {
     expect(box(n.title)).not.toHaveTextContent(waiting);
     expect(card(n.title)).not.toHaveAccessibleDescription(waiting);

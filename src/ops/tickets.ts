@@ -1165,7 +1165,10 @@ const REPOSITORY_EVENTS = [
 ] as const;
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 
-/** The checks a `ci.observed` listed, or null when it listed none (a `pr status` read). */
+/**
+ * The checks a `ci.observed` listed (`[]` for an empty list), or null when it carries no checks
+ * list (a `pr status` read).
+ */
 function checksOf(e: Event): FlowCiRead['checks'] | null {
   const checks = e.payload['checks'];
   if (!Array.isArray(checks)) return null;
