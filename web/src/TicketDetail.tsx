@@ -84,6 +84,10 @@ export function Pick({
   width?: number;
   size?: 'small';
 }) {
+  // A value its list lacks (a URL filter before, or without, the list) stays shown, never the first.
+  const known =
+    value === '' || options.some((o) => (typeof o === 'string' ? o : o.value) === value);
+  if (!known) options = [...options, value];
   return (
     <TextField
       select

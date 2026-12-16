@@ -34,7 +34,14 @@ Home. The board's Show, Repository, Filter, and sort live in
 pushed, by the same parameters under `#/jobs`. A job's tab is in `#/jobs/<id>/<tab>`, and a review
 round and reviewer in `#/jobs/<id>/reviews/<round>[/<reviewer>]`; a board change replaces the URL
 (the Filter after a 400 ms pause), a tab click pushes one, and a `hashchange` to a bare `#/jobs`
-keeps the current board settings, so only a fresh load of `#/jobs` shows the defaults. The job counts, the job filters, and the
+keeps the current board settings, so only a fresh load of `#/jobs` shows the defaults. The other
+listing pages keep their filters the same way (`web/src/hashParams.ts`, shared with the board):
+Tickets in `#/tickets?show=&repo=&priority=&area=&type=&origin=&q=` (Search after the same pause,
+or at once on blur; a ticket page takes only `?finish=`), Runs in `#/runs?repo=&period=7|30`, and
+Usage in `#/usage?range=168|720` (hours; 24 is the default). On every page an unknown value
+falls back to its default and is dropped from the URL, a repository (or a Tickets area) the
+loaded data does not have resets once it has loaded (a failed Runs repository list resets
+nothing), and the section tab links to the page with its current filters. The job counts, the job filters, and the
 board's error alert show only in Jobs; a section
 polls only what it shows, so the ticket queue is not read while Jobs is open and the job board
 rests while any other section is. Usage does not poll its own data: it loads on open, on a range
