@@ -417,6 +417,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
             <Help refreshMs={refreshMs} />
             {/* The bar's right end: the code the dashboard runs (ticket 0520). */}
             <IconButton
+              size="small"
               href="https://github.com/jonborchardt/orch"
               target="_blank"
               rel="noreferrer noopener"
