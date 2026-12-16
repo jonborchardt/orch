@@ -1182,7 +1182,7 @@ function flowRepository(
   runRows: readonly VerificationRun[],
   events: readonly Event[],
   at: number | null,
-) {
+): FlowRepository {
   const started = new Map<number, number>();
   const completed = new Map<number, number>();
   for (const e of events) {
@@ -1231,7 +1231,7 @@ function flowRepository(
           mergeCommit: str(merged.payload['mergeCommit']),
         }
       : null,
-  } satisfies FlowRepository;
+  };
 }
 
 /** The controller's limit, outage, or checkout wait for this job, from its live slot. */
