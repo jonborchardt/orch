@@ -256,7 +256,7 @@ function ByModel({ data }: { data: AgentsView }) {
       <ModelTable
         label="Spec challenger by model"
         rows={data.byModel.challengers}
-        columns={MODEL_COLUMNS}
+        columns={[...MODEL_COLUMNS, ['Median', (r) => duration(r.medianMs)]]}
       />
       <ModelTable
         label="Same or different model as the author"
