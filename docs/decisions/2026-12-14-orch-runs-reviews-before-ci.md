@@ -1,5 +1,15 @@
 # orch runs its reviews before GitHub CI: local authority with affected tests
 
+**Reverted 2026-12-16.** orch's own `factory.json` is back under `authority: ci` with the four fast
+checks; the "ORCH opt-in" of
+[2026-11-22-ci-authoritative-verification](2026-11-22-ci-authoritative-verification.md) stands
+again. Measured on orch's jobs: local verify went from 3.4 to 4.3 min a day on average
+(2026-12-12 to 12-14) to 19.8 min (12-15) and 37.1 min (12-16), longest 81 min; finished jobs
+from 9 to 18 a day to 2 to 6. A change to a widely imported module selected about 290 of 338
+test files, which took about 70 minutes on this machine (GitHub's sharded CI runs the whole
+suite in about 13), and the machine-wide verification lock held every other job's verify
+meanwhile. The text below is kept as the record of what was tried.
+
 Supersedes the "ORCH opt-in" part of
 [2026-11-22-ci-authoritative-verification](2026-11-22-ci-authoritative-verification.md) (orch's
 own `factory.json` under `authority: ci`). The `ci` mode itself stays, for other repositories.

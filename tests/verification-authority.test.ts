@@ -85,21 +85,9 @@ describe('parsing authority', () => {
       cwd: '.',
       timeoutMs: 1_800_000,
     });
-    // Ticket 0511: orch runs its reviews before GitHub CI (decision 2026-12-14).
-    expect(p.authority ?? 'local').toBe('local');
-    expect(p.commands.map((c) => c.id)).toEqual([
-      'typecheck',
-      'lint',
-      'format',
-      'build',
-      'affected-tests',
-    ]);
-    expect(p.commands.at(-1)).toMatchObject({
-      command: 'npx',
-      args: ['vitest', 'run', '--changed', 'origin/main', '--passWithNoTests'],
-      required: true,
-      timeoutMs: 7_200_000,
-    });
+    // Ticket 0511's local authority is reverted (decision 2026-12-14, "Reverted").
+    expect(p.authority).toBe('ci');
+    expect(p.commands.map((c) => c.id)).toEqual(['typecheck', 'lint', 'format', 'build']);
   });
 
   it('a change of authority is a policy change; local -> ci weakens', () => {

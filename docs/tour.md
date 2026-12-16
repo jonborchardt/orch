@@ -342,7 +342,7 @@ coding agents' merge paths beside the merge-queue point of `guarantees-end`.
 | CI             | the checks passed for the delivered head                                                                                                                                                                                                                                                                |
 | Verified merge | the merged head is the verified commit; a second read confirms the merge; where the repository sets a review check (`humanReview` in `factory.json`), its answer for the verified commit is recorded and does not ask for a person (a missing answer blocks too), or the merge is the dashboard's Merge |
 
-Not every ticket takes this path: CI-authoritative verification (a repository that opts in) runs pr
+Not every ticket takes this path: CI-authoritative verification (orch's own repository) runs pr
 and ci before review, a fast job runs only build, pr and ci, UI reviewers join by file pattern,
 and acceptance items wait for a person.
 
