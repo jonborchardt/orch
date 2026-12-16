@@ -1,8 +1,8 @@
 # GitHub CI can be the authoritative test gate; CI then passes before review
 
-The "ORCH opt-in" below (orch's own repository under `ci`) is superseded by
-[2026-12-14-orch-runs-reviews-before-ci](2026-12-14-orch-runs-reviews-before-ci.md); the `ci` mode
-itself stands.
+The "ORCH opt-in" below (orch's own repository under `ci`) was superseded by
+[2026-12-14-orch-runs-reviews-before-ci](2026-12-14-orch-runs-reviews-before-ci.md) and stands
+again since that decision was reverted on 2026-12-16.
 
 **Decision.** `factory.json` takes one optional key, `verification.authority`: `local` (the default,
 also when the key is absent) or `ci`. Under `ci` the policy's `commands` are the fast checks
