@@ -198,6 +198,8 @@ let db: {
   >;
   /** What the server says is left of a merged ticket, by ticket; served only while in progress. */
   finish: Record<number, TicketFinish>;
+  /** `/api/tickets/areas` answers 500 while set. */
+  areasDown?: boolean;
   /** What the server's `finishOptions` gives for a ticket with something to finish. */
   finishOptions: FinishOption[];
   /** The artifact that raised an agent ticket (`originArtifact`), by ticket. */
@@ -290,6 +292,7 @@ function mockFetch() {
       return json(200, summaries(db.order.flatMap((n) => find(String(n)) ?? [])));
     }
     if (url === '/api/tickets/areas') {
+      if (db.areasDown) return json(500, { error: { type: 'Error', message: 'down' } });
       return json(
         200,
         ['core', 'web', 'other'].map((name) => ({ name, description: name })),
@@ -879,6 +882,192 @@ describe('ticket list', () => {
         body: '- [ ] first',
       },
     });
+  });
+});
+
+describe('filters in the URL (ticket 0516)', () => {
+  const ticketsNav = () =>
+    within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', {
+      name: 'Tickets',
+    });
+  const search = () => screen.getByRole('searchbox', { name: 'Search' });
+  const url = (q: Record<string, string>) => `#/tickets?${new URLSearchParams(q).toString()}`;
+
+  it('a fresh load shows the URL filters and lists only the matching tickets (AC1)', async () => {
+    mount(url({ repo: BETA, area: 'web', priority: 'P2' }));
+    await table();
+    expect(screen.getByLabelText('Repository')).toHaveValue(BETA);
+    expect(screen.getByLabelText('Area')).toHaveValue('web');
+    expect(screen.getByLabelText('Priority')).toHaveValue('P2');
+    expect(ids()).toEqual(['2']);
+  });
+
+  it('every filter round-trips through the URL (AC1)', async () => {
+    const t = db.tickets.find((x) => x.id === 1);
+    if (t) t.origin = 'agent';
+    const all = url({
+      show: 'all',
+      repo: ALPHA,
+      priority: 'P1',
+      area: 'core',
+      type: 'bug',
+      origin: 'agent',
+      q: 'race',
+    });
+    mount(all);
+    await table();
+    expect(screen.getByLabelText('Show')).toHaveValue('all');
+    expect(screen.getByLabelText('Type')).toHaveValue('bug');
+    expect(screen.getByLabelText('Origin')).toHaveValue('agent');
+    expect(search()).toHaveValue('race');
+    expect(ids()).toEqual(['1']);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(window.location.hash).toBe(all);
+    expect(ticketsNav()).toHaveAttribute('href', all);
+  });
+
+  it('changes replace the URL without history or hashchange; clearing gives #/tickets (AC2)', async () => {
+    mount('#/tickets');
+    await table();
+    const length = window.history.length;
+    const changes = vi.fn();
+    window.addEventListener('hashchange', changes);
+    try {
+      pick('Priority', 'P1');
+      expect(window.location.hash).toBe('#/tickets?priority=P1');
+      pick('Repository', ALPHA);
+      expect(window.location.hash).toBe(url({ repo: ALPHA, priority: 'P1' }));
+      pick('Show', 'all');
+      expect(window.location.hash).toBe(url({ show: 'all', repo: ALPHA, priority: 'P1' }));
+      pick('Show', 'current');
+      pick('Repository', '');
+      pick('Priority', '');
+      expect(window.location.hash).toBe('#/tickets');
+      expect(window.history.length).toBe(length);
+      expect(changes).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('hashchange', changes);
+    }
+  });
+
+  it('Search writes the URL once after typing stops, or at once on blur (AC2)', async () => {
+    mount('#/tickets');
+    await table();
+    const replace = vi.spyOn(window.history, 'replaceState');
+    vi.useFakeTimers();
+    try {
+      for (const v of ['r', 'ra', 'rac']) {
+        fireEvent.change(search(), { target: { value: v } });
+        vi.advanceTimersByTime(300);
+        expect(window.location.hash).toBe('#/tickets');
+      }
+      vi.advanceTimersByTime(100);
+      expect(window.location.hash).toBe('#/tickets?q=rac');
+      expect(replace.mock.calls.map((c) => c[2])).toEqual(['#/tickets?q=rac']);
+      fireEvent.change(search(), { target: { value: 'race' } });
+      fireEvent.blur(search());
+      expect(window.location.hash).toBe('#/tickets?q=race');
+      // A pending write is dropped when the route changes.
+      fireEvent.change(search(), { target: { value: 'zzz' } });
+      go('#/tickets/1');
+      vi.advanceTimersByTime(1000);
+      expect(window.location.hash).toBe('#/tickets/1');
+    } finally {
+      vi.useRealTimers();
+      replace.mockRestore();
+    }
+  });
+
+  it.each([
+    ['#/tickets?priority=P9', 'Priority', ''],
+    ['#/tickets?show=bogus', 'Show', 'current'],
+    ['#/tickets?type=nope', 'Type', ''],
+    ['#/tickets?origin=nope', 'Origin', ''],
+    ['#/tickets?area=nope', 'Area', ''],
+  ])('%s falls back to its default and leaves the URL (AC5)', async (hash, label, value) => {
+    mount(hash);
+    await table();
+    expect(screen.getByLabelText(label)).toHaveValue(value);
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/tickets');
+    });
+  });
+
+  it('a repo no ticket has gives All repositories once the tickets load (AC5)', async () => {
+    mount(url({ repo: 'github.com/nobody/nothing', priority: 'P1' }));
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/tickets?priority=P1');
+    });
+    expect(screen.getByLabelText('Repository')).toHaveValue('');
+    expect(screen.getByLabelText('Priority')).toHaveValue('P1');
+  });
+
+  it('keeps an area that only the areas list has, and survives a malformed escape (AC5)', async () => {
+    // No ticket matches either, so the filters show without a table.
+    const filters = () => screen.findByRole('search', { name: 'Ticket filters' });
+    mount('#/tickets?area=other');
+    await filters();
+    await waitFor(() => {
+      expect(db.gets).toContain('/api/tickets/areas');
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getByLabelText('Area')).toHaveValue('other');
+    expect(window.location.hash).toBe('#/tickets?area=other');
+    cleanup();
+    mount('#/tickets?q=%E0%A4%A');
+    await filters();
+    expect(search()).toHaveValue(new URLSearchParams('q=%E0%A4%A').get('q'));
+  });
+
+  it('a failed areas list keeps showing the URL area in the picker (AC5)', async () => {
+    db.areasDown = true;
+    mount('#/tickets?area=nope');
+    await screen.findByRole('search', { name: 'Ticket filters' });
+    await waitFor(() => {
+      expect(db.gets).toContain('/api/tickets/areas');
+    });
+    expect(screen.getByLabelText('Area')).toHaveValue('nope');
+    expect(window.location.hash).toBe('#/tickets?area=nope');
+  });
+
+  it('a hashchange with parameters sets exactly those; a bare #/tickets keeps them (AC6)', async () => {
+    mount('#/tickets');
+    await table();
+    pick('Priority', 'P1');
+    fireEvent.change(search(), { target: { value: 'race' } });
+    fireEvent.blur(search());
+    go('#/tickets?type=bug');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Type')).toHaveValue('bug');
+    });
+    expect(screen.getByLabelText('Priority')).toHaveValue('');
+    expect(search()).toHaveValue('');
+    pick('Priority', 'P1');
+    const kept = url({ priority: 'P1', type: 'bug' });
+    expect(window.location.hash).toBe(kept);
+    go('#/tickets/1');
+    await header();
+    go('#/tickets');
+    await table();
+    expect(window.location.hash).toBe(kept);
+    expect(screen.getByLabelText('Priority')).toHaveValue('P1');
+    expect(ids()).toEqual(['1']);
+  });
+
+  it('the Tickets tab links to the filtered list from a ticket and another section (AC7)', async () => {
+    mount('#/tickets');
+    await table();
+    pick('Priority', 'P1');
+    go('#/tickets/1');
+    await header();
+    expect(ticketsNav()).toHaveAttribute('href', '#/tickets?priority=P1');
+    go('#/jobs');
+    expect(ticketsNav()).toHaveAttribute('href', '#/tickets?priority=P1');
+    // The ticket page keeps `?finish=`; the list ignores it.
+    go('#/tickets?finish=close');
+    await table();
+    expect(screen.getByLabelText('Priority')).toHaveValue('P1');
+    expect(window.location.hash).toBe('#/tickets?priority=P1');
   });
 });
 
