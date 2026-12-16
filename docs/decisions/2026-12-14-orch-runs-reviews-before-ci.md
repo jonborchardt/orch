@@ -40,6 +40,11 @@ A check's default timeout is 10 minutes (`DEFAULT_TIMEOUT_MS` in `src/core/verif
 broad change's affected set approaches the full suite. 30 minutes is the value the `regression`
 command already uses.
 
+Update 2026-12-16: raised to 3600000, the cap (`MAX_TIMEOUT_MS`). Ticket 0495 changed
+`src/ops/tickets.ts` and `src/server/http.ts`, selected 287 of 338 test files, and timed out at
+30 minutes in seven verify runs, alone on the machine as well. A change broader than 60 minutes
+of local tests is ticket 0521.
+
 ## Why `regression` stays
 
 The bug-fix regression gate (`regressionRefusal` in `src/ops/verify.ts`, decision
