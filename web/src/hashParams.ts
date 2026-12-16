@@ -39,7 +39,7 @@ export function pageParams<T extends object>(
 }
 
 /** The page URL for these values, defaults left out: exactly `path` when all are defaults. */
-export function pageHash<T extends object>(page: HashPage<T>, v: T): string {
+function pageHash<T extends object>(page: HashPage<T>, v: T): string {
   const query = page.query(v).toString();
   return query ? `${page.path}?${query}` : page.path;
 }
@@ -55,7 +55,7 @@ const replace = (hash: string) => {
 };
 
 /** A text field's URL write waits this long after the last keystroke. */
-export const TEXT_WRITE_MS = 400;
+const TEXT_WRITE_MS = 400;
 
 /** The page's filters and their URL; `page` is a module constant. */
 export function useHashParams<T extends object>(page: HashPage<T>) {
