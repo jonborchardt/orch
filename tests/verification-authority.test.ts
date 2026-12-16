@@ -98,7 +98,7 @@ describe('parsing authority', () => {
       command: 'npx',
       args: ['vitest', 'run', '--changed', 'origin/main', '--passWithNoTests'],
       required: true,
-      timeoutMs: 1_800_000,
+      timeoutMs: 3_600_000,
     });
   });
 
