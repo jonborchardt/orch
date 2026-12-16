@@ -62,6 +62,15 @@ focus to the button. It has no links.
 **orch on GitHub.** At the right end of the app bar, on every section, a GitHub-mark icon link
 (accessible name `orch on GitHub`) opens https://github.com/jonborchardt/orch in a new tab.
 
+**Running dots.** At the right of the app bar, before Help (`web/src/Running.tsx`, ticket 0519),
+a small pill polled from `GET /api/running` at the dashboard's refresh, except on the Tour. It
+shows a red ring and `Idle` when nothing runs, else one green dot per live controller
+(`runnerStatus`) or live checkout claim (`listCheckouts`), controllers first, and `N running`. Each
+dot is focusable; its tooltip says what it is and for how long, and a controller's dot opens Runs.
+A Claude Code session shows only once it edits a file in a checkout with the `orch checkout hook`;
+one that only reads or talks is not seen. Idle time is the later of the last controller's end and
+any expired claim's end (a released claim leaves no trace), so it is approximate.
+
 **Shared header.** Under the app bar, on every section except the Tour (`#/tour`, below), `App`
 renders one **Factory status** box
 (`web/src/FactoryStatus.tsx`) from one `usePolled(fetchRunner, refreshMs)`: what `orch status`
@@ -574,7 +583,7 @@ under the app bar shows while a poll is in flight. Archived jobs (see **Archive*
 out of every filter except `archived`, which shows only them, each marked with an `archived` chip.
 The chips and the Filter, Repository, and Show controls sit in a **Job filters** row
 (`role="search"`) below the app bar and the Factory status, laid out like the Tickets page's
-filter row; the app bar itself shows the same logo, sections, Help, and GitHub link on every section. The
+filter row; the app bar itself shows the same logo, sections, running dots, Help, and GitHub link on every section. The
 row appears only on the board (`#/jobs`), the controls wrapping together as one group; a job's
 detail page has no board to filter, so the row, summary chips included, is not rendered there, and
 the filter values are kept for the return to the board.

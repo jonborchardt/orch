@@ -23,8 +23,9 @@ import { JobBoard, parseSort, type Sort } from './JobBoard.tsx';
 import { type DetailActivity, JobDetail } from './JobDetail.tsx';
 import { FINISH_OPTIONS, Pick } from './TicketDetail.tsx';
 import { NO_FILTERS, type TicketFilters, TicketsPage } from './Tickets.tsx';
-import { failureText, fetchBoard, fetchRepos, fetchRunner } from './api.ts';
+import { failureText, fetchBoard, fetchRepos, fetchRunner, fetchRunning } from './api.ts';
 import { usePolled } from './polled.tsx';
+import { Running } from './Running.tsx';
 import { tabOf } from './tabs.ts';
 import { statusColor } from './theme.ts';
 
@@ -350,6 +351,8 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   // installation's live state: no poll there, and neither element is rendered.
   const runner = usePolled(section === 'Tour' ? null : fetchRunner, refreshMs);
   const build = runner.data?.build ?? null;
+  // The header's running dots (ticket 0519), polled alike and also not on the Tour.
+  const running = usePolled(section === 'Tour' ? null : fetchRunning, refreshMs);
 
   const visible = useMemo(
     () => (rows ?? []).filter((r) => matches(r, status) && matchesText(r, text)),
@@ -395,7 +398,8 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           elevation={0}
           sx={{ borderBottom: 1, borderColor: 'divider' }}
         >
-          {/* The same on every section: logo, sections, Help, GitHub. Jobs filters are a row below. */}
+          {/* The same on every section: logo, sections, then at the right the running dots, Help, and
+            GitHub. Jobs filters are a row below. */}
           <Toolbar variant="dense" sx={{ columnGap: 1.5, rowGap: 2, py: 1.5, flexWrap: 'wrap' }}>
             {/* The toolbar's padding and gaps are the lockup's clear space (theme.test.tsx). */}
             <Box component="a" href="#/" aria-label="orch" sx={{ display: 'inline-flex' }}>
@@ -414,6 +418,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
                 </Button>
               ))}
             </Box>
+            <Running view={section === 'Tour' ? null : running.data} />
             <Help refreshMs={refreshMs} />
             {/* The bar's right end: the code the dashboard runs (ticket 0520). */}
             <IconButton
@@ -423,7 +428,6 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
               rel="noreferrer noopener"
               aria-label="orch on GitHub"
               color="inherit"
-              sx={{ ml: 'auto' }}
             >
               <SvgIcon viewBox="0 0 16 16" aria-hidden>
                 <path d={GITHUB_MARK} />
