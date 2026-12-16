@@ -1063,7 +1063,7 @@ describe('Shared header (ticket 0136)', () => {
     }
   });
 
-  it('holds only the logo, sections, and Help; the Jobs chips and filters are a row below (ticket 0493)', async () => {
+  it('holds only the logo, sections, Help, and the GitHub link; the Jobs chips and filters are a row below (ticket 0493)', async () => {
     for (const hash of ['#/jobs', '#/jobs/job-00000003', '#/tickets', '#/']) {
       mockFetch();
       window.location.hash = hash;
@@ -1082,6 +1082,26 @@ describe('Shared header (ticket 0136)', () => {
         expect(row).toBeNull();
         expect(screen.queryByLabelText('Summary')).toBeNull();
       }
+      cleanup();
+    }
+  });
+
+  it('ends with a link to orch on GitHub, opening in a new tab (ticket 0520)', async () => {
+    for (const hash of ['#/', '#/jobs', '#/tickets']) {
+      mockFetch();
+      window.location.hash = hash;
+      mount();
+      await screen.findByRole('region', { name: 'Factory status' });
+      const bar = must(screen.getByRole('navigation', { name: 'Sections' }).closest('header'));
+      const link = within(bar).getByRole('link', { name: 'orch on GitHub' });
+      expect(link).toHaveAttribute('href', 'https://github.com/jonborchardt/orch');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link.getAttribute('rel')?.split(' ')).toEqual(
+        expect.arrayContaining(['noopener', 'noreferrer']),
+      );
+      const controls = must(link.parentElement).querySelectorAll('a, button');
+      expect(controls[controls.length - 1]).toBe(link);
+      expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
       cleanup();
     }
   });

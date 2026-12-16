@@ -59,6 +59,9 @@ CI repairs** (what `N / M` and `repairs n/m` count and that a spent budget escal
 human), and **What the dashboard does not do**. Escape or a click outside closes it and returns
 focus to the button. It has no links.
 
+**orch on GitHub.** At the right end of the app bar, on every section, a GitHub-mark icon link
+(accessible name `orch on GitHub`) opens https://github.com/jonborchardt/orch in a new tab.
+
 **Shared header.** Under the app bar, on every section except the Tour (`#/tour`, below), `App`
 renders one **Factory status** box
 (`web/src/FactoryStatus.tsx`) from one `usePolled(fetchRunner, refreshMs)`: what `orch status`
@@ -571,7 +574,7 @@ under the app bar shows while a poll is in flight. Archived jobs (see **Archive*
 out of every filter except `archived`, which shows only them, each marked with an `archived` chip.
 The chips and the Filter, Repository, and Show controls sit in a **Job filters** row
 (`role="search"`) below the app bar and the Factory status, laid out like the Tickets page's
-filter row; the app bar itself shows the same logo, sections, and Help on every section. The
+filter row; the app bar itself shows the same logo, sections, Help, and GitHub link on every section. The
 row appears only on the board (`#/jobs`), the controls wrapping together as one group; a job's
 detail page has no board to filter, so the row, summary chips included, is not rendered there, and
 the filter values are kept for the return to the board.
