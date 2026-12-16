@@ -1842,156 +1842,80 @@ describe('ticket detail', () => {
   });
 });
 
-describe('ticket flow', () => {
-  const NODES = [
-    'Queued',
-    'Spec',
-    'Spec challenge',
-    'Build',
-    'Simplify',
-    'Review',
-    'Approve',
-    'PR',
-    'CI',
-    'Merge',
-    'Done',
-  ];
-  /** The Flow region of ticket `n`, its list items, and the text of each highlighted one. */
-  async function flow(n: number) {
-    mount(`#/tickets/${String(n)}`);
-    await header();
-    const region = screen.getByRole('region', { name: 'Flow' });
-    // A closed ticket's Flow is one line that opens to the diagram.
-    const fold = within(region).queryByRole('button');
-    if (fold) fireEvent.click(fold);
-    const items = within(region).getAllByRole('listitem');
-    // Each item starts with its arrow (none on the first) and glyph; then "Label: words".
-    expect(items.map((li) => /([A-Z][A-Za-z ]*):/.exec(li.textContent)?.[1])).toEqual(NODES);
-    const node = (label: string) => {
-      const li = items[NODES.indexOf(label)];
-      if (!li) throw new Error(`no node ${label}`);
-      return li;
-    };
-    const current = items.filter((li) => li.getAttribute('aria-current') === 'step');
-    return { region, items, node, current: current.map((li) => li.textContent) };
+describe('the factory map sits where Flow was, under Links (ticket 0517)', () => {
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & FOLLOWS) !== 0;
+  /** The map's own section, once the lazy map has loaded; exactly one heading and one region. */
+  async function map() {
+    const heading = await screen.findByRole('heading', { name: 'Factory map' });
+    await screen.findByRole('region', { name: 'Factory map' });
+    const section = heading.closest('section');
+    if (!section) throw new Error('no map section');
+    return section;
   }
-  const states = (items: HTMLElement[]) => items.map((li) => li.getAttribute('data-flow-state'));
-  const CI = { repairs: 1, maxRepairs: 2 } as BoardRow['ci'];
+  const noFlow = () => {
+    expect(screen.queryByRole('region', { name: 'Flow' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Flow' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Ticket flow' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Flow:/ })).toBeNull();
+  };
 
-  it('highlights Queued for a ticket with no job, before the Jobs section, with every loop edge', async () => {
-    const { region, items, node, current } = await flow(1);
-    expect(current).toEqual(['▶Queued: ready']);
-    expect(items.slice(1).every((li) => li.textContent.startsWith('↓'))).toBe(true);
-    expect(states(items.slice(1))).toEqual(NODES.slice(1).map(() => 'not-started'));
-    expect(node('Spec challenge')).toHaveTextContent(/Spec challenge CHANGES → Spec$/);
-    expect(node('Review')).toHaveTextContent(/Review rework → Build$/);
-    expect(node('Approve')).toHaveTextContent(/Approve rework → Build or Spec$/);
-    expect(node('CI')).toHaveTextContent(/CI repair → Build$/);
-    const jobs = screen.getByRole('region', { name: 'Jobs' });
-    expect(region.compareDocumentPosition(jobs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    go('#/tickets/2');
-    await waitFor(() => {
-      expect(screen.getByTestId('ticket-header')).toHaveTextContent('Add export');
-    });
-    expect(
-      within(screen.getByRole('region', { name: 'Flow' })).getByText(/Queued: blocked/),
-    ).toBeInTheDocument();
+  it('an open ticket with no job: its state in the header, the map after Links and before Jobs', async () => {
+    mount('#/tickets/1');
+    await header();
+    const section = await map();
+    noFlow();
+    expect(stateOf(screen.getByTestId('ticket-header'))).toBe('ready');
+    expect(section).toHaveTextContent('No job has run for this ticket yet.');
+    expect(before(screen.getByRole('region', { name: 'Links' }), section)).toBe(true);
+    expect(before(section, screen.getByRole('region', { name: 'Jobs' }))).toBe(true);
   });
 
-  it('highlights Review for a job in review and shows the round after the first', async () => {
-    db.rows = [
-      job(3, { stage: 'review', round: 2, progress: progress('review', 'current', 'Review') }),
-    ];
-    const { items, node, current } = await flow(3);
-    expect(current).toEqual(['↓▶Review: currentReview rework → Build, round 2 of 3']);
-    expect(states(items)).toEqual([
-      ...NODES.slice(0, 5).map(() => 'done'),
-      'current',
-      ...NODES.slice(6).map(() => 'not-started'),
-    ]);
-    // No count without a repair, and never one on the spec loop.
-    expect(node('CI')).toHaveTextContent(/CI repair → Build$/);
-    expect(node('Spec challenge')).toHaveTextContent(/Spec challenge CHANGES → Spec$/);
+  it('a blocked ticket: blocked in the header, the blockers before the map', async () => {
+    mount('#/tickets/2');
+    await header();
+    const section = await map();
+    noFlow();
+    expect(stateOf(screen.getByTestId('ticket-header'))).toBe('blocked');
+    expect(before(screen.getByTestId('ticket-blockers'), section)).toBe(true);
+    expect(section).toHaveTextContent('No job has run for this ticket yet.');
   });
 
-  it('highlights CI for a CI repair and shows the repairs', async () => {
-    db.rows = [
-      job(3, { stage: 'ci', round: 1, ci: CI, progress: progress('ci', 'current', 'CI') }),
-    ];
-    const { node, current } = await flow(3);
-    expect(current).toEqual(['↓▶CI: currentCI repair → Build, repairs 1 of 2']);
-    // Round 1 is the first pass, not a rework.
-    expect(node('Review')).toHaveTextContent(/Review rework → Build$/);
+  it('a merged ticket: the outcome line before the map, the map before Jobs, no Flow fold', async () => {
+    db.outcomes[4] = {
+      kind: 'merged',
+      at: '2026-11-20T07:00:00.000Z',
+      jobId: 'job-00000004',
+      prUrl: 'https://github.com/acme/alpha/pull/360',
+      mergeCommit: '75ef908aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      reviewRounds: 1,
+    };
+    mount('#/tickets/4');
+    await header();
+    const section = await map();
+    noFlow();
+    expect(before(screen.getByTestId('ticket-outcome'), section)).toBe(true);
+    expect(before(section, screen.getByRole('region', { name: 'Jobs' }))).toBe(true);
   });
 
-  it('marks the step of a needs-human stop as stopped, in the words of the server', async () => {
-    db.rows = [
-      job(5, {
-        stage: 'needs-human',
-        status: 'blocked',
-        liveness: 'blocked',
-        progress: progress('review', 'stopped', 'Review, needs human'),
-      }),
-    ];
-    const { node, current } = await flow(5);
-    expect(current).toEqual(['↓■Review: stopped (Review, needs human)Review rework → Build']);
-    expect(node('Review')).toHaveAttribute('data-flow-state', 'stopped');
-  });
-
-  it('highlights Merge for a completed job whose PR is not merged', async () => {
-    db.rows = [
-      job(8, {
-        stage: 'completed',
-        status: 'completed',
-        liveness: 'completed',
-        progress: progress('completed', 'current', 'Done'),
-      }),
-    ];
-    const { node, current } = await flow(8);
-    expect(current).toEqual(['↓▶Merge: awaiting integration']);
-    expect(node('CI')).toHaveAttribute('data-flow-state', 'done');
-    expect(node('Done')).toHaveAttribute('data-flow-state', 'not-started');
-  });
-
-  it('highlights Done for a done ticket', async () => {
-    const { node, current } = await flow(4);
-    expect(current).toEqual(['↓✓Done: done']);
-    expect(node('Merge')).toHaveAttribute('data-flow-state', 'done');
-  });
-
-  it('shows the stages a fast job never visits as skipped, without their loop edges', async () => {
-    db.rows = [job(3, { mode: 'fast', progress: progress('build', 'current', 'Build', true) })];
-    const { items, current } = await flow(3);
-    expect(current).toEqual(['↓▶Build: current']);
-    expect(
-      items
-        .filter((li) => li.getAttribute('data-flow-state') === 'skipped')
-        .map((li) => li.textContent),
-    ).toEqual([
-      '↓⊘Spec: skipped',
-      '↓⊘Spec challenge: skipped',
-      '↓⊘Simplify: skipped',
-      '↓⊘Review: skipped',
-      '↓⊘Approve: skipped',
-    ]);
-  });
-
-  it('highlights nothing for a dropped or duplicate ticket, and says so', async () => {
+  it('a dropped or duplicate ticket says how it ended in its outcome line', async () => {
     db.tickets.push(
       ticket({ id: 10, status: 'dropped' }),
       ticket({ id: 11, status: 'duplicate', duplicateOf: 1 }),
     );
-    const { region, current } = await flow(10);
-    expect(current).toEqual([]);
-    expect(region).toHaveTextContent('No current step: the ticket is dropped.');
-    go('#/tickets/11');
-    await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Flow' })).toHaveTextContent(
-        'No current step: the ticket is a duplicate.',
+    db.outcomes[10] = { kind: 'dropped', at: '2026-11-20T07:00:00.000Z', note: null };
+    db.outcomes[11] = { kind: 'duplicate', at: '2026-11-20T07:00:00.000Z', of: 1 };
+    for (const n of [10, 11]) {
+      mount(`#/tickets/${String(n)}`);
+      await header();
+      const section = await map();
+      noFlow();
+      expect(screen.getByTestId('ticket-outcome')).toHaveTextContent(
+        n === 10 ? /^Dropped / : /^Duplicate of 0001 /,
       );
-    });
-    expect(document.querySelector('[aria-current="step"]')).toBeNull();
+      expect(before(screen.getByTestId('ticket-outcome'), section)).toBe(true);
+      cleanup();
+    }
   });
 });
 
@@ -2072,18 +1996,6 @@ describe('a closed ticket leads with how it ended (ticket 0471)', () => {
     expect(duplicate.querySelector('time')).toHaveAttribute('dateTime', AT);
   });
 
-  it('folds Flow to one line that opens to the diagram', async () => {
-    mount('#/tickets/4');
-    await header();
-    const flow = screen.getByRole('region', { name: 'Flow' });
-    const fold = within(flow).getByRole('button', { name: 'Flow: all stages done' });
-    expect(fold).toHaveAttribute('aria-expanded', 'false');
-    expect(within(flow).queryByRole('list')).toBeNull();
-    fireEvent.click(fold);
-    expect(fold).toHaveAttribute('aria-expanded', 'true');
-    expect(within(flow).getAllByRole('listitem')).toHaveLength(11);
-  });
-
   it('lists only the links it has, without the add form; none at all, no Links section', async () => {
     db.tickets.push(ticket({ id: 10, status: 'dropped', dependsOn: [1] }));
     mount('#/tickets/10');
@@ -2103,7 +2015,7 @@ describe('a closed ticket leads with how it ended (ticket 0471)', () => {
     expect(screen.queryByRole('region', { name: 'Links' })).toBeNull();
   });
 
-  it('leaves an open ticket as it was: no outcome line, three link rows, the add form, the diagram', async () => {
+  it('leaves an open ticket as it was: no outcome line, three link rows, the add form', async () => {
     mount('#/tickets/1');
     await header();
     expect(screen.queryByTestId('ticket-outcome')).toBeNull();
@@ -2112,9 +2024,6 @@ describe('a closed ticket leads with how it ended (ticket 0471)', () => {
     expect(links.getByLabelText('Ticket id')).toBeInTheDocument();
     expect(links.getByRole('button', { name: 'Add dependency' })).toBeInTheDocument();
     expect(links.getByRole('button', { name: 'Add related' })).toBeInTheDocument();
-    const flow = within(screen.getByRole('region', { name: 'Flow' }));
-    expect(flow.queryByRole('button')).toBeNull();
-    expect(flow.getAllByRole('listitem')).toHaveLength(11);
   });
 });
 

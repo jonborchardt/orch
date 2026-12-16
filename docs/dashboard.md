@@ -1173,23 +1173,7 @@ is shown in its own words. Links lists what the ticket depends on, what it block
 related to, each a link; a ticket id and Add dependency or Add related adds one, and the
 `Remove dependency on <key>` or `Remove related ticket <key>` button after a Depends on or Related
 chip removes it, leaving focus in that row (Blocks chips have none: that link belongs to the other
-ticket). Flow draws the ticket's pipeline as an ordered list of eleven nodes (Queued, Spec, Spec
-challenge, Build, Simplify, Review, Approve, PR, CI, Merge, Done, after the flowchart in
-[workflow.md](workflow.md)) with the current one highlighted (`aria-current="step"`, a glyph, and
-words). The loops are text on the node they leave: `Spec challenge CHANGES → Spec` (never a
-count), `Review rework → Build` (with `round r of maxRounds` from round 2 on),
-`Approve rework → Build or Spec`, and `CI repair → Build` (with `repairs n of m` once there is
-a repair). The highlight is Done for a done ticket; none for a dropped or duplicate one, which the
-section says; Queued with the ticket's state (`ready`, `blocked`) for an open ticket or one with
-no job; else the node of the step the job's `progress` marks current or stopped (a stopped one
-adds `progress.label`, e.g. "Review, needs human"; Spec challenge is never highlighted, Spec is);
-Merge with the ticket's state (`awaiting integration`, `merged, not closed`) once the job
-completed and the ticket is not done; and none, with `progress.label`, when the step is unknown.
-Nodes before the highlight read done and nodes after it not started (all not started when nothing
-is highlighted); for a `fast` job Spec, Spec challenge, Simplify, Review, and Approve read skipped
-and show no loop. Every value comes from the ticket's state and its job's board row (`progress`,
-`round`/`maxRounds`, `ci.repairs`/`ci.maxRepairs`, `mode`): the server computes nothing for this
-section, and the page maps a step id to a node and derives no stage rule. Jobs lists every job that worked on the ticket with its stage, status, PR
+ticket). Jobs lists every job that worked on the ticket with its stage, status, PR
 state, and supersession, each linked to its job detail; a job's header links back to its ticket.
 Causes (only when the ticket has any, in either direction) shows up to two tables from
 `GET /api/tickets/<id>`, each only when it has rows. "Jobs this ticket corrects" lists the
@@ -1210,7 +1194,8 @@ exposes its expanded state, and opening it renders `receipt.markdown`, the newes
 job's evidence summary (`src/ops/receipt.ts`), including the merge evidence once merged.
 History is the ticket's events, oldest first.
 
-**Factory map** sits at the top of the ticket page, under the line a closed ticket leads with. It
+**Factory map** sits on the ticket page after Links (when the ticket has a Links section) and
+before Jobs, in its own section with its own heading. It
 is a fixed state diagram of the ticket's newest job (`web/src/FlowGraph.tsx`, loaded lazily) from
 `GET /api/tickets/<id>/flow[?at=<eventId>]`, which returns the job id, the event stops, the job's
 `authority`, and the graph the pure `flowGraph` in `src/core/flow.ts` computed from the job's
@@ -1311,10 +1296,8 @@ and the rounds are the receipt's count (singular for one, left out for none). A 
 wins over who closed the ticket afterwards. A done ticket without one reads
 "Closed by a person", a dropped one "Dropped: <note>" (the closing event's note, or just
 "Dropped"), a duplicate "Duplicate of <key>" linking to that ticket, each with the time of its
-latest closing event. On a closed ticket Flow is one line ("Flow: all stages done" for done;
-the "No current step ..." sentence for dropped and duplicate) on a button that opens to the same
-diagram, and Links shows only the rows that have entries, with no add form, and is absent when
-there is none. The page branches on the ticket's status and the server's `outcome` only.
+latest closing event. On a closed ticket Links shows only the rows that have entries, with no
+add form, and is absent when there is none. The page branches on the ticket's status and the server's `outcome` only.
 
 A write based on an outdated revision is refused by the server (409) and never applied over the
 other change. An action then shows the refusal and the current ticket. An edit keeps the draft,
