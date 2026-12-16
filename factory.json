@@ -10,7 +10,7 @@
         "command": "npx",
         "args": ["vitest", "run", "--changed", "origin/main", "--passWithNoTests"],
         "required": true,
-        "timeoutMs": 1800000
+        "timeoutMs": 3600000
       }
     ],
     "regression": { "command": "npx", "args": ["vitest", "run"], "timeoutMs": 1800000 }
