@@ -193,7 +193,7 @@ export const theme = createTheme({
           dark: '#e65100',
           contrastText: 'rgba(0, 0, 0, 0.87)',
         },
-        info: { main: '#0288d1', light: '#03a9f4', dark: '#01579b' },
+        info: { main: '#0277bd', light: '#03a9f4', dark: '#01579b' },
         success: { main: '#2e7d32', light: '#4caf50', dark: '#1b5e20' },
         text: {
           primary: 'rgba(0, 0, 0, 0.87)',
