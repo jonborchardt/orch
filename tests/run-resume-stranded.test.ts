@@ -48,7 +48,7 @@ const session = (o: Partial<RunnerSession>): RunnerSession => {
     repo: null,
     ticket: null,
     inFlight: [],
-    child: null,
+    children: [],
     results: [],
     skipped: [],
     finished: null,

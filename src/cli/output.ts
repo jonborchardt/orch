@@ -2,6 +2,7 @@
 import { OrchError } from '../core/errors.ts';
 import { flakeLabel } from '../core/flake.ts';
 import { displayPaths } from '../core/paths.ts';
+import { oneLine } from '../core/pr-body.ts';
 import { ticketKey } from '../core/tickets.ts';
 import type { FactoryRow } from '../ops/dispatch.ts';
 import type { Plan, Step } from '../ops/factory.ts';
@@ -152,6 +153,7 @@ export function formatPlan(plan: Plan): string {
       ['Stage', plan.stage + round],
       ['Status', plan.status],
       ['PR', pr + ci],
+      ...(plan.humanReview.declared ? [humanReviewRow(plan.humanReview)] : []),
     ]),
     '',
     ...notices(plan),
@@ -177,6 +179,15 @@ export function formatPlan(plan: Plan): string {
   plan.commands.forEach((c, i) => out.push(`  ${String(i + 1)}. ${c}`));
   out.push('', `Details: orch factory status ${plan.jobId} --json`);
   return out.join('\n');
+}
+
+/** "required — <reason>" (the command's words on one line) or "not required"; stale is said. */
+function humanReviewRow(r: Plan['humanReview']): [string, string] {
+  return [
+    'Human review',
+    (r.required ? `required — ${oneLine(r.reason ?? '')}` : 'not required') +
+      (r.stale ? ` (recorded for ${(r.head ?? '').slice(0, 8)}, not the current head)` : ''),
+  ];
 }
 
 /** The plan's notices, one `[kind] text` line each, and how to acknowledge them; [] when none. */

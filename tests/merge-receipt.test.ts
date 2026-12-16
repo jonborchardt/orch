@@ -106,6 +106,43 @@ describe('a merge receipt that fails to write', () => {
     ]);
   });
 
+  it('records a PR body edit that fails at CI completion, and the merge write clears it (ticket 0478)', () => {
+    const c = start(store, clone);
+    toCi(store, c);
+    checks(head(c.wt), [run('test', 'success')]);
+    const draft = readFileSync(join(c.dir, 'pr.md'), 'utf8');
+    shim.write({ fail: 'pr edit' });
+    const r = reconcile(c);
+    expect(r).toMatchObject({ action: 'complete', receipt: 'failed' });
+    expect(receipts(c)).toEqual([
+      {
+        type: 'receipt.failed',
+        reason: expect.stringContaining('simulated failure') as string,
+        source: 'complete',
+      },
+    ]);
+    expect(job(c)).toMatchObject({
+      stage: 'completed',
+      status: 'completed',
+      ciStatus: 'passing',
+      ownerToken: null,
+    });
+    // GitHub never received ci/pr-body.md, so the read model shows the draft.
+    expect(readFileSync(join(c.dir, 'ci', 'pr-body.md'), 'utf8')).toContain('## Merge receipt');
+    expect(detail(store, c.id).prBody).toEqual({ text: draft, published: false });
+
+    // GitHub answers again: the merge's own write publishes the body and clears the failure.
+    shim.write({ fail: undefined });
+    const m = mergeJob(store, c.id, { session: 'merger', mode: 'dashboard' });
+    expect(m).toMatchObject({ outcome: 'merged', verified: true });
+    expect(m.reason).not.toContain('receipt');
+    expect(receipts(c).at(-1)).toEqual({ type: 'receipt.written' });
+    const d = detail(store, c.id);
+    expect(d.prBody).toMatchObject({ published: true });
+    expect(d.prBody?.text).toContain('## Merge receipt');
+    expect(d.merge?.receiptError).toBeNull();
+  });
+
   it('records no receipt event when the receipt is written, collapsed under the merged summary (ticket 0464)', () => {
     const c = start(store, clone);
     toCi(store, c);

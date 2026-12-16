@@ -7,6 +7,7 @@ import {
   limitUntil,
 } from '../src/core/claude-limit.ts';
 import { limitRecord } from '../src/ops/model-limit.ts';
+import { pacific } from './helpers.ts';
 
 const error = (result: string) => ({ isError: true, result });
 
@@ -27,7 +28,8 @@ describe('claudeLimit', () => {
     expect(claudeLimit('', error(text))).toEqual({ limit, resetsAt, model: null });
   });
 
-  // Best-known forms: no real fable exhaustion text could be collected (ticket 0179).
+  // Forms with no known real sample (ticket 0179); the real message Claude prints is
+  // covered by 'reads the real fable message' below (ticket 0497).
   it.each([
     ['Fable limit reached', null],
     ['Fable limit reached|1764000000', '1764000000'],
@@ -133,6 +135,67 @@ describe('claudeLimit', () => {
     expect(until - Date.now()).toBeLessThanOrEqual(24 * 3600 * 1000);
     expect(new Date(until).getUTCHours()).toBe(19);
     expect(limitRecord('fable', 'Fable limit reached ∙ resets Mon').until).toBeNull();
+  });
+
+  // Ticket 0497: the real message ends its sentence with a period after the zone.
+  const REAL = "You've hit your Fable limit · resets Dec 16, 1pm (America/Los_Angeles).";
+  it('reads the real fable message, trailing period and all (ticket 0497 AC1)', () => {
+    const want = {
+      limit: 'usage limit',
+      resetsAt: 'Dec 16, 1pm (America/Los_Angeles)',
+      model: 'fable',
+    };
+    expect(
+      claudeLimit(
+        `starting
+${REAL}
+`,
+        null,
+      ),
+    ).toEqual(want);
+    expect(claudeLimit('', error(REAL))).toEqual(want);
+    expect(limitUntil(want.resetsAt, new Date('2026-12-13T20:00:00Z'))).toBe(
+      '2026-12-16T21:00:00.000Z',
+    );
+  });
+
+  const real = (reset: string, now: string) =>
+    limitUntil(
+      claudeLimit(`You've hit your Fable limit · resets ${reset}`, null)?.resetsAt,
+      new Date(now),
+    );
+
+  it('a models.limit record of the real message carries its time (ticket 0497 AC2)', () => {
+    // The next whole hour at least an hour ahead, printed the way Claude prints it.
+    const at = Math.ceil((Date.now() + 3_600_000) / 3_600_000) * 3_600_000;
+    const text = `You've hit your Fable limit · resets ${pacific(at)} (America/Los_Angeles).`;
+    expect(limitRecord('fable', text).until).toBe(new Date(at).toISOString());
+  });
+
+  it('a reset just after a DST change takes the new offset (ticket 0497 AC3)', () => {
+    // 2026-03-08 02:00 Los Angeles springs to PDT (-7); 2026-11-01 02:00 falls back to PST (-8).
+    expect(real('Mar 8, 3am (America/Los_Angeles).', '2026-03-07T20:00:00Z')).toBe(
+      '2026-03-08T10:00:00.000Z',
+    );
+    expect(real('Nov 1, 3am (America/Los_Angeles).', '2026-10-31T20:00:00Z')).toBe(
+      '2026-11-01T11:00:00.000Z',
+    );
+  });
+
+  it('a reset in early January read in late December is next year (ticket 0497 AC4)', () => {
+    expect(real('Jan 2, 1pm (America/Los_Angeles).', '2026-12-30T20:00:00Z')).toBe(
+      '2027-01-02T21:00:00.000Z',
+    );
+    // A reset that passed an hour ago across the year end is last year's, not a year away.
+    expect(real('Dec 31, 11pm (America/Los_Angeles).', '2027-01-01T08:00:00Z')).toBe(
+      '2027-01-01T07:00:00.000Z',
+    );
+  });
+
+  it('an unreadable variant of the real message is no known time (ticket 0497 AC5)', () => {
+    for (const reset of ['Dec 16, 13pm (America/Los_Angeles).', 'Monday 1pm.', 'soon.']) {
+      expect(real(reset, '2026-12-13T20:00:00Z')).toBeNull();
+    }
   });
 
   it('never reads a result that is not an error', () => {

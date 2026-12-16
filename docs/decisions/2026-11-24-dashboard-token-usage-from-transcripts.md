@@ -1,5 +1,7 @@
 # The dashboard sums token usage from Claude Code transcripts, on demand
 
+Superseded in part: "no table, no migration" by `2026-11-24-recorded-token-usage.md`.
+
 **Decision.** Partly supersedes decision 61. The dashboard's Usage section (`GET /api/usage`,
 `src/server/token-usage.ts`) parses the `usage` object of assistant records in each job's Claude
 Code transcripts (main session and `subagents/agent-<id>.jsonl`) and sums input, output, cache

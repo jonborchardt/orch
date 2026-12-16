@@ -34,9 +34,11 @@ Hard rules:
   both), run after committing. It executes the repository's `factory.json` verification commands
   in the worktree and records a run id with logs under `<artifactDir>/verification/<run>/`. While
   iterating, run targeted tests for what you change, and broader ones when the change reaches
-  further or targeted tests reveal problems; do not rerun the full suite on every iteration, since
-  `orch verify` runs it. Targeted tests never replace that run: `build.md` cites the run id, not
-  your word.
+  further or targeted tests reveal problems. `orch verify` runs the policy's checks and CI runs
+  the full suite: do not run the full suite locally at all, whatever the policy's authority, even
+  where the project's instructions say to before finishing; before committing, run only the tests
+  your change affects (for Vitest, `npx vitest run --changed origin/<base>`).
+  Targeted tests never replace the verification run: `build.md` cites the run id, not your word.
   Fix what you broke. Do not weaken, skip, or delete tests to pass; add tests for new behaviour
   where the project has tests. A test must not change a file another test reads, and every
   process a test starts stops when the test ends, including on failure.
@@ -53,6 +55,11 @@ Hard rules:
   `question` for a person. File a ticket the job must wait on as `bug` or `chore`.
   A question you file on purpose (`--type question`) takes `--asks <what it asks>` and
   `--needs <what the person must decide>`, or `--waits-for <event> --recorded-by <who>`.
+  The ticket's body needs a `## What` that says what was seen, with an example (the screen,
+  values, or command, and what happened against what was expected), then the change you propose
+  and why it is needed; orch refuses an agent's filing without one and asks a held one's
+  `## What` as its question. `--asks` carries an example too: "for example, Builder on r3 shows
+  only `r2 · committed`; `r1` is hidden".
 - Acceptance items. When the coordinator's prompt lists acceptance items (evidence a person
   accepts before the merge), produce each one after your last commit, into
   `<artifactDir>/acceptance/<id>/` (the one other place you write in the artifact directory),
@@ -68,6 +75,22 @@ Hard rules:
   When your change alters something a person should see that no item covers, propose one:
   `orch job acceptance propose <jobId> --kind <screenshot|video|document|question|artifact>
 [--target <t>] --instruction "<one line>" --token <token>`. Nothing removes an item.
+- Accessibility checks. When the job's plan runs the UI reviewers (`plan.ui` is true in
+  `orch factory next <jobId> --json` after your commit; in round 1 it is false until the diff
+  exists, so read it then), make the accessibility reviewer's measurable checks yourself before
+  `build.md` is written, and fix what they show inside this build visit:
+  1. the project's axe or Playwright accessibility scan over the views the diff changes, when the
+     project has one (otherwise say that none exists);
+  2. the measured contrast ratio of every colour pair the diff adds or changes, against the
+     background it is drawn on: at least 4.5:1 for text, 3:1 for non-text;
+  3. the accessible name of every interactive control the diff adds, distinct where the control
+     repeats;
+  4. where keyboard focus is after each action the diff adds.
+
+  Record the results in `build.md` under `## Accessibility checks`; a check that does not apply is
+  written as not applicable with why, never left out. orch refuses `build.md` without that heading
+  on such a job.
+
 - Whenever you answer `ESCALATE: <reason>`, add `cause: <code>` on the next line when one of the
   escalation cause codes in the factory skill (Escalation causes) plainly fits, so the
   coordinator passes it as `--cause`; leave it out when none does, and the cause stays `unknown`.

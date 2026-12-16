@@ -122,7 +122,7 @@ factory could in principle clear), `unnecessary` (no code yet: no rule identifie
 | `ci-provider`           | `external`         | stop code `ci-pending`                                                                                                                                                                                                               |
 | `claude-service`        | `external`         | stop codes `claude-failed`, `usage-limit`, `api-unreachable`                                                                                                                                                                         |
 | `claude-login`          | `external`         | stop code `claude-signed-out`                                                                                                                                                                                                        |
-| `environment`           | `external`         | stop codes `checkout-timeout`, `bad-config`                                                                                                                                                                                          |
+| `environment`           | `external`         | stop codes `checkout-timeout`, `database-newer`, `bad-config`                                                                                                                                                                        |
 | `outside-change`        | `external`         | a `reconcileCi` escalation with outcome `closed`, `outdated`, or a merge the delivery gate refused; stop codes `head-changed`, `pr-closed`, `pr-draft`, `unverified-merge`                                                           |
 | `unknown`               | `unknown`          | anything else: an escalation without `--cause` and with free-text reason, stop codes `needs-human`, `no-progress`, `ownership`, `merge-blocked`, bare outcomes, any code not listed; a person's resume, cancel, or reopen on its own |
 
@@ -398,10 +398,12 @@ read the `admission` lines.
 - `--build <prefix>` keeps runs whose `build` starts with the prefix (sessions and ends follow their
   runs; an end that closes no run follows the session's last run), and jobs with a
   `runner.session` event whose `buildCommit` starts with it.
-- `--max-in-flight 1|2` keeps runs whose opening session log entry has that `maxJobsInFlight`
+- `--max-in-flight 1|2|3|4` keeps runs whose opening session log entry has that `maxJobsInFlight`
   (ticket 0289; ends follow their runs as for `--build`), and jobs with a `runner.session` event
   that has it. An entry or payload without the field counts as 1: records from before the
-  setting, and every `runner.*` payload of a run at 1. Any other value exits 2.
+  setting, and every `runner.*` payload of a run at 1. Any other value exits 2. The
+  configuration accepts only 1 and 2 today, so 3 and 4 select nothing and print `n/a` and
+  zero-of-zero values (ticket 0484).
 - `--type` and `--mode` narrow only the cohort values (delivered tickets, costs, interventions,
   build split, verification wait, failure by load); child time, no-child time, and child wait
   ignore them too. A run has no ticket type or job mode, so the session values ignore them, and
@@ -654,11 +656,13 @@ re-estimated after its work distorts its row. All filters apply through the job.
 writes on a delivered job when another job of the same repository merged after it was created
 (ticket 0290, decision
 [2026-12-03-admit-independent-work-first](decisions/2026-12-03-admit-independent-work-first.md)).
-Each value is given per concurrency setting: `2` for a job with any `runner.session` event that
-says `maxJobsInFlight: 2`, `1` for a job with such events and none at 2 (an event without the
-field counts as 1), `manual` for a job with none. The groups are formed inside the cohort, after
-every filter; `--max-in-flight 1` keeps a job that had sessions at both settings, and that job is
-still in group `2`.
+Each value is given per concurrency setting, groups `1`, `2`, `3`, `4`, and `manual`, always all
+listed: a job with `runner.session` events is in the group of the largest `maxJobsInFlight` among
+them (an event without the field, or with a value that is not an integer from 2 to 4, counts as
+1; ticket 0484), and a job with none is in `manual`. The groups are formed inside the cohort,
+after every filter; `--max-in-flight 1` keeps a job that had sessions at 1 and 2, and that job is
+still in group `2`. `sharedBaseCost.byMaxInFlight` uses the same grouping
+([Shared-base cost](#shared-base-cost)).
 
 | metric          | definition                                                                             | source        | denominator       | kind  |
 | --------------- | -------------------------------------------------------------------------------------- | ------------- | ----------------- | ----- |
@@ -706,6 +710,23 @@ then `alone`), and a run is also counted in `changed`.
 job counts in the group with the most company among them. A job with one child that is not
 covered is not covered.
 
+**Number of live children at one point** (ticket 0484). Inside `other-repo` and `same-repo`,
+each value is also given per number of live Claude children (`byChildren`): the point's
+`otherChildRepos` entries plus 1 for the point's own child. A `runner.session` point always has
+its own child (the session is one). A verification point has one when its `claudeChildren` is
+greater than the length of its `otherChildRepos` (a run inside a controller's child); a run from
+a hand-run `/factory` has none. A point not covered for its group is not covered for its number.
+`alone` is not split.
+
+**Span rule for numbers.** A run or child counts at the larger number of its two points; a job
+counts at the largest number among all its children. For a run, a number's `changed` counts the
+runs whose two points are at different numbers (the group's `changed` stays a change of group).
+The keys are `1` to `max(4, largest seen)`, each always listed; a number with no covered member
+has every value `null` (`n/a` in the text). The numbers of a group sum to the group: their `runs`
+or `jobs` add up to the group's. The two reads of `point()` (`claudeChildren` and
+`otherChildRepos`) are separate snapshots, so a child that dies between them can shift a run by
+one.
+
 **Coverage starts** with the first build that writes `otherChildRepos`. A run, child, or job
 recorded before it is in `of` and in no group: "not recorded", never zero. Nothing is back-filled.
 
@@ -717,7 +738,9 @@ are counted from the data, never from that rule, so a build that runs two childr
 repository fills `same-repo` without a change here. A group with no covered member is `null` in
 JSON and `n/a` in the text.
 
-**Text.** A group's flaky count prints with its denominator, `flaky n of <covered> covered runs`
+**Text.** The per-number values print after the shared-base cost lines, one line per group and
+number (`other-repo 3: ...`), each out of its group's `runs` or `jobs`; then the shared-base cost
+per `maxJobsInFlight` group, both sides per group. A group's flaky count prints with its denominator, `flaky n of <covered> covered runs`
 (`n/a of 0` when none of its runs was recorded since flags began). When the store has no
 `job.overlap` event, the shared-base cost line says so instead of giving a start date.
 
@@ -728,6 +751,8 @@ JSON and `n/a` in the text.
 | Verification failure by company    | Per group (`failureByCompany.groups`): `runs`, `failed` (rows with status `failed`), and `changed` (runs whose two points are in different groups)                                                                          | `verification_runs`, `verification.completed` | `n of of`: cohort verification runs, `n` covered at both points; each group's `runs` is its part of `n`                           | exact                        | the first `verification.completed` with `otherChildRepos` |
 | Flaky by company                   | Per group, `flaky.n`: its runs a `verification.flaky` event names, among its `flaky.covered` runs; `n` is `null` when `covered` is 0, so a run from before flags began is never a 0-flaky run                               | `verification.flaky`                          | `flaky.covered`: the group's runs recorded since the earliest flagged run in the store (the rule of Flaky by rule)                | exact                        | both of the above                                         |
 | Delivered per child hour           | Per group (`deliveredByCompany.groups`): `jobs`, `delivered` (distinct tickets of its completed jobs with a verified ticket merge), `childHours`, and `perChildHour` = `delivered / childHours`, `null` with no child hours | `runner.session`, `pr.merged`                 | `n of of`: controller-run cohort jobs, `n` with every child covered; child hours are the summed `seconds` of the group's children | derived from wall-clock gaps | the first `runner.session` with `otherChildRepos`         |
+| Verification failure by number     | Per number inside `other-repo` and `same-repo` (`failureByCompany.groups[g].byChildren`): `runs`, `failed`, `changed` (runs whose points are at different numbers), and `flaky`, by the rules above                         | `verification_runs`, `verification.completed` | the group's `runs`; `flaky.covered` as for the group                                                                              | exact                        | the first `verification.completed` with `otherChildRepos` |
+| Delivered by number                | Per number inside `other-repo` and `same-repo` (`deliveredByCompany.groups[g].byChildren`): `jobs`, `delivered`, `childHours`, `perChildHour`, a job at its children's largest number                                       | `runner.session`, `pr.merged`                 | the group's `jobs`                                                                                                                | derived from wall-clock gaps | the first `runner.session` with `otherChildRepos`         |
 | Shared-base cost per delivered job | Per group (`sharedBaseCost.mergedUnder`, `.notMergedUnder`): `jobs`, and each value below totalled over the group's jobs and divided by `jobs`                                                                              | see below                                     | `n of of`, then the group's `jobs`: see [Shared-base cost](#shared-base-cost)                                                     | exact, except the time       | the earliest `job.overlap` event in the store             |
 
 A manual job (no `runner.session`) has no child hours and is outside `deliveredByCompany`: it is
@@ -748,6 +773,11 @@ is in `of` and in neither group, and a store with no such event covers nothing. 
 for the build that first wrote the event; a store whose first overlap came late leaves some
 earlier deliveries uncovered, never miscounted. Every source below was recorded before the event
 existed, so it is the only coverage start.
+
+`sharedBaseCost.byMaxInFlight` gives `mergedUnder` and `notMergedUnder` again for each concurrency
+group `1`, `2`, `3`, `4`, `manual`, by the grouping of [Overlap](#overlap) (ticket 0484), over the
+same covered deliveries: the groups' `jobs` add up to the totals', and a group with none is all
+`null`. `n`, `of`, and `coverageFrom` are the totals' only.
 
 Each value is a mean per job of the group (the total divided by the group's `jobs`):
 

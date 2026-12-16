@@ -4,6 +4,9 @@
  * revision it was based on; the server decides whether it is allowed.
  */
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -19,6 +22,7 @@ import {
   LinearProgress,
   Link,
   Stack,
+  SvgIcon,
   Table,
   TableBody,
   TableCell,
@@ -27,25 +31,40 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { Fragment, type ReactNode, useCallback, useId, useRef, useState } from 'react';
+import {
+  Fragment,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 import type {
   Area,
   BlockReason,
   BoardRow,
   TicketFinish,
+  TicketOutcome,
   TicketStatus,
   TicketSummary,
   TicketView,
 } from '../../src/server/types.ts';
 import { Markdown } from './Markdown.tsx';
-import { TicketFlow } from './Progress.tsx';
+import { TicketFlow, closedFlowLine } from './Progress.tsx';
 import { AcceptancePanel } from './Acceptance.tsx';
 import { usePolled } from './polled.tsx';
 import { ApiFailure, errorText, fetchTicket, fetchTicketHistory, ticketAction } from './api.ts';
-import { ago, httpsHref } from './format.ts';
+import { ago, httpsHref, prNumber, sha7 } from './format.ts';
 import { EFFORTS, PRIORITIES, TYPES, ticketHref, ticketKey, ticketState } from './ticketState.ts';
 import { fonts, weight } from './theme.ts';
+
+// The factory map stays out of the main bundle: it loads with the first ticket page.
+const TicketFlowGraph = lazy(() =>
+  import('./FlowGraph.tsx').then((m) => ({ default: m.TicketFlowGraph })),
+);
 
 /** A native select: compact, labelled, and the same control in every ticket form. */
 export function Pick({
@@ -266,6 +285,107 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Material's "expand more" chevron, for every accordion; MUI rotates it when expanded. */
+export function ExpandIcon() {
+  return (
+    <SvgIcon aria-hidden="true">
+      <path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" />
+    </SvgIcon>
+  );
+}
+
+/** A section's body folded under one line: the line is a button that exposes `aria-expanded`. */
+function Fold({ id, summary, children }: { id: string; summary: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Accordion
+      variant="outlined"
+      disableGutters
+      expanded={open}
+      onChange={(_e, to) => {
+        setOpen(to);
+      }}
+      // The section already has its heading; the line is not a second one.
+      slotProps={{ transition: { unmountOnExit: true }, heading: { component: 'div' } }}
+    >
+      <AccordionSummary
+        expandIcon={<ExpandIcon />}
+        id={`${id}-header`}
+        aria-controls={open ? `${id}-body` : undefined}
+      >
+        <Typography variant="body2">{summary}</Typography>
+      </AccordionSummary>
+      <AccordionDetails>{children}</AccordionDetails>
+    </Accordion>
+  );
+}
+
+/** Text with its backticked spans as code, without the backticks. */
+function withCode(text: string): ReactNode {
+  return text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
+}
+
+/** How a closed ticket ended, in one line: only words for what the server recorded. */
+function Ended({ outcome: o }: { outcome: TicketOutcome }) {
+  const when = o.at !== null && (
+    <>
+      {' '}
+      <time dateTime={o.at} title={o.at}>
+        {ago(o.at)}
+      </time>
+    </>
+  );
+  const pr = o.kind === 'merged' ? httpsHref(o.prUrl) : null;
+  const number = prNumber(pr);
+  return (
+    <Typography data-testid="ticket-outcome" sx={{ mt: 1 }}>
+      {o.kind === 'merged' && (
+        <>
+          Merged
+          {pr !== null && (
+            <>
+              {' as '}
+              <Link href={pr} target="_blank" rel="noreferrer noopener">
+                {number === undefined ? 'PR' : `PR #${number}`}
+              </Link>
+            </>
+          )}
+          {o.mergeCommit !== null && (
+            <>
+              {' ('}
+              <code>{sha7(o.mergeCommit)}</code>)
+            </>
+          )}
+          {when}
+          {' by '}
+          <Link href={`#/jobs/${o.jobId}`}>{o.jobId}</Link>
+          {o.reviewRounds > 0 &&
+            ` after ${String(o.reviewRounds)} review round${o.reviewRounds === 1 ? '' : 's'}`}
+        </>
+      )}
+      {o.kind === 'closed' && <>Closed by a person{when}</>}
+      {o.kind === 'dropped' && (
+        <>
+          Dropped{o.note !== null && `: ${o.note}`}
+          {when}
+        </>
+      )}
+      {o.kind === 'duplicate' && (
+        <>
+          Duplicate
+          {o.of !== null && (
+            <>
+              {' of '}
+              <Link href={ticketHref(o.of)}>{ticketKey(o.of)}</Link>
+            </>
+          )}
+          {when}
+        </>
+      )}
+    </Typography>
+  );
+}
+
 /**
  * The `?finish=` values: each opens one confirm of the "needs a person" section. Keep equal to
  * the `finish` keys of `FINISH_OPTIONS` in src/ops/tickets.ts, which writes the links.
@@ -313,6 +433,30 @@ const FINISH_TEXT: Record<FinishOption, { title: (key: string) => string; confir
   drop: { title: (key) => `Drop question ${key}?`, confirm: 'Drop ticket' },
   duplicate: { title: (key) => `Mark question ${key} a duplicate?`, confirm: 'Mark duplicate' },
 };
+
+/** One option's button beside what it leads to; `id` names the outcome the button describes itself by. */
+function OptionRow({
+  id,
+  outcome,
+  children,
+}: {
+  id: string;
+  outcome: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <Stack
+      direction={{ xs: 'column', sm: 'row' }}
+      spacing={1}
+      sx={{ alignItems: { sm: 'center' } }}
+    >
+      {children}
+      <Typography id={id} variant="body2" data-testid="option-outcome">
+        {outcome}
+      </Typography>
+    </Stack>
+  );
+}
 
 /** What a merged ticket still needs: its unticked boxes, quoted, and the merged job's known gaps. */
 export function Remaining({ finish }: { finish: TicketFinish }) {
@@ -389,7 +533,9 @@ export function TicketDetail({
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const linkRowId = useId();
+  const foldId = useId();
   const holdHelpId = useId();
+  const outcomeId = useId();
   const causeHelpId = useId();
   const causeTitleId = useId();
 
@@ -417,6 +563,8 @@ export function TicketDetail({
   const t = detail.ticket;
   const key = ticketKey(t.id);
   const state = ticketState(t, jobs.get(t.id));
+  // A closed ticket folds what is over: no lifecycle rule, only what the page shows.
+  const closed = t.status !== 'open' && t.status !== 'in-progress';
   const titleOf = (n: number) => tickets.find((x) => x.id === n)?.title;
   const inferredOf = detail.corrects.some((c) => c.status === 'inferred');
   const inferredBy = detail.correctedBy.some((c) => c.status === 'inferred');
@@ -621,6 +769,14 @@ export function TicketDetail({
       ))
     );
   };
+  // A closed ticket lists only the links it has, and takes no new one.
+  const linkRows = (
+    [
+      ['Depends on', t.dependsOn, 'dep'],
+      ['Blocks', detail.dependents, undefined],
+      ['Related', t.related, 'related'],
+    ] as const
+  ).filter(([, ids]) => !closed || ids.length > 0);
   const linkRow = (label: string, body: ReactNode) => {
     const labelId = `${linkRowId}-${label.replace(/\s/g, '-')}`;
     return (
@@ -693,7 +849,23 @@ export function TicketDetail({
                       <Link href={`#/jobs/${t.originJob}`}>{t.originJob}</Link>
                     </>
                   )}
+                  {t.originTicket !== null && (
+                    <>
+                      {' on '}
+                      <Link href={ticketHref(t.originTicket)}>
+                        ticket {ticketKey(t.originTicket)}
+                      </Link>
+                    </>
+                  )}
                   {t.originCommit !== null && ` at ${t.originCommit.slice(0, 7)}`}
+                  {detail.originArtifact !== null && t.originJob !== null && (
+                    <>
+                      {', raised in '}
+                      <Link href={`/api/jobs/${t.originJob}/artifacts/${detail.originArtifact}`}>
+                        {detail.originArtifact}
+                      </Link>
+                    </>
+                  )}
                 </>
               )}
             </span>
@@ -713,6 +885,11 @@ export function TicketDetail({
         </Typography>
       </Box>
 
+      {detail.outcome && <Ended outcome={detail.outcome} />}
+      {/* Under how a closed ticket ended (ticket 0471), above everything else. */}
+      <Suspense fallback={<LinearProgress aria-label="Loading the factory map" sx={{ mt: 2 }} />}>
+        <TicketFlowGraph ticketId={id} refreshMs={refreshMs} />
+      </Suspense>
       {t.blockedBy.length > 0 && (
         <Alert severity="warning" role="note" sx={{ mt: 2 }} data-testid="ticket-blockers">
           <Reasons reasons={t.blockedBy} />
@@ -756,6 +933,7 @@ export function TicketDetail({
             <>
               <Typography>Asked: {t.brief.asks}</Typography>
               {t.brief.needs != null && <Typography>Needs: {t.brief.needs}</Typography>}
+              {t.brief.why != null && <Typography>Why you're asked: {t.brief.why}</Typography>}
               {t.brief.waitsFor != null && (
                 <Typography>
                   Waits for: {t.brief.waitsFor}; evidence recorded by: {t.brief.recordedBy}
@@ -771,25 +949,28 @@ export function TicketDetail({
               </Box>
             </>
           )}
-          <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, flexWrap: 'wrap' }}>
+          {/* Each option beside what it leads to (the server's `outcome`). */}
+          <Stack spacing={1} sx={{ mt: 1 }}>
             {asked.flatMap((o) => {
               const option = o.finish;
               return option === null
                 ? []
                 : [
-                    <Button
-                      key={option}
-                      variant={o.recommended ? 'contained' : 'outlined'}
-                      color="inherit"
-                      disabled={busy}
-                      title={o.command ?? undefined}
-                      onClick={() => {
-                        openFinish(option);
-                      }}
-                    >
-                      {o.label}
-                      {o.recommended ? ' (recommended)' : ''}
-                    </Button>,
+                    <OptionRow key={option} id={`${outcomeId}-${option}`} outcome={o.outcome}>
+                      <Button
+                        variant={o.recommended ? 'contained' : 'outlined'}
+                        color="inherit"
+                        disabled={busy}
+                        title={o.command ?? undefined}
+                        aria-describedby={`${outcomeId}-${option}`}
+                        onClick={() => {
+                          openFinish(option);
+                        }}
+                      >
+                        {o.label}
+                        {o.recommended ? ' (recommended)' : ''}
+                      </Button>
+                    </OptionRow>,
                   ];
             })}
           </Stack>
@@ -834,24 +1015,33 @@ export function TicketDetail({
                 : [],
             )}
           </Box>
-          <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, flexWrap: 'wrap' }}>
+          <Stack spacing={1} sx={{ mt: 1 }}>
             {detail.finishOptions.flatMap((o) => {
               const option = o.finish;
               if (option === null) return [];
               const held = option === 'split' ? [false, true] : [false];
-              return held.map((hold) => (
-                <Button
-                  key={hold ? HOLD_LABEL : o.label}
-                  variant={o.recommended ? 'contained' : 'outlined'}
-                  color="inherit"
-                  disabled={busy}
-                  onClick={() => {
-                    openFinish(option, hold);
-                  }}
-                >
-                  {hold ? HOLD_LABEL : o.label}
-                </Button>
-              ));
+              return held.map((hold) => {
+                const rowId = `${outcomeId}-${option}${hold ? '-hold' : ''}`;
+                return (
+                  <OptionRow
+                    key={hold ? HOLD_LABEL : o.label}
+                    id={rowId}
+                    outcome={hold ? o.holdOutcome : o.outcome}
+                  >
+                    <Button
+                      variant={o.recommended ? 'contained' : 'outlined'}
+                      color="inherit"
+                      disabled={busy}
+                      aria-describedby={rowId}
+                      onClick={() => {
+                        openFinish(option, hold);
+                      }}
+                    >
+                      {hold ? HOLD_LABEL : o.label}
+                    </Button>
+                  </OptionRow>
+                );
+              });
             })}
           </Stack>
         </Alert>
@@ -904,7 +1094,7 @@ export function TicketDetail({
           </Stack>
           <Section title="Description">
             {t.body.trim() ? (
-              <Markdown text={t.body} />
+              <Markdown text={t.body} level={2} />
             ) : (
               <Typography color="text.secondary">No description.</Typography>
             )}
@@ -912,38 +1102,48 @@ export function TicketDetail({
         </>
       )}
 
-      <Section title="Links">
-        {linkRow('Depends on', chips(t.dependsOn, 'dep'))}
-        {linkRow('Blocks', chips(detail.dependents))}
-        {linkRow('Related', chips(t.related, 'related'))}
-        <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
-          <TextField
-            label="Ticket id"
-            value={target}
-            onChange={(e) => {
-              setTarget(e.target.value);
-            }}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'numeric' } }}
-            sx={{ width: 110 }}
-          />
-          {(['dep', 'related'] as const).map((kind) => (
-            <Button
-              key={kind}
-              disabled={busy || !target.trim()}
-              onClick={() => {
-                void link(kind, true, target.trim()).then((ok) => {
-                  if (ok) setTarget('');
-                });
-              }}
-            >
-              {kind === 'dep' ? 'Add dependency' : 'Add related'}
-            </Button>
+      {linkRows.length > 0 && (
+        <Section title="Links">
+          {linkRows.map(([label, ids, remove]) => (
+            <Fragment key={label}>{linkRow(label, chips(ids, remove))}</Fragment>
           ))}
-        </Stack>
-      </Section>
+          {!closed && (
+            <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
+              <TextField
+                label="Ticket id"
+                value={target}
+                onChange={(e) => {
+                  setTarget(e.target.value);
+                }}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { inputMode: 'numeric' } }}
+                sx={{ width: 110 }}
+              />
+              {(['dep', 'related'] as const).map((kind) => (
+                <Button
+                  key={kind}
+                  disabled={busy || !target.trim()}
+                  onClick={() => {
+                    void link(kind, true, target.trim()).then((ok) => {
+                      if (ok) setTarget('');
+                    });
+                  }}
+                >
+                  {kind === 'dep' ? 'Add dependency' : 'Add related'}
+                </Button>
+              ))}
+            </Stack>
+          )}
+        </Section>
+      )}
 
       <Section title="Flow">
-        <TicketFlow status={t.status} stateLabel={state.label} job={jobs.get(t.id)} />
+        {closed ? (
+          <Fold key={t.id} id={`${foldId}-flow`} summary={closedFlowLine(t.status, state.label)}>
+            <TicketFlow status={t.status} stateLabel={state.label} job={jobs.get(t.id)} folded />
+          </Fold>
+        ) : (
+          <TicketFlow status={t.status} stateLabel={state.label} job={jobs.get(t.id)} />
+        )}
       </Section>
 
       <Section title="Jobs">
@@ -1133,7 +1333,17 @@ export function TicketDetail({
 
       {detail.receipt && (
         <Section title="Merge receipt">
-          <Markdown text={detail.receipt.markdown} />
+          {/* The section's heading says "Merge receipt" once: not again in the line or the body. */}
+          <Fold
+            key={t.id}
+            id={`${foldId}-receipt`}
+            summary={withCode(detail.receipt.summary.replace(/^Merge receipt:\s*/, ''))}
+          >
+            <Markdown
+              text={detail.receipt.markdown.replace(/^## Merge receipt\s*/, '')}
+              level={2}
+            />
+          </Fold>
         </Section>
       )}
 

@@ -7,7 +7,23 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 
-import { CheckoutTimeoutError, NotFoundError, ValidationError } from '../core/errors.ts';
+import {
+  CheckoutTimeoutError,
+  NotFoundError,
+  UsageError,
+  ValidationError,
+} from '../core/errors.ts';
+import {
+  FLOW_EVENT_TYPES,
+  type FlowEvent,
+  type FlowGraph,
+  flowGraph,
+  type FlowStep,
+  readsEvent,
+  recordedAuthority,
+  stepLabel,
+} from '../core/flow.ts';
+import { ttlMemo } from '../core/memo.ts';
 import {
   displayPath,
   DEFAULT_PORT,
@@ -17,6 +33,7 @@ import {
 } from '../core/paths.ts';
 import {
   agentFiling,
+  agentWhat,
   type Area,
   type BlockReason,
   blockReasons,
@@ -44,11 +61,13 @@ import {
   waitsOn,
 } from '../core/tickets.ts';
 import { briefFields, type QuestionOptionKind, questionState } from '../core/question.ts';
-import { ROLES } from '../core/roles.ts';
+import { type RoleKind, ROLES } from '../core/roles.ts';
+import { type Authority, authorityOf } from '../core/verification.ts';
 import { findDuplicates } from '../core/ticket-duplicates.ts';
 import { parseBoxes, QUESTION_BOX_STATUSES, TERMINAL_STATUSES } from '../core/workflow.ts';
 import type { Brief } from '../server/types.ts';
-import { findArtifact } from '../storage/artifacts.ts';
+import { findArtifact, listArtifacts } from '../storage/artifacts.ts';
+import { eventsByJob } from '../storage/events.ts';
 import type { Store } from '../storage/client.ts';
 import { getJob, listJobs } from '../storage/jobs.ts';
 import type { Job, Ticket, TicketEvent } from '../storage/schema.ts';
@@ -64,6 +83,7 @@ import {
   editTicket,
   getLinkedTicket,
   getTicket,
+  jobMergedAt,
   type LinkedTicket,
   listAreas,
   listCauses,
@@ -95,8 +115,9 @@ import {
   switchToNew,
 } from '../git/seed.ts';
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
-import { buildReceipt, receiptMarkdown, receiptSummary } from './receipt.ts';
+import { buildReceipt, type Receipt, receiptMarkdown, receiptSummary } from './receipt.ts';
 import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
+import { policyAt } from './verify.ts';
 
 export interface TicketView extends LinkedTicket {
   /** Zero-padded id, as shown to people (`0085`). */
@@ -132,6 +153,44 @@ export const TICKET_VIEWS = ['all', 'order', 'ready', 'blocked'] as const;
 export type TicketListView = (typeof TICKET_VIEWS)[number];
 
 type Raw = Record<string, unknown>;
+
+/** How a ticket read asks Git for a checkout's common directory (`commonGitDirWithin`). */
+export type CheckoutLookup = typeof commonGitDirWithin;
+
+/**
+ * What only the dashboard's GET handlers pass to a ticket read (decision
+ * 2026-12-13-dashboard-read-caches): without it every read asks Git fresh, as the controller,
+ * the CLI, and every mutation do.
+ */
+export interface TicketReads {
+  /** `checkoutLookupCache`: a found checkout is reused for `CHECKOUT_LOOKUP_TTL_MS`. */
+  lookup?: CheckoutLookup | undefined;
+  /** A ticket page's merge receipt, cached per job row (`readCaches`). */
+  receipt?: typeof buildReceipt | undefined;
+}
+
+/** How long the dashboard reuses a checkout lookup that found the repository. */
+export const CHECKOUT_LOOKUP_TTL_MS = 30_000;
+/** Checkouts the dashboard's lookup remembers at once; the oldest is dropped first. */
+export const CHECKOUT_LOOKUP_MAX = 256;
+
+/**
+ * `lookup` remembering only a found checkout, for `CHECKOUT_LOOKUP_TTL_MS`: a missing or
+ * timed-out one is asked again on the next read, so the cache never makes a checkout ready.
+ * Created by the dashboard server alone and passed in; no read defaults to it.
+ */
+export function checkoutLookupCache(
+  now: () => number = Date.now,
+  lookup: CheckoutLookup = commonGitDirWithin,
+): CheckoutLookup {
+  const memo = ttlMemo(
+    CHECKOUT_LOOKUP_TTL_MS,
+    CHECKOUT_LOOKUP_MAX,
+    now,
+    (v) => typeof v === 'string',
+  );
+  return (cwd, timeoutMs) => memo.get(cwd, () => lookup(cwd, timeoutMs));
+}
 
 function text(raw: Raw, key: string): string | undefined {
   const v = raw[key];
@@ -320,10 +379,11 @@ function views(
   store: Store,
   checked: (t: LinkedTicket) => boolean,
   all: LinkedTicket[] = allTickets(store.db),
+  lookup?: CheckoutLookup,
 ): TicketView[] {
   const byId = new Map(all.map((t) => [t.id, t]));
   const active = activeJobsByTicket(store.db);
-  const repoCheck = repoProblemOf();
+  const repoCheck = repoProblemOf(lookup);
   const paused = pausedRepos(store.db);
   return all.map((t) => {
     const activeJob = active.get(t.id) ?? null;
@@ -378,6 +438,7 @@ function views(
               recordedBy: asked.recordedBy,
               type: asked.type,
               of: asked.of,
+              why: asked.why ?? null,
             },
       briefMissing: question !== null && asked === null,
       briefHint:
@@ -389,8 +450,8 @@ function views(
   });
 }
 
-function viewOf(store: Store, id: number): TicketView {
-  const found = views(store, (t) => t.id === id).find((t) => t.id === id);
+function viewOf(store: Store, id: number, lookup?: CheckoutLookup): TicketView {
+  const found = views(store, (t) => t.id === id, undefined, lookup).find((t) => t.id === id);
   if (!found) throw new NotFoundError(`No ticket ${ticketKey(id)}`);
   return found;
 }
@@ -520,7 +581,7 @@ export interface TicketList {
  * proposed order of the open tickets; `ready` and `blocked` are that order split by whether
  * anything stands in the way. Reading never claims or starts anything.
  */
-export function listTickets(store: Store, raw: Raw = {}): TicketList {
+export function listTickets(store: Store, raw: Raw = {}, reads: TicketReads = {}): TicketList {
   const view = (text(raw, 'view') ?? 'all') as TicketListView;
   const check = (key: string, allowed: readonly string[]) => {
     const v = key === 'priority' ? text(raw, key)?.toUpperCase() : text(raw, key);
@@ -550,7 +611,7 @@ export function listTickets(store: Store, raw: Raw = {}): TicketList {
     (origin === undefined || t.origin === origin) &&
     (inRepo === undefined || inRepo(t));
   // Only the tickets this read returns spend its Git budget.
-  const all = views(store, matches, tickets);
+  const all = views(store, matches, tickets, reads.lookup);
   let rows = view === 'all' ? all : orderTickets(all);
   if (view === 'ready') rows = rows.filter((t) => t.ready);
   if (view === 'blocked') rows = rows.filter((t) => !t.ready);
@@ -589,8 +650,59 @@ export function jobsOfTicket(store: Store, id: unknown): TicketJob[] {
   }));
 }
 
+/**
+ * How a closed ticket ended, from rows already recorded; the ticket page words it. `at` is the
+ * merge time for `merged`, else the latest closing event's time (null when none is recorded).
+ */
+export type TicketOutcome =
+  | {
+      kind: 'merged';
+      at: string | null;
+      /** The job the receipt names: the ticket's newest completed job. */
+      jobId: string;
+      prUrl: string | null;
+      mergeCommit: string | null;
+      /** Distinct review rounds, the count `receiptSummary` prints. */
+      reviewRounds: number;
+    }
+  | { kind: 'closed'; at: string | null }
+  | { kind: 'dropped'; at: string | null; note: string | null }
+  | { kind: 'duplicate'; at: string | null; of: number | null };
+
+const CLOSING_EVENTS = ['ticket.completed', 'ticket.dropped', 'ticket.duplicate-marked'];
+
+/** Null for an open or in-progress ticket. A recorded merge wins over who closed a done ticket. */
+function outcomeOf(
+  store: Store,
+  ticket: Pick<TicketView, 'id' | 'status' | 'duplicateOf'>,
+  done: Job | undefined,
+  receipt: Receipt | null,
+): TicketOutcome | null {
+  if (ticket.status === 'open' || ticket.status === 'in-progress') return null;
+  const closing = listTicketEvents(store.db, ticket.id).findLast((e) =>
+    CLOSING_EVENTS.includes(e.type),
+  );
+  const at = closing?.createdAt ?? null;
+  if (ticket.status === 'dropped') {
+    const note = closing?.payload['note'];
+    return { kind: 'dropped', at, note: typeof note === 'string' && note.trim() ? note : null };
+  }
+  if (ticket.status === 'duplicate') return { kind: 'duplicate', at, of: ticket.duplicateOf };
+  if (!done || !receipt?.merge) return { kind: 'closed', at };
+  return {
+    kind: 'merged',
+    at: jobMergedAt(store.db, done) ?? at,
+    jobId: done.id,
+    prUrl: done.prUrl,
+    mergeCommit: receipt.merge.mergeCommit,
+    reviewRounds: new Set(receipt.reviews.map((r) => r.round)).size,
+  };
+}
+
 export interface TicketDetail {
   ticket: TicketView;
+  /** How the ticket ended; null while it is open or in progress. */
+  outcome: TicketOutcome | null;
   /** Tickets that depend on this one. */
   dependents: number[];
   jobs: TicketJob[];
@@ -615,6 +727,40 @@ export interface TicketDetail {
   corrects: TicketCause[];
   /** Causes other tickets recorded against this ticket's jobs. */
   correctedBy: TicketCause[];
+  /**
+   * For an agent's ticket with an origin job and role: the path of that job's registered artifact
+   * the role writes, which raised it (`originArtifact`); null otherwise.
+   */
+  originArtifact: string | null;
+}
+
+/** The artifact each role kind writes, its `round-N/` aside; a reviewer's is `review-<role>.md`. */
+const KIND_ARTIFACTS: Partial<Record<RoleKind, string>> = {
+  simplify: 'simplify-review.md',
+  approve: 'decision.md',
+  build: 'build.md',
+  'fast-build': 'build.md',
+  spec: 'spec.md',
+};
+
+/**
+ * The artifact of an agent ticket's origin job that its role writes: the earliest such row
+ * registered at or after the ticket was created (a review lists what it filed), else the latest.
+ * Null without an origin job or role, or without a matching registered artifact.
+ */
+function originArtifact(
+  store: Store,
+  t: Pick<TicketView, 'origin' | 'originJob' | 'originRole' | 'createdAt'>,
+): string | null {
+  if (t.origin !== 'agent' || t.originJob === null || t.originRole === null) return null;
+  const role = ROLES.find((r) => r.name === t.originRole);
+  const file =
+    role?.kind === 'review' ? `review-${role.name}.md` : role && KIND_ARTIFACTS[role.kind];
+  if (file === undefined) return null;
+  const rows = listArtifacts(store.db, t.originJob)
+    .filter((a) => a.path.replace(/^round-\d+\//, '') === file)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return (rows.find((a) => a.createdAt >= t.createdAt) ?? rows.at(-1))?.path ?? null;
 }
 
 /** A merged ticket that needs a person: its PR is in, boxes are not ticked, and no job is working on it. */
@@ -689,7 +835,19 @@ export interface FinishOption {
   /** Question options only; see `QuestionOption` in core/question.ts. */
   ticks?: string[];
   leaves?: string[];
+  /** What taking it leads to, in one line: on every option with a button, never on a step. */
+  outcome?: string;
+  /** Split only: what its "hold the follow-up for a person" variant leads to. */
+  holdOutcome?: string;
 }
+
+/** What each way to finish a merged ticket leads to; `hold` is the split held for a person. */
+const FINISH_OUTCOMES = {
+  split: 'The unticked boxes move to a new open follow-up ticket, and this one closes.',
+  hold: 'The unticked boxes move to a follow-up held as a question for a person, and this one closes.',
+  close: 'Every box is ticked and the ticket closes as done.',
+  rework: 'The ticket reopens and the controller works it again.',
+} as const;
 
 /**
  * The ordered ways to finish ticket `id`, the one list every surface shows. When every remaining
@@ -712,8 +870,12 @@ export function finishOptions(
     command: `orch ticket ${{ split: 'split', close: 'done', rework: 'reopen' }[kind]} ${key}${kind === 'close' ? ' --tick-all' : ''}`,
     item: null,
     recommended,
+    outcome: FINISH_OUTCOMES[kind],
   });
-  const split = way('split', 'Move to a follow-up and close');
+  const split: FinishOption = {
+    ...way('split', 'Move to a follow-up and close'),
+    holdOutcome: FINISH_OUTCOMES.hold,
+  };
   const rework = way('rework', 'Rework');
   const steps = finish?.steps ?? [];
   if (finish === null || steps.length === 0 || !steps.every((s): s is string => s !== null)) {
@@ -736,8 +898,8 @@ export function finishOptions(
 }
 
 /**
- * One line per option: a step with the box it is for; a way to finish with its dashboard link,
- * which only opens that option's confirm, and its command.
+ * One line per option: a step with the box it is for; a way to finish with what it leads to, its
+ * dashboard link, which only opens that option's confirm, and its command.
  */
 export function finishLines(
   id: number,
@@ -749,7 +911,7 @@ export function finishLines(
 function optionLine(key: string, o: FinishOption): string {
   return o.finish === null
     ? `${o.label} (box: "${o.item ?? ''}")`
-    : `${o.label}${o.recommended ? ' (recommended)' : ''}: http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or ${o.command ?? ''})`;
+    : `${o.label}${o.recommended ? ' (recommended)' : ''}: ${o.outcome ?? ''} http://127.0.0.1:${String(DEFAULT_PORT)}/#/tickets/${key}?finish=${o.finish} (or ${o.command ?? ''})`;
 }
 
 /** The event a question waits for and who records its evidence, as every text surface says it. */
@@ -791,10 +953,12 @@ export function questionLines(
             `Needs: ${b.needs ?? 'see the boxes waiting on you'}`,
             ...(b.waitsFor ? [`Waits for: ${event}; evidence recorded by: ${who}`] : []),
           ];
+  const why = b?.why ? [`Why you're asked: ${b.why}`] : [];
   const boxes = b?.boxes ?? [];
   return [
     `Asked: ticket ${t.key} ${b?.asks ?? t.title}`,
     ...needs,
+    ...why,
     ...(boxes.length === 0 ? [] : ['Boxes:']),
     ...boxes.map(
       (x) =>
@@ -810,9 +974,13 @@ export function questionLines(
  * store: of every repository, or only those `repoFilter` matches for `repo` (a
  * repository-scoped session's).
  */
-export function openQuestions(store: Store, repo?: string | null): TicketSummary[] {
+export function openQuestions(
+  store: Store,
+  repo?: string | null,
+  reads: TicketReads = {},
+): TicketSummary[] {
   const scope = repo == null ? {} : { repo };
-  return listTickets(store, { status: 'open', type: 'question', ...scope }).tickets.filter(
+  return listTickets(store, { status: 'open', type: 'question', ...scope }, reads).tickets.filter(
     (t) => t.waits !== null,
   );
 }
@@ -834,16 +1002,18 @@ export function questionSections(questions: readonly TicketSummary[]): string[] 
   ];
 }
 
-export function showTicket(store: Store, id: unknown): TicketDetail {
+export function showTicket(store: Store, id: unknown, reads: TicketReads = {}): TicketDetail {
   const n = parseTicketId(id);
   const assetDir = ticketAssetDir(n, store.paths);
   const done = ticketJobs(store.db, n).findLast((j) => j.stage === 'completed');
   const finish = ticketFinish(store, n);
   const all = ticketJobs(store.db, n);
   const shown = all.find((j) => !TERMINAL_STATUSES.includes(j.status)) ?? all.at(-1);
-  const receipt = done ? buildReceipt(store, done) : null;
+  const receipt = done ? (reads.receipt ?? buildReceipt)(store, done) : null;
+  const ticket = viewOf(store, n, reads.lookup);
   return {
-    ticket: viewOf(store, n),
+    ticket,
+    outcome: outcomeOf(store, ticket, done, receipt),
     acceptance: shown === undefined ? null : acceptanceView(store, shown),
     finish,
     finishOptions: finish === null ? [] : finishOptions(n, finish),
@@ -858,6 +1028,7 @@ export function showTicket(store: Store, id: unknown): TicketDetail {
     },
     corrects: listCauses(store.db, { corrects: n }),
     correctedBy: listCauses(store.db, { correctedBy: n }),
+    originArtifact: originArtifact(store, ticket),
   };
 }
 
@@ -899,6 +1070,65 @@ function causeJob(raw: Raw): { id: string } | { ticket: number } {
 
 export function ticketHistory(store: Store, id: unknown, raw: Raw = {}): TicketEvent[] {
   return listTicketEvents(store.db, parseTicketId(id), count(raw, 'limit', 1));
+}
+
+/** The ticket page's factory map: its newest job's graph at event `at` (default now). */
+export interface TicketFlow {
+  /** The job drawn; null when the ticket has none. */
+  jobId: string | null;
+  /** The scrubber's stops, oldest first. */
+  steps: FlowStep[];
+  /** The event the graph is drawn at; null for now. */
+  at: number | null;
+  /** Whose verdict gates delivery, which fixes the map's shape (`flowAuthority`). */
+  authority: Authority;
+  graph: FlowGraph;
+}
+
+/**
+ * The job's authority, decided once per request from all its events (never a prefix, so a scrub
+ * never swaps the shape): what its events show, else the policy a person authorized, else the
+ * policy at its base, else `local`.
+ */
+function flowAuthority(job: Job, events: readonly FlowEvent[]): Authority {
+  const recorded = recordedAuthority(events);
+  if (recorded) return recorded;
+  if (job.policy) return authorityOf(job.policy);
+  try {
+    return authorityOf(policyAt(job.repoPath, job.baseBranch));
+  } catch {
+    // The map is display only: a base it cannot read draws the local shape.
+    return 'local';
+  }
+}
+
+export function ticketFlow(store: Store, id: unknown, raw: Raw = {}): TicketFlow {
+  const v = raw['at'];
+  let at: number | null = null;
+  if (v !== undefined && v !== null) {
+    if (typeof v !== 'string' || !/^[1-9]\d{0,14}$/.test(v)) {
+      throw new UsageError('at must be an event id (a positive integer)');
+    }
+    at = Number(v);
+  }
+  const job = ticketJobs(store.db, parseTicketId(id)).at(-1);
+  if (!job) {
+    const graph = flowGraph('full', 'local', [], []);
+    return { jobId: null, steps: [], at: null, authority: 'local', graph };
+  }
+  // ponytail: every event of the job per poll; read only new ones if large jobs prove slow.
+  const read = (eventsByJob(store.db, [job.id], FLOW_EVENT_TYPES).get(job.id) ?? []).filter(
+    readsEvent,
+  );
+  const shown = at === null ? read : read.filter((e) => e.id <= at);
+  const authority = flowAuthority(job, read);
+  return {
+    jobId: job.id,
+    steps: read.map((e) => ({ id: e.id, at: e.createdAt, label: stepLabel(e) })),
+    at,
+    authority,
+    graph: flowGraph(job.mode, authority, shown, listArtifacts(store.db, job.id)),
+  };
 }
 
 export function ticketAreas(store: Store): Area[] {
@@ -964,7 +1194,7 @@ function applyFilingRule(
   store: Store,
   origin: Origin,
   f: { type?: string | undefined; priority?: string | undefined },
-): { type: TicketType; priority: Priority; reason: string | null } {
+): { type: TicketType; priority: Priority; reason: string | null; hold: string | null } {
   validateFields({ type: f.type, priority: f.priority }, []);
   const from = origin.originTicket === null ? null : getTicket(store.db, origin.originTicket);
   return agentFiling({
@@ -1025,15 +1255,18 @@ function fileTicket(
       ].join('\n'),
     );
   }
+  // Not a duplicate, an agent's filing says what was seen, with an example (ticket 0510).
+  const what = origin.origin === 'agent' ? agentWhat(f.body) : null;
   const related = [...new Set([...(idList(raw, 'related') ?? []), ...waived])];
   const rule = origin.origin === 'agent' ? applyFilingRule(store, origin, f) : null;
-  // A filing the rule holds says so in its brief: retype it to what was asked for.
+  // A filing the rule holds asks its `## What`; retype it to what was asked for, or drop it.
   const asked = (f.type ?? 'feature') as TicketType;
   const held: BriefInput | undefined =
     rule?.type === 'question' && asked !== 'question'
       ? {
-          asks: title.trim(),
-          needs: rule.reason,
+          asks: what ?? title.trim(),
+          needs: `Build this as a ${asked}, or drop it?`,
+          why: rule.hold,
           waitsFor: null,
           recordedBy: null,
           recommend: 'retype',

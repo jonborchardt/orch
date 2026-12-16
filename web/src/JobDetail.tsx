@@ -11,7 +11,6 @@ import {
   Link,
   Paper,
   Stack,
-  SvgIcon,
   Tab,
   Table,
   TableBody,
@@ -22,7 +21,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { JobDetailView } from '../../src/server/types.ts';
@@ -57,18 +56,9 @@ import {
   verdictColor,
 } from './format.ts';
 import { type TabName, detailTabs, jobHref, newestConsolidated, resolveTab } from './tabs.ts';
-import { Remaining } from './TicketDetail.tsx';
+import { ExpandIcon, Remaining } from './TicketDetail.tsx';
 import { ticketHref, ticketKey } from './ticketState.ts';
 import { fonts, textSize, weight } from './theme.ts';
-
-/** Material's "expand more" chevron, for every accordion here; MUI rotates it when expanded. */
-function ExpandIcon() {
-  return (
-    <SvgIcon aria-hidden="true">
-      <path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z" />
-    </SvgIcon>
-  );
-}
 
 /** What the detail page's own fetch is doing, for the app bar's shared indicator. */
 export type DetailActivity = 'loading' | 'refreshing' | 'idle';
@@ -178,6 +168,10 @@ export function JobDetail({
   const tab = resolveTab(detail, selected);
   const consolidatedRounds = detail.rounds.filter((r) => r.consolidated !== null).reverse();
   const next = nextAction(detail);
+  const reviewReason = detail.humanReview?.reason;
+  const reviewWait = `The merge waits for a person (use Merge)${
+    reviewReason ? `: this repository's review check says: ${reviewReason}` : ''
+  }`;
   const lease = leaseText(job);
   const content = (path: string | null | undefined) =>
     path && detail.contents[path] !== undefined ? (
@@ -256,6 +250,17 @@ export function JobDetail({
                 <Typography data-testid="status-next">
                   <b>Next:</b> <PrText text={next} pr={detail.links.pr} />
                 </Typography>
+              )}
+              {detail.humanReview?.mergeWaits && (
+                <Tooltip describeChild title={reviewReason ? reviewWait : ''}>
+                  <Typography
+                    data-testid="human-review-wait"
+                    sx={reviewReason ? REVEALED_LINES : FEW_LINES}
+                    tabIndex={reviewReason ? 0 : undefined}
+                  >
+                    {reviewWait}
+                  </Typography>
+                </Tooltip>
               )}
               {detail.flake && <FlakeText flake={detail.flake} />}
             </Box>
@@ -406,14 +411,13 @@ export function JobDetail({
       <Box role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} sx={{ pt: 2 }}>
         {tab === 'Overview' && (
           <Stack spacing={1}>
-            {job.description && (
-              <Box data-testid="overview-request">
-                <Typography variant="subtitle1" component="h2">
-                  Request
-                </Typography>
-                <Typography sx={{ whiteSpace: 'pre-wrap' }}>{job.description}</Typography>
-              </Box>
-            )}
+            <Stack spacing={0.5} data-testid="overview-summary">
+              <ReviewsLine detail={detail} />
+              <VerificationLine detail={detail} />
+              <HumanReviewLine detail={detail} testid="summary-human-review" />
+              <DeliveryLine detail={detail} />
+            </Stack>
+            {job.description && <Request text={job.description} />}
             {detail.plan && detail.plan.artifacts.some((a) => !a.ok) && (
               <Alert severity="error">
                 Artifact problems:{' '}
@@ -442,16 +446,12 @@ export function JobDetail({
                 </Box>
               </Box>
             )}
-            <Stack spacing={0.5} data-testid="overview-summary">
-              <ReviewsLine detail={detail} />
-              <VerificationLine detail={detail} />
-              <DeliveryLine detail={detail} />
-            </Stack>
             <Divider />
             <ProgressSection
               progress={detail.progress}
               timeline={detail.timeline}
               tabs={tabs}
+              finished={detail.liveness === 'completed' || detail.liveness === 'cancelled'}
               onOpen={(t) => {
                 // The Overview unmounts with the focused entry; keep focus on the tab it opened.
                 flushSync(() => {
@@ -460,40 +460,45 @@ export function JobDetail({
                 document.getElementById(`tab-${t}`)?.focus();
               }}
             />
-            <Divider />
-            <Stack
-              spacing={0.5}
-              component="section"
-              aria-labelledby="agent-session-heading"
-              sx={{ color: 'text.secondary' }}
-            >
-              <Typography variant="subtitle1" component="h2" id="agent-session-heading">
-                For the agent session
-              </Typography>
-              {detail.plan ? (
-                <>
-                  <Typography variant="body2">
-                    <b>Next step:</b> {detail.plan.step} —{' '}
-                    <PrText text={detail.plan.reason} pr={detail.links.pr} />
+            {detail.liveness !== 'completed' && (
+              <>
+                <Divider />
+                <Stack
+                  spacing={0.5}
+                  component="section"
+                  aria-labelledby="agent-session-heading"
+                  sx={{ color: 'text.secondary' }}
+                >
+                  <Typography variant="subtitle1" component="h2" id="agent-session-heading">
+                    For the agent session
                   </Typography>
-                  {detail.plan.agents.length > 0 && (
-                    <Typography variant="body2">
-                      Agents: {detail.plan.agents.map((a) => `${a.agent} (${a.model})`).join(', ')}
-                    </Typography>
+                  {detail.plan ? (
+                    <>
+                      <Typography variant="body2">
+                        <b>Next step:</b> {detail.plan.step} —{' '}
+                        <PrText text={detail.plan.reason} pr={detail.links.pr} />
+                      </Typography>
+                      {detail.plan.agents.length > 0 && (
+                        <Typography variant="body2">
+                          Agents:{' '}
+                          {detail.plan.agents.map((a) => `${a.agent} (${a.model})`).join(', ')}
+                        </Typography>
+                      )}
+                    </>
+                  ) : (
+                    <Alert severity="warning">Plan unavailable: {detail.planError}</Alert>
                   )}
-                </>
-              ) : (
-                <Alert severity="warning">Plan unavailable: {detail.planError}</Alert>
-              )}
-              <Typography variant="body2" data-testid="drawn-models">
-                Models drawn:{' '}
-                {detail.models
-                  ? Object.entries(detail.models)
-                      .map(([role, m]) => `${role} ${modelText(m.model, m.sameAsAuthor)}`)
-                      .join(', ')
-                  : 'not recorded'}
-              </Typography>
-            </Stack>
+                  <Typography variant="body2" data-testid="drawn-models">
+                    Models drawn:{' '}
+                    {detail.models
+                      ? Object.entries(detail.models)
+                          .map(([role, m]) => `${role} ${modelText(m.model, m.sameAsAuthor)}`)
+                          .join(', ')
+                      : 'not recorded'}
+                  </Typography>
+                </Stack>
+              </>
+            )}
           </Stack>
         )}
         {tab === 'Spec' && content('spec.md')}
@@ -661,10 +666,57 @@ export function JobDetail({
               <Typography color="text.secondary">No PR recorded.</Typography>
             )}
             <CiPanel detail={detail} />
-            {content('pr.md')}
+            {detail.prBody ? (
+              <>
+                <Typography variant="caption" color="text.secondary">
+                  {detail.prBody.published ? 'As published on GitHub' : 'Draft: not yet published'}
+                </Typography>
+                <Markdown text={detail.prBody.text} />
+              </>
+            ) : (
+              <Typography color="text.secondary">Not available (pr.md).</Typography>
+            )}
           </Stack>
         )}
       </Box>
+    </Box>
+  );
+}
+
+/** A Request longer than this many lines shows only these, behind Show all. */
+const REQUEST_LINES = 8;
+
+/** The job's description as Markdown; a long one is cut to its first lines until opened. */
+function Request({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const lines = text.split('\n');
+  const long = lines.length > REQUEST_LINES;
+  return (
+    <Box data-testid="overview-request">
+      <Typography variant="subtitle1" component="h2">
+        Request
+      </Typography>
+      <Box id={id}>
+        {/* ponytail: cut by line, so a cut inside a code fence or list renders as far as it got. */}
+        <Markdown
+          text={open || !long ? text : lines.slice(0, REQUEST_LINES).join('\n')}
+          level={2}
+        />
+      </Box>
+      {long && (
+        <Button
+          size="small"
+          aria-expanded={open}
+          aria-controls={id}
+          sx={{ px: 0 }}
+          onClick={() => {
+            setOpen((o) => !o);
+          }}
+        >
+          {open ? 'Show less' : 'Show all'}
+        </Button>
+      )}
     </Box>
   );
 }
@@ -723,14 +775,25 @@ type RunRef = { id: number } | null;
 const stands = (detail: JobDetailView, run: RunRef): boolean =>
   !!detail.verificationSkip && run !== null && run.id === detail.verificationSkipRun;
 
-/** The latest run's status and tested HEAD, and its validity, from `plan.verification` only. */
+/**
+ * The latest run's status and tested HEAD, and its validity, from `plan.verification`; without
+ * that run (no plan, or the worktree is gone), the run that stands for the verified head.
+ */
 function VerificationLine({ detail }: { detail: JobDetailView }) {
-  if (!detail.plan) return null;
-  const v = detail.plan.verification;
+  const v = detail.plan?.verification;
   if (!v?.run) {
+    const run = detail.verifiedRun;
     return (
-      <Typography data-testid="summary-verification">
-        <b>Verification:</b> Not verified yet
+      <Typography component="div" data-testid="summary-verification">
+        <b>Verification:</b>{' '}
+        {run ? (
+          <>
+            <Chip label={run.status} color={run.status === 'passed' ? 'success' : 'default'} /> at{' '}
+            {commitRef(detail)(run.head, 10)}
+          </>
+        ) : (
+          'Not verified yet'
+        )}
       </Typography>
     );
   }
@@ -739,6 +802,53 @@ function VerificationLine({ detail }: { detail: JobDetailView }) {
       <b>Verification:</b>{' '}
       <Chip label={v.run.status} color={v.valid || stands(detail, v.run) ? 'success' : 'default'} />{' '}
       at {commitRef(detail)(v.run.head, 10)}, {v.valid ? 'valid for HEAD' : validity(detail, v)}
+    </Typography>
+  );
+}
+
+/**
+ * The repository's review check, as the server read it: "Human review: required — <reason>" or
+ * "Human review: not required"; nothing when the repository declares no command. The reason is
+ * the command's own output and stays a text node. `log` adds the link to the command's log and
+ * shows the reason in full with its line breaks; without it the reason is clamped to a few lines
+ * (it can be 20), and the stale note follows on its own line so the clamp never hides it.
+ */
+function HumanReviewLine({
+  detail,
+  testid,
+  log = false,
+}: {
+  detail: JobDetailView;
+  testid: string;
+  log?: boolean;
+}) {
+  const r = detail.humanReview;
+  if (!r?.declared) return null;
+  const text = r.required ? `required${r.reason ? ` — ${r.reason}` : ''}` : 'not required';
+  // A clamped reason is reachable by keyboard and shown whole in a tooltip (ticket 0479).
+  const reveal = !log && r.required && !!r.reason;
+  return (
+    <Typography
+      component="div"
+      data-testid={testid}
+      sx={log ? { whiteSpace: 'pre-line', overflowWrap: 'anywhere' } : undefined}
+    >
+      <Tooltip describeChild title={reveal ? `Human review: ${text}` : ''}>
+        <Box
+          component="span"
+          sx={log ? undefined : reveal ? REVEALED_LINES : FEW_LINES}
+          tabIndex={reveal ? 0 : undefined}
+        >
+          <b>Human review:</b> {text}
+        </Box>
+      </Tooltip>
+      {r.stale && r.head && <> (recorded for {commitRef(detail)(r.head)}, not the current head)</>}
+      {log && r.log && (
+        <>
+          {' '}
+          <LogRef path={r.log} href={detail.links.logs[r.log]} />
+        </>
+      )}
     </Typography>
   );
 }
@@ -756,6 +866,18 @@ function DeliveryLine({ detail }: { detail: JobDetailView }) {
 }
 
 const ONE_LINE = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+
+/** At most three lines of text orch did not write; the rest is cut with an ellipsis. */
+const FEW_LINES = {
+  overflowWrap: 'anywhere',
+  overflow: 'hidden',
+  display: '-webkit-box',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: 3,
+} as const;
+
+/** FEW_LINES on a focusable element whose tooltip holds the whole text. */
+const REVEALED_LINES = { ...FEW_LINES, cursor: 'help' } as const;
 
 /**
  * Every loaded event, newest first: its type, then the rest of its summary line as the handle of
@@ -1326,11 +1448,13 @@ function Verification({ detail }: { detail: JobDetailView }) {
       {detail.verificationSkip}
     </Alert>
   );
+  const review = <HumanReviewLine detail={detail} testid="verification-human-review" log />;
   if (!detail.plan) {
     return (
       <Stack spacing={2}>
         <Typography color="text.secondary">Plan unavailable.</Typography>
         {skip}
+        {review}
       </Stack>
     );
   }
@@ -1399,6 +1523,7 @@ function Verification({ detail }: { detail: JobDetailView }) {
         <Typography color="text.secondary">No worktree; nothing verified.</Typography>
       )}
       {skip}
+      {review}
       {earlier.length > 0 && (
         <EarlierRuns runs={earlier} logs={detail.links.logs} commit={commit} />
       )}

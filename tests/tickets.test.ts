@@ -168,11 +168,12 @@ describe('pure rules', () => {
   it('decides what an agent filing is stored as (ticket 0284)', () => {
     const f = (o: Partial<Parameters<typeof agentFiling>[0]> = {}) =>
       agentFiling({ type: 'bug', priority: 'P3', originPriority: 'P3', filed: 0, depth: 1, ...o });
-    expect(f()).toEqual({ type: 'bug', priority: 'P3', reason: null });
+    expect(f()).toEqual({ type: 'bug', priority: 'P3', reason: null, hold: null });
     expect(f({ type: 'chore', priority: 'P4' })).toEqual({
       type: 'chore',
       priority: 'P4',
       reason: null,
+      hold: null,
     });
     expect(f({ priority: 'P0' })).toMatchObject({ type: 'bug', priority: 'P3' });
     expect(f({ priority: 'P0' }).reason).toMatch(/capped at P3/);
@@ -182,16 +183,21 @@ describe('pure rules', () => {
     const feature = f({ type: 'feature' });
     expect(feature.type).toBe('question');
     expect(feature.reason).toMatch(/held as a question: an agent files a feature.*bug or chore/);
+    // The hold's reason alone, for the brief's "why you're asked" (ticket 0510).
+    expect(feature.hold).toBe('an agent files a feature for a person to accept');
+    expect(f({ priority: 'P0' }).hold).toBeNull();
     expect(f({ filed: 4 }).type).toBe('bug');
     expect(f({ filed: 5 }).type).toBe('question');
     expect(f({ filed: 5 }).reason).toMatch(/at most 5 per job/);
     expect(f({ depth: 2 }).type).toBe('bug');
     expect(f({ depth: 3 }).type).toBe('question');
     expect(f({ depth: 3 }).reason).toMatch(/3 deep/);
+    expect(f({ depth: 3 }).hold).toMatch(/^its chain of agent-filed tickets is 3 deep/);
     expect(f({ type: 'question', filed: 9 })).toEqual({
       type: 'question',
       priority: 'P3',
       reason: null,
+      hold: null,
     });
   });
 

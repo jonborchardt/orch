@@ -1,5 +1,7 @@
 # 48. Delivery ends with GitHub's verdict for the PR head, read by the CLI (post-PR CI)
 
+Superseded in part: the rejection of "re-running failed workflows automatically" by `058-ci-every-page-one-bounded-re-run-per-head-and-a.md`.
+
 The first real factory job reported success with PR #1 failing CI, because `pr` completed the job
 once a PR URL was recorded. A `ci` stage now follows `pr`, and completing it requires
 `jobs.ciStatus = passing` recorded for `jobs.ciHead` by `orch gh ci`, with `ops/gates.ts` adding

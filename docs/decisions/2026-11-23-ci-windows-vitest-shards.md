@@ -69,7 +69,8 @@ it (this commit starts another run, not recorded here). Every job succeeded.
 | Slowest shard / `check` | 406 / 394 = 1.03   | computed | `windows (2/6)` against `check`; the limit is 1.5           |
 | Wall-clock change       | 1156 s to 409 s    | computed | PR 122 and PR 123 before, this run after: about 65% shorter |
 
-**Required checks.** `main` has no branch protection (`gh api
-repos/jonborchardt/orch/branches/main/protection/required_status_checks`: 404 "Branch not
-protected") and no ruleset (`gh api repos/jonborchardt/orch/rules/branches/main`: `[]`), checked
-2026-11-23, so no required check names an old Windows job.
+**Required checks.** On 2026-11-23, the date this was checked, `main` had no branch protection
+(`gh api repos/<owner>/<repo>/branches/main/protection/required_status_checks`: 404 "Branch not
+protected") and no ruleset (`gh api repos/<owner>/<repo>/rules/branches/main`: `[]`), so no
+required check named an old Windows job. Since then `main` has had a ruleset (pull requests only,
+strict required checks).

@@ -8,7 +8,6 @@ import {
   Stack,
   TextField,
   Toolbar,
-  Typography,
 } from '@mui/material';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -17,6 +16,7 @@ import { FactoryStatus } from './FactoryStatus.tsx';
 import { Help } from './Help.tsx';
 import { HomePage } from './Home.tsx';
 import { LoadError } from './LoadError.tsx';
+import { Logo } from './Logo.tsx';
 import { JobBoard, parseSort, type Sort } from './JobBoard.tsx';
 import { type DetailActivity, JobDetail } from './JobDetail.tsx';
 import { FINISH_OPTIONS, Pick } from './TicketDetail.tsx';
@@ -215,8 +215,8 @@ const SECTIONS = [
   { label: 'Repos', href: '#/repos' },
   { label: 'Tickets', href: '#/tickets' },
   { label: 'Jobs', href: '#/jobs' },
-  { label: 'Runs', href: '#/runs' },
   { label: 'Agents', href: '#/agents' },
+  { label: 'Runs', href: '#/runs' },
   { label: 'Usage', href: '#/usage' },
 ] as const;
 
@@ -258,7 +258,7 @@ function matches(row: BoardRow, f: StatusFilter): boolean {
   }
 }
 
-/** App-bar summary chips; each is a shortcut for its Show option and shares its count. */
+/** Summary chips in the Job filters row; each is a shortcut for its Show option and shares its count. */
 const CHIPS = [
   { filter: 'running', label: 'running', color: statusColor.running },
   { filter: 'stale', label: 'stale', color: 'warning' },
@@ -389,17 +389,12 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           elevation={0}
           sx={{ borderBottom: 1, borderColor: 'divider' }}
         >
-          {/* Vertical padding and row gap leave room for the shrunk outlined labels, which sit
-            above their field; without it they clip at the app bar's top edge or a wrapped row. */}
+          {/* The same on every section: logo, sections, Help. The Jobs filters are a row below. */}
           <Toolbar variant="dense" sx={{ columnGap: 1.5, rowGap: 2, py: 1.5, flexWrap: 'wrap' }}>
-            <Typography
-              variant="subtitle1"
-              component="a"
-              href="#/"
-              sx={{ color: 'inherit', textDecoration: 'none' }}
-            >
-              orch factory
-            </Typography>
+            {/* The toolbar's padding and gaps are the lockup's clear space (theme.test.tsx). */}
+            <Box component="a" href="#/" aria-label="orch" sx={{ display: 'inline-flex' }}>
+              <Logo lockup="horizontal" />
+            </Box>
             <Box component="nav" aria-label="Sections" sx={{ display: 'flex', gap: 0.5 }}>
               {SECTIONS.map((s) => (
                 <Button
@@ -414,76 +409,6 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
               ))}
             </Box>
             <Help refreshMs={refreshMs} />
-            {/* Job counts and filters belong to the Jobs section only. */}
-            {!other && (
-              <Stack direction="row" spacing={0.5} aria-label="Summary">
-                {CHIPS.map((c) => {
-                  const pressed = status === c.filter;
-                  return (
-                    <Chip
-                      key={c.filter}
-                      label={counts ? `${String(counts[c.filter])} ${c.label}` : c.label}
-                      color={c.color}
-                      variant={counts?.[c.filter] ? 'filled' : 'outlined'}
-                      aria-pressed={pressed}
-                      onClick={() => {
-                        change({ show: pressed ? 'current' : c.filter });
-                      }}
-                      // A full ring in the text colour reads on filled and outlined chips, light or dark.
-                      sx={
-                        pressed
-                          ? { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 2 }
-                          : undefined
-                      }
-                    />
-                  );
-                })}
-              </Stack>
-            )}
-            {/* Board-only controls, wrapping as one group; detail routes have nothing to filter. */}
-            {!jobMatch && !other && (
-              <Box
-                sx={{ ml: 'auto', display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2 }}
-              >
-                <TextField
-                  size="small"
-                  type="search"
-                  label="Filter"
-                  placeholder="title, id, stage, branch…"
-                  value={text}
-                  onChange={(e) => {
-                    change({ q: e.target.value }, true);
-                  }}
-                  onBlur={flush}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  sx={{ minWidth: 200 }}
-                />
-                <Pick
-                  size="small"
-                  label="Repository"
-                  value={repo}
-                  onChange={(v) => {
-                    change({ repo: v });
-                  }}
-                  options={repos}
-                  all="All repositories"
-                  width={180}
-                />
-                <Pick
-                  size="small"
-                  label="Show"
-                  value={status}
-                  onChange={(v) => {
-                    change({ show: v as StatusFilter });
-                  }}
-                  options={STATUS_FILTERS.map((s) => ({
-                    value: s,
-                    label: counts ? `${s} (${String(counts[s])})` : s,
-                  }))}
-                  width={140}
-                />
-              </Box>
-            )}
           </Toolbar>
           {/* Fixed-height slot so the page never shifts when a poll starts or ends. */}
           <Box sx={{ height: 4 }}>
@@ -505,6 +430,86 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
             </Alert>
           )}
         </>
+      )}
+      {/* Job counts and filters belong to the Jobs section only, in a row like the Tickets page's. */}
+      {!other && (
+        <Box
+          role="search"
+          aria-label="Job filters"
+          sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2, px: 1, py: 1.5 }}
+        >
+          {/* The outlined chips sit on the page background, where a chip's text in its role's
+            colour is under 4.5:1 (warning about 3:1), so the row gives them the text colour. */}
+          <Stack
+            direction="row"
+            spacing={0.5}
+            useFlexGap
+            role="group"
+            aria-label="Summary"
+            sx={{ flexWrap: 'wrap', '& .MuiChip-outlined': { color: 'text.primary' } }}
+          >
+            {CHIPS.map((c) => {
+              const pressed = status === c.filter;
+              return (
+                <Chip
+                  key={c.filter}
+                  label={counts ? `${String(counts[c.filter])} ${c.label}` : c.label}
+                  color={c.color}
+                  variant={counts?.[c.filter] ? 'filled' : 'outlined'}
+                  aria-pressed={pressed}
+                  onClick={() => {
+                    change({ show: pressed ? 'current' : c.filter });
+                  }}
+                  // A full ring in the text colour reads on filled and outlined chips, light or dark.
+                  sx={
+                    pressed
+                      ? { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 2 }
+                      : undefined
+                  }
+                />
+              );
+            })}
+          </Stack>
+          {/* Board-only controls, wrapping as one group; detail routes have nothing to filter. */}
+          {!jobMatch && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2 }}>
+              <TextField
+                type="search"
+                label="Filter"
+                placeholder="title, id, stage, branch…"
+                value={text}
+                onChange={(e) => {
+                  change({ q: e.target.value }, true);
+                }}
+                onBlur={flush}
+                slotProps={{ inputLabel: { shrink: true } }}
+                sx={{ minWidth: 200 }}
+              />
+              <Pick
+                label="Repository"
+                value={repo}
+                onChange={(v) => {
+                  change({ repo: v });
+                }}
+                options={repos}
+                all="All repositories"
+                width={180}
+              />
+              <Pick
+                label="Show"
+                value={status}
+                onChange={(v) => {
+                  change({ show: v as StatusFilter });
+                }}
+                options={STATUS_FILTERS.map((s) => ({
+                  value: s,
+                  label: counts ? `${s} (${String(counts[s])})` : s,
+                }))}
+                width={140}
+              />
+            </Box>
+          )}
+        </Box>
       )}
       {error && !other && (
         <Alert severity="error" sx={{ m: 1 }} role="alert">
@@ -550,6 +555,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
               <HomePage refreshMs={refreshMs} />
             ) : jobMatch ? (
               <JobDetail
+                key={jobMatch.id}
                 id={jobMatch.id}
                 choose={jobMatch.choose}
                 panel={jobMatch.panel}

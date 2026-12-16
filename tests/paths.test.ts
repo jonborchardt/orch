@@ -125,4 +125,30 @@ describe('displayPaths', () => {
   it('is the identity elsewhere', () => {
     expect(displayPaths(input, 'linux')).toEqual(input);
   });
+
+  it('serializes as the walk it replaced did (ticket 0491), own __proto__ keys included', () => {
+    const PATH = /^(?:[A-Za-z]:[\\/]|\\\\)[^\r\n]*$/;
+    const old = (v: unknown): unknown => {
+      if (typeof v === 'string') return PATH.test(v) ? displayPath(v, 'win32') : v;
+      if (Array.isArray(v)) return v.map(old);
+      if (typeof v !== 'object' || v === null) return v;
+      const proto: unknown = Object.getPrototypeOf(v);
+      if (proto === Object.prototype || proto === null) {
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, old(x)]));
+      }
+      return v;
+    };
+    const parsed: unknown = JSON.parse(
+      '{"2":"C:\\\\two","b":{"__proto__":{"p":"D:\\\\p"},"x":["E:\\\\x",1]},"a":"F:\\\\a"}',
+    );
+    const at = new Date(0);
+    for (const v of [input, parsed, { at, nested: [{ at, m: new Map([[1, 2]]) }] }]) {
+      const got = displayPaths(v, 'win32');
+      expect(JSON.stringify(got)).toBe(JSON.stringify(old(v)));
+      expect(got).toEqual(old(v));
+    }
+    const got = displayPaths(parsed, 'win32') as { b: object };
+    expect(Object.keys(got.b)).toEqual(['__proto__', 'x']);
+    expect(Object.getPrototypeOf(got.b)).toBe(Object.prototype);
+  });
 });

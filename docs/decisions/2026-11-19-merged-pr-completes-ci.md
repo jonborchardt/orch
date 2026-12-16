@@ -1,5 +1,7 @@
 # A merged PR completes a ci-stage job
 
+Superseded in part: "Refresh PR still only records the merge on an escalated job" by `2026-12-04-refresh-pr-records-a-merge.md`.
+
 **Decision.** When `orch gh ci` (or `orch gh pr status --token` on a running ci job) reads the
 job's own PR as `MERGED` with its head equal to the worktree HEAD, it decides that first, before
 any re-run, rework, or escalation and whatever the checks say. It evaluates the delivery gate

@@ -21,6 +21,7 @@ import type {
   TicketEvent,
   TicketFinish,
   TicketJob,
+  TicketOutcome,
   TicketView,
 } from '../../src/server/types.ts';
 import { App } from './App.tsx';
@@ -39,6 +40,9 @@ const GENERIC_FINISH: FinishOption[] = [
     command: 'orch ticket split 0006',
     item: null,
     recommended: false,
+    outcome: 'The unticked boxes move to a new open follow-up ticket, and this one closes.',
+    holdOutcome:
+      'The unticked boxes move to a follow-up held as a question for a person, and this one closes.',
   },
   {
     finish: 'close',
@@ -46,6 +50,7 @@ const GENERIC_FINISH: FinishOption[] = [
     command: 'orch ticket done 0006 --tick-all',
     item: null,
     recommended: false,
+    outcome: 'Every box is ticked and the ticket closes as done.',
   },
   {
     finish: 'rework',
@@ -53,6 +58,7 @@ const GENERIC_FINISH: FinishOption[] = [
     command: 'orch ticket reopen 0006',
     item: null,
     recommended: false,
+    outcome: 'The ticket reopens and the controller works it again.',
   },
 ];
 const BETA = 'github.com/acme/beta';
@@ -182,7 +188,9 @@ let db: {
   runner: RunnerStatus;
   jobs: Record<number, TicketJob[]>;
   /** Merge receipts the server computed, by ticket. */
-  receipts: Record<number, { jobId: string; markdown: string }>;
+  receipts: Record<number, { jobId: string; markdown: string; summary: string }>;
+  /** How a closed ticket ended, as the server computed it, by ticket. */
+  outcomes: Record<number, TicketOutcome>;
   /** The causes a ticket recorded (`corrects`), by ticket. */
   causes: Record<
     number,
@@ -192,6 +200,8 @@ let db: {
   finish: Record<number, TicketFinish>;
   /** What the server's `finishOptions` gives for a ticket with something to finish. */
   finishOptions: FinishOption[];
+  /** The artifact that raised an agent ticket (`originArtifact`), by ticket. */
+  originArtifacts: Record<number, string>;
   history: TicketEvent[];
   /** Every POST, in order. */
   posts: { url: string; body: Record<string, unknown> }[];
@@ -279,10 +289,14 @@ function mockFetch() {
         ['core', 'web', 'other'].map((name) => ({ name, description: name })),
       );
     }
-    const one = /^\/api\/tickets\/(\d+)(\/history)?$/.exec(url);
+    const one = /^\/api\/tickets\/(\d+)(\/history|\/flow)?$/.exec(url);
     if (one) {
       const t = find(one[1] ?? '');
       if (!t) return missing(one[1] ?? '');
+      if (one[2] === '/flow') {
+        const graph = { authority: 'local', mode: 'full', nodes: [], edges: [], current: null };
+        return json(200, { jobId: null, steps: [], at: null, authority: 'local', graph });
+      }
       if (one[2]) return json(200, db.history);
       return json(200, {
         ticket: t,
@@ -291,6 +305,7 @@ function mockFetch() {
         assets: [],
         assetDir: '/assets',
         receipt: db.receipts[t.id] ?? null,
+        outcome: db.outcomes[t.id] ?? null,
         acceptance: null,
         corrects: (db.causes[t.id] ?? []).map((c) => ({
           ticketId: t.id,
@@ -306,6 +321,7 @@ function mockFetch() {
         finish: t.status === 'in-progress' && !t.activeJob ? (db.finish[t.id] ?? null) : null,
         finishOptions:
           t.status === 'in-progress' && !t.activeJob && db.finish[t.id] ? db.finishOptions : [],
+        originArtifact: db.originArtifacts[t.id] ?? null,
       });
     }
     return json(404, { error: { type: 'NotFoundError', message: `no ${url}` } });
@@ -439,9 +455,11 @@ beforeEach(() => {
       },
     ],
     receipts: {},
+    outcomes: {},
     causes: {},
     finish: {},
     finishOptions: GENERIC_FINISH,
+    originArtifacts: {},
     posts: [],
     refuse: null,
     gets: [],
@@ -1029,6 +1047,44 @@ describe('ticket detail', () => {
     expect(h).not.toHaveTextContent(/filed by|origin|unknown|person/i);
   });
 
+  it("links an agent ticket's origin ticket and the artifact that raised it (ticket 0510)", async () => {
+    const one = db.tickets.find((t) => t.id === 1);
+    if (!one) throw new Error('no ticket 1');
+    Object.assign(one, {
+      origin: 'agent',
+      originJob: 'job-x',
+      originTicket: 505,
+      originRole: 'correctness',
+      originCommit: null,
+    });
+    db.originArtifacts = { 1: 'round-2/review-correctness.md' };
+    const view = mount('#/tickets/1');
+    await header();
+    const origin = screen.getByTestId('ticket-origin');
+    expect(origin).toHaveTextContent(
+      'filed by agent correctness in job-x on ticket 0505, raised in round-2/review-correctness.md',
+    );
+    expect(within(origin).getByRole('link', { name: 'ticket 0505' })).toHaveAttribute(
+      'href',
+      '#/tickets/505',
+    );
+    expect(
+      within(origin).getByRole('link', { name: 'round-2/review-correctness.md' }),
+    ).toHaveAttribute('href', '/api/jobs/job-x/artifacts/round-2/review-correctness.md');
+    view.unmount();
+
+    // Without a registered artifact, only the job and the ticket are linked.
+    db.originArtifacts = {};
+    mount('#/tickets/1');
+    await header();
+    const bare = screen.getByTestId('ticket-origin');
+    expect(
+      within(bare)
+        .getAllByRole('link')
+        .map((l) => l.textContent),
+    ).toEqual(['job-x', 'ticket 0505']);
+  });
+
   it('shows the seed of an adopted ticket, and nothing for a ticket without one', async () => {
     const one = db.tickets.find((t) => t.id === 1);
     if (!one) throw new Error('no ticket 1');
@@ -1132,14 +1188,24 @@ describe('ticket detail', () => {
     db.receipts[4] = {
       jobId: 'job-00000004',
       markdown: '## Merge receipt\n\n- Verified commit: `abc1234`\n\n### Merge\n\nNot merged.\n',
+      summary: 'Merge receipt: verified `abc1234`, 2 checks passed, 1 review round',
     };
     mount('#/tickets/4');
-    await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Merge receipt' })).toHaveTextContent(
-        'Verified commit: abc1234',
-      );
-    });
-    expect(screen.getByRole('region', { name: 'Merge receipt' })).toHaveTextContent('Not merged.');
+    const receipt = await screen.findByRole('region', { name: 'Merge receipt' });
+    // Collapsed: the heading and the server's one line, its SHA as code, and nothing of the body.
+    const line = within(receipt).getByRole('button', { expanded: false });
+    expect(receipt).toHaveTextContent(
+      /^Merge receiptverified abc1234, 2 checks passed, 1 review round$/,
+    );
+    expect(line.querySelector('code')).toHaveTextContent('abc1234');
+    expect(within(receipt).getAllByRole('heading', { name: 'Merge receipt' })).toHaveLength(1);
+
+    line.focus();
+    fireEvent.click(line);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    expect(receipt).toHaveTextContent('Verified commit: abc1234');
+    expect(receipt).toHaveTextContent('Not merged.');
+    expect(within(receipt).getAllByRole('heading', { name: 'Merge receipt' })).toHaveLength(1);
 
     go('#/tickets/1');
     await waitFor(() => {
@@ -1584,6 +1650,9 @@ describe('ticket flow', () => {
     mount(`#/tickets/${String(n)}`);
     await header();
     const region = screen.getByRole('region', { name: 'Flow' });
+    // A closed ticket's Flow is one line that opens to the diagram.
+    const fold = within(region).queryByRole('button');
+    if (fold) fireEvent.click(fold);
     const items = within(region).getAllByRole('listitem');
     // Each item starts with its arrow (none on the first) and glyph; then "Label: words".
     expect(items.map((li) => /([A-Z][A-Za-z ]*):/.exec(li.textContent)?.[1])).toEqual(NODES);
@@ -1715,6 +1784,129 @@ describe('ticket flow', () => {
   });
 });
 
+describe('a closed ticket leads with how it ended (ticket 0471)', () => {
+  const AT = '2026-11-20T07:00:00.000Z';
+  const line = async (n: number) => {
+    mount(`#/tickets/${String(n)}`);
+    await header();
+    return screen.getByTestId('ticket-outcome');
+  };
+  const merged = (reviewRounds: number): TicketOutcome => ({
+    kind: 'merged',
+    at: AT,
+    jobId: 'job-00000004',
+    prUrl: 'https://github.com/acme/alpha/pull/360',
+    mergeCommit: '75ef908aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    reviewRounds,
+  });
+
+  it('a merge: PR link, short commit, relative time, job link, and review rounds, under the header', async () => {
+    db.outcomes[4] = merged(3);
+    db.tickets
+      .find((t) => t.id === 4)
+      ?.blockedBy.push({ kind: 'repository', detail: 'no checkout' });
+    const out = await line(4);
+    expect(out).toHaveTextContent(
+      /^Merged as PR #360 \(75ef908\) .+ ago by job-00000004 after 3 review rounds$/,
+    );
+    const pr = within(out).getByRole('link', { name: 'PR #360' });
+    expect(pr).toHaveAttribute('href', 'https://github.com/acme/alpha/pull/360');
+    expect(pr).toHaveAttribute('target', '_blank');
+    expect(out.querySelector('code')).toHaveTextContent(/^75ef908$/);
+    expect(out.querySelector('time')).toHaveAttribute('dateTime', AT);
+    expect(out.querySelector('time')).toHaveAttribute('title', AT);
+    expect(within(out).getByRole('link', { name: 'job-00000004' })).toHaveAttribute(
+      'href',
+      '#/jobs/job-00000004',
+    );
+    // Directly under the header, before the blockers.
+    expect(screen.getByTestId('ticket-header').nextElementSibling).toBe(out);
+    expect(screen.getAllByTestId('ticket-outcome')).toHaveLength(1);
+    const blockers = screen.getByTestId('ticket-blockers');
+    expect(out.compareDocumentPosition(blockers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says one review round in the singular and leaves out none', async () => {
+    db.outcomes[4] = merged(1);
+    expect(await line(4)).toHaveTextContent(/by job-00000004 after 1 review round$/);
+    cleanup();
+    db.outcomes[4] = merged(0);
+    expect(await line(4)).toHaveTextContent(/by job-00000004$/);
+  });
+
+  it('closed by a person, dropped with and without a note, and a duplicate', async () => {
+    db.tickets.push(
+      ticket({ id: 10, status: 'dropped' }),
+      ticket({ id: 11, status: 'duplicate', duplicateOf: 1 }),
+      ticket({ id: 12, status: 'dropped' }),
+    );
+    db.outcomes = {
+      4: { kind: 'closed', at: AT },
+      10: { kind: 'dropped', at: AT, note: 'superseded by the importer' },
+      11: { kind: 'duplicate', at: AT, of: 1 },
+      12: { kind: 'dropped', at: AT, note: null },
+    };
+    expect(await line(4)).toHaveTextContent(/^Closed by a person .+ ago$/);
+    cleanup();
+    expect(await line(10)).toHaveTextContent(/^Dropped: superseded by the importer .+ ago$/);
+    cleanup();
+    expect(await line(12)).toHaveTextContent(/^Dropped .+ ago$/);
+    cleanup();
+    const duplicate = await line(11);
+    expect(duplicate).toHaveTextContent(/^Duplicate of 0001 .+ ago$/);
+    expect(within(duplicate).getByRole('link', { name: '0001' })).toHaveAttribute(
+      'href',
+      '#/tickets/1',
+    );
+    expect(duplicate.querySelector('time')).toHaveAttribute('dateTime', AT);
+  });
+
+  it('folds Flow to one line that opens to the diagram', async () => {
+    mount('#/tickets/4');
+    await header();
+    const flow = screen.getByRole('region', { name: 'Flow' });
+    const fold = within(flow).getByRole('button', { name: 'Flow: all stages done' });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(within(flow).queryByRole('list')).toBeNull();
+    fireEvent.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(within(flow).getAllByRole('listitem')).toHaveLength(11);
+  });
+
+  it('lists only the links it has, without the add form; none at all, no Links section', async () => {
+    db.tickets.push(ticket({ id: 10, status: 'dropped', dependsOn: [1] }));
+    mount('#/tickets/10');
+    await header();
+    const links = screen.getByRole('region', { name: 'Links' });
+    expect(within(links).getByRole('group', { name: 'Depends on' })).toHaveTextContent('0001');
+    expect(within(links).queryByRole('group', { name: 'Blocks' })).toBeNull();
+    expect(within(links).queryByRole('group', { name: 'Related' })).toBeNull();
+    expect(links).not.toHaveTextContent('none');
+    expect(within(links).queryByLabelText('Ticket id')).toBeNull();
+    expect(within(links).queryByRole('button', { name: /^Add / })).toBeNull();
+
+    go('#/tickets/4');
+    await waitFor(() => {
+      expect(screen.getByTestId('ticket-header')).toHaveTextContent('Old thing');
+    });
+    expect(screen.queryByRole('region', { name: 'Links' })).toBeNull();
+  });
+
+  it('leaves an open ticket as it was: no outcome line, three link rows, the add form, the diagram', async () => {
+    mount('#/tickets/1');
+    await header();
+    expect(screen.queryByTestId('ticket-outcome')).toBeNull();
+    const links = within(screen.getByRole('region', { name: 'Links' }));
+    expect(links.getAllByRole('group')).toHaveLength(3);
+    expect(links.getByLabelText('Ticket id')).toBeInTheDocument();
+    expect(links.getByRole('button', { name: 'Add dependency' })).toBeInTheDocument();
+    expect(links.getByRole('button', { name: 'Add related' })).toBeInTheDocument();
+    const flow = within(screen.getByRole('region', { name: 'Flow' }));
+    expect(flow.queryByRole('button')).toBeNull();
+    expect(flow.getAllByRole('listitem')).toHaveLength(11);
+  });
+});
+
 describe('finishing a merged ticket', () => {
   const FINISH = [
     'Move to a follow-up and close',
@@ -1774,6 +1966,27 @@ describe('finishing a merged ticket', () => {
     fireEvent.click(within(section).getByRole('button', { name: 'Done: tick box 1 and close' }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('Close ticket 0006');
     expect(db.posts).toEqual([]);
+  });
+
+  it('shows what each way to finish leads to beside its button, split-and-hold too (ticket 0510)', async () => {
+    const section = await open();
+    const described = within(section)
+      .getAllByRole('button')
+      .map((b) => [b.textContent, b.getAttribute('aria-describedby')]);
+    const outcome = (id: string | null) =>
+      id === null ? null : (section.querySelector(`[id="${id}"]`)?.textContent ?? null);
+    expect(described.map(([label, id]) => [label, outcome(id ?? null)])).toEqual([
+      [
+        'Move to a follow-up and close',
+        'The unticked boxes move to a new open follow-up ticket, and this one closes.',
+      ],
+      [
+        'Hold a follow-up for a person and close',
+        'The unticked boxes move to a follow-up held as a question for a person, and this one closes.',
+      ],
+      ['They are done, close', 'Every box is ticked and the ticket closes as done.'],
+      ['Rework', 'The ticket reopens and the controller works it again.'],
+    ]);
   });
 
   it('offers the four ways to finish only when the server says something is left', async () => {
@@ -1992,7 +2205,14 @@ describe('a question ticket', () => {
     label: string,
     command: string,
     recommended = false,
-  ): FinishOption => ({ finish, label, command, item: null, recommended });
+  ): FinishOption => ({
+    finish,
+    label,
+    command,
+    item: null,
+    recommended,
+    outcome: `What ${label} leads to.`,
+  });
   const OPTIONS = [
     option(
       'retype',
@@ -2073,6 +2293,40 @@ describe('a question ticket', () => {
   };
   beforeEach(seed);
   const region = () => screen.findByRole('region', { name: 'Question' });
+
+  it("a held agent question shows what it asks, why you're asked, and each option's outcome (ticket 0510)", async () => {
+    const held = asked();
+    const what =
+      'Builder on r3 shows only one pass, for example `r2 · committed`; `r1` is hidden. ' +
+      'Show every pass, because a person cannot see that r1 ran.';
+    Object.assign(held, {
+      origin: 'agent',
+      originJob: 'job-x',
+      originRole: 'ux',
+      brief: {
+        ...held.brief,
+        asks: what,
+        needs: 'Build this as a feature, or drop it?',
+        why: 'an agent files a feature for a person to accept',
+      },
+    });
+    db.tickets = db.tickets.map((t) => (t.id === 21 ? held : t));
+    mount('#/tickets/21');
+    const brief = await region();
+    expect(brief).toHaveTextContent(`Asked: ${what}`);
+    expect(brief).toHaveTextContent('Needs: Build this as a feature, or drop it?');
+    expect(brief).toHaveTextContent(
+      "Why you're asked: an agent files a feature for a person to accept",
+    );
+    expect(brief).not.toHaveTextContent('held as a question');
+    const buttons = within(brief).getAllByRole('button');
+    expect(buttons).toHaveLength(OPTIONS.length);
+    for (const [i, button] of buttons.entries()) {
+      const id = button.getAttribute('aria-describedby') ?? '';
+      expect(brief.querySelector(`[id="${id}"]`)?.textContent).toBe(OPTIONS[i]?.outcome);
+    }
+    expect(within(brief).getAllByTestId('option-outcome')).toHaveLength(OPTIONS.length);
+  });
 
   it('shows the brief, and each option is one button whose confirm posts that ticket action', async () => {
     mount('#/tickets/21');

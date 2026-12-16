@@ -85,8 +85,21 @@ describe('parsing authority', () => {
       cwd: '.',
       timeoutMs: 1_800_000,
     });
-    expect(p.authority).toBe('ci');
-    expect(p.commands.map((c) => c.id)).toEqual(['typecheck', 'lint', 'format', 'build']);
+    // Ticket 0511: orch runs its reviews before GitHub CI (decision 2026-12-14).
+    expect(p.authority ?? 'local').toBe('local');
+    expect(p.commands.map((c) => c.id)).toEqual([
+      'typecheck',
+      'lint',
+      'format',
+      'build',
+      'affected-tests',
+    ]);
+    expect(p.commands.at(-1)).toMatchObject({
+      command: 'npx',
+      args: ['vitest', 'run', '--changed', 'origin/main', '--passWithNoTests'],
+      required: true,
+      timeoutMs: 1_800_000,
+    });
   });
 
   it('a change of authority is a policy change; local -> ci weakens', () => {
@@ -174,7 +187,7 @@ describe('parsing authority', () => {
       '2026-11-22-ci-authoritative-verification.md',
     );
     const text = readFileSync(file, 'utf8');
-    const pending = text.slice(text.indexOf('## Pending: ORCH opt-in'));
+    const pending = text.slice(text.indexOf('## ORCH opt-in, carried out'));
     const json = /```json\r?\n([\s\S]*?)```/.exec(pending)?.[1] ?? '';
     const policy = parsePolicyText(json);
     expect(policy.authority).toBe('ci');

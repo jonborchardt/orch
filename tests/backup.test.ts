@@ -14,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { entryPathProblem, type Manifest, sha256 } from '../src/core/backup.ts';
+import { artifactMismatches, entryPathProblem, type Manifest, sha256 } from '../src/core/backup.ts';
 import { displayPath, databasePath, installRoot, ticketAssetDir } from '../src/core/paths.ts';
 import { decodeTar, encodeTar } from '../src/core/tar.ts';
 import { createBackup } from '../src/ops/backup.ts';
@@ -53,6 +53,17 @@ describe('ustar and entry paths (pure)', () => {
     expect(back[1]?.data.equals(Buffer.alloc(1500, 7))).toBe(true);
     expect(() => encodeTar([{ path: 'x'.repeat(300), data: Buffer.alloc(1) }])).toThrow(/too long/);
     expect(() => decodeTar(encodeTar(files).subarray(0, 700))).toThrow(/truncated/);
+  });
+
+  it('hashes a registered artifact as bytes, so a binary file is not reported changed', () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00]);
+    const row = { jobId: 'job-1', path: 'acceptance/a1/light.png', sha256: sha256(png) };
+    const files = new Map([['jobs/job-1/artifacts/acceptance/a1/light.png', png]]);
+    expect(artifactMismatches([row], files)).toEqual([]);
+    files.set('jobs/job-1/artifacts/acceptance/a1/light.png', Buffer.from([0x89, 0x50]));
+    expect(artifactMismatches([row], files)).toEqual([
+      { jobId: 'job-1', path: 'acceptance/a1/light.png', problem: 'changed' },
+    ]);
   });
 
   it('accepts only safe allow-listed paths', () => {

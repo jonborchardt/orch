@@ -150,7 +150,7 @@ async function apply(w: World, step: Step, check?: Check): Promise<Applied> {
     return broke === null ? { kind: 'ok' } : { kind: 'failed', invariant: broke, message: broke };
   } catch (err) {
     if (err instanceof OrchError) return { kind: 'refused', why: err.message };
-    const found = [...checkInvariants(w.store), ...w.s.watch.found];
+    const found = [...checkInvariants(w.store, w.s.limits), ...w.s.watch.found];
     const broken = [...new Set(found.map((v) => v.invariant))].sort();
     // `scenario()` appends every call it numbered, refused ones too; the caller prints the steps.
     const [message = ''] = String(err).split(HISTORY);
@@ -307,6 +307,43 @@ const TWO_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unknow
 };
 
 /**
+ * What a walk offers besides `TWO_OFFERS`, when asked to (`WalkOptions.n`, ticket 0482): a session
+ * record with three tickets in flight and two recorded children. Only for a world whose scenario
+ * checks at limits that allow it (`scenario(store, repo, { inFlight: 3, children: 2 })`).
+ */
+const three = (f: Facts): unknown[] | null => {
+  if (f.tickets < 3) return null;
+  // Which two get the children turns with the draw.
+  const first = int(f, 3);
+  return [0, 1, 2].map((n) => ({ t: (first + n) % 3 }));
+};
+const N_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unknown[] | null }>> = {
+  nEntries: { w: 6, args: three },
+};
+
+/**
+ * What a walk offers besides `N_OFFERS`, when asked to (`WalkOptions.children`, ticket 0483): a
+ * resume by a controller that runs as many Claude children at once as the world's limits allow.
+ * Apart, so the seeds on record keep their walks.
+ */
+const CHILDREN_OFFERS: Partial<
+  Record<OpName, { w: number; args: (f: Facts) => unknown[] | null }>
+> = {
+  childrenPass: { w: 6, args: (f) => [{ child: pick(f, CHILD_KINDS) }] },
+};
+
+/**
+ * What a walk offers besides `N_OFFERS`, when asked to (`WalkOptions.setting`, ticket 0485): a
+ * queue pass with the user's `maxJobsInFlight` and `maxChildren` at the world's limits, which may
+ * admit further tickets and run several children at once. Apart, so the seeds on record keep
+ * their walks.
+ */
+const SETTING_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unknown[] | null }>> =
+  {
+    settingPass: { w: 6, args: (f) => [{ child: pick(f, CHILD_KINDS) }] },
+  };
+
+/**
  * What a walk offers besides, when asked to (`WalkOptions.admit`, ticket 0289): a queue pass with
  * `maxJobsInFlight` at 2, which may admit a second ticket. Apart, so the seeds on record keep
  * their walks.
@@ -335,6 +372,9 @@ const ENDING_OFFERS: Partial<Record<OpName, { w: number; args: (f: Facts) => unk
 export const POOL = [
   ...Object.keys(OFFERS),
   ...Object.keys(TWO_OFFERS),
+  ...Object.keys(N_OFFERS),
+  ...Object.keys(CHILDREN_OFFERS),
+  ...Object.keys(SETTING_OFFERS),
   ...Object.keys(ADMIT_OFFERS),
   ...Object.keys(ENDING_OFFERS),
 ] as OpName[];
@@ -343,6 +383,14 @@ export const POOL = [
  * how a second ticket gets there (`admit`, ticket 0289).
  */
 export const TWO_IN_FLIGHT = ['resume', 'stop', 'stop-next', 'admit'] as const;
+
+/**
+ * What is done to a session with three tickets in flight and two recorded children, on a record
+ * a test writes (ticket 0482, docs/parallel-children.md "Invariants and tests first"), and its
+ * resume by a controller that runs several children at once (`children`, ticket 0483); and how
+ * a session gets several tickets in flight with a child each by itself (`admit`, ticket 0485).
+ */
+export const N_IN_FLIGHT = ['resume', 'stop', 'children', 'admit'] as const;
 
 /**
  * An entry's harness operations; or why it has none yet and the ticket that adds them; or why it
@@ -394,6 +442,12 @@ export const COVERAGE = {
     'usage-limit': { ops: ['limitPass'] },
     'api-unreachable': { ops: ['limitPass'] },
     'orch-rebuilt': { ops: ['rebuiltPass'] },
+    'database-newer': {
+      outside:
+        'a migration this build does not ship must be recorded in __drizzle_migrations, which ' +
+        'only a newer orch or a raw write does: no operation or option of a pass writes it',
+      test: 'tests/run-environment.test.ts',
+    },
     'bad-config': { ops: ['badConfigPass'] },
     'claude-signed-out': { ops: ['limitPass'] },
   },
@@ -422,6 +476,19 @@ export const COVERAGE = {
     // ticket in flight taken again, no entry lost. admit-prereview.test.ts admits beside a
     // ci-authority job in its pre-review ci pass (ticket 0353).
     admit: { ops: ['overlapPass'] },
+  },
+  /**
+   * `N_IN_FLIGHT` above: each on a record `nEntries` wrote, with I10 to I15 at limits of 3 in
+   * flight and 2 children after every step (n.test.ts).
+   */
+  nInFlight: {
+    resume: { ops: ['nEntries', 'resumePass'] },
+    stop: { ops: ['nEntries', 'stop'] },
+    // I10 to I15 hold after it at child limits 2 and 3 (children.test.ts).
+    children: { ops: ['nEntries', 'childrenPass'] },
+    // I10 to I15 hold after it at limits of 3 in flight and 3 children, reached through the
+    // user's setting (setting.test.ts).
+    admit: { ops: ['settingPass'] },
   },
   /** `CORRECTIVE_OUTCOMES` in core/corrective-tickets.ts: the decision each stop records. */
   correctiveOutcomes: {
@@ -466,6 +533,9 @@ const weighted = (offers: typeof OFFERS) =>
   (Object.keys(offers) as OpName[]).flatMap((op) => Array<OpName>(offers[op]?.w ?? 0).fill(op));
 const WEIGHTED = weighted(OFFERS);
 const WEIGHTED_TWO = [...WEIGHTED, ...weighted(TWO_OFFERS)];
+const WEIGHTED_N = [...WEIGHTED_TWO, ...weighted(N_OFFERS)];
+const WEIGHTED_CHILDREN = [...WEIGHTED_N, ...weighted(CHILDREN_OFFERS)];
+const WEIGHTED_SETTING = [...WEIGHTED_N, ...weighted(SETTING_OFFERS)];
 const WEIGHTED_ADMIT = [...WEIGHTED_TWO, ...weighted(ADMIT_OFFERS)];
 const WEIGHTED_ENDINGS = weighted(ENDING_OFFERS);
 
@@ -483,6 +553,12 @@ export interface WalkOptions {
   steer?: boolean;
   /** true: offer the two-in-flight operations as well (`TWO_OFFERS`). */
   two?: boolean;
+  /** true: offer the two-in-flight operations and the three-entry record (`N_OFFERS`). */
+  n?: boolean;
+  /** true: offer what `n` offers and the resume with several children (`CHILDREN_OFFERS`). */
+  children?: boolean;
+  /** true: offer what `n` offers and the queue pass at the user's limits (`SETTING_OFFERS`). */
+  setting?: boolean;
   /** true: offer the CI-overlap queue pass as well (`ADMIT_OFFERS`). */
   admit?: boolean;
   /** true: offer the passes that meet a run-ending condition as well (`ENDING_OFFERS`). */
@@ -512,18 +588,40 @@ export async function walk(seed: number, w: World, o: WalkOptions = {}): Promise
       tickets: ticketIds(w.store).length,
       jobs: jobIds(w.store),
     };
-    const base = o.admit ? WEIGHTED_ADMIT : o.two ? WEIGHTED_TWO : WEIGHTED;
+    const base = o.admit
+      ? WEIGHTED_ADMIT
+      : o.children
+        ? WEIGHTED_CHILDREN
+        : o.setting
+          ? WEIGHTED_SETTING
+          : o.n
+            ? WEIGHTED_N
+            : o.two
+              ? WEIGHTED_TWO
+              : WEIGHTED;
     const op = pick(f, o.endings ? [...base, ...WEIGHTED_ENDINGS] : base);
-    const offer = OFFERS[op] ?? TWO_OFFERS[op] ?? ADMIT_OFFERS[op] ?? ENDING_OFFERS[op];
+    const offer =
+      OFFERS[op] ??
+      TWO_OFFERS[op] ??
+      N_OFFERS[op] ??
+      CHILDREN_OFFERS[op] ??
+      SETTING_OFFERS[op] ??
+      ADMIT_OFFERS[op] ??
+      ENDING_OFFERS[op];
     const args = offer?.args(f) ?? null;
     if (args === null || args.some((a) => a === null || (Array.isArray(a) && a.includes(null))))
       continue;
     const step = { op, args };
     // A pass dispatches into a real worktree, seconds each: the walk's budget allows a few.
     const pass =
-      op === 'controllerPass' || op === 'queuePass' || op === 'overlapPass' || op in ENDING_OFFERS;
+      op === 'controllerPass' ||
+      op === 'queuePass' ||
+      op === 'overlapPass' ||
+      op === 'settingPass' ||
+      op in ENDING_OFFERS;
     if (pass && steps.filter((x) => x.op === op).length >= MAX_PASSES) continue;
     if (op === 'resumePass' && steps.filter((x) => x.op === op).length >= MAX_RESUMES) continue;
+    if (op === 'childrenPass' && steps.filter((x) => x.op === op).length >= MAX_RESUMES) continue;
     if (known.some((withheld) => withheld(step, f))) continue;
     const r = await apply(w, step, o.check);
     if (r.kind === 'ok' || r.kind === 'failed') steps.push(step);

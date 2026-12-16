@@ -15,6 +15,7 @@ import type {
 import type { DashboardAction } from '../ops/actions.ts';
 import type { Plan } from '../ops/factory.ts';
 import type { MergeView } from '../ops/merge-view.ts';
+import type { HumanReviewStatus } from '../ops/receipt.ts';
 import type { FinishOption, TicketFinish } from '../ops/tickets.ts';
 import type { RunFailure, VerificationStatus } from '../ops/verify.ts';
 import type { Artifact, Event, Job, Review } from '../storage/schema.ts';
@@ -32,9 +33,21 @@ export type {
   TicketFinish,
   TicketJob,
   TicketList,
+  TicketOutcome,
+  TicketFlow,
   TicketSummary,
   TicketView,
 } from '../ops/tickets.ts';
+export type {
+  Actor,
+  FlowEdge,
+  FlowEdgePass,
+  FlowGraph,
+  FlowNode,
+  FlowPass,
+  FlowStep,
+  NodeId,
+} from '../core/flow.ts';
 export type { TicketEvent } from '../storage/schema.ts';
 export type {
   AcceptanceDiff,
@@ -254,14 +267,29 @@ export interface RoundView {
 
 export interface JobDetailView {
   job: SafeJob;
-  /** Each role's drawn model from the job's `models.drawn` event; null when not recorded. */
+  /**
+   * The drawn model of each role of the job's mode (`roleInMode`), from the job's `models.drawn`
+   * event; null when not recorded.
+   */
   models: DrawnModels | null;
+  /**
+   * The run that stands for the job's verified head, by the merge receipt's rule (`verifiedRun`
+   * in `src/ops/receipt.ts`), read from the database, so it is there without a worktree; null
+   * without one. `detail()` always sets it; optional like `verificationSkip`.
+   */
+  verifiedRun?: { id: number; status: string; head: string } | null;
   liveness: Liveness;
   /** Null unless the job completed. */
   outcome: Outcome | null;
   artifacts: Artifact[];
   /** Markdown content of registered artifacts, keyed by relative path (size-capped). */
   contents: Record<string, string>;
+  /**
+   * The PR body the PR tab shows: the one published on GitHub (`ci/pr-body.md`, with the merge
+   * receipt) when it exists and no receipt failure is outstanding, else the registered `pr.md` as
+   * a draft; null without either.
+   */
+  prBody: { text: string; published: boolean } | null;
   rounds: RoundView[];
   /** The newest events, at most `TIMELINE_EVENTS` of them, oldest first. */
   events: Event[];
@@ -281,10 +309,19 @@ export interface JobDetailView {
    * The merge receipt's line (`skipLine`, as plain text) when the job's head (the worktree's, else
    * the CI head) is delivered without a local run of its own after a clean base merge: from the
    * plan's `verification.skip` in `pr` and `ci` (before the push), else from the
-   * `verification.skipped` event the push recorded; null otherwise. `detail()` always sets it;
+   * `verification.skipped` event the push recorded; null otherwise, and null once a passed run
+   * is recorded at that head (`shownSkip` in `src/ops/receipt.ts`). `detail()` always sets it;
    * it is optional only so a view built before the field existed (a test fixture) still types.
    */
   verificationSkip?: string | null;
+  /**
+   * The answer of the repository's `humanReview` command for the job's verified head
+   * (`humanReviewStatus` in `src/ops/receipt.ts`), and `mergeWaits`: the answer asks for a
+   * person and the PR is ready to merge, so the merge waits for the dashboard's Merge. `reason`
+   * is the command's own output: plain text, never Markdown. `detail()` always sets it;
+   * optional like `verificationSkip`.
+   */
+  humanReview?: HumanReviewStatus & { mergeWaits: boolean };
   /** The id of the run that line names (the run that stands for the head); null without one. */
   verificationSkipRun?: number | null;
   blocker: Blocker | null;
@@ -503,6 +540,8 @@ export interface Brief {
   recordedBy?: string | null;
   type?: 'bug' | 'feature' | 'chore' | null;
   of?: number | null;
+  /** Why orch asks the person at all (a held agent filing's hold reason); null when not said. */
+  why?: string | null;
 }
 
 export interface ActionResponse {
@@ -662,8 +701,11 @@ export interface RateRow {
   objectionRate: number | null;
 }
 
-/** The spec challenger per model: verdicts of its registered spec reviews. */
-export type ChallengerModelRow = ModelKey & RateRow;
+/**
+ * The spec challenger per model: verdicts of its registered spec reviews. `medianMs` is the
+ * median of its measured passes (spec.md registration to spec-review-N.md), null when none is.
+ */
+export type ChallengerModelRow = ModelKey & RateRow & { medianMs: number | null };
 
 /**
  * A reviewer per model. Findings counts cover attributed blocking findings it raised (open ones

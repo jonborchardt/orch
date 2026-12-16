@@ -1,5 +1,7 @@
 # A pre-review CI pass admits a second ticket
 
+Superseded in part: "one Claude child at a time" and "at most two jobs in flight" by `2026-12-12-n-children-reachable-opt-in.md` (built: `maxJobsInFlight` and `maxChildren` 1 to 4, opt-in, default 1).
+
 Ticket 0353. It supersedes one bullet of
 [2026-12-03-ci-overlap-mode](2026-12-03-ci-overlap-mode.md), "the job is not in its pre-review
 pass", and nothing else in that record.

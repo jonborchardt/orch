@@ -122,8 +122,11 @@ export interface RunnerSession {
    * when the ticket was stopped or the run ended resumably. Empty in a finished session.
    */
   inFlight: InFlight[];
-  /** The Claude process started for the job `jobId`, until its exit was seen. */
-  child: { pid: number; startedAt: string; jobId: string } | null;
+  /**
+   * The Claude processes started and not yet seen to exit, each for the job `jobId`. Zero or one
+   * today: nothing starts a second (docs/parallel-children.md, ticket 0481).
+   */
+  children: RunnerChild[];
   /**
    * While the controller waits out a usage limit, a rate limit, or an unreachable API before
    * relaunching the job (decision 2026-11-26-controller-waits-for-limits), a slow checkout, or
@@ -145,21 +148,34 @@ export interface RunnerSession {
   finished: { at: string; reason: string } | null;
 }
 
+/** One Claude process a controller started for the job `jobId`. */
+export interface RunnerChild {
+  pid: number;
+  startedAt: string;
+  jobId: string;
+}
+
 const bootMs = (nowMs: number) => nowMs - uptime() * 1000;
 
 /** The session record of one slot (`key`; none is the unscoped slot). */
 export function readSession(paths: RuntimePaths, key?: string): RunnerSession | null {
   try {
     const s = JSON.parse(readFileSync(runnerPaths(paths, key).state, 'utf8')) as
-      RunnerSession | ScalarRecord;
+      RunnerSession | ChildRecord | ScalarRecord;
     return typeof s.pid === 'number' && typeof s.startedAt === 'string' ? fromScalars(s) : null;
   } catch {
     return null;
   }
 }
 
+/** A record written before `children`: one `child` field, null with none. */
+type ChildRecord = Omit<RunnerSession, 'children'> & {
+  children?: undefined;
+  child: RunnerChild | null;
+};
+
 /** A record written before `inFlight`: scalars instead of the list, a `child` without `jobId`. */
-type ScalarRecord = Omit<RunnerSession, 'inFlight' | 'child'> & {
+type ScalarRecord = Omit<RunnerSession, 'inFlight' | 'children'> & {
   inFlight?: undefined;
   ticketId?: number | null;
   pick?: InFlight['pick'] | undefined;
@@ -168,18 +184,22 @@ type ScalarRecord = Omit<RunnerSession, 'inFlight' | 'child'> & {
 };
 
 /**
- * A record written by a build before `inFlight` in the current shape, so every reader (resume
- * after a hand-off, status, stop, `controllerTakesCi`) sees one shape. A current record is
- * returned as it is.
+ * A record written by a build before `children` or before `inFlight` in the current shape, so
+ * every reader (resume after a hand-off, status, stop, `controllerTakesCi`) sees one shape. A
+ * current record is returned as it is.
  */
-function fromScalars(s: RunnerSession | ScalarRecord): RunnerSession {
-  if (s.inFlight !== undefined) return s;
-  const { ticketId = null, pick, jobId = null, child, ...rest } = s;
-  return {
-    ...rest,
-    inFlight: ticketId === null ? [] : [{ ticketId, pick: pick ?? null, jobId }],
-    child: child === null ? null : { ...child, jobId: child.jobId ?? jobId ?? '' },
-  };
+function fromScalars(s: RunnerSession | ChildRecord | ScalarRecord): RunnerSession {
+  if (s.inFlight === undefined) {
+    const { ticketId = null, pick, jobId = null, child, ...rest } = s;
+    return {
+      ...rest,
+      inFlight: ticketId === null ? [] : [{ ticketId, pick: pick ?? null, jobId }],
+      children: child === null ? [] : [{ ...child, jobId: child.jobId ?? jobId ?? '' }],
+    };
+  }
+  if (s.children !== undefined) return s;
+  const { child, ...rest } = s;
+  return { ...rest, children: child === null ? [] : [child] };
 }
 
 /** The entry of a ticket in flight; undefined when it is not in flight. */
@@ -453,13 +473,12 @@ export function clearStop(paths: RuntimePaths, which: keyof StopRequests, key?: 
 }
 
 /**
- * Whether the Claude process a dead controller left behind may still be running, from the PID
+ * Whether one Claude process a dead controller left behind may still be running, from the PID
  * and the boot time only, so a reused PID reads as alive. Cheap: `runnerStatus` uses it; resume
  * and stop decide with `childIdentity`, which also asks the OS when that PID started.
  */
-export function childMayBeAlive(session: RunnerSession, nowMs = Date.now()): boolean {
-  const child = session.child;
-  if (!child || !alive(child.pid)) return false;
+export function childMayBeAlive(child: RunnerChild, nowMs = Date.now()): boolean {
+  if (!alive(child.pid)) return false;
   const started = Date.parse(child.startedAt);
   return Number.isNaN(started) || started >= bootMs(nowMs) - 60_000;
 }
@@ -489,16 +508,15 @@ export function classifyStart(
 }
 
 /**
- * Whether the recorded child is still the process at its PID. `gone` and `reused` let resume
+ * Whether one recorded child is still the process at its PID. `gone` and `reused` let resume
  * and stop go ahead; `original` and `unknown` refuse. Never signals the process.
  */
 export function childIdentity(
-  session: RunnerSession,
+  child: RunnerChild,
   startTime: (pid: number) => number | null = processStartMs,
   nowMs = Date.now(),
 ): 'gone' | 'original' | 'reused' | 'unknown' {
-  const child = session.child;
-  if (!child || !childMayBeAlive(session, nowMs)) return 'gone';
+  if (!childMayBeAlive(child, nowMs)) return 'gone';
   return classifyStart(Date.parse(child.startedAt), startTime(child.pid));
 }
 
@@ -546,7 +564,8 @@ export function controllerContinues(
  */
 export function controllerTakesCi(paths: RuntimePaths, job: { id: string }): boolean {
   return runnerSlots(paths).some(
-    ({ pid, session: s }) => s?.finished === null && s.child?.jobId === job.id && pid === s.pid,
+    ({ pid, session: s }) =>
+      s?.finished === null && pid === s.pid && s.children.some((c) => c.jobId === job.id),
   );
 }
 
@@ -571,6 +590,11 @@ export interface SessionLogEntry {
    * 1 otherwise. An entry without it (written before, or by a discard) counts as 1.
    */
   maxJobsInFlight?: number;
+  /**
+   * The run's `maxChildren` (ticket 0485) when above 1: how many Claude children it may have at
+   * once. An entry without it counts as 1.
+   */
+  maxChildren?: number;
   /** `end` only, from here on; the counts are the session's totals so far, not this run's. */
   reason?: string;
   code?: string;
@@ -646,6 +670,7 @@ export function appendSessionLog(
     build: string | null;
     end?: { code: string; reason: string } | undefined;
     maxJobsInFlight?: number | undefined;
+    maxChildren?: number | undefined;
   },
   log: (line: string) => void = (line) => process.stderr.write(line + '\n'),
 ): void {
@@ -678,6 +703,9 @@ export function appendSessionLog(
       scope: session.scope ?? null,
       ticket: session.ticket,
       ...(entry.maxJobsInFlight === undefined ? {} : { maxJobsInFlight: entry.maxJobsInFlight }),
+      ...(entry.maxChildren !== undefined && entry.maxChildren > 1
+        ? { maxChildren: entry.maxChildren }
+        : {}),
       ...(end === undefined ? {} : { reason: end.reason, code: end.code, ...counts }),
     });
     const file = runnerPaths(paths, key).log;

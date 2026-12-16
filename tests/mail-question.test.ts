@@ -94,6 +94,7 @@ describe('question briefs in the job status mail (AC7)', () => {
       type: 'feature',
       fromJob: id,
       repo: REPO.repoPath,
+      body: '## What\nThe cache hit rate is hidden, for example 40% on Monday. Show it, because tuning is blind.',
     });
     answer(id, 'split:hold');
     const followUp = listTickets(store, { type: 'question' }).tickets.find(
@@ -124,7 +125,7 @@ describe('question briefs in the job status mail (AC7)', () => {
     const key = showTicket(store, ticketId).ticket.key;
     ticketAction(store, ticketId, {
       action: 'brief',
-      asks: 'Which vendor we adopt',
+      asks: 'Which vendor we adopt, for example Acme',
       waitsFor: 'the vendor ships 2.0',
       recordedBy: 'the next session',
     });
@@ -133,7 +134,7 @@ describe('question briefs in the job status mail (AC7)', () => {
 
     const text = lines(ticketId);
     expect(text.slice(0, 3)).toEqual([
-      `Asked: ticket ${key} Which vendor we adopt`,
+      `Asked: ticket ${key} Which vendor we adopt, for example Acme`,
       'Needs: nothing yet: waits for the vendor ships 2.0',
       'Evidence recorded by: the next session',
     ]);

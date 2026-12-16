@@ -216,7 +216,7 @@ describe('after the handoff the child owns the slot', () => {
         repo: beta.clone,
         ticket: null,
         inFlight: [],
-        child: null,
+        children: [],
         results: [],
         skipped: [],
         finished: null,

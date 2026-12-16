@@ -57,18 +57,15 @@ is atomic and head-pinned at GitHub, and the result is not re-verified against t
 **Taken from** (ideas only, no code): OrchestratorInc/agent-orchestrator at `7919c96`
 (`backend/internal/service/pr/action_service.go` `Merge` and `domain/pr.go`
 `MergeReadiness.ReadyToMerge`: check the stored head, a fresh head, and the head CI ran for before
-merging; unknown is never ready) and gastownhall/gastown at `94cc822` (`internal/cmd/mq.go`
-`runVerifiedMQPostMerge` with `internal/refinery/terminal_mr.go`: prove the merge, then close the
-work item, each step tolerating "already done"; `recheckMRStillMergeable` in
-`internal/refinery/engineer.go`: re-check branch, target, and commit before acting).
+merging; unknown is never ready) and gastownhall/gastown (its verified post-merge step: prove the
+merge, then close the work item, each step tolerating "already done"; and re-check branch,
+target, and commit before acting).
 
 **Where it differs from them.** In agent-orchestrator a merge is always a person's request and
 squashes by default; here it may run unattended where the repository is opted in, and is always a
 merge commit of the verified head. In gastown the merge is made by an agent following a written
 procedure, gated by commands that agent runs and interprets, and the proof comes afterwards; here
-the decision is a pure function over evidence `orch` executed beforehand. (At `94cc822` the
-`engineer.go` re-check cited above is part of an engine nothing outside its package calls; the idea
-was taken from it all the same.) Neither sends a conflict back through specification and review as
+the decision is a pure function over evidence `orch` executed beforehand. Neither sends a conflict back through specification and review as
 a new job. The full comparison, with the reason for each difference, is in
 [../overview.md](../overview.md#compared-with-agent-orchestrator-and-gas-town).
 

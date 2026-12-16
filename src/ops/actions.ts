@@ -53,10 +53,10 @@ import {
 import { allTickets, getTicket } from '../storage/tickets.ts';
 import type { Event, Job, Ticket } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
-import { repoCheckout } from './repo.ts';
+import { ghCwd, repoCheckout } from './repo.ts';
 import { pauseMessage, setRepositoryPaused } from './tickets.ts';
 import { terminalAt } from './stats.ts';
-import { ghCwd, observePr, retriggerCi } from './github.ts';
+import { observePr, retriggerCi } from './github.ts';
 import { type LeaseMode, withLease } from './lease.ts';
 import { acceptanceLines, acceptanceView, acceptItem, rejectItem } from './acceptance.ts';
 import { addArtifact } from './gates.ts';
@@ -230,6 +230,9 @@ export function needsHuman(
   store: Store,
   job: Job,
   actions?: readonly DashboardAction[],
+  // Home and the runner's waiting jobs (GET /api/home, GET /api/runner) pass a cached one
+  // (decision 2026-12-13-dashboard-read-caches).
+  drift: typeof policyDrift = policyDrift,
 ): NeedsHuman | null {
   const b = blocked(store, job);
   if (b === null) return null;
@@ -237,7 +240,7 @@ export function needsHuman(
     actions ??
     allowedActions(
       job,
-      policyDrift(store, job),
+      drift(store, job),
       null,
       null,
       true,

@@ -31,7 +31,7 @@ before the period. Runs of jobs still unfinished at the cut-off are not in it. R
 ```sh
 orch metrics --since 2026-11-29 --until 2026-12-04 --json
 orch metrics --since 2026-11-29 --until 2026-12-04 --repo orch --json
-orch metrics --since 2026-11-29 --until 2026-12-04 --repo mortal-doctrine --json
+orch metrics --since 2026-11-29 --until 2026-12-04 --repo <second-repository> --json
 # Per-run figures: every job's events (the default --limit is 100, which truncates), then the
 # script in the appendix over them and the saved check logs under the orch data directory.
 mkdir -p events
@@ -44,16 +44,16 @@ node lockreport.mjs events "<orch data directory>/jobs"
 Each repository's policy was read from its `factory.json` and `.github/workflows/ci.yml` on
 `origin/main` (`git show origin/main:factory.json`).
 
-| repository      | finished jobs | verification runs | failed | with `waitedMs` | with `load` | runs with no `verification.completed` |
-| --------------- | ------------- | ----------------- | ------ | --------------- | ----------- | ------------------------------------- |
-| orch            | 42            | 114               | 4      | 85              | 85          | 0                                     |
-| mortal-doctrine | 38            | 130               | 38     | 92              | 91          | 2 (runs 541, 662)                     |
-| all             | 80            | 244               | 42     | 177             | 176         | 2                                     |
+| repository        | finished jobs | verification runs | failed | with `waitedMs` | with `load` | runs with no `verification.completed` |
+| ----------------- | ------------- | ----------------- | ------ | --------------- | ----------- | ------------------------------------- |
+| orch              | 42            | 114               | 4      | 85              | 85          | 0                                     |
+| second repository | 38            | 130               | 38     | 92              | 91          | 2 (runs 541, 662)                     |
+| all               | 80            | 244               | 42     | 177             | 176         | 2                                     |
 
 Finished jobs, runs, failed, `waitedMs` (`verificationWait.n`), and `load` (`failureByLoad.n`)
 are from `orch metrics --json`. The two runs without a completion event are counted by
 `orch metrics` as rows but have no outcome event; the per-run script sees 242 completed runs.
-mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the whole period.
+The second repository has no run after 2026-12-01T09:12Z; orch has runs through the whole period.
 
 ## Definitions
 
@@ -97,11 +97,11 @@ mortal-doctrine has no run after 2026-12-01T09:12Z; orch has runs through the wh
 
 ### Lock wait
 
-| scope           | median | P90      | coverage   | longest wait | runs that waited | most waiters |
-| --------------- | ------ | -------- | ---------- | ------------ | ---------------- | ------------ |
-| all             | 0 s    | 63.5 s   | 177 of 244 | 8.3 min      | 26 of 176        | 0            |
-| orch            | 0 s    | 5.06 min | 85 of 114  | 8.3 min      | 13 of 85         | 0            |
-| mortal-doctrine | 0 s    | 39.3 s   | 92 of 130  | 2.4 min      | 13 of 91         | 0            |
+| scope             | median | P90      | coverage   | longest wait | runs that waited | most waiters |
+| ----------------- | ------ | -------- | ---------- | ------------ | ---------------- | ------------ |
+| all               | 0 s    | 63.5 s   | 177 of 244 | 8.3 min      | 26 of 176        | 0            |
+| orch              | 0 s    | 5.06 min | 85 of 114  | 8.3 min      | 13 of 85         | 0            |
+| second repository | 0 s    | 39.3 s   | 92 of 130  | 2.4 min      | 13 of 91         | 0            |
 
 Median, P90, and coverage: `verificationWait` (`medianMs` 0; `p90Ms` 63474, 303395, 39290).
 Longest wait (496577 ms and 145078 ms), runs that waited, and waiters: the appendix script, over
@@ -109,16 +109,16 @@ the 176 completed runs with `waitedMs`. No run waited behind more than the one h
 waiter starved.
 
 Against the decision's first reopen threshold (P90 above 300000 ms): the `all` row (63474) and
-mortal-doctrine (39290) are below it; orch (303395) is above it. The threshold is set on the
+The second repository (39290) are below it; orch (303395) is above it. The threshold is set on the
 `all` row only, because there is one lock per installation and a run waits behind whichever
 repository holds it. orch's P90 falls inside the 13 of its 85 runs that waited at all, and its
 wait is still 0.84% of its build time (below). That does not reopen the decision.
 
-| scope           | execution | wait     | agent   | wait share | execution share | coverage         |
-| --------------- | --------- | -------- | ------- | ---------- | --------------- | ---------------- |
-| all             | 11.40 h   | 28.9 min | 85.33 h | 0.50%      | 11.73%          | 81 of 116 visits |
-| orch            | 2.18 h    | 19.1 min | 35.51 h | 0.84%      | 5.73%           | 44 of 58 visits  |
-| mortal-doctrine | 9.23 h    | 9.8 min  | 49.81 h | 0.28%      | 15.59%          | 37 of 58 visits  |
+| scope             | execution | wait     | agent   | wait share | execution share | coverage         |
+| ----------------- | --------- | -------- | ------- | ---------- | --------------- | ---------------- |
+| all               | 11.40 h   | 28.9 min | 85.33 h | 0.50%      | 11.73%          | 81 of 116 visits |
+| orch              | 2.18 h    | 19.1 min | 35.51 h | 0.84%      | 5.73%           | 44 of 58 visits  |
+| second repository | 9.23 h    | 9.8 min  | 49.81 h | 0.28%      | 15.59%          | 37 of 58 visits  |
 
 From `buildSplit` (`executionMs` 41052481 / 7835828 / 33216653; `waitMs` 1735093 / 1147715 /
 587378; `agentMs` 307175669 / 127852136 / 179323533); the shares are derived as defined above.
@@ -128,17 +128,17 @@ From `buildSplit` (`executionMs` 41052481 / 7835828 / 33216653; `waitMs` 1735093
 All rows are over runs with `load`. The `all` CPU row is `orch metrics` `failureByLoad`; the
 flaky counts and every per-repository row are the appendix script.
 
-| load at start             | all: failed (flaky) | orch: failed (flaky) | mortal-doctrine: failed (flaky) |
-| ------------------------- | ------------------- | -------------------- | ------------------------------- |
-| `busy < 0.5`              | 23 of 148 (20)      | 3 of 81 (1)          | 20 of 67 (19)                   |
-| `busy 0.5-0.8`            | 3 of 8 (3)          | 0 of 3 (0)           | 3 of 5 (3)                      |
-| `busy >= 0.8`             | 10 of 20 (10)       | 0 of 1 (0)           | 10 of 19 (10)                   |
-| `claudeChildren <= 1`     | 5 of 74 (4)         | 2 of 56 (1)          | 3 of 18 (3)                     |
-| `claudeChildren >= 2`     | 31 of 102 (29)      | 1 of 29 (0)          | 30 of 73 (29)                   |
-| child rose during the run | 2 of 6 (2)          | 0 of 1 (0)           | 2 of 5 (2)                      |
-| no other child, start/end | 3 of 68 (2)         | 2 of 55 (1)          | 1 of 13 (1)                     |
-| `otherControllers 0`      | 3 of 64 (2)         | 2 of 52 (1)          | 1 of 12 (1)                     |
-| `otherControllers >= 1`   | 33 of 112 (31)      | 1 of 33 (0)          | 32 of 79 (31)                   |
+| load at start             | all: failed (flaky) | orch: failed (flaky) | second repository: failed (flaky) |
+| ------------------------- | ------------------- | -------------------- | --------------------------------- |
+| `busy < 0.5`              | 23 of 148 (20)      | 3 of 81 (1)          | 20 of 67 (19)                     |
+| `busy 0.5-0.8`            | 3 of 8 (3)          | 0 of 3 (0)           | 3 of 5 (3)                        |
+| `busy >= 0.8`             | 10 of 20 (10)       | 0 of 1 (0)           | 10 of 19 (10)                     |
+| `claudeChildren <= 1`     | 5 of 74 (4)         | 2 of 56 (1)          | 3 of 18 (3)                       |
+| `claudeChildren >= 2`     | 31 of 102 (29)      | 1 of 29 (0)          | 30 of 73 (29)                     |
+| child rose during the run | 2 of 6 (2)          | 0 of 1 (0)           | 2 of 5 (2)                        |
+| no other child, start/end | 3 of 68 (2)         | 2 of 55 (1)          | 1 of 13 (1)                       |
+| `otherControllers 0`      | 3 of 64 (2)         | 2 of 52 (1)          | 1 of 12 (1)                       |
+| `otherControllers >= 1`   | 33 of 112 (31)      | 1 of 33 (0)          | 32 of 79 (31)                     |
 
 No run recorded more than 2 Claude children or more than 1 other controller. Runs that overlapped
 another live Claude child failed **31 of 102** (30.4%); runs that did not failed **5 of 74**
@@ -150,39 +150,39 @@ another live Claude child failed **31 of 102** (30.4%); runs that did not failed
 it ran, restricted to runs with that load. `(flagged)` here is the flagged runs that failed at
 that check, not all flagged runs. From the appendix script.
 
-| repository      | check       | failed (flagged) | `busy < 0.5` | `busy >= 0.5` | `busy >= 0.8` | `claudeChildren >= 2` |
-| --------------- | ----------- | ---------------- | ------------ | ------------- | ------------- | --------------------- |
-| orch            | `typecheck` | 2 of 114 (2)     | 1 of 81      | 0 of 4        | 0 of 1        | 0 of 29               |
-| orch            | `lint`      | 1 of 112 (0)     | 1 of 80      | 0 of 4        | 0 of 1        | 1 of 29               |
-| orch            | `format`    | 0 of 111 (0)     | 0 of 79      | 0 of 4        | 0 of 1        | 0 of 28               |
-| orch            | `build`     | 1 of 111 (0)     | 1 of 79      | 0 of 4        | 0 of 1        | 0 of 28               |
-| mortal-doctrine | `install`   | 0 of 128 (0)     | 0 of 67      | 0 of 24       | 0 of 19       | 0 of 73               |
-| mortal-doctrine | `check`     | 5 of 128 (4)     | 2 of 67      | 1 of 24       | 1 of 19       | 3 of 73               |
-| mortal-doctrine | `test-e2e`  | 33 of 123 (29)   | 18 of 65     | 12 of 23      | 9 of 18       | 27 of 70              |
+| repository        | check       | failed (flagged) | `busy < 0.5` | `busy >= 0.5` | `busy >= 0.8` | `claudeChildren >= 2` |
+| ----------------- | ----------- | ---------------- | ------------ | ------------- | ------------- | --------------------- |
+| orch              | `typecheck` | 2 of 114 (2)     | 1 of 81      | 0 of 4        | 0 of 1        | 0 of 29               |
+| orch              | `lint`      | 1 of 112 (0)     | 1 of 80      | 0 of 4        | 0 of 1        | 1 of 29               |
+| orch              | `format`    | 0 of 111 (0)     | 0 of 79      | 0 of 4        | 0 of 1        | 0 of 28               |
+| orch              | `build`     | 1 of 111 (0)     | 1 of 79      | 0 of 4        | 0 of 1        | 0 of 28               |
+| second repository | `install`   | 0 of 128 (0)     | 0 of 67      | 0 of 24       | 0 of 19       | 0 of 73               |
+| second repository | `check`     | 5 of 128 (4)     | 2 of 67      | 1 of 24       | 1 of 19       | 3 of 73               |
+| second repository | `test-e2e`  | 33 of 123 (29)   | 18 of 65     | 12 of 23      | 9 of 18       | 27 of 70              |
 
 `test-e2e` holds 33 of the 42 failed runs and 29 of the 35 flagged failed runs (the `(flagged)`
 column's total; a failed run has one failed check, so these are distinct runs). Flag events by
 rule over all runs (`verification.flaky.byRule`, a sum over rules, not a count of distinct runs):
 `unchanged-file` 23, `passed-on-rerun` 12.
 
-**Checks that never failed under load.** At `busy >= 0.5`: mortal-doctrine `install` (0 of 24;
+**Checks that never failed under load.** At `busy >= 0.5`: the second repository's `install` (0 of 24;
 0 of 19 at `>= 0.8`; 0 of 73 with another child), and orch `typecheck`, `lint`, `format`,
 `build` (0 of 4 each; 0 of 1 at `>= 0.8`). With another child alive: orch `typecheck` (0 of 29),
-`format` (0 of 28), `build` (0 of 28), and mortal-doctrine `install` (0 of 73). orch's high-load
+`format` (0 of 28), `build` (0 of 28), and the second repository's `install` (0 of 73). orch's high-load
 counts (4 and 1 runs) are too small to mean anything.
 
 ### Remote CI per repository
 
-| repository      | `verification.authority`      | local checks                   | local runs, median, P90 | CI visits, median, P90, total    |
-| --------------- | ----------------------------- | ------------------------------ | ----------------------- | -------------------------------- |
-| orch            | `ci`                          | typecheck, lint, format, build | 114, 2.6 min, 3.0 min   | 100, 11.2 min, 15.3 min, 13.39 h |
-| mortal-doctrine | `local` (no key; the default) | install, check, test-e2e       | 130, 8.0 min, 12.7 min  | 43, 9.2 min, 13.5 min, 6.55 h    |
+| repository        | `verification.authority`      | local checks                   | local runs, median, P90 | CI visits, median, P90, total    |
+| ----------------- | ----------------------------- | ------------------------------ | ----------------------- | -------------------------------- |
+| orch              | `ci`                          | typecheck, lint, format, build | 114, 2.6 min, 3.0 min   | 100, 11.2 min, 15.3 min, 13.39 h |
+| second repository | `local` (no key; the default) | install, check, test-e2e       | 130, 8.0 min, 12.7 min  | 43, 9.2 min, 13.5 min, 6.55 h    |
 
 Runs and durations: `verification.runs` and `verification.duration`; CI: the `ci` row of
 `stages` (`visits`, `perVisit`, `totalMs` 48200535 and 23587608) of each `--repo` output. Under
 `ci`, orch's test suite runs in GitHub CI; locally it runs the four fast checks, plus the bug-regression test for bug jobs (decision
 [2026-11-22-ci-authoritative-verification](decisions/2026-11-22-ci-authoritative-verification.md)).
-mortal-doctrine's CI workflow runs the same three commands as its local policy
+The second repository's CI workflow runs the same three commands as its local policy
 (`pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test:e2e`), so its full suite runs twice
 per delivery, once on this machine. **Not measured:** the machine time CI spends (a CI visit is
 wall-clock from the push to the read, including GitHub's queue), and so any like-for-like
@@ -209,7 +209,7 @@ Labelled inference, drawn from the measured values above.
   median wait was 0, and no run ever had a second waiter. Letting any class of checks overlap
   (option 3) could buy back at most the 28.9 minutes of wait in 81 build visits, while opening
   run-over-run overlap whose cost the data cannot show.
-- **Load goes with failure in one repository and one check.** In mortal-doctrine, `test-e2e`
+- **Load goes with failure in one repository and one check.** In the second repository, `test-e2e`
   failed 12 of 23 under load against 18 of 65 without, and 27 of 70 with another child. orch shows
   no such pattern (3 failures in 85 loaded runs). Most `test-e2e` failures are flagged flaky. A
   Playwright suite that is timing-sensitive under CPU contention would fit this, but nothing here
@@ -225,22 +225,22 @@ Labelled inference, drawn from the measured values above.
   work (a `build` visit's median is 26.3 min: `stages[stage=build].perVisit.medianMs` 1575577 of
   `orch metrics --since 2026-11-29 --until 2026-12-04 --json`), a trade the data cannot price.
 - **The confounders are large.** Two repositories, a short period (see Limits), a `>= 0.8` bucket
-  of 20 runs of which 19 are mortal-doctrine's, and overlap that happened only while two
-  controllers ran, which mostly means a mortal-doctrine run (73 of its 91 loaded runs overlapped,
+  of 20 runs of which 19 are the second repository's, and overlap that happened only while two
+  controllers ran, which mostly means a run of the second repository (73 of its 91 loaded runs overlapped,
   against 29 of orch's 85). The
-  failure rate rises with load inside mortal-doctrine, but repository, check, and period all move
+  failure rate rises with load inside the second repository, but repository, check, and period all move
   together.
 
 ## Limits
 
 - Four days of data, not two weeks ([Period](#verification-lock-report-ticket-0283)).
 - Small high-load buckets ([by load](#failure-and-flake-rate-by-load-at-start)).
-- Per-repository confounding: mortal-doctrine fails more at every load
+- Per-repository confounding: the second repository fails more at every load
   ([by load](#failure-and-flake-rate-by-load-at-start), [Inference](#inference)).
 - Reused runs are not recorded ([Not measured](#not-measured)).
 - Load at start is one ~1 s CPU sample ([Not measured](#not-measured)).
 - Per-check failures are derived from saved logs ([Definitions](#definitions)), and
-  mortal-doctrine stopped running on 2026-12-01 ([Sources](#sources-and-counts)).
+  the second repository stopped running on 2026-12-01 ([Sources](#sources-and-counts)).
 
 ## Appendix: per-run script
 

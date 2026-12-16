@@ -1,5 +1,7 @@
 # Tickets of one repository in parallel, each with its own Claude child: a goal, and how it is judged
 
+Superseded in part: "until the build lands" by `2026-12-12-n-children-reachable-opt-in.md` (built: `maxJobsInFlight` and `maxChildren` 1 to 4, opt-in, default 1).
+
 Ticket 0453. The person's decision of 2026-12-10: "two or more tickets of one repository should
 run in parallel as well as tickets of separate repositories do." Revises
 [2026-12-05-ci-overlap-stays-opt-in](2026-12-05-ci-overlap-stays-opt-in.md),
@@ -95,6 +97,11 @@ a sample, a difference of 3 events or fewer reads **"not shown"**, never "worse"
 minimum nothing is judged. The 20 is the threshold the 2026-12-05 record already uses; the 3 is
 the size of the differences that decided it (1 to 3 events). Both are this record's figures, and
 the design ticket (0458) may revise them, with its reason, before a result is judged.
+
+**Note, 2026-12-12.** The design is [parallel-children.md](../parallel-children.md), decision
+[2026-12-12-n-children-on-one-repository](2026-12-12-n-children-on-one-repository.md). It keeps
+the list under "What stays" and does not revise the minimum sample or the "not shown" threshold.
+Behaviour is unchanged until its build lands.
 
 ## Why the 2026-12-05 result does not block this
 

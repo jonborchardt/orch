@@ -299,6 +299,7 @@ describe('the merge gate', () => {
     isReland: false,
     changesWorkflows: false,
     byHuman: false,
+    humanReview: null,
     baseContained: true,
     baseReopens: { expected: 0, external: 0 },
     baseMove: 'external',

@@ -193,14 +193,54 @@ describe('the pure rules (AC5)', () => {
   });
 
   it('briefFields refuses a brief with no asks, both needs and an event, or half an event', () => {
+    const a = 'a, for example b';
     expect(() => briefFields({ needs: 'x' })).toThrow(ValidationError);
-    expect(() => briefFields({ asks: 'a', needs: 'x', waitsFor: 'y', recordedBy: 'z' })).toThrow(
+    expect(() => briefFields({ asks: a, needs: 'x', waitsFor: 'y', recordedBy: 'z' })).toThrow(
       /not both/,
     );
-    expect(() => briefFields({ asks: 'a', waitsFor: 'y' })).toThrow(/go together/);
-    expect(() => briefFields({ asks: 'a', recommend: 'close' })).toThrow(ValidationError);
-    expect(() => briefFields({ asks: 'a', type: 'question' })).toThrow(ValidationError);
-    expect(briefFields({ asks: ' a ' })).toMatchObject({ asks: 'a', needs: null, type: null });
+    expect(() => briefFields({ asks: a, waitsFor: 'y' })).toThrow(/go together/);
+    expect(() => briefFields({ asks: a, recommend: 'close' })).toThrow(ValidationError);
+    expect(() => briefFields({ asks: a, type: 'question' })).toThrow(ValidationError);
+    expect(briefFields({ asks: ` ${a} ` })).toMatchObject({ asks: a, needs: null, type: null });
+  });
+
+  it('briefFields refuses an asks with no example (ticket 0510)', () => {
+    expect(() => briefFields({ asks: 'Whether it ships', needs: 'x' })).toThrow(
+      /--asks carries an example/,
+    );
+    expect(briefFields({ asks: 'Example: v2 drops Node 18' }).asks).toBe(
+      'Example: v2 drops Node 18',
+    );
+  });
+
+  it('every option says what it leads to; retype names the type and priority (ticket 0510)', () => {
+    const o = questionOptions(
+      7,
+      briefBoxes('- [ ] a\n- [ ] b\n- [ ] c\n', [note('a', 'met'), note('c', 'person')]),
+      fields({ type: 'feature', of: 12 }),
+      'person',
+      'P2',
+    );
+    expect(o.map((x) => [x.finish, x.outcome])).toEqual([
+      ['retype', 'Make it a feature: the controller can take it on its next run (P2).'],
+      [
+        'close-met',
+        'The met boxes are ticked and it closes as done; nothing is built; 2 boxes stay unticked.',
+      ],
+      [
+        'split-met',
+        'The met boxes are ticked, the other 2 boxes move to a new open ticket, and this one closes.',
+      ],
+      ['drop', 'Closed as dropped; nothing is built.'],
+      ['duplicate', 'Closed as a duplicate of 0012; nothing is built here.'],
+    ]);
+    const done = questionState({ id: 7, body: '', priority: 'P3' }, null).options;
+    expect(done.map((x) => x.outcome)).toEqual([
+      'Make it a chore: the controller can take it on its next run (P3).',
+      'Closed as done; nothing is built.',
+      'Closed as dropped; nothing is built.',
+      'Closed as a duplicate of the ticket you name; nothing is built here.',
+    ]);
   });
 
   it('person and event are box statuses of a question only, never of an escalation', () => {
@@ -216,7 +256,7 @@ describe('orch ticket brief and show (AC1)', () => {
       'brief',
       String(id),
       '--asks',
-      'Whether the beta ships this week',
+      'Whether the beta ships this week, for example on Friday',
       '--needs',
       'say yes or no',
       '--box',
@@ -232,7 +272,7 @@ describe('orch ticket brief and show (AC1)', () => {
     expect(listTicketEvents(store.db, id).at(-1)).toMatchObject({
       type: 'ticket.brief',
       payload: {
-        asks: 'Whether the beta ships this week',
+        asks: 'Whether the beta ships this week, for example on Friday',
         needs: 'say yes or no',
         waitsFor: null,
         recordedBy: null,
@@ -249,7 +289,7 @@ describe('orch ticket brief and show (AC1)', () => {
     const text = t('show', String(id)).out.split('\n');
     const at = text.indexOf('Options:');
     expect(text.slice(0, at)).toEqual([
-      'Asked: ticket 0001 Whether the beta ships this week',
+      'Asked: ticket 0001 Whether the beta ships this week, for example on Friday',
       'Needs: say yes or no',
       'Boxes:',
       '  [met] written: ticked on the ticket',
@@ -259,11 +299,11 @@ describe('orch ticket brief and show (AC1)', () => {
     ]);
     const options = text.slice(at + 1, text.indexOf('', at));
     expect(options).toEqual([
-      '  Answer: make it a feature: http://127.0.0.1:4777/#/tickets/0001?finish=retype (or orch ticket edit 0001 --type feature --note <answer>)',
-      '  Tick the met boxes and close, leaving 2 unticked: http://127.0.0.1:4777/#/tickets/0001?finish=close-met (or orch ticket done 0001 --tick-met)',
-      '  Tick the met boxes and split the rest into a follow-up (recommended): http://127.0.0.1:4777/#/tickets/0001?finish=split-met (or orch ticket split 0001 --boxes 2,3 --tick-met)',
-      '  Drop: http://127.0.0.1:4777/#/tickets/0001?finish=drop (or orch ticket drop 0001)',
-      '  Mark a duplicate: http://127.0.0.1:4777/#/tickets/0001?finish=duplicate (or orch ticket duplicate 0001 --of <id>)',
+      '  Answer: make it a feature: Make it a feature: the controller can take it on its next run (P3). http://127.0.0.1:4777/#/tickets/0001?finish=retype (or orch ticket edit 0001 --type feature --note <answer>)',
+      '  Tick the met boxes and close, leaving 2 unticked: The met boxes are ticked and it closes as done; nothing is built; 2 boxes stay unticked. http://127.0.0.1:4777/#/tickets/0001?finish=close-met (or orch ticket done 0001 --tick-met)',
+      '  Tick the met boxes and split the rest into a follow-up (recommended): The met boxes are ticked, the other 2 boxes move to a new open ticket, and this one closes. http://127.0.0.1:4777/#/tickets/0001?finish=split-met (or orch ticket split 0001 --boxes 2,3 --tick-met)',
+      '  Drop: Closed as dropped; nothing is built. http://127.0.0.1:4777/#/tickets/0001?finish=drop (or orch ticket drop 0001)',
+      '  Mark a duplicate: Closed as a duplicate of the ticket you name; nothing is built here. http://127.0.0.1:4777/#/tickets/0001?finish=duplicate (or orch ticket duplicate 0001 --of <id>)',
     ]);
 
     const shown = json<TicketDetail>(t('show', String(id), '--json')).ticket;
@@ -272,7 +312,7 @@ describe('orch ticket brief and show (AC1)', () => {
       briefMissing: false,
       brief: {
         ticket: '0001',
-        asks: 'Whether the beta ships this week',
+        asks: 'Whether the beta ships this week, for example on Friday',
         needs: 'say yes or no',
         recommended: 2,
       },
@@ -291,7 +331,9 @@ describe('orch ticket brief and show (AC1)', () => {
   it('a brief that waits for an event prints the event and who records it; writing again replaces it', () => {
     const id = question();
     const event = ['--waits-for', 'the vendor ships 2.0', '--recorded-by', 'the next session'];
-    expect(t('brief', String(id), '--asks', 'Adopt it?', ...event).code).toBe(0);
+    expect(
+      t('brief', String(id), '--asks', 'Adopt it? For example, v2 drops Node 18', ...event).code,
+    ).toBe(0);
     const text = t('show', String(id)).out;
     expect(text).toContain(
       'Needs: nothing yet: waits for the vendor ships 2.0\nEvidence recorded by: the next session\n',
@@ -303,7 +345,7 @@ describe('orch ticket brief and show (AC1)', () => {
       'brief',
       String(id),
       '--asks',
-      'Adopt it?',
+      'Adopt it? For example, v2 drops Node 18',
       ...event,
       '--box',
       '1:met=2.0 is out',
@@ -325,13 +367,14 @@ describe('orch ticket brief and show (AC1)', () => {
     const closed = question();
     ticketAction(store, closed, { action: 'drop' });
     for (const id of [chore, closed]) {
-      const r = t('brief', String(id), '--asks', 'x', '--needs', 'y');
+      const r = t('brief', String(id), '--asks', 'x, for example y', '--needs', 'y');
       expect(r.code, r.err).toBe(1);
       expect(r.err).toContain('only an open question carries a brief');
     }
     expect(() => setTicketBrief(store, chore, written())).toThrow(WorkflowError);
     const id = question();
-    const bad = (...more: string[]) => t('brief', String(id), '--asks', 'x', ...more).code;
+    const bad = (...more: string[]) =>
+      t('brief', String(id), '--asks', 'x, for example y', ...more).code;
     expect(bad('--box', '1:done=x')).toBe(2);
     expect(bad('--box', '1:cannot=x')).toBe(2);
     expect(bad('--box', '1:met=')).toBe(2);
@@ -345,6 +388,17 @@ describe('orch ticket brief and show (AC1)', () => {
     expect(bad('--of', '99')).toBe(1);
     expect(brief(id)).toBeNull();
   });
+
+  it('refuses --asks without an example (exit 1) and takes one with it (ticket 0510)', () => {
+    const id = question();
+    const r = t('brief', String(id), '--asks', 'x', '--needs', 'y');
+    expect(r.code, r.err).toBe(1);
+    expect(r.err).toContain('--asks carries an example');
+    expect(brief(id)).toBeNull();
+    const ok = t('brief', String(id), '--asks', 'x, for example y', '--needs', 'y');
+    expect(ok.code, ok.err).toBe(0);
+    expect(brief(id)?.asks).toBe('x, for example y');
+  });
 });
 
 describe('orch ticket add (AC2)', () => {
@@ -357,7 +411,7 @@ describe('orch ticket add (AC2)', () => {
       'question',
       '--body=- [ ] a\n',
       '--asks',
-      'Whether it ships',
+      'Whether it ships, for example on Friday',
       '--needs',
       'decide',
       '--box',
@@ -366,7 +420,10 @@ describe('orch ticket add (AC2)', () => {
     );
     expect(r.code, r.err).toBe(0);
     const added = json<TicketView>(r);
-    expect(added).toMatchObject({ briefMissing: false, brief: { asks: 'Whether it ships' } });
+    expect(added).toMatchObject({
+      briefMissing: false,
+      brief: { asks: 'Whether it ships, for example on Friday' },
+    });
     expect(listTicketEvents(store.db, added.id).map((e) => e.type)).toEqual([
       'ticket.created',
       'ticket.brief',
@@ -535,27 +592,68 @@ describe('orch writes the brief when it holds a ticket (AC3)', () => {
       ticketId: work(),
       ...REPO,
     }).id;
+    const what =
+      'Builder on r3 shows only one pass, for example `r2 · committed`; `r1` is hidden. ' +
+      'Show every pass on the strip, because a person cannot see that r1 ran.';
     const held = addTicket(store, {
       title: 'Add a dark theme',
       type: 'feature',
       fromJob: job,
       repo: REPO.repoPath,
+      body: `## What\n${what.replace('. Show', '.\nShow')}\n\n## Notes\nnone\n`,
     });
     expect(held).toMatchObject({ type: 'question', briefMissing: false, waits: 'person' });
+    // Ticket 0510: it asks the filing's ## What on one line, never the title; needs says what
+    // the person decides, and why orch asks at all is its own field.
     expect(brief(held.id)).toMatchObject({
-      asks: 'Add a dark theme',
-      needs: held.filing,
+      asks: what,
+      needs: 'Build this as a feature, or drop it?',
+      why: 'an agent files a feature for a person to accept',
       recommend: 'retype',
       type: 'feature',
     });
     expect(held.filing).toContain('held as a question');
     expect(held.questionOptions[0]?.label).toBe('Answer: make it a feature');
+    const lines = questionLines(view(held.id));
+    expect(lines.slice(0, 3)).toEqual([
+      `Asked: ticket ${held.key} ${what}`,
+      'Needs: Build this as a feature, or drop it?',
+      "Why you're asked: an agent files a feature for a person to accept",
+    ]);
+    expect(lines.filter((l) => l.startsWith('Needs:') && l.includes('held as a question'))).toEqual(
+      [],
+    );
+    // The limit and depth holds give the same shape with their own reason.
+    const bugs = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        addTicket(store, {
+          title: `Bug number ${String(i + 1)}`,
+          type: 'bug',
+          fromJob: job,
+          repo: REPO.repoPath,
+          body: '## What\nIt crashes, for example on start. Guard it, because it loses work.',
+        }),
+      );
+    const sixth = bugs(5).at(-1);
+    expect(sixth?.type).toBe('question');
+    expect(brief(sixth?.id ?? 0)).toMatchObject({
+      asks: 'It crashes, for example on start. Guard it, because it loses work.',
+      needs: 'Build this as a bug, or drop it?',
+      why: 'the job already filed 5 tickets (at most 5 per job)',
+    });
     // A filing that is not held has no brief.
     const filed = addTicket(store, {
       title: 'Fix a typo',
       type: 'chore',
-      fromJob: job,
+      fromJob: createJob(store, {
+        title: 'j2',
+        description: 'd',
+        baseBranch: 'main',
+        ticketId: work(),
+        ...REPO,
+      }).id,
       repo: REPO.repoPath,
+      body: '## What\nA typo, for example "teh". Fix it, because it reads badly.',
     });
     expect(listTicketEvents(store.db, filed.id).map((e) => e.type)).toEqual(['ticket.created']);
   });

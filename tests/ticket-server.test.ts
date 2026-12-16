@@ -9,11 +9,13 @@ import {
   type AddedTicket,
   addTicket,
   type TicketDetail,
+  type TicketFlow,
   type TicketList,
   type TicketView,
 } from '../src/ops/tickets.ts';
 import { type RunningServer, startServer } from '../src/server/http.ts';
 import type { ApiError, BoardRow, JobDetailView, RunnerStatus } from '../src/server/types.ts';
+import { appendEvent } from '../src/storage/events.ts';
 import { createJob } from '../src/storage/jobs.ts';
 import { jobs } from '../src/storage/schema.ts';
 import { createTicket } from '../src/storage/tickets.ts';
@@ -123,6 +125,33 @@ describe('ticket API', () => {
     expect(detail.job.ticketId).toBe(1);
   });
 
+  it('draws the newest job of a ticket as a flow graph, at an event when asked', async () => {
+    const flow = (path: string, status = 200) => body<TicketFlow>(get(path), status);
+    const none = await flow('/api/tickets/2/flow');
+    expect(none).toMatchObject({ jobId: null, steps: [], at: null });
+    expect(none.graph.current).toBeNull();
+    expect(none.graph.nodes.every((s) => s.state === 'not-reached')).toBe(true);
+    expect(none.authority).toBe('local');
+
+    const jobId = (await flow('/api/tickets/1/flow')).jobId ?? '';
+    const ts = new Date().toISOString();
+    const start = appendEvent(store.db, jobId, 'stage.started', { stage: 'spec' }, null, ts);
+    appendEvent(store.db, jobId, 'artifact.registered', { path: 'spec.md' }, null, ts);
+    const now = await flow('/api/tickets/1/flow');
+    expect(now.steps.map((s) => s.label)).toEqual([
+      'Created',
+      'Spec started',
+      'spec.md registered',
+    ]);
+    expect(now.graph.current).toBe('challenge');
+    const then = await flow(`/api/tickets/1/flow?at=${String(start)}`);
+    expect(then).toMatchObject({ jobId, at: start, graph: { current: 'spec' } });
+    expect(then.steps).toEqual(now.steps);
+
+    await body<ApiError>(get('/api/tickets/1/flow?at=x'), 400);
+    await body<ApiError>(get('/api/tickets/999/flow'), 404);
+  });
+
   it('mutates through actions with revision checks', async () => {
     const edited = await body<TicketView>(
       act(2, 'edit', { title: 'Beta work', area: 'web', revision: 1 }),
@@ -228,7 +257,7 @@ describe('ticket API', () => {
       repo: null,
       ticket: null,
       inFlight: [{ ticketId: 1, pick: null, jobId: job?.id ?? null }],
-      child: null,
+      children: [],
       results: [],
       skipped: [],
       finished: null,
@@ -496,7 +525,13 @@ describe('ticket API', () => {
       priority: 'P0',
       filing: null,
     });
-    const filed = addTicket(store, { title: 'Filed', repo: alpha, fromJob: j.id, role: 'builder' });
+    const filed = addTicket(store, {
+      title: 'Filed',
+      repo: alpha,
+      fromJob: j.id,
+      role: 'builder',
+      body: '## What\nIt fails, for example on start. Guard it, because it loses work.',
+    });
     expect(filed).toMatchObject({ origin: 'agent', originJob: j.id, originRole: 'builder' });
 
     const agents = await body<TicketList>(get('/api/tickets?origin=agent'));

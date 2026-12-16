@@ -1,5 +1,7 @@
 # 50. CI: one Linux job for every check, the Windows suite split across runners
 
+Superseded in part: the four named runners, the rejection of `--shard`, and "this private repository" by `2026-11-23-ci-windows-vitest-shards.md`.
+
 **Measured.** Hosted runners for this private repository have 2 cores, so Vitest's default worker
 count (cores - 1) ran all 22 files on one worker: per-file durations summed to the wall clock on
 both platforms. Windows Vitest was 16 of the 18 minutes of a PR run; every other step together was

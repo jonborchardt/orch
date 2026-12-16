@@ -18,12 +18,14 @@ import {
 } from '../core/findings.ts';
 import { type RateGroup, rateNotes, tokenNotes } from '../core/model-notes.ts';
 import { leaseExpired } from '../core/ownership.ts';
+import { through } from '../core/memo.ts';
 import { claudeHome, jobArtifactDir } from '../core/paths.ts';
 import {
   drawnModelsOf,
   fallbacksOf,
   judgeAt,
   modelAt,
+  roleInMode,
   ROLES,
   type RoleKind,
 } from '../core/roles.ts';
@@ -52,14 +54,20 @@ import {
 import { acceptanceView } from '../ops/acceptance.ts';
 import { planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
-import { mergeView } from '../ops/merge-view.ts';
+import { mergeView, receiptFailure } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
-import { skipLine, skippedRunFor } from '../ops/receipt.ts';
+import {
+  humanReviewStatus,
+  shownSkip,
+  skipLine,
+  skippedRunFor,
+  verifiedRun,
+} from '../ops/receipt.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { finishOptions, jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
 import { ENDS, visits } from '../ops/usage.ts';
-import { currentFlakes, runFailures } from '../ops/verify.ts';
+import { currentFlakes, humanReviewRecords, runFailures } from '../ops/verify.ts';
 import { baseConflicts } from '../ops/worktree.ts';
 import { artifactsByJob, listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
@@ -89,6 +97,7 @@ import {
   timelineOf,
 } from './status.ts';
 import { add, readTokenUsage, spanEnd, USAGE_RANGES, zero } from './token-usage.ts';
+import { jobKey, type ReadCaches } from './read-cache.ts';
 import { readSessionLog } from './transcript.ts';
 import type {
   ActionRequest,
@@ -138,18 +147,48 @@ function blockingOf(artifacts: Artifact[], round: number): number | null {
   return Number.isInteger(n) ? n : null;
 }
 
-export function board(store: Store, filter: { repo?: string | undefined } = {}): BoardRow[] {
-  const ts = now();
-  const jobs = listJobs(store.db, { repo: filter.repo });
+/** `board`'s database reads: everything on a row except what the clock decides. */
+function boardReads(store: Store, repo: string | undefined) {
+  const jobs = listJobs(store.db, { repo });
   const ids = jobs.map((j) => j.id);
-  // Five queries for the whole board rather than several per job: it is polled every few seconds.
-  const reviewsOf = reviewsByJob(store.db, ids);
-  const artifactsOf = artifactsByJob(store.db, ids);
-  const eventsOf = latestEventsByJob(store.db, ids, BLOCKER_EVENTS);
-  const mergeRecorded = mergeRecordedFor(store.db, ids);
-  const flakes = currentFlakes(store);
-  const runsOf = latestRunsByJob(store.db, ids);
-  const acceptanceOfJob = eventsByJob(store.db, ids, ACCEPTANCE_EVENTS);
+  // Whole-board queries rather than several per job: it is polled every few seconds.
+  return {
+    jobs,
+    reviewsOf: reviewsByJob(store.db, ids),
+    artifactsOf: artifactsByJob(store.db, ids),
+    eventsOf: latestEventsByJob(store.db, ids, BLOCKER_EVENTS),
+    mergeRecorded: mergeRecordedFor(store.db, ids),
+    // Flags are shared across every job, so the board's own list serves only when unfiltered.
+    flakes: currentFlakes(store, repo ? listJobs(store.db) : jobs),
+    runsOf: latestRunsByJob(store.db, ids),
+    acceptanceOfJob: eventsByJob(store.db, ids, ACCEPTANCE_EVENTS),
+    waiting: new Map(jobs.map((j) => [j.id, waitingOn(store.db, j)])),
+  };
+}
+
+/**
+ * The jobs board. With the dashboard's `caches`, its database reads are reused while the database
+ * is unchanged (`Store.dataVersion`); liveness, leases, and elapsed times are computed per call.
+ */
+export function board(
+  store: Store,
+  filter: { repo?: string | undefined } = {},
+  caches?: ReadCaches,
+): BoardRow[] {
+  const ts = now();
+  const {
+    jobs,
+    reviewsOf,
+    artifactsOf,
+    eventsOf,
+    mergeRecorded,
+    flakes,
+    runsOf,
+    acceptanceOfJob,
+    waiting,
+  } = through(caches?.board, `${filter.repo ?? ''}\0${store.dataVersion()}`, () =>
+    boardReads(store, filter.repo),
+  );
   // Supersession stays within one repository, so the filtered list already holds both ends.
   const predecessors = new Map<string, string[]>();
   for (const j of jobs) {
@@ -165,7 +204,7 @@ export function board(store: Store, filter: { repo?: string | undefined } = {}):
       events: eventsOf.get(job.id) ?? new Map<string, Event>(),
       artifacts,
       latestRun: runsOf.get(job.id) ?? null,
-      waitingOn: waitingOn(store.db, job),
+      waitingOn: waiting.get(job.id) ?? [],
     };
     const owner = job.ownerSession
       ? {
@@ -268,6 +307,7 @@ export function runs(
   store: Store,
   repo?: string,
   window: { since?: string | undefined; until?: string | undefined } = {},
+  caches?: ReadCaches,
 ): RunsView {
   const jobs = listJobs(store.db, { repo });
   const eventsOf = latestEventsByJob(
@@ -288,7 +328,7 @@ export function runs(
   const firstCreated = Math.min(...jobs.map((j) => Date.parse(j.createdAt)));
   const hours = (lastFinish - firstCreated) / 3_600_000;
   // The counts are the metrics read model's (docs/metrics.md); `repo` is a full identity.
-  const m = metrics(store, { repo });
+  const m = metrics(store, { repo }, caches?.repoSlots);
   return {
     total: m.jobs.finished + m.unfinished.total,
     completed: m.jobs.completed,
@@ -434,6 +474,34 @@ const STAGE_COLUMN: Record<
   'job.interrupted': 'interrupted',
 };
 
+/**
+ * Each `spec-review-N.md` pass's duration: from the latest `spec.md` registration at or before
+ * it (and, for N > 1, after `spec-review-(N-1).md`) to its registration; null with no start.
+ */
+export function specChallengeMs(
+  artifacts: readonly Artifact[],
+  events: readonly Event[],
+): Map<string, number | null> {
+  const at = new Map(artifacts.map((a) => [a.path, a.createdAt]));
+  const specAt = events
+    .filter(
+      (e) =>
+        (e.type === 'artifact.registered' || e.type === 'artifact.replaced') &&
+        e.payload['path'] === 'spec.md',
+    )
+    .map((e) => e.createdAt);
+  const out = new Map<string, number | null>();
+  for (const a of artifacts) {
+    const n = Number(SPEC_REVIEW_PATH.exec(a.path)?.[1]);
+    if (!n) continue;
+    const after = n === 1 ? '' : at.get(`spec-review-${String(n - 1)}.md`);
+    const start =
+      after === undefined ? undefined : specAt.filter((t) => t <= a.createdAt && t > after).at(-1);
+    out.set(a.path, start === undefined ? null : span(start, a.createdAt));
+  }
+  return out;
+}
+
 function reviewerRow(
   role: string,
   verdicts: { verdict: string; ms: number | null }[],
@@ -458,14 +526,17 @@ export function agents(store: Store): AgentsView {
   const eventsOf = eventsByJob(store.db, ids, ['stage.started', ...ENDS]);
   const allReviews = [...reviewsOf.values()].flat();
   const artifactsOf = artifactsByJob(store.db, ids);
-  // The spec challenger records no review row; its verdicts are the registered spec reviews.
-  const specVerdicts = [...artifactsOf.values()]
-    .flat()
-    .flatMap((a) =>
+  // The spec challenger records no review row; its verdicts are the registered spec reviews,
+  // timed from spec.md's registration events (fetched apart so visits() sees only stages).
+  const registeredOf = eventsByJob(store.db, ids, ['artifact.registered', 'artifact.replaced']);
+  const specVerdicts = [...artifactsOf].flatMap(([id, artifacts]) => {
+    const ms = specChallengeMs(artifacts, registeredOf.get(id) ?? []);
+    return artifacts.flatMap((a) =>
       SPEC_REVIEW_PATH.test(a.path) && a.marker !== null
-        ? [{ verdict: a.marker.toLowerCase(), ms: null }]
+        ? [{ verdict: a.marker.toLowerCase(), ms: ms.get(a.path) ?? null }]
         : [],
     );
+  });
   const jobVisits = jobs.map((j) => ({ mode: j.mode, visits: visits(eventsOf.get(j.id) ?? []) }));
   const used = agentTokens(store);
   // Null until a recorded session is attributed; then a key with no tokens reads zero.
@@ -605,7 +676,7 @@ function modelMetrics(
   for (const c of listCauses(store.db)) {
     if (c.status !== 'rejected') getOr(causesOf, c.jobId, () => new Set()).add(c.status);
   }
-  const challengers = new Map<string, ChallengerModelRow>();
+  const challengers = new Map<string, ChallengerModelRow & { ms: (number | null)[] }>();
   const reviewers = new Map<string, ReviewerModelRow & { ms: (number | null)[] }>();
   const builders = new Map<string, BuilderAcc>();
   const reviewerRow = (k: ModelKey) =>
@@ -723,6 +794,7 @@ function modelMetrics(
     }
 
     // The spec challenger records no review row: its verdicts are the spec reviews.
+    const challengeMs = specChallengeMs(artifacts, events);
     for (const a of artifacts) {
       if (!SPEC_REVIEW_PATH.test(a.path) || a.marker === null) continue;
       const k = {
@@ -735,8 +807,11 @@ function modelMetrics(
         reviews: 0,
         objections: 0,
         objectionRate: null,
+        medianMs: null,
+        ms: [],
       }));
       row.reviews += 1;
+      row.ms.push(challengeMs.get(a.path) ?? null);
       if (a.marker === 'changes') row.objections += 1;
     }
 
@@ -781,9 +856,10 @@ function modelMetrics(
     }
   }
 
-  const challengerRows = ordered(challengers.values()).map((r) => ({
+  const challengerRows = ordered(challengers.values()).map(({ ms, ...r }) => ({
     ...r,
     objectionRate: rateOf(r.objections, r.reviews),
+    medianMs: timing(ms).medianMs,
   }));
   const reviewerRows = ordered(reviewers.values()).map(({ ms, ...r }) => ({
     ...r,
@@ -935,7 +1011,11 @@ function recordedLog(store: Store, id: string, rel: string): boolean {
   const run = /^verification\/(\d+)\//.exec(rel);
   if (run) {
     const d = runDetail(store.db, Number(run[1]));
-    return d?.run.jobId === id && d.checks.some((c) => c.outputPath === rel);
+    return (
+      d?.run.jobId === id &&
+      (d.checks.some((c) => c.outputPath === rel) ||
+        humanReviewRecords(store, id).some((r) => r.log === rel))
+    );
   }
   return eventsOfTypes(store.db, id, ['ci.observed']).some((e) => {
     const failures = e.payload['failures'];
@@ -959,6 +1039,11 @@ export function artifactContent(store: Store, id: string, relPath: string): stri
   if (!registered && !recordedLog(store, id, relPath)) {
     throw new ValidationError(`Artifact ${relPath} is not registered for ${id}.`);
   }
+  return containedRead(store, id, relPath);
+}
+
+/** Reads a file of the job's artifact directory whose real path lies inside the real directory. */
+function containedRead(store: Store, id: string, relPath: string): string {
   const dir = jobArtifactDir(id, store.paths);
   let root: string;
   let file: string;
@@ -1058,13 +1143,26 @@ export function sessionLog(store: Store, id: string): SessionLogView {
   return readSessionLog(claudeHome(), claudeSessions(store, id)[0]?.ref ?? null, attach);
 }
 
-/** The readiness grade for the job's repository and base branch. Reads Git and GitHub; writes nothing. */
-export function readiness(store: Store, id: string): ReadinessView {
+/**
+ * The readiness grade for the job's repository and base branch. Reads Git and GitHub; writes
+ * nothing. With the dashboard's `caches`, a grade is reused for `REPO_READ_TTL_MS`.
+ */
+export function readiness(store: Store, id: string, caches?: ReadCaches): ReadinessView {
   const job = getJob(store.db, id);
-  return { grade: gradedReadiness(job.repoPath, undefined, job.baseBranch).grade };
+  return {
+    grade: through(
+      caches?.repo,
+      `readiness:${job.repoPath}:${job.baseBranch}`,
+      () => gradedReadiness(job.repoPath, undefined, job.baseBranch).grade,
+    ),
+  };
 }
 
-export function detail(store: Store, id: string): JobDetailView {
+/**
+ * The job page. Its Git reads (the plan, base conflicts, review status, merge history) are
+ * reused for `JOB_READ_TTL_MS` with the dashboard's `caches`, until the job row changes.
+ */
+export function detail(store: Store, id: string, caches?: ReadCaches): JobDetailView {
   const job = getJob(store.db, id);
   const artifacts = listArtifacts(store.db, id);
   const reviews = listReviews(store.db, id);
@@ -1079,13 +1177,41 @@ export function detail(store: Store, id: string): JobDetailView {
       /* missing on disk: shown as absent */
     }
   }
-  let plan = null;
-  let planError: string | null = null;
-  try {
-    plan = planJob(store, id);
-  } catch (err) {
-    planError = (err as Error).message;
+  // What GitHub shows is ci/pr-body.md (`writeReceipt`), unless GitHub refused the edit.
+  let published: string | null = null;
+  if (!receiptFailure(store, id)) {
+    try {
+      const body = containedRead(store, id, 'ci/pr-body.md');
+      if (Buffer.byteLength(body) <= INLINE_LIMIT) published = body;
+    } catch {
+      /* never written: the draft below */
+    }
   }
+  const draft = contents['pr.md'];
+  const prBody =
+    published !== null
+      ? { text: published, published: true }
+      : draft !== undefined
+        ? { text: draft, published: false }
+        : null;
+  const git = through(caches?.job, jobKey('detail', job), () => {
+    let plan = null;
+    let planError: string | null = null;
+    try {
+      plan = planJob(store, id);
+    } catch (err) {
+      planError = (err as Error).message;
+    }
+    return {
+      plan,
+      planError,
+      conflicts: baseConflicts(store, job, plan?.worktree ?? null),
+      // The plan's value when there is one: the policy is read from Git once per call.
+      review: plan?.humanReview ?? humanReviewStatus(store, job, job.ciHead),
+      merge: mergeView(store, job, plan?.worktree ?? null),
+    };
+  });
+  const { plan, planError, conflicts, review, merge } = git;
   const state = liveness(job);
   const failures = runFailures(store, id);
   const verificationRuns = listRuns(store.db, id).map((run) => ({
@@ -1101,7 +1227,6 @@ export function detail(store: Store, id: string): JobDetailView {
   };
   // Without a readable worktree HEAD there is nothing to compare the verdict against.
   const ci = ciView(job, evidence.events, plan?.worktree?.head ?? undefined);
-  const conflicts = baseConflicts(store, job, plan?.worktree ?? null);
   const actions = allowedActions(
     job,
     plan?.verification?.policy.authorization === 'required',
@@ -1115,16 +1240,28 @@ export function detail(store: Store, id: string): JobDetailView {
   // Uncapped: on a long job the push falls out of the timeline window (ticket 0079).
   const pushes = eventsOfTypes(store.db, id, ['branch.pushed']);
   // Before the push there is no event yet: the plan's skip, where the delivery gate accepts it.
-  const skipped =
+  // Not once a passed run is recorded at that head (`shownSkip`).
+  const skipped = shownSkip(
     (acceptsSkip(job.stage) ? plan?.verification?.skip : null) ??
-    skippedRunFor(store, id, plan?.worktree?.head ?? job.ciHead);
+      skippedRunFor(store, id, plan?.worktree?.head ?? job.ciHead),
+    verificationRuns,
+  );
+  const drawn = drawnModelsOf(eventsOfTypes(store.db, id, ['models.drawn']));
+  const verified = verifiedRun(store, job, verificationRuns).run;
+  const phase = prPhase(job, ci.completion, ci.outcome);
   return {
     job: safeJob(job),
-    models: drawnModelsOf(eventsOfTypes(store.db, id, ['models.drawn'])),
+    models:
+      drawn &&
+      Object.fromEntries(Object.entries(drawn).filter(([role]) => roleInMode(role, job.mode))),
+    verifiedRun: verified
+      ? { id: verified.id, status: verified.status, head: verified.head }
+      : null,
     liveness: state,
     outcome: outcomeOf(state, job, ci.completion),
     artifacts,
     contents,
+    prBody,
     rounds: rounds(reviews, artifacts),
     events,
     eventsCapped: events.length >= TIMELINE_EVENTS,
@@ -1139,7 +1276,11 @@ export function detail(store: Store, id: string): JobDetailView {
     // Uncapped, oldest first: the first stage survives any number of later events.
     timeline: timelineOf(eventsOfTypes(store.db, id, TIMELINE_TYPES).reverse()),
     flake: plan ? plan.flake : (currentFlakes(store).get(id) ?? null),
-    prPhase: prPhase(job, ci.completion, ci.outcome),
+    prPhase: phase,
+    humanReview: {
+      ...review,
+      mergeWaits: review.declared && review.required && phase === 'ready-to-merge',
+    },
     actions,
     choices: human?.choices ?? null,
     needed: human?.needed ?? null,
@@ -1163,6 +1304,7 @@ export function detail(store: Store, id: string): JobDetailView {
       logs: logLinks(id, [
         ...verificationRuns.flatMap((r) => r.checks.map((c) => c.outputPath)),
         ...ci.failures.map((f) => f.log),
+        review.log,
       ]),
     },
     session: sessionView(events),
@@ -1170,7 +1312,7 @@ export function detail(store: Store, id: string): JobDetailView {
     resume: resumeOf(job, state),
     resumeCommand: `orch factory resume ${id} --session <name>`,
     supersedes: predecessorsOf(store.db, id).map((j) => j.id),
-    merge: mergeView(store, job, plan?.worktree ?? null),
+    merge,
     acceptance: acceptanceView(store, job),
   };
 }

@@ -234,7 +234,7 @@ const AUTHORITY: { who: string; kind: TreatmentKind; does: string }[] = [
   {
     who: 'People',
     kind: 'humanDecision',
-    does: 'Set intent and policy, accept policy changes, and resolve exceptions.',
+    does: "Set intent and policy, accept policy changes, resolve exceptions, and merge a change the repository's review check holds for a person.",
   },
 ];
 

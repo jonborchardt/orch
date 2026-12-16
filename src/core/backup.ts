@@ -212,11 +212,20 @@ export function artifactMismatches(
   for (const r of rows) {
     const data = files.get(`jobs/${r.jobId}/artifacts/${r.path}`);
     if (data === undefined) out.push({ jobId: r.jobId, path: r.path, problem: 'missing' });
-    else if (r.sha256 !== null && sha256(data.toString('utf8')) !== r.sha256) {
+    else if (r.sha256 !== null && sha256(data) !== r.sha256) {
       out.push({ jobId: r.jobId, path: r.path, problem: 'changed' });
     }
   }
   return out;
+}
+
+/** The recorded migrations a build shipping `shipped` does not know: a newer orch wrote them. */
+export function unknownMigrations(
+  recorded: readonly string[],
+  shipped: readonly string[],
+): string[] {
+  const known = new Set(shipped);
+  return recorded.filter((m) => !known.has(m));
 }
 
 /**
@@ -228,8 +237,7 @@ export function requireKnownMigrations(
   shipped: readonly string[],
   database?: string,
 ): void {
-  const known = new Set(shipped);
-  const unknown = recorded.filter((m) => !known.has(m));
+  const unknown = unknownMigrations(recorded, shipped);
   if (unknown.length) {
     if (database !== undefined) {
       throw new ValidationError(

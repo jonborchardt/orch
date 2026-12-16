@@ -1,5 +1,7 @@
 # Positioning: autonomy with code-enforced assurance, and what orch will not do
 
+Superseded in part: "until such a step lands, a controller works one ticket at a time" by `2026-12-12-n-children-reachable-opt-in.md` (built: `maxJobsInFlight` and `maxChildren` 1 to 4 per repository, opt-in, default 1).
+
 **Decision.** `orch` is autonomy with code-enforced assurance: it drains a ticket backlog to merged
 without supervision, and every step that decides whether work is right is enforced in TypeScript
 (stage gates, evidence `orch` executed and pinned to a commit, an exact-head merge), not delegated
@@ -26,7 +28,11 @@ Non-goals, which a ticket or reviewer can cite to decline a feature:
   parallel session launch stays retired
   ([2026-11-25-retire-dispatch-launch](2026-11-25-retire-dispatch-launch.md)).
 - **Live steering**: `orch` never messages a running session.
-- **Cloud or daemon**: nothing runs after the command exits, nothing is hosted.
+- **Cloud or daemon**: nothing runs after the command exits, nothing is hosted. The opt-in
+  exceptions, never required for jobs to run, are `orch ui` (serves the dashboard until
+  interrupted), the recovery worker (`orch recover run`, or `orch recover start`, which detaches
+  it), and the foreground factory controller (`orch start`, `orch do`, `orch resume`), which
+  exists only while its command runs.
 - **Team sync**: the queue is one person's, local and single-user. Other solo developers and
   small teams may adopt `orch` one person at a time; nothing is shared between them.
 - **More LLM-judged reviewers**: another opinion is not evidence; prove it in code instead.

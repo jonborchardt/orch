@@ -475,6 +475,38 @@ export function simplifyArtifact(round: number): string {
   return `round-${String(round)}/simplify.md`;
 }
 
+/**
+ * The code evidence a review round's verdicts are checked against: the round's own simplify.md,
+ * else the newest registered (`createdAt`; `--replace` rewrites it) of build.md and every earlier
+ * round's simplify.md, which is the head the round's reviewers reviewed. A round opened by
+ * `resume --to review` has no build or simplify of its own, so an earlier simplify commit that
+ * moved the head stays the evidence. Ties go to simplify.md over build.md, then the higher round.
+ */
+export function reviewSourceArtifact(
+  artifacts: readonly Artifact[],
+  round: number,
+): Artifact | undefined {
+  const own = artifacts.find((a) => a.path === simplifyArtifact(round));
+  if (own) return own;
+  const simplifyRound = (path: string): number => {
+    const m = /^round-(\d+)\/simplify\.md$/.exec(path);
+    return m ? Number(m[1]) : 0;
+  };
+  let best: Artifact | undefined;
+  for (const a of artifacts) {
+    const k = simplifyRound(a.path);
+    if (a.path !== 'build.md' && (k === 0 || k > round)) continue;
+    if (
+      !best ||
+      a.createdAt > best.createdAt ||
+      (a.createdAt === best.createdAt && k > simplifyRound(best.path))
+    ) {
+      best = a;
+    }
+  }
+  return best;
+}
+
 /** Git facts about the commits from the built head to a reviewed head that contains it. */
 export interface ReviewedHeadFacts {
   /** Non-merge commits in built..reviewed that are not on the base; undefined when Git could not answer. */
@@ -1178,6 +1210,7 @@ export const MERGE_BLOCKS = [
   'head-changed',
   'awaiting-acceptance',
   'workflow-changed',
+  'human-review-required',
   'not-authorized',
   'conflict',
   'second-conflict',
@@ -1197,6 +1230,9 @@ export type MergeBlock = (typeof MERGE_BLOCKS)[number];
 const PERSON_MERGE_STEPS = {
   'workflow-changed': (job: string) =>
     `merge job ${job}'s PR with Merge on the dashboard (orch ui): it changes .github/workflows/, so only a human click merges it`,
+  'human-review-required': (job: string, _key: string, reason = '') =>
+    `merge job ${job}'s PR with Merge on the dashboard (orch ui, http://127.0.0.1:${String(DEFAULT_PORT)}/#/jobs/${job}): ` +
+    `the repository's review check asked for a person. ${reason}`.trimEnd(),
   'not-authorized': (job: string, key: string) =>
     `job ${job}'s PR is ready and its CI passes; this repository leaves the merge to a person: ` +
     `Merge on the dashboard (orch ui, http://127.0.0.1:${String(DEFAULT_PORT)}/#/jobs/${job}). ` +
@@ -1216,17 +1252,25 @@ const PERSON_MERGE_STEPS = {
     `resolve job ${job}'s conflict with its base by hand (no third job is started), merge it, then orch ticket done ${key}`,
   'base-moving': (job: string, key: string) =>
     `the base kept moving while job ${job} was verified again (no further reopen is made); merge its PR by hand once its CI passes on the current base, then orch ticket done ${key}`,
-} satisfies Partial<Record<MergeBlock, (job: string, key: string) => string>>;
+} satisfies Partial<Record<MergeBlock, (job: string, key: string, reason?: string) => string>>;
 
 /** The dashboard address of a job's acceptance panel; the controller's step and the status mail link it. */
 export function acceptancePanelUrl(jobId: string, port: number = DEFAULT_PORT): string {
   return `http://127.0.0.1:${String(port)}/#/jobs/${jobId}?panel=acceptance`;
 }
 
-/** The step a person takes for a merge refused with `code`, or null when no person can lift it. */
-export function personMergeStep(code: string, jobId: string, ticketKey: string): string | null {
+/**
+ * The step a person takes for a merge refused with `code`, or null when no person can lift it.
+ * `reason` is the refusal's own; only `human-review-required` repeats it.
+ */
+export function personMergeStep(
+  code: string,
+  jobId: string,
+  ticketKey: string,
+  reason?: string,
+): string | null {
   return Object.hasOwn(PERSON_MERGE_STEPS, code)
-    ? PERSON_MERGE_STEPS[code as keyof typeof PERSON_MERGE_STEPS](jobId, ticketKey)
+    ? PERSON_MERGE_STEPS[code as keyof typeof PERSON_MERGE_STEPS](jobId, ticketKey, reason)
     : null;
 }
 
@@ -1237,16 +1281,19 @@ export function personMergeStep(code: string, jobId: string, ticketKey: string):
  *   would fail the same way (decision 2026-11-26-controller-waits-for-limits).
  * - `api-unreachable`: the Claude API did not answer past that wait; no session can run.
  * - `orch-rebuilt`: `orch` was rebuilt since the controller started; this process runs old code.
+ * - `database-newer`: the database records a migration this build does not ship; every `orch`
+ *   command a session runs is refused (decision 2026-12-12-newer-database-ends-the-run).
  * - `bad-config`: `factory.json` fails validation; no gate can be trusted until it loads.
  * - `claude-signed-out`: the Claude credential is signed out, revoked, or expired; nothing clears
  *   until a person signs in (decision 2026-12-07-signed-out-claude-ends-the-run).
- * All five are left for `orch resume` (decision 2026-11-25-environment-stops-are-resumable). A
+ * All six are left for `orch resume` (decision 2026-11-25-environment-stops-are-resumable). A
  * stop request and a lost lock end the run on their own and are not ticket codes.
  */
 export const RUN_ENDING_CODES: readonly string[] = [
   'usage-limit',
   'api-unreachable',
   'orch-rebuilt',
+  'database-newer',
   'bad-config',
   'claude-signed-out',
 ];
@@ -1446,6 +1493,12 @@ export interface MergeFacts {
   /** The merge is a human's dashboard click. */
   byHuman: boolean;
   /**
+   * The repository's human-review command, for the verified head: null when the policy declares
+   * none. A missing answer is `required` (decision
+   * 2026-12-11-repository-review-check-gates-the-merge).
+   */
+  humanReview: { required: boolean; reason: string } | null;
+  /**
    * GitHub's compare of the base with `ciHead`: true when the head contains the base's current
    * tip, false when the base moved past it, null when GitHub gave no usable answer.
    */
@@ -1585,6 +1638,12 @@ export function mergeDecision(
       'workflow-changed',
       'the PR changes .github/workflows/ (or that could not be checked), which decides what CI runs; ' +
         'only a human merges it (Merge on the dashboard)',
+    );
+  }
+  if (facts.humanReview?.required && !facts.byHuman) {
+    return blocked(
+      'human-review-required',
+      `${job.repo} asks for a person's review: ${facts.humanReview.reason}`,
     );
   }
   if (!facts.authorized) {

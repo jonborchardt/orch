@@ -37,7 +37,7 @@ import { RUNNING_WINDOW_MS, subagentState } from './SessionLog.tsx';
 import { RESUME_NOTE } from './Status.tsx';
 import { TABS, detailTabs, resolveTab } from './tabs.ts';
 import { emptyRegions, expectSaidIn } from './testNotice.ts';
-import { theme } from './theme.ts';
+import { logo, theme } from './theme.ts';
 
 // The full suite runs ~20 process-heavy files in parallel; the 1 s default flakes under that load.
 configure({ asyncUtilTimeout: 10_000 });
@@ -230,6 +230,7 @@ function detail(over: Partial<JobDetailView> = {}): JobDetailView {
     contents: {
       'round-1/consolidated.md': `# C\n\n## Findings\n\n${longFindings}\n\nBLOCKING: 0\n`,
     },
+    prBody: null,
     rounds: [{ round: 1, reviews: [], consolidated: 'round-1/consolidated.md', blocking: 0 }],
     events: [],
     eventsCapped: false,
@@ -1040,6 +1041,30 @@ describe('Shared header (ticket 0136)', () => {
         expect(r.querySelector('[data-runner]')).toHaveAttribute('data-runner', 'idle');
       });
       expect(screen.getAllByRole('region', { name: 'Factory status' })).toHaveLength(1);
+      cleanup();
+    }
+  });
+
+  it('holds only the logo, sections, and Help; the Jobs chips and filters are a row below (ticket 0493)', async () => {
+    for (const hash of ['#/jobs', '#/jobs/job-00000003', '#/tickets', '#/']) {
+      mockFetch();
+      window.location.hash = hash;
+      mount();
+      await screen.findByRole('region', { name: 'Factory status' });
+      const bar = must(screen.getByRole('navigation', { name: 'Sections' }).closest('header'));
+      expect(within(bar).queryByLabelText('Summary')).toBeNull();
+      expect(within(bar).queryByRole('searchbox', { name: 'Filter' })).toBeNull();
+      const row = screen.queryByRole('search', { name: 'Job filters' });
+      if (hash.startsWith('#/jobs')) {
+        expect(within(must(row)).getByLabelText('Summary')).toBeInTheDocument();
+        if (hash === '#/jobs') {
+          // Where they sit; which routes show them is the "only on the board" test's rule.
+          within(must(row)).getByRole('searchbox', { name: 'Filter' });
+          within(must(row)).getByRole('combobox', { name: 'Show' });
+        }
+      } else {
+        expect(row).toBeNull();
+      }
       cleanup();
     }
   });
@@ -1877,6 +1902,24 @@ describe('Job detail', () => {
     expect(screen.getByText('<script>alert(1)</script>')).toBeInTheDocument();
     expect(document.querySelector('script')).toBeNull();
     expect(screen.getByText('VERDICT: CHANGES')).toHaveAttribute('data-marker', 'VERDICT');
+  });
+
+  it('Markdown headings nest one level below their section, clamped at h6 (ticket 0476)', () => {
+    render(<Markdown text={'# A\n## B\n### C'} level={2} />);
+    expect(screen.getByRole('heading', { name: 'A', level: 3 })).toHaveClass('MuiTypography-h6');
+    expect(screen.getByRole('heading', { name: 'B', level: 4 })).toHaveClass(
+      'MuiTypography-subtitle1',
+    );
+    expect(screen.getByRole('heading', { name: 'C', level: 5 })).toHaveClass(
+      'MuiTypography-subtitle2',
+    );
+    cleanup();
+    render(<Markdown text={'# A\n## B'} />);
+    expect(screen.getByRole('heading', { name: 'A', level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'B', level: 3 })).toBeInTheDocument();
+    cleanup();
+    render(<Markdown text={'### C'} level={4} />);
+    expect(screen.getByRole('heading', { name: 'C', level: 6 })).toBeInTheDocument();
   });
 });
 
@@ -3108,6 +3151,8 @@ describe('Job detail: reviews', () => {
     expect(screen.getByTestId('drawn-models')).toHaveTextContent(
       'Models drawn: builder opus, security fable (same as author: no)',
     );
+    // Ticket 0468: the server sends only the roles of the job's mode; nothing adds the other's.
+    expect(screen.getByTestId('drawn-models')).not.toHaveTextContent('fast-builder');
     fireEvent.click(screen.getByRole('tab', { name: 'Reviews (1 round)' }));
     expect(screen.getByText('blocking 1')).toBeInTheDocument();
     expect(screen.getByText('opus (same as author: yes)')).toBeInTheDocument();
@@ -3627,6 +3672,47 @@ describe('PR phase, Merge, and Refresh PR', () => {
     const panel = screen.getByTestId('ci-panel');
     expect(panel).toHaveTextContent('CI passing @abcdef0');
     expect(panel).toHaveTextContent('Completed: required checks passed for abcdef0.');
+  });
+
+  it('shows the PR body the server supplied, labelled, with the receipt folded (ticket 0470)', async () => {
+    mockFetch();
+    const openPr = async (prBody: JobDetailView['prBody']) => {
+      cleanup();
+      data.detail = readyDetail({ prBody });
+      window.location.hash = '#/jobs/job-00000003';
+      mount();
+      await screen.findByRole('heading', { name: 'Gamma blocked' });
+      fireEvent.click(screen.getByRole('tab', { name: 'PR' }));
+      return must(document.querySelector<HTMLElement>('[role="tabpanel"]'));
+    };
+    const text =
+      'header\n\n## What needs you\n\nNothing.\n\n# The PR\n\n<details>\n' +
+      '<summary>Verified <code>abcdef0</code>, 3 checks</summary>\n\n' +
+      '## Merge receipt\n\nReceipt line.\n</details>\n';
+    let panel = await openPr({ text, published: true });
+    expect(within(panel).getByText('As published on GitHub')).toBeVisible();
+    expect(within(panel).queryByText('Draft: not yet published')).toBeNull();
+    const summary = within(panel).getByText(/^Verified/);
+    expect(summary).toHaveTextContent('Verified abcdef0, 3 checks');
+    expect(within(summary).getByText('abcdef0').tagName).toBe('CODE');
+    const details = must(summary.closest('details'));
+    expect(details.open).toBe(false);
+    expect(within(details).getByRole('heading', { name: 'Merge receipt' })).not.toBeVisible();
+    details.open = true;
+    expect(within(details).getByRole('heading', { name: 'Merge receipt' })).toBeVisible();
+    expect(within(details).getByText('Receipt line.')).toBeVisible();
+    for (const tag of ['<details>', '<summary>', '<code>'])
+      expect(panel).not.toHaveTextContent(tag);
+
+    panel = await openPr({ text: '# Local draft\n\nDraft text.\n', published: false });
+    expect(within(panel).getByText('Draft: not yet published')).toBeVisible();
+    expect(within(panel).getByText('Draft text.')).toBeVisible();
+    expect(within(panel).queryByText('As published on GitHub')).toBeNull();
+
+    panel = await openPr(null);
+    expect(within(panel).getByText('Not available (pr.md).')).toBeVisible();
+    expect(within(panel).queryByText('As published on GitHub')).toBeNull();
+    expect(within(panel).queryByText('Draft: not yet published')).toBeNull();
   });
 
   it('renders Merge and Refresh PR only when the server lists them', async () => {
@@ -5781,6 +5867,157 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Plan unavailable.');
     expect(screen.getByTestId('verification-skip')).toHaveTextContent(skip);
   });
+
+  // Ticket 0472: the repository's review check, as the server read it.
+  const reviewLog = 'verification/12/human-review.log';
+  const reviewed = (over: Partial<NonNullable<JobDetailView['humanReview']>>): JobDetailView => {
+    const d = history();
+    return {
+      ...d,
+      humanReview: {
+        declared: true,
+        required: true,
+        reason: 'Guarded paths: infra/x',
+        head: c3,
+        stale: false,
+        log: reviewLog,
+        mergeWaits: false,
+        ...over,
+      },
+      links: {
+        ...d.links,
+        logs: { ...d.links.logs, [reviewLog]: `/api/jobs/${d.job.id}/artifacts/${reviewLog}` },
+      },
+    };
+  };
+
+  it('Overview says whether the review check asks for a person, only when declared (ticket 0472)', async () => {
+    await view(reviewed({}));
+    expect(screen.getByTestId('summary-human-review').textContent).toBe(
+      'Human review: required — Guarded paths: infra/x',
+    );
+    expect(screen.queryByTestId('human-review-wait')).toBeNull();
+    cleanup();
+
+    await view(reviewed({ required: false, reason: 'ok' }));
+    expect(screen.getByTestId('summary-human-review').textContent).toBe(
+      'Human review: not required',
+    );
+    cleanup();
+
+    await view(reviewed({ stale: true }));
+    expect(screen.getByTestId('summary-human-review')).toHaveTextContent(
+      `Human review: required — Guarded paths: infra/x (recorded for ${c3.slice(0, 8)}, not the current head)`,
+    );
+    cleanup();
+
+    await view(reviewed({ declared: false, required: false, reason: null, head: null, log: null }));
+    expect(screen.queryByTestId('summary-human-review')).toBeNull();
+    cleanup();
+
+    // Required with no reason (the type allows null): no dangling dash or colon.
+    await view(reviewed({ reason: null, mergeWaits: true }));
+    expect(screen.getByTestId('summary-human-review').textContent).toBe('Human review: required');
+    expect(screen.getByTestId('human-review-wait').textContent).toBe(
+      'The merge waits for a person (use Merge)',
+    );
+    cleanup();
+
+    // A view from before the field existed shows nothing either.
+    await view(history());
+    expect(screen.queryByTestId('summary-human-review')).toBeNull();
+    await tab(/^Verification/);
+    expect(screen.queryByTestId('verification-human-review')).toBeNull();
+  });
+
+  it('the reason is plain text: no Markdown or HTML of the command reaches the page (ticket 0472)', async () => {
+    const reason = '**x** <b>y</b> [l](http://evil.test)';
+    await view(reviewed({ reason, mergeWaits: true }));
+    for (const id of ['summary-human-review', 'human-review-wait']) {
+      const el = screen.getByTestId(id);
+      expect(el).toHaveTextContent(reason);
+      expect(el.querySelector('strong, a')).toBeNull();
+      // The label is the line's only bold element.
+      expect([...el.querySelectorAll('b')].map((b) => b.textContent)).toEqual(
+        id === 'summary-human-review' ? ['Human review:'] : [],
+      );
+    }
+  });
+
+  it('Verification tab: the same line with a link to the log; the status box says the merge waits (ticket 0472)', async () => {
+    await view(reviewed({ mergeWaits: true }));
+    const wait = screen.getByTestId('human-review-wait');
+    expect(wait).toHaveTextContent('The merge waits for a person');
+    expect(wait).toHaveTextContent('Guarded paths: infra/x');
+    // A long reason is clamped at the top of the page (round-2 finding 1); the tab shows it all.
+    expect(wait).toHaveStyle({ overflow: 'hidden' });
+    expect(screen.getByTestId('summary-human-review').firstElementChild).toHaveStyle({
+      overflow: 'hidden',
+    });
+    await tab(/^Verification/);
+    const line = screen.getByTestId('verification-human-review');
+    expect(line).toHaveTextContent('Human review: required — Guarded paths: infra/x');
+    expect(line).toHaveStyle({ whiteSpace: 'pre-line' });
+    expect(line.firstElementChild).not.toHaveStyle({ overflow: 'hidden' });
+    const link = within(line).getByRole('link', { name: reviewLog });
+    expect(link).toHaveAttribute('href', `/api/jobs/job-00000003/artifacts/${reviewLog}`);
+    external(link);
+    cleanup();
+
+    // No recorded log: the line without a link. Without a plan the line still shows.
+    await view({ ...reviewed({ log: null }), plan: null, planError: 'no worktree' });
+    await tab(/^Verification/);
+    const bare = screen.getByTestId('verification-human-review');
+    expect(bare.textContent).toBe('Human review: required — Guarded paths: infra/x');
+    expect(within(bare).queryByRole('link')).toBeNull();
+  });
+
+  it('a clamped reason is focusable with the whole text in a tooltip; the tab line wraps long tokens (ticket 0479)', async () => {
+    const reason = '**x** <b>y</b> ' + 'a'.repeat(300);
+    await view(reviewed({ reason, mergeWaits: true }));
+    const clamped = must(
+      screen.getByTestId('summary-human-review').firstElementChild as HTMLElement | null,
+    );
+    const wait = screen.getByTestId('human-review-wait');
+    for (const [el, full] of [
+      [clamped, `Human review: required — ${reason}`],
+      [
+        wait,
+        `The merge waits for a person (use Merge): this repository's review check says: ${reason}`,
+      ],
+    ] as const) {
+      expect(el).toHaveStyle({ overflow: 'hidden' });
+      expect(el).toHaveAttribute('tabindex', '0');
+      expect(el).not.toHaveAttribute('aria-label');
+      fireEvent.mouseOver(el);
+      const tip = await screen.findByRole('tooltip');
+      expect(tip.textContent).toBe(full);
+      expect(tip.querySelector('strong, a, b')).toBeNull();
+      expect(el).toHaveAttribute('aria-describedby', tip.id);
+      fireEvent.mouseLeave(el);
+      await waitFor(() => {
+        expect(screen.queryByRole('tooltip')).toBeNull();
+      });
+    }
+    await tab(/^Verification/);
+    const line = getComputedStyle(screen.getByTestId('verification-human-review'));
+    expect(line.overflowWrap).toBe('anywhere');
+    expect(line.whiteSpace).toBe('pre-line');
+    cleanup();
+
+    // Nothing to reveal: no tab stop. A check that asks for nobody shows no wait line.
+    for (const over of [
+      { reason: null, mergeWaits: true },
+      { required: false, reason: 'ok' },
+    ]) {
+      await view(reviewed(over));
+      expect(screen.getByTestId('summary-human-review').querySelector('[tabindex]')).toBeNull();
+      const line = screen.queryByTestId('human-review-wait');
+      expect(line === null).toBe(!over.mergeWaits);
+      expect(line?.hasAttribute('tabindex') ?? false).toBe(false);
+      cleanup();
+    }
+  });
 });
 
 describe('prParts (R6)', () => {
@@ -6109,7 +6346,7 @@ describe('Job detail: Overview summary (ticket 0016)', () => {
     expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   };
 
-  it('reads Request, summary lines, Progress, Timeline, then the muted agent block (AC1)', async () => {
+  it('reads summary lines, Request, Progress, Timeline, then the muted agent block (AC1)', async () => {
     await view(twoRounds());
     const panel = screen.getByRole('tabpanel');
     const request = within(panel).getByTestId('overview-request');
@@ -6118,8 +6355,9 @@ describe('Job detail: Overview summary (ticket 0016)', () => {
     const progressSection = within(panel).getByTestId('progress-section');
     const timeline = within(progressSection).getByRole('table', { name: 'Timeline' });
     const agent = within(panel).getByRole('region', { name: 'For the agent session' });
-    before(request, summary);
-    before(summary, progressSection);
+    // Ticket 0468: the outcome lines come before the request.
+    before(summary, request);
+    before(request, progressSection);
     before(within(progressSection).getByRole('list', { name: 'Workflow steps' }), timeline);
     before(timeline, agent);
     expect(within(agent).getByRole('heading', { name: 'For the agent session' })).toBeVisible();
@@ -6165,7 +6403,101 @@ describe('Job detail: Overview summary (ticket 0016)', () => {
     expect(line('verification')).toHaveTextContent('Verification: Not verified yet');
     cleanup();
     await view(twoRounds({ plan: null, planError: 'no worktree' }));
-    expect(line('verification')).toBeNull();
+    expect(line('verification')).toHaveTextContent('Verification: Not verified yet');
+  });
+
+  it('falls back to the verified run when the plan has no run (ticket 0468)', async () => {
+    const verifiedRun = { id: 9, status: 'passed', head: 'fedcba9876543210' };
+    // Completed, worktree removed: the plan has no run of its own.
+    const done = { ...twoRounds().job, stage: 'completed', status: 'completed' } as const;
+    await view(
+      twoRounds({
+        job: done,
+        liveness: 'completed',
+        plan: verified(null, false, 'no worktree'),
+        verifiedRun,
+      }),
+    );
+    const v = must(line('verification'));
+    expect(v).toHaveTextContent(/^Verification: passed at fedcba9876$/);
+    expect(within(v).getByText('passed').closest('.MuiChip-root')).toHaveClass(
+      'MuiChip-colorSuccess',
+    );
+    cleanup();
+    await view(twoRounds({ plan: null, planError: 'no worktree', verifiedRun }));
+    expect(line('verification')).toHaveTextContent('Verification: passed at fedcba9876');
+    cleanup();
+    await view(twoRounds({ plan: verified(null, false, 'none'), verifiedRun: null }));
+    expect(line('verification')).toHaveTextContent('Verification: Not verified yet');
+  });
+
+  it('says no Next on a merged job, and keeps it while a merge is still to do (ticket 0468)', async () => {
+    const pr = 'https://github.com/acme/alpha/pull/7';
+    const done = (prPhase: JobDetailView['prPhase']) =>
+      twoRounds({
+        job: { ...twoRounds().job, stage: 'completed', status: 'completed', prUrl: pr },
+        liveness: 'completed',
+        prPhase,
+        ci: noCi({ guidance: 'Merge the PR on GitHub.' }),
+      });
+    await view(done('merged'));
+    expect(screen.queryByTestId('status-next')).toBeNull();
+    cleanup();
+    await view(done('ready-to-merge'));
+    expect(screen.getByTestId('status-next')).toHaveTextContent('Next: Merge the PR on GitHub.');
+  });
+
+  it('renders the Request as Markdown, cut behind Show all when long (ticket 0468)', async () => {
+    const body = [
+      '## Problem',
+      '',
+      '- first point',
+      ...Array.from({ length: 12 }, (_, i) => `line ${String(i)}`),
+    ];
+    await view(twoRounds({ job: { ...twoRounds().job, description: body.join('\n') } }));
+    const request = screen.getByTestId('overview-request');
+    // Under the Request's <h2>, a `##` heading is an <h4> (ticket 0476).
+    expect(within(request).getByRole('heading', { name: 'Problem', level: 4 })).toBeInTheDocument();
+    expect(within(request).getByRole('listitem')).toHaveTextContent(/^first point$/);
+    expect(request).not.toHaveTextContent('##');
+    expect(request).not.toHaveTextContent('- first');
+    expect(request).toHaveTextContent('line 4');
+    expect(request).not.toHaveTextContent('line 5');
+    const toggle = within(request).getByRole('button', { name: /^Show all/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById(must(toggle.getAttribute('aria-controls')))).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(request).toHaveTextContent('line 11');
+    expect(toggle).toHaveTextContent('Show less');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    cleanup();
+    // A short request has nothing to open.
+    await view(twoRounds());
+    expect(
+      within(screen.getByTestId('overview-request')).queryByRole('button'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('folds the Timeline and drops the agent block on a completed job (ticket 0468)', async () => {
+    await view(twoRounds({ liveness: 'completed' }));
+    expect(screen.queryByRole('table', { name: 'Timeline' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'For the agent session' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Timeline: 3 steps' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('table', { name: 'Timeline' })).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open Reviews tab: Review round 2 passed' }),
+    );
+    expect(screen.getByRole('tab', { name: /^Reviews/ })).toHaveAttribute('aria-selected', 'true');
+    cleanup();
+    // In flight: open from the start, and the user can fold it.
+    await view(twoRounds());
+    expect(screen.getByRole('table', { name: 'Timeline' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'For the agent session' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline: 3 steps' }));
+    expect(screen.queryByRole('table', { name: 'Timeline' })).toBeNull();
   });
 
   it('shows the PR, its phase chip, and the CI line verbatim once a PR is recorded (AC4)', async () => {
@@ -6227,10 +6559,37 @@ describe('Deep links (ticket 0007)', () => {
     within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', {
       name: 'Jobs',
     });
-  const brand = () => screen.getByRole('link', { name: 'orch factory' });
+  const brand = () => screen.getByRole('link', { name: 'orch' });
   const selectedTab = () => screen.getByRole('tab', { selected: true });
   const board = () => screen.findByRole('table', { name: 'Factory jobs' });
   const query = () => new URLSearchParams(window.location.hash.slice(7));
+
+  it('the header title is the horizontal lockup, a link Home named orch, not text (ticket 0487)', async () => {
+    window.location.hash = '#/jobs';
+    mockFetch();
+    mount();
+    await board();
+    expect(brand()).toHaveAttribute('href', '#/');
+    expect(brand()).toHaveTextContent('');
+    const imgs = [...brand().querySelectorAll('img')];
+    expect(imgs.map((i) => i.getAttribute('src'))).toEqual([
+      'brand/orch-horizontal-light.svg',
+      'brand/orch-horizontal-dark.svg',
+    ]);
+    for (const i of imgs) {
+      expect(i).toHaveAttribute('width', String(logo.horizontal.width));
+      expect(i).toHaveAttribute('height', String(logo.horizontal.height));
+    }
+    // The theme's scheme shows exactly one: the light asset on light, the dark one on dark.
+    const shown = () => imgs.map((i) => getComputedStyle(i).display);
+    expect(shown()).toEqual(['block', 'none']);
+    document.documentElement.setAttribute('data-dark', '');
+    try {
+      expect(shown()).toEqual(['none', 'block']);
+    } finally {
+      document.documentElement.removeAttribute('data-dark');
+    }
+  });
 
   it('a fresh load of a board URL restores Show, Repository, Filter, and sort (AC1)', async () => {
     window.location.hash = '#/jobs?show=needs-human&repo=gamma&q=Gamma&sort=updated:desc';

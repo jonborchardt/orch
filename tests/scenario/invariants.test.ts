@@ -293,7 +293,7 @@ describe('checkInvariants', () => {
       repo: null,
       ticket: null,
       inFlight: [{ ticketId: 1, pick: 'ready', jobId: null }],
-      child: null,
+      children: [],
       results: [],
       skipped: [],
       finished: null,

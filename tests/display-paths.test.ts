@@ -68,7 +68,7 @@ describe('orch status of a repository-scoped session without origin', () => {
         scope: scope.name,
         ticket: null,
         inFlight: [],
-        child: null,
+        children: [],
         results: [],
         skipped: [],
         finished: null,

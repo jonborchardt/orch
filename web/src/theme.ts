@@ -24,6 +24,16 @@ export const measure = '70ch';
 /** The most an acceptance item's evidence takes before it scrolls inside its card. */
 export const evidenceMaxHeight = '50vh';
 
+/**
+ * The logo's rendered sizes in pixels, per lockup (docs/brand.md): the asset's own ratio (260:100,
+ * 150:165), at or above its minimum width (104, 64), and `clear`, the least space kept free on
+ * each side: a quarter of the icon's diameter at that size.
+ */
+export const logo = {
+  horizontal: { width: 104, height: 40, clear: 10 },
+  stacked: { width: 120, height: 132, clear: 20 },
+} as const;
+
 /** Visually hidden, still read by assistive technology (a `style` or an `sx` value). */
 export const visuallyHidden = {
   position: 'absolute',
@@ -36,6 +46,117 @@ export const visuallyHidden = {
   whiteSpace: 'nowrap',
   border: 0,
 } as const;
+
+/**
+ * The ticket page's factory map (FlowGraph.tsx), hand placed in pixels: a card and a reviewer
+ * card, the four columns' left edges, the five rows' tops, the pass strips under a card (a fixed
+ * band of `strips` rows that scrolls when a step has more older passes), the reviewers' frame, the
+ * buses the reviewer lines fan out from and join, the horizontal runs in the gaps between rows,
+ * the runs round the left and the right, a line's lanes on a card's side (fractions of its
+ * height), the arrowhead, the stroke widths (an untaken loop is wider than an untaken forward line
+ * so its dash reads; the last taken send-back is the widest), the dash of
+ * an untaken forward line and each send-back loop's own dash, an untaken loop's opacity, the
+ * opacity of a line dimmed while another is highlighted, a line's click target and focus ring
+ * widths, the legend's line sample, and the current card's ring. Nothing is laid out at run time.
+ */
+export const flowGrid = {
+  width: 1288,
+  height: 1168,
+  card: { width: 220, height: 104 },
+  reviewer: { width: 168, pitch: 200 },
+  cols: [48, 364, 680, 996],
+  rows: [48, 288, 528, 748, 964],
+  strip: 48,
+  strips: 1,
+  frame: { left: 32, top: 712, width: 1200, height: 204, labelX: 148, labelY: 732, radius: 8 },
+  bus: { fan: 696, gate: 936 },
+  gap1: [224, 256],
+  gap2: [456, 480, 504],
+  bottom: 1140,
+  left: 24,
+  right: 1264,
+  lane: { forward: 0.35, middle: 0.5, back: 0.7, early: 0.3, late: 0.6, side: 0.85 },
+  arrow: { length: 8, half: 4 },
+  stroke: { untaken: 1.5, untakenLoop: 2, taken: 2.5, last: 4, hit: 14, focus: 8 },
+  dash: '6 4',
+  loopDash: { changes: '12 4', fix: '4 4', repair: '10 3 2 3', rework: 'none', escalate: '6 2' },
+  untakenOpacity: 0.7,
+  dim: 0.25,
+  legend: { width: 40, height: 12 },
+  label: { gap: 6, halo: 4 },
+  ring: 3,
+  bar: 3,
+  playMs: 900,
+} as const;
+
+/** The actor line of a map card: small capitals, bold. */
+export const flowActorText = {
+  fontVariantCaps: 'all-small-caps',
+  fontWeight: weight.bold,
+} as const;
+
+/** The map's five send-back loops, each drawn in its own colour and dash. */
+export type FlowLoop = 'changes' | 'fix' | 'repair' | 'rework' | 'escalate';
+
+/**
+ * The map's colours, per scheme: each actor's (its card's top bar, ring, and actor line), the
+ * reviewers' frame, a forward line by state (untaken gray, taken dark, the last taken blue), and
+ * each send-back loop's own colour, the same in every state. Every line is at least 3:1 on the
+ * page, an untaken loop at `flowGrid.untakenOpacity`.
+ */
+export interface FlowPalette extends Record<FlowLoop, string> {
+  claude: string;
+  orch: string;
+  github: string;
+  you: string;
+  frame: string;
+  frameBorder: string;
+  untaken: string;
+  taken: string;
+  last: string;
+}
+
+declare module '@mui/material/styles' {
+  interface Palette {
+    flow: FlowPalette;
+  }
+  interface PaletteOptions {
+    flow?: FlowPalette;
+  }
+}
+
+const FLOW_LIGHT: FlowPalette = {
+  claude: '#6941c6',
+  orch: '#175cd3',
+  github: '#067647',
+  you: '#b54708',
+  frame: '#f4f0fd',
+  frameBorder: '#d6bbfb',
+  untaken: '#7d8593',
+  taken: '#344054',
+  last: '#1570ef',
+  changes: '#c11574',
+  fix: '#c4320a',
+  repair: '#0e7090',
+  rework: '#d92d20',
+  escalate: '#6938ef',
+};
+const FLOW_DARK: FlowPalette = {
+  claude: '#b692f6',
+  orch: '#84caff',
+  github: '#75e0a7',
+  you: '#fdb022',
+  frame: '#1d1530',
+  frameBorder: '#53389e',
+  untaken: '#5f6b7a',
+  taken: '#d0d5dd',
+  last: '#53b1fd',
+  changes: '#f670c7',
+  fix: '#fd853a',
+  repair: '#22ccee',
+  rework: '#f97066',
+  escalate: '#a48afb',
+};
 
 /** The one mapping from a job's state to its colour (a palette role). */
 export const statusColor = {
@@ -70,6 +191,7 @@ export const theme = createTheme({
         },
         background: { default: '#fff', paper: '#fff' },
         divider: 'rgba(0, 0, 0, 0.12)',
+        flow: FLOW_LIGHT,
       },
     },
     dark: {
@@ -93,6 +215,7 @@ export const theme = createTheme({
         },
         background: { default: '#121212', paper: '#121212' },
         divider: 'rgba(255, 255, 255, 0.12)',
+        flow: FLOW_DARK,
       },
     },
   },
@@ -115,7 +238,14 @@ export const theme = createTheme({
   components: {
     MuiTable: { defaultProps: { size: 'small' } },
     MuiTableCell: { styleOverrides: { root: { padding: '4px 8px' } } },
-    MuiChip: { defaultProps: { size: 'small' } },
+    MuiChip: {
+      defaultProps: { size: 'small' },
+      styleOverrides: {
+        // A chip's text changes colour at once when it turns filled or outlined, so its background
+        // must too: fading it leaves white text on a near-white chip, about 1.1:1, for the fade.
+        root: ({ theme: t }) => ({ transition: t.transitions.create('box-shadow') }),
+      },
+    },
     MuiButton: { defaultProps: { size: 'small' } },
     MuiTextField: { defaultProps: { size: 'small' } },
   },

@@ -89,7 +89,7 @@ describe('orch do --fast', () => {
       ticket: id,
       fast: true,
       inFlight: [{ ticketId: id, pick: null, jobId: null }],
-      child: null,
+      children: [],
       results: [],
       skipped: [],
       finished: null,

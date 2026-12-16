@@ -15,5 +15,6 @@ its number for the historical ones.
 
 Decisions 1 to 62 were written in this file with sequential numbers; they keep those numbers as
 the filename prefix (`docs/decisions/045-*.md` is "decision 45"), so existing references such as
-"decision 45" or "#45" still resolve. Headings such as "(Phase 1)" or "(Phase 2, C02)" name the
+"decision 45" or "#45" still resolve. Decisions 17 and 44 were removed as stale (commit `9cdc9cf`),
+so their numbers are gaps. Headings such as "(Phase 1)" or "(Phase 2, C02)" name the
 development phase they were written in; two phase schemes were used over time.

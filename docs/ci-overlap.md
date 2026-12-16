@@ -17,9 +17,15 @@ accepted, and no second Claude child is built ([report](ci-overlap-report.md), d
 [2026-12-05-ci-overlap-stays-opt-in](decisions/2026-12-05-ci-overlap-stays-opt-in.md)). The
 question of a second child was reopened on 2026-12-10 (decision
 [2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md);
-the design will be ticket 0458's); see "What would justify a second Claude child later" below. Why you
+the design is [parallel-children.md](parallel-children.md), built as the opt-in `maxChildren`
+by ticket 0485, decision
+[2026-12-12-n-children-reachable-opt-in](decisions/2026-12-12-n-children-reachable-opt-in.md));
+see "What would justify a second Claude child later" below. This document stays the description
+of `maxJobsInFlight` 2 with `maxChildren` absent: two tickets in flight with one child. What
+ticket 0485 changed here is noted where it applies: `maxJobsInFlight` accepts 3 and 4, and
+admission has a sixth condition. Why you
 would or would not turn it on, and how, is in
-[operations.md](operations.md#running-two-tickets-at-once-ci-overlap); the first use on a
+[operations.md](operations.md#running-up-to-four-tickets-at-once-ci-overlap); the first use on a
 repository is the watched run under "Go or no-go". Names of functions are
 those in `src/ops/run.ts` and `src/ops/runner-state.ts` today; the admission rule is `admits` in
 `src/core/admission.ts`.
@@ -28,7 +34,9 @@ those in `src/ops/run.ts` and `src/ops/runner-state.ts` today; the admission rul
 
 With `maxJobsInFlight: 2` for a repository in the user's `<config>/factory.json` (the file
 `orch factory config` prints), never the repository's `factory.json` (absent or 1 is today's
-behaviour; no other value is accepted):
+behaviour; 3 and 4 are accepted since ticket 0485 and described in
+[parallel-children.md](parallel-children.md#2-the-setting); no other value is accepted), and
+`maxChildren` absent:
 
 - While job A waits for its CI verdict with no Claude child, the controller may take the next
   ticket and run job B's child.
@@ -44,7 +52,9 @@ setting is not silently ignored, such a session logs one line at start or resume
 a repository at 2 (any repository for the whole queue, the ticket's repository for `orch do`),
 naming `orch start --repo <path>`, and `orch status` shows `in flight   <n> (whole queue:
 maxJobsInFlight applies to orch start --repo)`, or `(one ticket: ...)` for `orch do`. A
-repository-scoped controller at 2 shows `in flight   <n> of 2 (CI overlap, opt-in)`. The rule is `inFlightSetting` in
+repository-scoped controller at 2 shows `in flight   <n> of 2 (CI overlap, opt-in)`; with
+`maxJobsInFlight` above 2 or `maxChildren` above 1 it shows
+`in flight   <n> of <L>, children <m> of <C> (opt-in)`. The rule is `inFlightSetting` in
 `src/core/admission.ts` (ticket 0356).
 
 ### Admission
@@ -59,6 +69,13 @@ row and the session's facts (ticket 0289).
 4. No child is alive, and the controller is not waiting out a limit, an outage, or a checkout.
 5. No stop request is present (`orch stop next` or `orch stop`), and the environment check passes
    (no rebuilt `orch`, a valid user `<config>/factory.json`).
+6. Since ticket 0485: no job in flight has a `job.reopened` event of kind `expected` (`reopened`).
+   While a job that orch's own merge reopened is in flight, nothing more is admitted that could
+   merge under it.
+
+With `maxJobsInFlight` above 2 or `maxChildren` above 1 the same rule reads conditions 1 to 4 as
+[parallel-children.md, "Admission"](parallel-children.md#3-admission) lists them; at 2 and 1 they
+answer as written here.
 
 The ticket admitted comes from the queue's selection: a retake, else a stranded in-progress
 ticket, else a ready one. A ticket that depends on the one in flight is not ready, so it is never
@@ -66,7 +83,8 @@ admitted.
 
 Among the ready tickets, independent work goes first (ticket 0290, `preferIndependent` in
 `src/core/admission.ts`): in queue order, the first whose area differs from every in-flight
-ticket's area and that no `related` link joins to one, in either direction. If none is
+ticket's area, that no `related` link joins to one, in either direction, and (since ticket 0485)
+whose body names no file a job in flight has already changed. If none is
 independent, the first ready ticket is taken anyway: the preference only reorders, and never
 refuses or delays a ticket. A retake and a stranded ticket are not reordered. With nothing in
 flight the choice is the first ready ticket, as at `maxJobsInFlight` 1. An out-of-order take is
@@ -250,7 +268,7 @@ sessions do not overlap), `orch do --fast`, and `summarize`.
   and what it waits for (`agent`, `ci`, `merge`, `human`), and say which one has the child. The
   `next` sentence names both, for example: "Run ticket 0412 through the factory; read CI for
   ticket 0409 and merge it when it passes; then take the next ready ticket."
-- **A run-wide stop** (`usage-limit`, `api-unreachable`, `orch-rebuilt`, `bad-config`, `claude-signed-out`) leaves the
+- **A run-wide stop** (`usage-limit`, `api-unreachable`, `orch-rebuilt`, `database-newer`, `bad-config`, `claude-signed-out`) leaves the
   session unfinished with both entries, and the rebuilt-controller hand-off resumes both.
 
 ### A crash with two jobs in flight
@@ -327,7 +345,8 @@ with its own Claude child, is a goal to be built, judged against the same number
 separate repositories and not against serial work (decision
 [2026-12-10-same-repository-parallel-is-a-goal](decisions/2026-12-10-same-repository-parallel-is-a-goal.md),
 ticket 0453). The list above and the reopening conditions of the 2026-12-05 decision no longer
-gate the design. The design is not on this page: it will be ticket 0458's. Until its build lands,
+gate the design. The design is not on this page: it is
+[parallel-children.md](parallel-children.md) (ticket 0458). Until its build lands,
 there is one Claude child per controller, as this page describes.
 
 ## Tickets

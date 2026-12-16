@@ -69,7 +69,7 @@ describe('controller: stopping a session with an admitted ticket', () => {
     expect(first.calls).toEqual([jobB]);
     expect(session()).toMatchObject({
       finished: null,
-      child: null,
+      children: [],
       inFlight: [
         { ticketId: a.ticketId, jobId: a.jobId },
         { ticketId: b, jobId: jobB },

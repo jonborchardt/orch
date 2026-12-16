@@ -132,7 +132,7 @@ function mount(hash?: string) {
 }
 
 describe('Navigation (ticket 0258 AC1)', () => {
-  it('lists Home, Repos, Tickets, Jobs, Runs, Agents, Usage in order, each a link', async () => {
+  it('lists Home, Repos, Tickets, Jobs, Agents, Runs, Usage in order, each a link', async () => {
     mount('#/');
     await screen.findByRole('list', { name: 'Needs you' });
     const nav = screen.getByRole('navigation', { name: 'Sections' });
@@ -145,8 +145,8 @@ describe('Navigation (ticket 0258 AC1)', () => {
       ['Repos', '#/repos'],
       ['Tickets', '#/tickets'],
       ['Jobs', '#/jobs'],
-      ['Runs', '#/runs'],
       ['Agents', '#/agents'],
+      ['Runs', '#/runs'],
       ['Usage', '#/usage'],
     ]);
     expect(document.title).toBe('Home · orch');
@@ -209,6 +209,18 @@ describe('Home', () => {
     for (const after of [heading, list]) {
       expect(tour.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+  });
+
+  it('introduces orch with the stacked lockup above the Tour button (ticket 0487)', async () => {
+    mount('#/');
+    const mark = await screen.findByRole('img', { name: 'orch' });
+    expect([...mark.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual([
+      'brand/orch-stacked-light.svg',
+      'brand/orch-stacked-dark.svg',
+    ]);
+    expect(Number(mark.querySelector('img')?.getAttribute('width'))).toBeGreaterThanOrEqual(64);
+    const tour = screen.getByRole('link', { name: /tour/i });
+    expect(mark.compareDocumentPosition(tour) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('says nothing needs you, and warns when the web build is newer than the server', async () => {

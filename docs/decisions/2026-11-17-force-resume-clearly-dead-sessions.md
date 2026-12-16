@@ -1,5 +1,7 @@
 # The factory skill force-resumes clearly dead sessions
 
+Superseded in part: "`orch` never starts or observes a Claude process" by `2026-11-21-foreground-factory-runner.md`.
+
 **Decision.** When the session owning a job has clearly died, the `/factory` skill resumes the job
 with `orch factory resume <id> --session <s> --force` straight away instead of waiting out the
 lease. "Clearly died" means evidence the coordinator saw: the process, background task, or

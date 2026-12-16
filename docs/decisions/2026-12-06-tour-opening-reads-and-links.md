@@ -7,7 +7,7 @@ three things unchanged or forbidden that the opening slides of the Tour now do. 
 exception, asked for by the owner in the ticket; the rest of that record stands.
 
 1. **A fourth read.** The Tour read three aggregate read models only. The `what-it-records` slide
-   also reads `GET /api/jobs/job-16793858`, once, when it is first shown, and uses nothing of the
+   also reads `GET /api/jobs/<id>` of an example job, once, when it is first shown, and uses nothing of the
    answer but whether there was one. Each row of that slide ends with an "example" link to one
    real change (ticket 0355, that job's tabs, the job where a person decided, ticket 0366), and
    those places exist only on the author's installation. Where the read is a 404 or fails, the
@@ -15,13 +15,13 @@ exception, asked for by the owner in the ticket; the rest of that record stands.
    link. The `already-operating` slide also reads `/api/metrics`, which was already one of the
    three; both reads go through `web/src/tourReads.tsx`, with GET, never polled, never repeated.
 2. **One external link.** A slide linked only into the dashboard. The row "Was the merged code the
-   checked code?" links to pull request 281 of `jonborchardt/orch` on GitHub, because the merge
+   checked code?" links to a pull request of orch's public repository on GitHub, because the merge
    receipt lives on the pull request and the repository is public. It is the only link out, and it
    is shown on every installation.
 3. **Reference figures under a first-person headline.** A reference figure appeared only under the
    "Reference installation" heading with its date and source. `already-operating` shows the same
-   five figures as compact tiles with no caption and no date: its headline is the author saying
-   "I've been using it", which already says whose results they are, and the question the slide
+   five figures as compact tiles with no caption and no date: its headline is in the first
+   person, which already says whose results they are, and the question the slide
    answers (has this delivered software?) is lost under a block of provenance. What keeps the
    original rule's purpose: this installation's own values sit in a separate region labelled
    "This installation", no reference figure is inside it, the figures still come only from

@@ -1,5 +1,9 @@
 # GitHub CI can be the authoritative test gate; CI then passes before review
 
+The "ORCH opt-in" below (orch's own repository under `ci`) is superseded by
+[2026-12-14-orch-runs-reviews-before-ci](2026-12-14-orch-runs-reviews-before-ci.md); the `ci` mode
+itself stands.
+
 **Decision.** `factory.json` takes one optional key, `verification.authority`: `local` (the default,
 also when the key is absent) or `ci`. Under `ci` the policy's `commands` are the fast checks
 (typecheck, lint, format, build) and `orch verify` runs only those; GitHub CI is the one full test
@@ -42,7 +46,7 @@ keep `local`, where CI runs only after review and approval.
 **Left out.** ORCH's own opt-in (below), a third mode, changes to `maxCiRepairs`, the controller,
 the dashboard, `orch init`, and `cannotAcceptDelivery`.
 
-## Pending: ORCH opt-in
+## ORCH opt-in, carried out
 
 Not delivered by ticket 0115: the installed `orch` that gates a job is main's build, and its
 `parsePolicy` rejects the unknown `verification.authority` key, so committing the opt-in on the

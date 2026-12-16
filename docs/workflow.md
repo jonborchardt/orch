@@ -114,7 +114,7 @@ Every failure path ends in a bounded loop or with a person. Stages, who works in
 | Stage      | Who                                                   | Produces                                                   | `orch` requires before the next stage                                                                                                                                                    |
 | ---------- | ----------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spec`     | `factory-spec-writer`, then `factory-spec-challenger` | `spec.md`, `spec-review-N.md`                              | Goal, Scope, Acceptance criteria; the latest challenge says `VERDICT: PASS` for the current `spec.md`                                                                                    |
-| `build`    | `factory-builder`                                     | commits, an `orch verify` run, `build.md`                  | clean worktree; a passing verification run for HEAD; `build.md` registered against that HEAD                                                                                             |
+| `build`    | `factory-builder`                                     | commits, an `orch verify` run, `build.md`                  | clean worktree; a passing verification run for HEAD; `build.md` registered against that HEAD, with `Accessibility checks` when the accessibility reviewer runs                           |
 | `simplify` | `factory-simplifier`, then `factory-builder`          | `round-N/simplify-review.md`, fixes, `round-N/simplify.md` | both files registered; `simplify.md` against a clean, verified HEAD                                                                                                                      |
 | `review`   | 3 reviewers (6 for UI changes)                        | `round-N/review-*.md`, `consolidated.md`                   | all three always-on verdicts recorded against the HEAD `simplify.md` (or, without one, `build.md`) describes, or one that follows it by clean base merges only; `BLOCKING: 0` to advance |
 | `approve`  | `factory-approver`                                    | `decision.md`                                              | `DECISION: APPROVE` for the current HEAD; no blocking findings; verification still valid. A scope gap (`REWORK-BUILD`, `REWORK-SPEC`) goes back to `build` or `spec` once on its own     |
@@ -326,17 +326,23 @@ Required artifacts, relative to the job's artifact directory and registered with
 Registration checks the file is inside the artifact directory (no absolute paths or `..`), is
 `.md`, exists, is non-empty, and has the structure its path requires (`src/core/artifact-rules.ts`):
 
-| Artifact                      | Required headings                | Marker line (exactly once)                                        |
-| ----------------------------- | -------------------------------- | ----------------------------------------------------------------- |
-| `spec.md`                     | Goal, Scope, Acceptance criteria |                                                                   |
-| `spec-review-1.md` to `-3.md` | Findings                         | `VERDICT: PASS` or `CHANGES`                                      |
-| `build.md`                    | Summary, Validation              |                                                                   |
-| `round-N/simplify-review.md`  | Findings                         |                                                                   |
-| `round-N/simplify.md`         | Applied, Declined, Validation    |                                                                   |
-| `round-N/review-<name>.md`    | Findings                         | `VERDICT: PASS` or `CHANGES`                                      |
-| `round-N/consolidated.md`     | Findings                         | `BLOCKING: <count>`                                               |
-| `decision.md`                 | Rationale                        | `DECISION: APPROVE`, `ESCALATE`, `REWORK-BUILD`, or `REWORK-SPEC` |
-| `pr.md`                       | Validation, Known limitations    |                                                                   |
+| Artifact                      | Required headings                                                              | Marker line (exactly once)                                        |
+| ----------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `spec.md`                     | Goal, Scope, Acceptance criteria                                               |                                                                   |
+| `spec-review-1.md` to `-3.md` | Findings                                                                       | `VERDICT: PASS` or `CHANGES`                                      |
+| `build.md`                    | Summary, Validation; Accessibility checks when the accessibility reviewer runs |                                                                   |
+| `round-N/simplify-review.md`  | Findings                                                                       |                                                                   |
+| `round-N/simplify.md`         | Applied, Declined, Validation                                                  |                                                                   |
+| `round-N/review-<name>.md`    | Findings                                                                       | `VERDICT: PASS` or `CHANGES`                                      |
+| `round-N/consolidated.md`     | Findings                                                                       | `BLOCKING: <count>`                                               |
+| `decision.md`                 | Rationale                                                                      | `DECISION: APPROVE`, `ESCALATE`, `REWORK-BUILD`, or `REWORK-SPEC` |
+| `pr.md`                       | Validation, Known limitations                                                  |                                                                   |
+
+On a full job whose committed diff makes the plan run the accessibility reviewer (the same
+`uiPatterns` test `planJob` uses), `build.md` also needs `Accessibility checks`: the builder's
+axe or Playwright scan, contrast ratios, accessible names, and keyboard focus for what the diff
+adds (decision
+[2026-12-12-build-carries-accessibility-checks](decisions/2026-12-12-build-carries-accessibility-checks.md)).
 
 Headings match case-insensitively at any level. The marker is stored on the artifact row and the
 workflow reads it: `review record --verdict pass` is refused if the file says `CHANGES`, and
@@ -407,7 +413,8 @@ runs, then with `--verdict pass|changes`); the verdict is read from that reviewe
 always-on reviewers (`security`, `correctness`, `code-quality`) have a verdict (UI reviewers join for
 UI changes), and when the verdicts describe a commit other than the one this round's `simplify.md`
 was registered for (or, in a round with no `simplify.md`, such as a `request-review` or `resume --to
-review`, the one `build.md` was registered for), unless the reviewed commit follows that one by
+review`, the one the latest registered `build.md` or earlier round's `simplify.md` was registered
+for: `reviewSourceArtifact` in `src/core/workflow.ts`), unless the reviewed commit follows that one by
 clean base merges only: it contains it, and every commit since then that is not on the base is a
 merge whose result matches one of its parents (the rule delivery applies to the approval). Under
 `ci` authority that is how a clean base merge in `pr`, between simplify and review, reaches
@@ -463,8 +470,9 @@ header line (`prHeaderLine` in `src/core/pr-body.ts`) is the ticket key, the job
 verified commit, and the diff size against the base from `git diff --numstat`, such as
 "**Ticket 0452** · job `job-e5c8d444` · verified at `602e1ef` · 3 files, +212/−18"; a part Git or
 the job cannot answer is left out. `whatNeedsYou` in `src/core/pr-body.ts` gives the one
-sentence under `## What needs you`: merged, then unaccepted items, then the merge opt-in
-(`mergeRepos`), else nothing needed. In the body the receipt sits in one `<details>` block, so
+sentence under `## What needs you`: merged, then a review required by the repository's
+`humanReview` command (with the acceptance sentence appended when items are unaccepted), then
+unaccepted items, then a merge left to a person (no `mergeRepos` opt-in), else nothing needed. In the body the receipt sits in one `<details>` block, so
 GitHub shows it collapsed under its `<summary>`: the receipt's one-line summary (`receiptSummary`, from the same facts), such as
 "Merge receipt: verified `602e1ef`, 4 checks passed, 3 review rounds, merged as `75ef908`", its
 SHAs written as `<code>`. The line counts the passed checks (`3 of 4 checks passed` when not all
@@ -472,10 +480,13 @@ did) and the rounds that have a review row, and names the merge only once it is 
 `pr.md` itself is never edited.
 A `pr.md` that is not registered, or whose file no longer matches its registered hash, is never
 published: the result is `receipt: failed` with an error naming the drift, and the PR body stays
-as it was. The receipt write after a merge skips it the same way, and records the refusal as a
-`receipt.failed` event (`reason`, `source`: `merge`, `refresh-pr`, or `retry`): the merge stays
-recorded, `orch job show` prints `receiptFailed`, the dashboard's Git tab shows an alert, and the
-status mail lists it. Once the cause is fixed (for drift, `orch job artifact resync <id> pr.md`),
+as it was. The receipt write after a merge skips it the same way. Every failed write, this
+completion write included (drift, or GitHub refusing the edit), is recorded as a
+`receipt.failed` event (`reason`, `source`: `complete`, `merge`, `refresh-pr`, or `retry`): the
+completion or merge stays recorded, `orch job show` prints `receiptFailed`, the dashboard's Git
+tab shows an alert, the PR tab shows the draft instead of the unpublished body, and the
+status mail lists it. A later write that succeeds (the merge's own, for a completion failure)
+records `receipt.written` and clears it. Once the cause is fixed (for drift, `orch job artifact resync <id> pr.md`),
 `orch job receipt <id>` writes the PR body again and records `receipt.written`, or records another
 `receipt.failed` and exits 1; it is refused until the merge is recorded.
 The PR state can be updated later (ready → merged, `orch gh pr status`) without changing the
@@ -678,7 +689,8 @@ outcome that would hit every ticket ends the whole session there: `usage-limit`
 or `api-unreachable` (after the controller's bounded wait, decision
 2026-11-26-controller-waits-for-limits; left unfinished, so `orch resume` continues the same ticket),
 or, also left unfinished,
-`orch-rebuilt`, `bad-config`, and `claude-signed-out` (Claude signed out, at once; decision
+`orch-rebuilt`, `database-newer` (the database was migrated by a newer orch than the
+controller's build), `bad-config`, and `claude-signed-out` (Claude signed out, at once; decision
 2026-12-07-signed-out-claude-ends-the-run) (`RUN_ENDING_CODES` in `src/core/workflow.ts`; decision
 2026-11-25-environment-stops-are-resumable). Five more codes end it only under a condition
 (`REPO_ENDING_CODES`, `TICKET_ENDING_CODES`, and the one rule `endsRun` beside them; decision
@@ -765,13 +777,15 @@ boundaries it also holds `wait` (start and end of each limit, outage, checkout, 
 `take`, and `admission` lines (decision
 [2026-12-04-controller-records-waits-and-admission](decisions/2026-12-04-controller-records-waits-and-admission.md)).
 `runner.json` holds what the session was asked to do, the tickets in flight (`inFlight`, in
-admission order, each `{ ticketId, pick, jobId }`; at most two, under CI overlap), and the child PID with the
-job it was started for (`child.jobId`); a record an older `orch` wrote with scalar `ticketId`,
-`pick`, and `jobId` reads as one entry. Everything else `orch status` prints is read from the job
+admission order, each `{ ticketId, pick, jobId }`; at most two, under CI overlap), and the Claude
+children that have not exited (`children`, each `{ pid, startedAt, jobId }` with the job it was
+started for; zero or one, since nothing starts a second); a record an older `orch` wrote with one
+`child` field reads as a list of zero or one, and one with scalar `ticketId`, `pick`, and `jobId`
+reads as one entry. Everything else `orch status` prints is read from the job
 row. After a crash, `orch resume` takes each ticket in flight again (`runLoop`), uncounted, which
 continues the same job or
-finishes the same merge, and then goes on as the session was configured. It refuses while the
-recorded child PID is alive and is still the child: `childIdentity` (`src/ops/runner-state.ts`)
+finishes the same merge, and then goes on as the session was configured. It refuses while a
+recorded child PID is alive and is still the child, checked for each recorded child: `childIdentity` (`src/ops/runner-state.ts`)
 reads the OS start time of the process at that PID (`processStartMs` in `src/core/exec.ts`:
 `Win32_Process.CreationDate` on Windows, `ps -o lstart=` elsewhere) and compares it with the
 recorded `startedAt`. Inside the window (10 s before to 60 s after) it is the original child and
@@ -804,7 +818,8 @@ One controller per repository may run at a time (decision
 2026-11-25-one-controller-per-repository): `orch start --repo A` in one terminal and
 `orch start --repo B` in another, each one ticket at a time, or two when the user's
 `maxJobsInFlight` for that repository is 2 (CI overlap, decision 2026-12-03-ci-overlap-mode,
-[ci-overlap.md](ci-overlap.md)). `orch do <ticket>` takes the slot of
+[ci-overlap.md](ci-overlap.md)), or up to four, each with its own Claude child, where the user
+also set `maxChildren` ([parallel-children.md](parallel-children.md)). `orch do <ticket>` takes the slot of
 its ticket's repository, so it is refused while a controller covers that repository and allowed
 while only another repository's runs.
 
@@ -1206,6 +1221,10 @@ renames (either side) a file under `.github/workflows/`, or names exactly `.gith
 could not answer, or the list is shorter than the PR's `changedFiles`; local Git is not consulted;
 only the dashboard's Merge, a human's click, proceeds; decision
 2026-11-22-workflow-changes-need-a-human-merge),
+`human-review-required` (the repository's `humanReview` command asked for a person at the verified
+head, or the policy declares the command and no answer is recorded for that head; the user's
+`mergeRepos` opt-in does not lift it, only the dashboard's Merge proceeds; see
+[Human-review command](#human-review-command)),
 `not-authorized`, `conflict` (only where re-landing was not asked for: the dashboard's Merge),
 `second-conflict`, `reland-refused`, `base-moving` (the base moved again after two external or
 six expected reopens, the reason names which; a person merges), `reopen-refused` (a moved base, but the job could not be reopened: another job holds
@@ -1553,7 +1572,88 @@ run is not covered locally; only CI and the reviewers see it.
 It takes `command`, `args`, `cwd` (default `.`), and `timeoutMs` (default ten minutes) with the
 same rules as `verification.regression`, and no other key. It joins the fingerprint only when set;
 adding it is a policy change, and removing it or changing its `command` or `args` is listed as
-`weakened`. It is parsed but not yet acted on: nothing runs the command and no merge rule reads it.
+`weakened`.
+
+`orch verify` runs it after the required checks pass (and after a bug job's regression evidence is
+recorded and accepted), under the same verification lock, and records the answer as a
+`verification.human-review` job event. The merge reads that answer and never runs the command.
+
+When it says a person is required, the merge is refused with `human-review-required` (see
+[Merging](#merging)). A policy that declares the command with no answer recorded for the verified
+head (a run older than the command, or a head delivered without a run under `base-merge-ci`) is
+refused the same way: missing evidence fails closed. The gate is only as good as the command
+(decision [2026-12-11-repository-review-check-gates-the-merge](decisions/2026-12-11-repository-review-check-gates-the-merge.md)).
+
+|                                              |                                                                                                                                                                                                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where it runs                                | The job's worktree, at the clean head being verified, started like a check (no shell, executable resolved on `PATH`, timeout enforced)                                                                                                                                                      |
+| What it is told                              | Two environment variables added to the inherited environment, and no others: `ORCH_REVIEW_BASE` (the merge-base commit) and `ORCH_REVIEW_BASE_BRANCH` (the base branch name). The head is `HEAD`; the command computes its own diff, e.g. `git diff --name-only "$ORCH_REVIEW_BASE"...HEAD` |
+| Exit 0                                       | No person is required for this head                                                                                                                                                                                                                                                         |
+| Any other exit, a timeout, or a launch error | A person is required. It fails closed                                                                                                                                                                                                                                                       |
+| Its output                                   | The first lines of stdout (20 lines, 2000 characters) are the reason shown to the person. The full output, scrubbed and capped like a check log, is saved as `verification/<run>/human-review.log`                                                                                          |
+| What it may do                               | Anything read-only a check may do. It must leave the worktree clean                                                                                                                                                                                                                         |
+
+The event carries `run`, `required`, `exitCode`, `failure` (`timeout`, `launch-error`, `dirty`,
+`head-moved`, `no-merge-base`, or null), `reason`, `head`, `tree`, `fingerprint`, and `log`;
+`orch verify --json` shows the same object as `humanReview`. The rules (`humanReviewAnswer` in
+`src/core/human-review.ts`):
+
+- **It never fails the run.** The checks passed; the answer only says who merges. A command that
+  cannot start, times out, exits non-zero, moves `HEAD`, or leaves the worktree dirty records
+  `required` with a reason that says which. `orch` does not clean a worktree the command dirtied:
+  restore it with `git checkout HEAD -- .` and remove the untracked files, since every later gate
+  asks for a clean tree.
+- **One answer per head.** The command runs once per head, tree, and policy fingerprint. A
+  verification reused for an unchanged head returns the recorded answer and runs nothing, so a
+  command that asks an agent is asked once. A valid run without a recorded answer (recorded before
+  orch ran the command, or interrupted before the event) has none.
+- **A change cannot answer for itself.** When the job's diff against the merge base touches a
+  repository path the command names (the same set as for checks, `policyScriptPaths`), the answer
+  is `required` with the reason `this change edits the review check itself`, whatever the command
+  returned.
+- It runs for a fast job exactly as for a full one. It does not run for a failed run, or where no
+  run is made for the head (`base-merge-ci`).
+
+A path rule is about fifteen lines and needs no dependency:
+
+```js
+// scripts/needs-human.mjs
+import { execFileSync } from 'node:child_process';
+const base = process.env.ORCH_REVIEW_BASE;
+const changed = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], { encoding: 'utf8' })
+  .split('\n')
+  .filter(Boolean);
+const guarded = [/^src\/storage\//, /^drizzle\//, /^src\/core\/workflow\.ts$/, /^infra\//];
+const hits = changed.filter((f) => guarded.some((r) => r.test(f)));
+if (hits.length > 0) {
+  console.log(`Changes to guarded paths: ${hits.slice(0, 5).join(', ')}`);
+  process.exit(1);
+}
+```
+
+A size rule (`git diff --shortstat` over a threshold) or a rule on a dependency manifest is the
+same few lines. A repository may also start a headless reviewer and exit non-zero on its verdict;
+then it owns the prompt, the model, the cost, and the timeout. `orch` starts no agent for this.
+Such a command inherits `ORCH_SESSION` and `ORCH_JOB` from the controller, its timeout is capped
+by `MAX_TIMEOUT_MS` (one hour), and the machine-wide verification lock is held while it runs, so
+no other job verifies meanwhile.
+
+The same recorded answer (`humanReviewFor` in `src/ops/verify.ts`, the reader the merge uses) is
+shown wherever a person looks at the job, and only when the policy declares the command:
+
+- `orch factory status <job>` prints `Human review:  required — <reason>` or `not required`
+  (`humanReview` in `--json`), and the dashboard's job page shows the same line.
+- The published PR body's `## What needs you` says
+  `Review required by this repository: <reason>. Merge on the dashboard.`, before any other
+  sentence except `Nothing: merged.`, followed by the acceptance sentence when items are
+  unaccepted.
+- The merge receipt carries one line, `- Human review: required — <reason>`, `not required`, or
+  `not declared`, for the verified head.
+- The status mail of a job the controller stopped lists the person step the stop recorded.
+
+The reason is the command's output, so it is never rendered: plain text on the dashboard and the
+CLI, folded to one line with Markdown and HTML characters escaped and no `@` mention in the PR body
+and receipt.
 
 ### Bug-fix regression evidence
 

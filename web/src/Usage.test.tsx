@@ -94,7 +94,7 @@ describe('Usage section', () => {
       within(nav)
         .getAllByRole('link')
         .map((a) => a.textContent),
-    ).toEqual(['Home', 'Repos', 'Tickets', 'Jobs', 'Runs', 'Agents', 'Usage']);
+    ).toEqual(['Home', 'Repos', 'Tickets', 'Jobs', 'Agents', 'Runs', 'Usage']);
     expect(link('Usage')).toHaveAttribute('href', '#/usage');
     expect(link('Usage')).toHaveAttribute('aria-current', 'page');
     await screen.findByRole('table', { name: 'Usage total' });

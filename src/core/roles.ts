@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 
 import { ValidationError } from './errors.ts';
 import { classifyPath } from './sensitive.ts';
+import type { JobMode } from './workflow.ts';
 
 export const MODELS = ['opus', 'sonnet', 'haiku', 'fable', 'inherit'] as const;
 export type Model = (typeof MODELS)[number];
@@ -57,6 +58,10 @@ export const ROLES: readonly Role[] = [
   { name: 'approver', agent: 'factory-approver', model: 'opus', kind: 'approve' },
 ];
 
+/** Whether a job of `mode` has `role`: a fast job only its one builder, a full job every other. */
+export const roleInMode = (role: string, mode: JobMode): boolean =>
+  (ROLES.find((r) => r.name === role)?.kind === 'fast-build') === (mode === 'fast');
+
 /** File extensions that mean "rendered UI changed" unless the config says otherwise. */
 export const DEFAULT_UI_PATTERNS = [
   '\\.(tsx|jsx|vue|svelte|astro|html|htm|css|scss|sass|less|styl)$',
@@ -92,12 +97,22 @@ export interface FactoryConfig {
   /** Tool rules added only for the repository with that identity (`github.com/owner/name`). */
   repoAllowedTools: Record<string, string[]>;
   /**
-   * Jobs a repository-scoped `orch start` may have in flight, by repository identity: 2 admits a
-   * second ticket while the first waits for CI (`admits` in `core/admission.ts`, decision
-   * 2026-12-03-ci-overlap-mode). A missing identity is 1. Only from the user's file.
+   * Tickets a repository-scoped `orch start` may have in flight, by repository identity, 1 to 4:
+   * above 1 admits a further ticket by `admits` in `core/admission.ts` (decisions
+   * 2026-12-03-ci-overlap-mode, 2026-12-12-n-children-reachable-opt-in). A missing identity is 1.
+   * Only from the user's file.
    */
-  maxJobsInFlight: Record<string, 1 | 2>;
+  maxJobsInFlight: Record<string, InFlightLimit>;
+  /**
+   * How many of those tickets may have a Claude child at once, by repository identity, 1 to 4 and
+   * never above the repository's `maxJobsInFlight` (docs/parallel-children.md "The setting"). A
+   * missing identity is 1. Only from the user's file.
+   */
+  maxChildren: Record<string, InFlightLimit>;
 }
+
+/** A value of `maxJobsInFlight` or `maxChildren`: 4 is the upper bound of both. */
+export type InFlightLimit = 1 | 2 | 3 | 4;
 
 /**
  * The smallest set a headless /factory session was found to need: classifier-approved edits plus
@@ -126,6 +141,7 @@ export const DEFAULT_CONFIG: FactoryConfig = {
   extraAllowedTools: [],
   repoAllowedTools: {},
   maxJobsInFlight: {},
+  maxChildren: {},
 };
 
 /** Tool rules: non-empty strings that never start with "-", so a rule cannot become a flag. */
@@ -292,21 +308,31 @@ export function parseConfig(raw: unknown): FactoryConfig {
         }
         break;
       }
-      case 'maxJobsInFlight': {
+      case 'maxJobsInFlight':
+      case 'maxChildren': {
         const entries =
           typeof value === 'object' && value !== null && !Array.isArray(value)
             ? Object.entries(value as Record<string, unknown>)
             : null;
-        if (!entries?.every(([id, n]) => id !== '' && (n === 1 || n === 2))) {
+        if (!entries?.every(([id, n]) => id !== '' && [1, 2, 3, 4].includes(n as number))) {
           throw new ValidationError(
-            'factory.json: "maxJobsInFlight" must be an object of repository identity -> 1 or 2',
+            `factory.json: "${key}" must be an object of repository identity -> 1, 2, 3, or 4`,
           );
         }
-        config.maxJobsInFlight = Object.fromEntries(entries) as Record<string, 1 | 2>;
+        config[key] = Object.fromEntries(entries) as Record<string, InFlightLimit>;
         break;
       }
       default:
         throw new ValidationError(`factory.json: unknown key "${key}"`);
+    }
+  }
+  // Checked once both are read, whatever their order in the file.
+  for (const [id, n] of Object.entries(config.maxChildren)) {
+    const inFlight = config.maxJobsInFlight[id] ?? 1;
+    if (n > inFlight) {
+      throw new ValidationError(
+        `factory.json: "maxChildren" for ${id} is ${String(n)}, above its "maxJobsInFlight" (${String(inFlight)})`,
+      );
     }
   }
   return config;
@@ -512,6 +538,20 @@ export function detectUi(files: readonly string[], patterns: readonly string[]):
     if (kind === 'tests' || kind === 'test-config') return false;
     return regexes.some((re) => re.test(f));
   });
+}
+
+/**
+ * Whether a job's change renders and its reviewers, from its changed files and the user's
+ * `uiPatterns`, or the forced `uiOverride`. The one rule the plan and the build.md gate share.
+ */
+export function reviewersForFiles(
+  roles: readonly Role[],
+  files: readonly string[],
+  uiPatterns: readonly string[],
+  uiOverride?: boolean,
+): { ui: boolean; reviewers: Role[] } {
+  const ui = uiOverride ?? detectUi(files, uiPatterns);
+  return { ui, reviewers: reviewersFor(roles, ui) };
 }
 
 /** Reviewers for a round: the always-on ones plus UI reviewers when the change renders. */

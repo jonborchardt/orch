@@ -128,6 +128,17 @@ const NO_COST = {
   repeatedStages: null,
   correctives: null,
 };
+/** Per number of live children `1` to `4`: `none` except where `at` says (ticket 0484). */
+const byChildren = (none: object, at: Record<string, object> = {}) => ({
+  byChildren: { '1': none, '2': none, '3': none, '4': none, ...at },
+});
+const NO_COST_BY_SETTING = {
+  '1': { mergedUnder: NO_COST, notMergedUnder: NO_COST },
+  '2': { mergedUnder: NO_COST, notMergedUnder: NO_COST },
+  '3': { mergedUnder: NO_COST, notMergedUnder: NO_COST },
+  '4': { mergedUnder: NO_COST, notMergedUnder: NO_COST },
+  manual: { mergedUnder: NO_COST, notMergedUnder: NO_COST },
+};
 
 describe('orch metrics by company, from recorded payload (ticket 0454)', () => {
   let store: TempStore;
@@ -203,8 +214,26 @@ describe('orch metrics by company, from recorded payload (ticket 0454)', () => {
       groups: {
         // Recorded before the store's first flag: never a 0-flaky run.
         alone: { runs: 1, failed: 0, changed: 0, flaky: { n: null, covered: 0 } },
-        'other-repo': { runs: 1, failed: 1, changed: 1, flaky: { n: 1, covered: 1 } },
-        'same-repo': { runs: 1, failed: 0, changed: 0, flaky: { n: 0, covered: 1 } },
+        'other-repo': {
+          runs: 1,
+          failed: 1,
+          changed: 1,
+          flaky: { n: 1, covered: 1 },
+          // Own child at the start (1 child of no other), one other at the end: 1 at both.
+          ...byChildren(NO_RUNS, {
+            '1': { runs: 1, failed: 1, changed: 0, flaky: { n: 1, covered: 1 } },
+          }),
+        },
+        'same-repo': {
+          runs: 1,
+          failed: 0,
+          changed: 0,
+          flaky: { n: 0, covered: 1 },
+          // One other child at the start, two at the end: at 2, a change of number.
+          ...byChildren(NO_RUNS, {
+            '2': { runs: 1, failed: 0, changed: 1, flaky: { n: 0, covered: 1 } },
+          }),
+        },
       },
       n: 3,
       of: 7,
@@ -215,8 +244,25 @@ describe('orch metrics by company, from recorded payload (ticket 0454)', () => {
     expect(m.deliveredByCompany).toEqual({
       groups: {
         alone: { jobs: 1, delivered: 1, childHours: 0.5, perChildHour: 2 },
-        'other-repo': { jobs: 1, delivered: 1, childHours: 2, perChildHour: 0.5 },
-        'same-repo': { jobs: 1, delivered: 0, childHours: 0, perChildHour: null },
+        'other-repo': {
+          jobs: 1,
+          delivered: 1,
+          childHours: 2,
+          perChildHour: 0.5,
+          // Its child beside one other: 2 live children.
+          ...byChildren(NO_JOBS, {
+            '2': { jobs: 1, delivered: 1, childHours: 2, perChildHour: 0.5 },
+          }),
+        },
+        'same-repo': {
+          jobs: 1,
+          delivered: 0,
+          childHours: 0,
+          perChildHour: null,
+          ...byChildren(NO_JOBS, {
+            '2': { jobs: 1, delivered: 0, childHours: 0, perChildHour: null },
+          }),
+        },
       },
       n: 3,
       of: 5,
@@ -224,29 +270,33 @@ describe('orch metrics by company, from recorded payload (ticket 0454)', () => {
   });
 
   it('gives shared-base cost per delivered job from each named source, not the overlap payload', () => {
+    const mergedUnder = {
+      jobs: 1,
+      expectedReopens: 2,
+      reverifications: 1,
+      reverificationMs: 2 * MIN,
+      reverificationTimed: { n: 1, of: 1 },
+      conflicts: 0,
+      materialMerges: 1,
+      repeatedStages: 0,
+      correctives: 1,
+    };
+    const notMergedUnder = {
+      jobs: 1,
+      expectedReopens: 0,
+      reverifications: 0,
+      reverificationMs: null,
+      reverificationTimed: { n: 0, of: 0 },
+      conflicts: 1,
+      materialMerges: 0,
+      repeatedStages: 1,
+      correctives: 0,
+    };
     expect(m.sharedBaseCost).toEqual({
-      mergedUnder: {
-        jobs: 1,
-        expectedReopens: 2,
-        reverifications: 1,
-        reverificationMs: 2 * MIN,
-        reverificationTimed: { n: 1, of: 1 },
-        conflicts: 0,
-        materialMerges: 1,
-        repeatedStages: 0,
-        correctives: 1,
-      },
-      notMergedUnder: {
-        jobs: 1,
-        expectedReopens: 0,
-        reverifications: 0,
-        reverificationMs: null,
-        reverificationTimed: { n: 0, of: 0 },
-        conflicts: 1,
-        materialMerges: 0,
-        repeatedStages: 1,
-        correctives: 0,
-      },
+      mergedUnder,
+      notMergedUnder,
+      // Both under controllers without the setting: group 1.
+      byMaxInFlight: { ...NO_COST_BY_SETTING, '1': { mergedUnder, notMergedUnder } },
       // The delivery merged before the first `job.overlap` is in `of` only.
       n: 2,
       of: 3,
@@ -288,12 +338,20 @@ describe('orch metrics by company on a store recorded by an older build', () => 
   it('reads null for every group in JSON, never 0', () => {
     const r = json<Metrics>(orch(store.home, tempDir(), ['metrics', '--json']));
     expect(r.failureByCompany).toEqual({
-      groups: { alone: NO_RUNS, 'other-repo': NO_RUNS, 'same-repo': NO_RUNS },
+      groups: {
+        alone: NO_RUNS,
+        'other-repo': { ...NO_RUNS, ...byChildren(NO_RUNS) },
+        'same-repo': { ...NO_RUNS, ...byChildren(NO_RUNS) },
+      },
       n: 0,
       of: 1,
     });
     expect(r.deliveredByCompany).toEqual({
-      groups: { alone: NO_JOBS, 'other-repo': NO_JOBS, 'same-repo': NO_JOBS },
+      groups: {
+        alone: NO_JOBS,
+        'other-repo': { ...NO_JOBS, ...byChildren(NO_JOBS) },
+        'same-repo': { ...NO_JOBS, ...byChildren(NO_JOBS) },
+      },
       n: 0,
       of: 1,
     });
@@ -301,6 +359,7 @@ describe('orch metrics by company on a store recorded by an older build', () => 
     expect(r.sharedBaseCost).toEqual({
       mergedUnder: NO_COST,
       notMergedUnder: NO_COST,
+      byMaxInFlight: NO_COST_BY_SETTING,
       n: 0,
       of: 1,
       coverageFrom: null,

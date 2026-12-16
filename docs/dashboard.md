@@ -24,9 +24,10 @@ on Windows) and it keeps serving; a pipe that closes at once (`echo | orch ui`) 
 
 **Sections.** The app bar has seven: **Home** (`#/`, the landing view), **Repos** (`#/repos`, and
 `#/repos/<encoded identity>` for one repository), **Tickets** (`#/tickets`, and `#/tickets/<id>`
-for one ticket), **Jobs** (`#/jobs`, and `#/jobs/<id>` for one job), **Runs** (`#/runs`),
-**Agents** (`#/agents`), and **Usage** (`#/usage`). Each is a link, so every view can be opened,
-reloaded, and bookmarked by its URL; any other hash is Home, and the `orch factory` brand links
+for one ticket), **Jobs** (`#/jobs`, and `#/jobs/<id>` for one job), **Agents** (`#/agents`),
+**Runs** (`#/runs`), and **Usage** (`#/usage`). Each is a link, so every view can be opened,
+reloaded, and bookmarked by its URL; any other hash is Home, and the header logo (the horizontal
+lockup, named `orch`) links
 Home. The board's Show, Repository, Filter, and sort live in
 `#/jobs?show=&repo=&q=&sort=<column>:asc|desc` (defaults omitted, so the default board is
 `#/jobs`); a board hash from before Home (`#/?show=...`, any board parameter) is replaced, not
@@ -40,7 +41,8 @@ rests while any other section is. Usage does not poll its own data: it loads on 
 change, and from its Refresh button; the shared header's runner poll still runs there, as on every
 section. The tab title is `(<n>) orch` on the board when `n` jobs need a human (else `orch`), the
 job's title then ` · orch` on a loaded job page (`orch` while it loads), and `<Section> · orch`
-elsewhere, ticket detail included; the icon is an inline SVG, so nothing requests `/favicon.ico`.
+elsewhere, ticket detail included; the icon is the brand favicon under `web/public/brand/`, light
+or dark by the OS scheme ([brand.md](brand.md)), so nothing requests `/favicon.ico`.
 A further section is one entry in `SECTIONS` in `web/src/App.tsx` and one branch
 where the page body is chosen.
 
@@ -86,8 +88,14 @@ shows `build.message` from
 `src/ops/install-build.ts`, reading the stamp `npm run build` writes to `dist/build-info.json`).
 While a controller runs, the advice says to run `orch stop next` first (`buildForStatus` in
 `src/ops/run.ts`), since rebuilding mid-run halts it. It comes from the shared header's runner
-poll, every refresh interval. Local refs only, nothing is fetched; no stamp, or a
-failed request, shows nothing.
+poll, every refresh interval, but the server asks Git for it at most once a minute
+(`INSTALL_BUILD_TTL_MS`, 60 s, in `src/server/read-cache.ts`; a rebuild, which changes the stamp,
+is read at once), so a pull shows up to a minute late. The open questions in the same response
+reuse a found checkout for `CHECKOUT_LOOKUP_TTL_MS` (30 s). `orch status` has no cache. Local refs
+only, nothing is fetched; no stamp, or a failed request, shows nothing. Every Git read a GET route
+reuses, and for how long, is in decision
+[2026-12-13-dashboard-read-caches](decisions/2026-12-13-dashboard-read-caches.md); no action,
+gate, merge, or controller reads one.
 
 **Home** (`#/`, `web/src/Home.tsx`) is the landing view. Its **Needs you** list comes from
 `GET /api/home` (`home` in `src/server/home.ts`, read-only, polled like the other sections) and
@@ -99,7 +107,8 @@ the job page at its panel, `?panel=acceptance`; from the items' own state, with 
 controller stop); every unarchived completed job whose PR is not
 merged and whose blocker is the controller's `runner.stopped` with a code `personMergeStep` gives a
 step for (for example `workflow-changed`), with that step; every unfinished job that may
-`accept-policy` (`policyDrift`); and every `in-progress` ticket no unfinished job works on, with
+`accept-policy` (`policyDrift`, which reads the job's plan from Git: reused for
+`JOB_READ_TTL_MS`, 10 s, until the job row changes); and every `in-progress` ticket no unfinished job works on, with
 `awaiting integration`, `merged, not closed`, or `in progress` from its newest job, plus the
 `finishOptions` entries when its PR merged with boxes left (a `?finish=` link per way to finish;
 a step after the merge links to the ticket page). Empty, it reads "Nothing needs you." The
@@ -122,7 +131,7 @@ width with a button that opens it at full size, `light.*` and `dark.*` side by s
 `alt` is the item's instruction; a video is a native player with `transcript.md` rendered beside
 it; Markdown is rendered by `Markdown.tsx`, and a document also shows its diff against the merge
 base when the file existed there (`GET /api/jobs/<id>/acceptance/<item>/diff`, read when the card
-is shown, never polled); a question shows the proposed answer and its evidence; any other file is
+is shown, never polled; the server reuses an item's diff, per registered head, for `JOB_READ_TTL_MS`, 10 s); a question shows the proposed answer and its evidence; any other file is
 a download link. **Accept** and **Reject** each open a confirm and post `accept-item` or
 `reject-item` with the item and the digest on screen (a reject needs a note; a question also
 takes your own answer), through `dashboardAction` like every action. Above the cards, a summary
@@ -236,11 +245,16 @@ for one `h2` and no skipped heading level, works Next, the navigator and present
 and Enter, and follows every link of every slide expecting only GET requests. [tour.md](tour.md) has
 the final review and the walkthrough.
 
+The e2e spec also runs axe on the app bar and the Jobs page's Job filters row in both themes, with
+every Summary chip scanned filled and outlined (`MuiChip` in `web/src/theme.ts`;
+the row gives an outlined chip the text colour itself, since its chips sit on the page background).
+
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
 job repos, the user's `mergeRepos`, and paused repositories, from `GET /api/repos/overview` (`reposOverview` in
 `src/server/home.ts`). It runs Git for every repository, so it loads when the section opens and
-from its Refresh button, never on a poll; each row's controller comes from the shared runner
-poll. A row shows:
+from its Refresh button, never on a poll; the server reuses each repository's checkout and
+readiness for `REPO_READ_TTL_MS` (30 s), so a Refresh within that time shows them as they were.
+Each row's controller comes from the shared runner poll. A row shows:
 
 - its checkout: the newest ticket's or job's recorded path that still exists, is a Git
   repository, and resolves to the identity (`repoCheckout` in `src/ops/repo.ts`), else why there
@@ -359,7 +373,9 @@ without a duration and how many. **Reviewers** (Role, Runs, Pass, Changes with i
 Average, Median) has every `review` role, one run per `reviews` row with a verdict, timed
 `completedAt - createdAt`, plus `spec-challenger`, one run per registered `spec-review-N.md`
 artifact (`SPEC_REVIEW_PATH` in `src/core/artifact-rules.ts`) whose `VERDICT` marker gives Pass or
-Changes; it has no start time, so its durations read Unavailable. **Stages** (Role, Runs,
+Changes; each pass is timed from the latest `spec.md` registration (`artifact.registered` or
+`artifact.replaced` event) at or before it and, for N > 1, after `spec-review-(N-1).md`, to its
+own registration; a pass with no such start is unmeasured. **Stages** (Role, Runs,
 Completed, Failed, Escalated, Sent back, Cancelled, Interrupted, Average, Median) has
 `spec-writer`, `builder` (full jobs), `fast-builder` (fast jobs), `simplifier`, and `approver`, one
 run per `stage.started` of their stage paired with its end by the same rule as `orch job usage`;
@@ -399,8 +415,9 @@ cause`) and it passed the last round. The cell reads `1 of 4 (CI repair 0, confi
 sum to the total; `suspected` is shown, never counted, and `rejected` is ignored. Captions say open
 findings and unattributed rounds are left out, that escapes come from recorded causes and inferred
 is a blame candidate, and that tokens per model are not measured for reviewers (per-role Tokens
-are). **Spec challenger by model** and
-**Same or different model as the author** give reviews and objections. **Builders by model**
+are). **Spec challenger by model** gives reviews, objections, and the Median of its measured
+passes (timed as in Reviewers); **Same or different model as the author** gives reviews and
+objections. **Builders by model**
 (builder, fast-builder, spec-writer by the job's draw) gives jobs, first-pass verification, mean
 review rounds, CI repairs, escalations, and whole-job tokens per job over jobs with recorded
 sessions (Unavailable when none has). **Notes** come from `src/core/model-notes.ts`: counts only
@@ -544,7 +561,7 @@ finishes or a newer run passes. When other live jobs fail the same test (`flake.
 line reads **Likely machine-wide flaky test (also failing in ...)**, naming them. Filter by repository and by **Show**: `current` (the default, every
 unarchived job), `active`, `needs human`, `running`, `stale`, `failed` (failed or interrupted),
 `idle`, `finished`, `cancelled`, or `archived`, each labelled with its count; plus a free-text
-**Filter** box matching title, id, repository, stage, status, session, or branch. The app bar's
+**Filter** box matching title, id, repository, stage, status, session, or branch. The
 summary chips (`n running`, `n stale`, `n need human`, `n failed`, `n idle`) are toggle buttons for
 the matching Show option and carry its count; pressing the pressed chip again returns to `current`.
 Counts are taken from the selected repository's jobs, before the text filter, and are left off until
@@ -552,9 +569,12 @@ the first response arrives. The page refreshes every few seconds while visible. 
 the board or a job's detail shows a progress bar; after that a thin `Refreshing` bar in a fixed slot
 under the app bar shows while a poll is in flight. Archived jobs (see **Archive** below) are left
 out of every filter except `archived`, which shows only them, each marked with an `archived` chip.
-The Filter, Repository, and Show controls appear only on the board (`#/jobs`), wrapping together as one
-group; a job's detail page has no board to filter, so they are not rendered there, and their values
-are kept for the return to the board. The summary chips stay on every page.
+The chips and the Filter, Repository, and Show controls sit in a **Job filters** row
+(`role="search"`) below the app bar and the Factory status, laid out like the Tickets page's
+filter row; the app bar itself shows the same logo, sections, and Help on every section. The
+controls appear only on the board (`#/jobs`), wrapping together as one group; a job's detail page has no board to filter, so they are not rendered there, and their values
+are kept for the return to the board. The summary chips stay on every Jobs page, a job's detail
+included.
 
 The board is a plain MUI table (`web/src/JobBoard.tsx`, no data-grid package). Clicking a row, or
 focusing it and pressing Enter, opens the job; the buttons, links, and chips inside a row act on
@@ -563,6 +583,9 @@ sorts by that column, ascending then descending (`aria-sort` says which; Reviews
 count). With no sort chosen the board orders by attention, in the client: needs human, last reported
 running (stale), failed or interrupted, running, idle, then completed and cancelled, most recently
 updated first within each group; `GET /api/jobs` keeps its own order (newest created first). The
+server reuses the board's database reads while the database is unchanged (keyed by `Store.dataVersion`,
+at most `BOARD_READ_MAX` filters; a write by any process is a miss at once) and computes liveness and
+elapsed times on every request. The
 **Columns** menu shows or hides every column except Job, Status, and Actions; Repository, Session,
 and Branch / worktree start hidden. The choice is a per-browser view preference in `localStorage`
 (`orch.board.hiddenColumns`), not job state. On a narrow display the board also hides columns by
@@ -584,19 +607,37 @@ finished more than N days ago (`completedAt`, else its newest `job.completed` or
 event) goes through the same per-job Archive, so each records `job.archived`. The answer lists the
 archived ids and the skipped ones with why (for example `finish unknown`).
 
-**Job detail** (`#/jobs/<id>`) has twelve tabs, in this order (`TABS` in `web/src/tabs.ts`):
+**Job detail** (`#/jobs/<id>`) is polled from `GET /api/jobs/<id>`; its Git reads (the
+worktree in the plan, base conflicts, the review check's status, the merge history) are reused
+for `JOB_READ_TTL_MS` (10 s) until the job row changes, so a commit in the worktree shows within
+ten seconds and an action's result at the next poll. It has twelve tabs, in this order (`TABS` in
+`web/src/tabs.ts`):
 Overview, Spec, Build, Reviews, Findings, Decision, Artifacts, Events, Session (the Claude Code
-transcripts), Git, Verification, and PR. The Overview reads top-down as a summary: the request, the tickets
-the job filed (`filedTickets`, each a link; nothing when there are none),
-then three outcome lines, then Progress and the Timeline, then the agent's plan. **Reviews** is
+transcripts), Git, Verification, and PR. The Overview reads top-down as a summary: three outcome
+lines, then the request (rendered as Markdown; one longer than eight lines shows its first eight
+behind **Show all**), the tickets the job filed (`filedTickets`, each a link; nothing when there
+are none), then Progress and the Timeline, then the agent's plan. **Reviews** is
 `Round N of M` with the current round's rollup chip (the board's `reviewRollup`, from that round
 only), the rework count (the timeline's `back` entries), and the newest consolidated round's
 blocking count when above zero; `No review round yet` before round 1; absent for a fast job.
 **Verification** is the latest run's status and tested HEAD (a commit link when known) with
-`valid for HEAD` or `stale: <reason>` from `plan.verification`, or `Not verified yet`; absent
-without a plan. **Delivery**, only once a PR is recorded, is the PR link, the PR phase chip, and
-the CI line verbatim. Last, in muted text under **For the agent session**, come the plan's next
-step and agents and the models drawn (or the `Plan unavailable` warning). Beyond the Overview
+`valid for HEAD` or `stale: <reason>` from `plan.verification`; when the plan has no run (the
+worktree is gone, or there is no plan), the status and commit of the run that stands for the
+verified head (`verifiedRun`, the merge receipt's rule: `ciHead`, else the newest passed run's
+head); `Not verified yet` only with neither. **Human review**, only when the repository's policy
+declares the `humanReview` command, is `required — <reason>` or `not required`: the answer
+recorded for the verified head (`humanReview` on the job read model, from `humanReviewStatus` in
+`src/ops/receipt.ts`; never computed in the browser), with the head it was recorded for when the
+current head is another commit. The reason is the command's own output and is shown as plain
+text. The Verification tab shows the same line with a link to the command's log, and when the
+answer is `required` and the PR is ready with CI passing (`mergeWaits`), the status box says the
+merge waits for a person and why. **Delivery**, only once a PR is recorded, is the PR
+link, the PR phase chip, and the CI line verbatim. The **Timeline** sits behind a
+`Timeline: N steps` control, open on a job in flight and closed at first on a completed or
+cancelled one. Last, in muted text under **For the agent session**, come the plan's next
+step and agents and the models drawn, only the roles of the job's mode (or the `Plan unavailable`
+warning); a completed job has no such block. The status box's **Next:** line is absent on a
+cancelled job and on a completed one whose PR is merged. Beyond the Overview
 there are tabs for the spec, build summary, review history per round (the job's current round is
 labelled `Round N (current)`; one collapsed panel per reviewer whose header shows the reviewer, verdict,
 and summary; expand it for the full review text; each round with reviewers has **Expand all** and
@@ -814,6 +855,11 @@ all. On the board, a completed row's CI chip is secondary (outlined) beside its 
 is hidden when the outcome is `merged` and CI is passing or the merge came before CI finished; the
 detail's PR tab keeps the CI chip and line either way.
 
+Below them the PR tab shows the body `detail()` supplied in `prBody`: the one published on GitHub
+(`ci/pr-body.md`, with the merge receipt folded in a collapsed section) under "As published on
+GitHub" when that file exists and the job's latest receipt event is not `receipt.failed`, else
+the registered `pr.md` under "Draft: not yet published". The client only renders it.
+
 **Controls** reuse `src/ops/actions.ts`, which runs the same validated transitions as the CLI as a
 short-lived `dashboard` session and then releases the job. The detail API lists the actions the
 workflow allows in the current state (`allowedActions`) and the client renders only those; the
@@ -915,7 +961,10 @@ checks are pending or failing, it is never the primary control, and it refuses a
 job as completed by human close-out rather than as a passing build. It does not merge or mark the
 PR ready.
 
-**Merge** is a plain Cancel / Merge confirm naming the PR and the short head SHA. It runs the same
+**Merge** is a plain Cancel / Merge confirm naming the PR and the short head SHA, with the
+repository's readiness grade as advice (`GET /api/jobs/<id>/readiness`, read from Git and GitHub
+when the dialog opens and reused for `REPO_READ_TTL_MS`, 30 s, so a `gh` failure shows for at most
+that long). It runs the same
 operation as `orch job merge` (`mergeJob`, see [workflow.md](workflow.md#merging)), as a human's
 decision: no repository opt-in is needed, and a conflict is refused here instead of re-landed (Fix
 merge conflicts does that). The server reads the PR from GitHub again and merges only if it is the
@@ -1060,11 +1109,13 @@ NNNN; no person needed`), or `awaiting CI` while that job is in the ci stage. Wi
 
 **Ticket detail** (`#/tickets/<id>`) shows the title, id, state, repository, status, priority,
 type, area, effort, where it came from when the row records an origin (`filed by agent`, with
-the role, the job as a link, and the short commit; or `person` or `orch`), and, when blocked, the
+the role, the job as a link, the origin ticket as a link, the short commit, and the artifact that
+raised it (`originArtifact`) as a link; or `person` or `orch`), and, when blocked, the
 reasons. An open `question` shows a **Question** section from the ticket's `brief`, `waits`, and
 `questionOptions` (computed by the server, `docs/tickets.md`): whether it waits on you or on an
-event, what it asks and needs, each box with its status and evidence, and one button per option,
-the recommended one marked. Each button opens a confirm and only its Confirm posts, the same
+event, what it asks and needs, why you're asked (a held agent filing's hold reason), each box
+with its status and evidence, and one button per option, the recommended one marked, with the
+option's `outcome` (what it leads to) beside it as the button's description. Each button opens a confirm and only its Confirm posts, the same
 ticket action the option's command runs: **Answer: make it a `<type>`** posts `edit` with the
 chosen type and the answer as `note`; **Tick the met boxes and close** posts `done` with
 `tickMet` (its confirm names the boxes that stay unticked and are not moved); **Tick the met boxes and split the rest into a follow-up** posts `split` with
@@ -1076,7 +1127,8 @@ with no brief says so and shows the `orch ticket brief` command; the dashboard h
 write one. A ticket whose PR merged while boxes stayed
 unticked (`finish` in `GET /api/tickets/<id>`, never a rule of the page) shows a **Needs a
 person** section: the unticked boxes, quoted, the merged job's Known gaps from its `build.md`,
-and four buttons, each opening a confirm that says what it will do. **Move to a follow-up and
+and four buttons, each with what it leads to beside it and opening a confirm that says what it
+will do. **Move to a follow-up and
 close** lets the person choose the boxes, the repository, area, and priority of the follow-up,
 and tick **Hold for a person**, which files it as a `question` the controller never picks up
 (**Hold a follow-up for a person and close** opens the same confirm with that ticked); it posts
@@ -1133,10 +1185,83 @@ ticket's page confirms or rejects it. orch recorded the cause when the bug ticke
 from `git blame` of the non-test lines the fix deleted or modified, at most three jobs
 (`docs/tickets.md`, Causes). The fix's job shows what was computed as a `cause.inferred` or
 `cause.inference-failed` event.
-Merge receipt (only once a job of the ticket completed) renders `receipt.markdown` from
-`GET /api/tickets/<id>`: the newest completed job's evidence summary (`src/ops/receipt.ts`),
-including the merge evidence once merged. The read model carries the receipt's one-line summary
-beside it as `receipt.summary` (`receiptSummary`); the page does not use it yet. History is the ticket's events, oldest first.
+Merge receipt (only once a job of the ticket completed, whatever the ticket's status) is
+collapsed: under its one heading it shows `receipt.summary` (`receiptSummary`, without its
+leading "Merge receipt:", its SHAs as code) from `GET /api/tickets/<id>` on a button that
+exposes its expanded state, and opening it renders `receipt.markdown`, the newest completed
+job's evidence summary (`src/ops/receipt.ts`), including the merge evidence once merged.
+History is the ticket's events, oldest first.
+
+**Factory map** sits at the top of the ticket page, under the line a closed ticket leads with. It
+is a fixed state diagram of the ticket's newest job (`web/src/FlowGraph.tsx`, loaded lazily) from
+`GET /api/tickets/<id>/flow[?at=<eventId>]`, which returns the job id, the event stops, the job's
+`authority`, and the graph the pure `flowGraph` in `src/core/flow.ts` computed from the job's
+events up to `at` (all of them by default). Each step is a card at a hand-placed grid position
+(`flowGrid` in `web/src/theme.ts`): row 1 Spec writer, Spec challenger, Builder, Local
+verification; row 2, right to left, Simplifier, Builder · apply findings, Push and PR, GitHub CI;
+row 3 Select reviewers and Merge; row 4 the six reviewers in a "Reviewers" frame; row 5 You ·
+resolve escalation, Review gate, Approver. A card shows its actor (Claude, orch, GitHub, You) in
+small capitals with a top bar in that actor's colour, its title, what it does, what it produces,
+and its newest pass (`r2 · committed`, `r1 · CHANGES`, or `not reached`); older passes are strips
+under it, newest first: one shows at a time, the rest scroll in the band (and focus brings them
+into view), and clicking one brings that pass forward in the same slot. Cards are
+joined by labelled orthogonal lines with arrows (`spec.md`, `PASS`, `commit`, `fix`, `CI repair`,
+`REWORK-BUILD` round the left, `approved → final PR` round the right, and the rest of `EDGES`).
+
+The shape depends only on the authority and the mode: under `ci` the simplified change goes to
+the PR and CI before review and comes back to them after the approver; under `local` it goes to
+review first; a `fast` job shows only Builder, Local verification, Push and PR, GitHub CI, Merge,
+and You at the same positions. No column stores the authority: the route reads it from the job's
+whole event list (a start of pr after simplify is `ci`, of review `local`), else the job's
+authorized policy, else the policy at its base branch, else `local` (decision
+[2026-12-13-factory-map-zooms-with-react-flow](decisions/2026-12-13-factory-map-zooms-with-react-flow.md)).
+Events only recolour the map: a card not reached is gray with a dashed border, a reached one
+solid, the current one ringed in its actor's colour; a forward line not taken is gray and dashed,
+a taken one dark, the last taken blue, and one taken more than once reads `×N`. Each of the five
+send-back loops (CHANGES, fix, CI repair, REWORK-BUILD, escalate) has its own colour and dash in
+every state, named in a legend under the map; its state is its width and opacity (faded when not
+taken, widest when taken last) (decision
+[2026-12-14-factory-map-lines-are-controls](decisions/2026-12-14-factory-map-lines-are-controls.md)). A reviewer the job did not run stays gray with its lines. A transition the
+map draws no line for (approver or PR rework, an integration rework, an escalation from any stage
+but review, a resume) only adds a pass to its target card.
+
+Below the map: Play/Pause, previous event, an Event slider, next event, and **Now**, and the
+caption `Step N of M · time · what happened` in the page's one live region; the slider holds an
+earlier event until **Now**, and the map refreshes with the page's polling. Clicking a card shows
+its actor, title, purpose, and every pass (round, result, start → end or now) under the map, with
+links to the job's tabs, and moves focus to that heading. Every line is a button too (named
+"From <step> to <step>: <label>, taken once" or "taken N times"; Enter or Space opens it): its details show the
+handover and each time it was taken (the source step's round, local time, the event, and for a
+send-back the result that sent it back), and a send-back links to the tabs holding its verdict
+(Spec and Artifacts; Verification; PR and Verification; Reviews, Findings, and Events) once below
+the passes; a review send-back's passes each also link to Reviews at that pass's round
+("Reviews, round N"). Hovering, focusing, or picking a line highlights it and its two cards and dims the
+rest; **Close details** clears the pick and returns focus to the control that opened it. The map
+sits in a region named "Factory map" at the grid's own aspect ratio and opens fitted to the
+region's width, down to the zoom floor, where a pass strip is 24 CSS px (WCAG 2.5.8): no zoom goes
+below it. On a column narrower than the grid at that floor (about 670px), the map opens at the
+floor with the grid's top-left corner at the region's, so Spec writer shows first, and the rest
+pans; Fit to view does the same. React Flow supplies only the viewport (decision
+[2026-12-13-factory-map-zooms-with-react-flow](decisions/2026-12-13-factory-map-zooms-with-react-flow.md)).
+**Zoom in**, **Zoom out**, and **Fit to view** follow Now in the row under it; dragging pans, and a
+pinch or Ctrl+wheel zooms. The map fits once, when it opens: polling, Play, and the slider never
+move the viewport. Focusing a card's button or a line pans just enough to show it at the current
+zoom. A ticket with no job says so above the empty map, every card not reached.
+
+A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
+header, before the blockers, worded from `outcome` in `GET /api/tickets/<id>` (`TicketOutcome`
+in `src/ops/tickets.ts`; null for an open or in-progress ticket, so they show no line). A done
+ticket whose newest completed job has a recorded merge reads
+"Merged as PR #360 (`75ef908`) 11h ago by job-e5c8d444 after 3 review rounds": the PR links to
+GitHub in a new tab, the job to its page, the time is relative with the ISO time as its title,
+and the rounds are the receipt's count (singular for one, left out for none). A recorded merge
+wins over who closed the ticket afterwards. A done ticket without one reads
+"Closed by a person", a dropped one "Dropped: <note>" (the closing event's note, or just
+"Dropped"), a duplicate "Duplicate of <key>" linking to that ticket, each with the time of its
+latest closing event. On a closed ticket Flow is one line ("Flow: all stages done" for done;
+the "No current step ..." sentence for dropped and duplicate) on a button that opens to the same
+diagram, and Links shows only the rows that have entries, with no add form, and is absent when
+there is none. The page branches on the ticket's status and the server's `outcome` only.
 
 A write based on an outdated revision is refused by the server (409) and never applied over the
 other change. An action then shows the refusal and the current ticket. An edit keeps the draft,

@@ -21,26 +21,24 @@ orch's merge cannot complete, and it is corrected in this change.
   read 2026-12-03. Its "Who can use this feature?" box says: "Pull request merge queues are
   available in any public repository owned by an organization, or in private repositories owned by
   organizations using GitHub Enterprise Cloud."
-- `jonborchardt/orch`: **not available**, because the owner is a user account, not an
+- orch (`<owner>/orch`): **not available**, because the owner is a user account, not an
   organization. Commands run 2026-12-03:
-  - `gh api repos/jonborchardt/orch --jq '{owner: .owner.type, private: .private, visibility: .visibility}'`
+  - `gh api repos/<owner>/<repo> --jq '{owner: .owner.type, private: .private, visibility: .visibility}'`
     gave `{"owner":"User","private":false,"visibility":"public"}`
-  - `gh api repos/jonborchardt/orch/rules/branches/main` gave `[]`
-  - `gh api repos/jonborchardt/orch/rulesets` gave `[]`
-  - `gh api repos/jonborchardt/orch/branches/main/protection` failed with
+  - `gh api repos/<owner>/<repo>/rules/branches/main` gave `[]`
+  - `gh api repos/<owner>/<repo>/rulesets` gave `[]`
+  - `gh api repos/<owner>/<repo>/branches/main/protection` failed with
     `gh: Branch not protected (HTTP 404)`
-- `jonborchardt/mortal-doctrine`: **not available**, for the same reason. Commands run
-  2026-12-03:
-  - `gh api repos/jonborchardt/mortal-doctrine --jq '{owner: .owner.type, private: .private, visibility: .visibility}'`
-    gave `{"owner":"User","private":false,"visibility":"public"}`
-  - `gh api repos/jonborchardt/mortal-doctrine/rules/branches/main` gave `[]`
-  - `gh api repos/jonborchardt/mortal-doctrine/rulesets` gave `[]`
-  - `gh api repos/jonborchardt/mortal-doctrine/branches/main/protection --jq '{strict: .required_status_checks.strict, contexts: .required_status_checks.contexts}'`
-    gave `{"contexts":["verify (ubuntu-latest)","verify (windows-latest)"],"strict":true}`
+- A second repository orch works: **not available**, for the same reason. The same commands, run
+  2026-12-03, gave the same owner type and no rules or rulesets, and its branch protection
+  (`gh api repos/<owner>/<repo>/branches/main/protection --jq '{strict: .required_status_checks.strict, contexts: .required_status_checks.contexts}'`)
+  gave `"strict":true` with two required checks.
 
 So neither repository has a merge queue rule, neither can have one while a user account owns it,
-and `mortal-doctrine` already has the strict up-to-date rule. `orch`'s `main` has no branch
-protection or ruleset on this date, so its merges record `detected`, not `prevented`.
+and the second repository already has the strict up-to-date rule. On 2026-12-03, the date these
+commands were run, `orch`'s `main` had no branch protection or ruleset, so its merges recorded
+`detected`, not `prevented`. Since then `main` has had a ruleset (pull requests only, strict
+required checks).
 
 **What support would change.** Three things, none of them small:
 

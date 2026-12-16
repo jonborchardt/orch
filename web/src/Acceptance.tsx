@@ -96,7 +96,7 @@ function TextFile({ file, markdown }: { file: AcceptanceFileView; markdown: bool
   if (error !== null) return <Alert severity="error">{error}</Alert>;
   if (text === null) return <Typography color="text.secondary">Loading {file.name}…</Typography>;
   return markdown ? (
-    <Markdown text={text} />
+    <Markdown text={text} level={4} />
   ) : (
     <Box
       component="pre"

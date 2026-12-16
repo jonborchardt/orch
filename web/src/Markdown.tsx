@@ -5,9 +5,15 @@ import { fonts, textSize, weight } from './theme.ts';
 
 /**
  * Just enough Markdown for factory artifacts and ticket bodies: headings, bullet and numbered
- * lists, read-only task items (`- [ ]`, `- [x]`), fenced code, paragraphs, and the VERDICT / DECISION / BLOCKING marker lines. No HTML is ever interpreted.
+ * lists, read-only task items (`- [ ]`, `- [x]`), fenced code, paragraphs, and the VERDICT / DECISION / BLOCKING marker lines. The one HTML shape read is the block a PR body folds its receipt in:
+ * `<details>`, `<summary>…</summary>`, and `</details>`, each on its own line; it is shown closed,
+ * its inner lines as Markdown. No other HTML is ever interpreted.
+ *
+ * `level` is the heading level of the section the text sits under (default 1, the page's `<h1>`):
+ * a heading with n hashes is the element `h{level + n}`, clamped at `h6`. Only the element
+ * follows it; the look follows the hash count.
  */
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, level = 1 }: { text: string; level?: number }) {
   const out: ReactNode[] = [];
   const lines = text.split(/\r?\n/);
   let i = 0;
@@ -38,13 +44,28 @@ export function Markdown({ text }: { text: string }) {
       );
       continue;
     }
+    const summary = /^<summary>(.*)<\/summary>\s*$/.exec(lines[i + 1] ?? '');
+    const close = line === '<details>' && summary ? lines.indexOf('</details>', i + 2) : -1;
+    if (summary && close > 0) {
+      push(
+        <Box component="details" sx={{ my: 1 }}>
+          <Box component="summary" sx={{ cursor: 'pointer' }}>
+            <Inline text={(summary[1] ?? '').replace(/<\/?code>/g, '`')} />
+          </Box>
+          <Markdown text={lines.slice(i + 2, close).join('\n')} level={level} />
+        </Box>,
+      );
+      i = close + 1;
+      continue;
+    }
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
-      const level = heading[1]?.length ?? 1;
+      const depth = heading[1]?.length ?? 1;
       push(
         <Typography
-          variant={level <= 1 ? 'h6' : level === 2 ? 'subtitle1' : 'subtitle2'}
-          sx={{ mt: level <= 2 ? 2 : 1, fontWeight: weight.semibold }}
+          component={`h${String(Math.min(level + depth, 6))}` as 'h2'}
+          variant={depth <= 1 ? 'h6' : depth === 2 ? 'subtitle1' : 'subtitle2'}
+          sx={{ mt: depth <= 2 ? 2 : 1, fontWeight: weight.semibold }}
         >
           {heading[2]}
         </Typography>,

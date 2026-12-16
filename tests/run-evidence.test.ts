@@ -87,7 +87,7 @@ describe('runner.session: one Claude child, from start to exit', () => {
         repo: null,
         ticket: null,
         inFlight: [{ ticketId: 0, pick: null, jobId: beside.id }],
-        child: { pid: process.pid, startedAt: now, jobId: beside.id },
+        children: [{ pid: process.pid, startedAt: now, jobId: beside.id }],
         results: [],
         skipped: [],
         finished: null,

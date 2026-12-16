@@ -525,7 +525,7 @@ describe('stop and resume', () => {
       inFlight: [{ ticketId: first, jobId: job?.id }],
       repo: clone,
       scope: 'github.com/acme/alpha',
-      child: null,
+      children: [],
     });
     expect(stopRequests(store.paths, slot).now).toBe(false);
     expect(runnerStatus(store).controllers).toMatchObject([
@@ -604,7 +604,7 @@ describe('stop and resume', () => {
     repo: null,
     ticket: null,
     inFlight: [],
-    child: null,
+    children: [],
     results: [],
     skipped: [],
     finished: null,
@@ -621,7 +621,7 @@ describe('stop and resume', () => {
       store.paths,
       interrupted({
         inFlight: [{ ticketId: id, pick: null, jobId: job.id }],
-        child: { pid: process.pid, startedAt, jobId: job.id },
+        children: [{ pid: process.pid, startedAt, jobId: job.id }],
       }),
     );
     const l = launcher(done);
@@ -651,7 +651,7 @@ describe('stop and resume', () => {
     const startedAt = new Date().toISOString();
     const orphan = interrupted({
       inFlight: [{ ticketId: id, pick: null, jobId: job.id }],
-      child: { pid: process.pid, startedAt, jobId: job.id },
+      children: [{ pid: process.pid, startedAt, jobId: job.id }],
     });
     // The live process at that PID started an hour after the child was launched.
     const reused = () => Date.parse(startedAt) + 3_600_000;
@@ -674,7 +674,7 @@ describe('stop and resume', () => {
       store.paths,
       interrupted({
         inFlight: [{ ticketId: id, pick: null, jobId: job.id }],
-        child: { pid: process.pid, startedAt, jobId: job.id },
+        children: [{ pid: process.pid, startedAt, jobId: job.id }],
       }),
     );
     const unknown = () => null;

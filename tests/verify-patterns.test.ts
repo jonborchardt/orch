@@ -37,7 +37,20 @@ describe('parsing successPattern and skipPattern', () => {
     );
     expect(policyFingerprint(p)).toBe('724360f0064ec9b6');
     expect(formatPolicy(p)).not.toMatch(/Pattern/);
-    const own = readFileSync(join(import.meta.dirname, '..', 'factory.json'), 'utf8');
+    // A real pattern-free policy (orch's own factory.json as of ticket 0040, inlined so a later
+    // edit to the repository's file cannot move the pin): its fingerprint predates patterns.
+    const own = JSON.stringify({
+      verification: {
+        authority: 'ci',
+        commands: [
+          { id: 'typecheck', command: 'npm', args: ['run', 'typecheck'], required: true },
+          { id: 'lint', command: 'npm', args: ['run', 'lint'], required: true },
+          { id: 'format', command: 'npm', args: ['run', 'format:check'], required: true },
+          { id: 'build', command: 'npm', args: ['run', 'build'], required: true },
+        ],
+        regression: { command: 'npx', args: ['vitest', 'run'], timeoutMs: 1800000 },
+      },
+    });
     expect(policyFingerprint(parsePolicyText(own))).toBe('c1478dbcf091e055');
   });
 

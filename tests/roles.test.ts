@@ -318,10 +318,15 @@ describe('maxJobsInFlight (ticket 0289)', () => {
     });
   });
 
-  it('rejects 0, 3, 1.5, "2", a non-object, and an empty identity', () => {
+  it('accepts 3 and 4 per identity (ticket 0485)', () => {
+    const value = { 'github.com/o/a': 3, 'github.com/o/b': 4 };
+    expect(parseConfig({ maxJobsInFlight: value }).maxJobsInFlight).toEqual(value);
+  });
+
+  it('rejects 0, 5, 1.5, "2", a non-object, and an empty identity', () => {
     for (const value of [
       { 'github.com/o/a': 0 },
-      { 'github.com/o/a': 3 },
+      { 'github.com/o/a': 5 },
       { 'github.com/o/a': 1.5 },
       { 'github.com/o/a': '2' },
       2,
@@ -332,6 +337,56 @@ describe('maxJobsInFlight (ticket 0289)', () => {
       expect(() => parseConfig({ maxJobsInFlight: value })).toThrow(ValidationError);
       expect(() => parseConfig({ maxJobsInFlight: value })).toThrow(
         'factory.json: "maxJobsInFlight" must be',
+      );
+    }
+  });
+});
+
+describe('maxChildren (ticket 0485)', () => {
+  const at = (n: number) => ({ 'github.com/o/a': n });
+
+  it('accepts an empty map and 1 to 4 per identity, not above its maxJobsInFlight; absent is an empty map', () => {
+    expect(parseConfig(undefined).maxChildren).toEqual({});
+    expect(parseConfig({ maxChildren: {} }).maxChildren).toEqual({});
+    // Absent maxJobsInFlight is 1, so only 1 fits beside it.
+    expect(parseConfig({ maxChildren: at(1) }).maxChildren).toEqual(at(1));
+    for (const n of [1, 2, 3, 4]) {
+      const config = parseConfig({ maxChildren: at(n), maxJobsInFlight: at(4) });
+      expect(config.maxChildren).toEqual(at(n));
+      expect(config.maxJobsInFlight).toEqual(at(4));
+    }
+    // Whatever the order of the keys in the file.
+    expect(parseConfig({ maxJobsInFlight: at(2), maxChildren: at(2) }).maxChildren).toEqual(at(2));
+  });
+
+  it('rejects 0, 5, 1.5, "2", a non-object, and an empty identity', () => {
+    for (const value of [
+      at(0),
+      at(5),
+      at(1.5),
+      { 'github.com/o/a': '2' },
+      2,
+      [2],
+      null,
+      { '': 1 },
+    ]) {
+      const raw = { maxJobsInFlight: at(4), maxChildren: value };
+      expect(() => parseConfig(raw)).toThrow(ValidationError);
+      expect(() => parseConfig(raw)).toThrow('factory.json: "maxChildren" must be');
+    }
+  });
+
+  it("rejects a value above the identity's maxJobsInFlight, absent being 1, naming the key", () => {
+    for (const raw of [
+      { maxChildren: at(2) },
+      { maxChildren: at(3), maxJobsInFlight: at(2) },
+      { maxJobsInFlight: at(1), maxChildren: at(2) },
+      // Another repository's limit is not this one's.
+      { maxChildren: at(2), maxJobsInFlight: { 'github.com/o/b': 4 } },
+    ]) {
+      expect(() => parseConfig(raw)).toThrow(ValidationError);
+      expect(() => parseConfig(raw)).toThrow(
+        /"maxChildren" for github\.com\/o\/a is \d, above its "maxJobsInFlight" \(\d\)/,
       );
     }
   });

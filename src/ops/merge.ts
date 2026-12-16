@@ -77,12 +77,12 @@ import { inferCauses } from './causes.ts';
 import { dispatchJob } from './dispatch.ts';
 import { configPath, loadConfig } from './factory.ts';
 import { gradedReadiness } from './init.ts';
-import { ghCwd, observePr, writeReceipt } from './github.ts';
+import { observePr, writeReceipt } from './github.ts';
 import { receiptFailure } from './merge-view.ts';
 import { overlapOf } from './overlap.ts';
 import { type LeaseMode, withLease } from './lease.ts';
-import { jobRepository, requireIdentityAt } from './repo.ts';
-import { policyAt } from './verify.ts';
+import { ghCwd, jobRepository, requireIdentityAt } from './repo.ts';
+import { humanReviewFor, policyAt } from './verify.ts';
 import { dropWorktree, integrateBase, type IntegrateResult } from './worktree.ts';
 
 /** gh may take up to two minutes per call; the episode makes three. */
@@ -368,6 +368,7 @@ function look(store: Store, job: Job, input: MergeInput): Seen {
     isReland: predecessorsOf(store.db, job.id).length > 0,
     changesWorkflows: changesWorkflows(files, pr),
     byHuman: input.mode === 'dashboard',
+    humanReview: humanReviewFor(store, job, cwd, job.ciHead),
     baseContained,
     baseReopens: baseReopens(store.db, job.id),
     baseMove,
@@ -600,12 +601,17 @@ function recordConfirmed(
 
 /**
  * Write the PR body's merge receipt; a refusal is recorded as `receipt.failed` and returned, never
- * thrown, so a merge never fails because of it (ticket 0377).
+ * thrown, so a merge never fails because of it (ticket 0377). A success that follows an
+ * outstanding failure, or a retry's, is recorded as `receipt.written`.
  */
 function tryReceipt(store: Store, job: Job, token: string, source: string): string | null {
   const why = writeReceipt(store, getJob(store.db, job.id), ghCwd(job));
   if (why !== null)
     recordEvent(store, job.id, { token }, 'receipt.failed', { reason: why, source });
+  // A good write clears an outstanding failure (one from CI completion included); a retry
+  // always records its success.
+  else if (source === 'retry' || receiptFailure(store, job.id) !== null)
+    recordEvent(store, job.id, { token }, 'receipt.written', {});
   return why;
 }
 
@@ -640,11 +646,7 @@ export function retryReceipt(
     before,
     input.session,
     input.force,
-    (token) => {
-      const failed = tryReceipt(store, before, token, 'retry');
-      if (failed === null) recordEvent(store, id, { token }, 'receipt.written', {});
-      return failed;
-    },
+    (token) => tryReceipt(store, before, token, 'retry'),
     'session',
   );
   if (why !== null) throw new ValidationError(`The merge receipt was not written: ${why}`);

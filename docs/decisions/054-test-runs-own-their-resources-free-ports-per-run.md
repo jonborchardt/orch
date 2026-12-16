@@ -19,7 +19,7 @@ home. `tests/setup.ts` runs before every Vitest file: it points `ORCH_HOME` at a
 directory and removes every directory the file created through `tempDir()` in `afterAll`, which
 Vitest runs after failures as well; a directory held open by an unclosed store is left rather than
 fought over. Two concurrent `npx playwright test` runs from one checkout passed with no shared
-resource (see the Phase 2 report).
+resource.
 
 **Left alone.** Playwright's `test-results/` and `playwright-report/` stay where they are: they
 are per checkout, the rule is one session per checkout, and moving them would hide the traces

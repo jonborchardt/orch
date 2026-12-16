@@ -306,13 +306,15 @@ export function listReviews(db: Db, jobId: string): Review[] {
 export function reviewsByJob(db: Db, jobIds: readonly string[]): Map<string, Review[]> {
   const out = new Map<string, Review[]>(jobIds.map((id) => [id, []]));
   if (jobIds.length === 0) return out;
+  // The jobId index returns each job's rows in index-key order, not id order; sorting each
+  // job's few rows by id after the read is cheaper than an SQL ORDER BY over them all.
   const rows = db
     .select()
     .from(reviews)
     .where(inArray(reviews.jobId, [...jobIds]))
-    .orderBy(reviews.id)
     .all();
   for (const r of rows) out.get(r.jobId)?.push(r);
+  for (const list of out.values()) list.sort((a, b) => a.id - b.id);
   return out;
 }
 
@@ -1670,6 +1672,21 @@ export function recordMailOutcome(store: Store, id: string, outcome: MailOutcome
       } else {
         appendEvent(tx, id, 'mail.failed', { error: outcome.error }, null, ts);
       }
+    },
+    { behavior: 'immediate' },
+  );
+}
+
+/**
+ * Record that the PR body write at CI completion failed (`receipt.failed`, source `complete`).
+ * The completion has already released the lease, so like `recordMailOutcome`: no owner check,
+ * revision, or lease change. Only `reconcileCi` calls it, after its own authorized completion.
+ */
+export function recordCompletionReceiptFailure(store: Store, id: string, reason: string): void {
+  store.db.transaction(
+    (tx) => {
+      getJob(tx, id);
+      appendEvent(tx, id, 'receipt.failed', { reason, source: 'complete' }, null, now());
     },
     { behavior: 'immediate' },
   );

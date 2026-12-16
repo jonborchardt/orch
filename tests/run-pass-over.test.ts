@@ -85,7 +85,7 @@ describe('the queue passes over a ticket-specific outcome', () => {
       repo: null,
       ticket: null,
       inFlight: [],
-      child: null,
+      children: [],
       results: [
         {
           ticketId: first,

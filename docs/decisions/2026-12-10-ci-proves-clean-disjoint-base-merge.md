@@ -90,7 +90,8 @@ lists it unless a run is `valid`.
 way (integration id, run id, `fromHead`, `head`, `baseSha`). Nothing decides from it. `orch
 metrics` counts those events beside "re-verification after a base move" (`skippedRuns`); the merge
 receipt and the job page name the local run with its id and head and what CI said on the
-integrated head, and the receipt lists that run's checks. No schema change.
+integrated head, and the receipt lists that run's checks. Both show that line only while no passed
+run is recorded at that head; a later one makes it false. No schema change.
 
 **Rejected.** Reusing the run for the merged tree (it never ran there). Trusting the check made at
 enable time instead of reading required checks at the gate (cheaper, but a removed protection

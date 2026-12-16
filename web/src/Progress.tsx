@@ -1,5 +1,6 @@
 import {
   Box,
+  Button,
   Chip,
   Link,
   Stack,
@@ -11,6 +12,7 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
+import { useId, useState } from 'react';
 
 import type {
   BoardRow,
@@ -160,20 +162,26 @@ export function When({ iso }: { iso: string }) {
 
 /**
  * The detail's Progress section: every step with its state and known times, then the timeline.
- * An entry whose step maps to an available tab (`stepTab`) is a link to it.
+ * An entry whose step maps to an available tab (`stepTab`) is a link to it. The timeline sits
+ * behind a "Timeline: N steps" control, closed at first when the job is `finished`.
  */
 export function ProgressSection({
   progress,
   timeline,
   tabs,
   onOpen,
+  finished,
 }: {
   progress: Progress;
   timeline: Timeline;
   tabs: readonly DetailTab[];
   onOpen: (tab: TabName) => void;
+  finished: boolean;
 }) {
   const color = useStepColor();
+  const [open, setOpen] = useState(!finished);
+  const tableId = useId();
+  const count = timeline.entries.length;
   const challenge = progress.specChallenge;
   const last = (id: string, kind: string) =>
     timeline.entries.findLast((e) => e.step === id && e.kind === kind)?.at;
@@ -228,14 +236,27 @@ export function ProgressSection({
         })}
       </Box>
       <Typography variant="subtitle2" component="h3">
-        Timeline
+        {count === 0 ? (
+          'Timeline'
+        ) : (
+          <Button
+            aria-expanded={open}
+            aria-controls={tableId}
+            sx={{ px: 0, typography: 'subtitle2' }}
+            onClick={() => {
+              setOpen((o) => !o);
+            }}
+          >
+            Timeline: {count} step{count === 1 ? '' : 's'}
+          </Button>
+        )}
       </Typography>
-      {timeline.entries.length === 0 ? (
+      {count === 0 ? (
         <Typography variant="body2" color="text.secondary">
           No stage has started yet.
         </Typography>
       ) : (
-        <Table aria-label="Timeline">
+        <Table aria-label="Timeline" id={tableId} sx={open ? undefined : { display: 'none' }}>
           <TableBody>
             {timeline.entries.map((e, i) => {
               const tab = stepTab(tabs, e.step);
@@ -341,26 +362,36 @@ function flowPosition(
   return { at: -1, state: 'not-started', words: label };
 }
 
+/** The one line a closed ticket's Flow folds to (the ticket page opens it to the diagram). */
+export function closedFlowLine(status: TicketStatus, stateLabel: string): string {
+  return status === 'done'
+    ? 'Flow: all stages done'
+    : flowPosition(status, stateLabel, undefined).words;
+}
+
 /**
  * The ticket's pipeline as an ordered list with its current step highlighted
  * (`aria-current="step"`). `stateLabel` is `ticketState(...).label`, `job` the ticket's board row;
- * an open ticket is back in the queue, so its last job says nothing about it.
+ * an open ticket is back in the queue, so its last job says nothing about it. `folded`: the
+ * caller already shows the "no current step" sentence, so it is not repeated here.
  */
 export function TicketFlow({
   status,
   stateLabel,
   job,
+  folded = false,
 }: {
   status: TicketStatus;
   stateLabel: string;
   job: BoardRow | undefined;
+  folded?: boolean;
 }) {
   const color = useStepColor();
   const row = status === 'open' ? undefined : job;
   const { at, state, words } = flowPosition(status, stateLabel, row);
   return (
     <>
-      {at === -1 && <Typography color="text.secondary">{words}</Typography>}
+      {at === -1 && !folded && <Typography color="text.secondary">{words}</Typography>}
       <Box
         component="ol"
         aria-label="Ticket flow"

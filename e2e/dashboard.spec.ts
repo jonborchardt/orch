@@ -292,36 +292,37 @@ async function withinWidth(page: Page, l: Locator): Promise<void> {
 const WIDTHS = [800, 1000, 1440];
 
 for (const width of WIDTHS) {
-  test(`app bar at ${String(width)}px: labels inside, controls apart`, async ({ page }) => {
+  test(`Job filters row at ${String(width)}px: labels on screen, controls apart`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/#/jobs');
     await expect(page.getByRole('table', { name: 'Factory jobs' })).toBeVisible();
-    const bar = must(await page.locator('header').boundingBox());
-    // Field roots, in toolbar order, each with its shrunk label (which sits above the field).
+    // The app bar holds no filter; the Job filters row below it does (ticket 0493).
+    await expect(page.locator('header label')).toHaveCount(0);
+    const row = page.getByRole('search', { name: 'Job filters' });
+    // Field roots, in row order, each with its shrunk label (which sits above the field).
     const names = ['Filter', 'Repository', 'Show'];
     const controls: Box[] = [];
     for (const [i, name] of names.entries()) {
       const label = must(
-        await page
-          .locator('header label')
+        await row
+          .locator('label')
           .filter({ hasText: new RegExp(`^${name}$`) })
           .boundingBox(),
       );
-      expect(label.y, `${name} label top`).toBeGreaterThanOrEqual(Math.max(bar.y, 0));
-      expect(label.y + label.height, `${name} label bottom`).toBeLessThanOrEqual(
-        bar.y + bar.height,
-      );
+      expect(label.y, `${name} label top`).toBeGreaterThanOrEqual(0);
       expect(label.x + label.width, `${name} label right`).toBeLessThanOrEqual(width);
-      const field = must(await page.locator('header .MuiFormControl-root').nth(i).boundingBox());
+      const field = must(await row.locator('.MuiFormControl-root').nth(i).boundingBox());
       controls.push(union(field, label));
     }
     const others = [
-      must(await page.getByRole('link', { name: 'orch factory' }).boundingBox()),
+      must(await page.getByRole('link', { name: 'orch' }).boundingBox()),
       must(await page.getByLabel('Summary').boundingBox()),
     ];
     for (const [i, a] of controls.entries()) {
       for (const b of [...controls.slice(i + 1), ...others]) {
-        expect(overlaps(a, b), `${String(names[i])} overlaps another app-bar element`).toBe(false);
+        expect(overlaps(a, b), `${String(names[i])} overlaps another element`).toBe(false);
       }
     }
     if (width === 800) {
@@ -469,7 +470,9 @@ test('every board action is reachable at 800px', async ({ page }) => {
   await archiveFromRow(page);
 });
 
-test('the board loads without a 404 or console error and has an inline icon', async ({ page }) => {
+test('the board loads without a 404 or console error and links the brand favicons', async ({
+  page,
+}) => {
   const missing: string[] = [];
   const errors: string[] = [];
   page.on('response', (r) => {
@@ -481,7 +484,13 @@ test('the board loads without a 404 or console error and has an inline icon', as
   await page.goto('/#/jobs');
   await expect(page.getByRole('table', { name: 'Factory jobs' })).toBeVisible();
   await expect(page).toHaveTitle(/orch$/);
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml,/);
+  for (const scheme of ['light', 'dark']) {
+    const icon = page.locator(`link[rel="icon"][media="(prefers-color-scheme: ${scheme})"]`);
+    await expect(icon).toHaveAttribute('href', `./brand/orch-favicon-${scheme}.svg`);
+    const res = await page.request.get(`/brand/orch-favicon-${scheme}.svg`);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('image/svg+xml');
+  }
   expect(missing).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -1412,7 +1421,8 @@ test('tour: every slide has one h2 and skips no heading level', async ({ page })
 });
 
 // Ticket 0396: axe finds no WCAG 2.2 A or AA violation on any slide, in either theme. Scoped to
-// `main`, the Tour's own content: the app bar belongs to the dashboard shell.
+// `main`, the Tour's own content: the app bar belongs to the dashboard shell and has its own scan
+// below.
 //
 // The scan runs with motion removed. Axe reads a colour as it is at that instant, and a control
 // that is changing state has no settled colour: Previous, leaving its disabled grey on the second
@@ -1421,6 +1431,7 @@ test('tour: every slide has one h2 and skips no heading level', async ({ page })
 // animation left. Nothing a rule looks at is excluded.
 const NO_MOTION =
   '*, *::before, *::after { transition: none !important; animation: none !important; }';
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 for (const scheme of ['light', 'dark'] as const) {
   test(`tour ${scheme}: axe finds no WCAG A or AA violation on any slide`, async ({ page }) => {
     test.setTimeout(180_000);
@@ -1437,7 +1448,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))');
       const { violations } = await new AxeBuilder({ page })
         .include('main')
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .withTags(WCAG_TAGS)
         .analyze();
       for (const v of violations) {
         for (const n of v.nodes)
@@ -1461,6 +1472,64 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(found).toEqual([]);
   });
 }
+
+// Ticket 0477: axe on the app bar, the whole banner with nothing excluded, in both themes, and
+// (ticket 0493) on the Job filters row below it. A
+// Summary chip is filled where its count is not zero and outlined at zero, so the bar is scanned
+// under All repositories and under each repository the control offers, and the test fails unless
+// every coloured chip was scanned at zero somewhere. Each scan follows a reload, so the counts on
+// screen are that repository's own and never the previous one's while a fetch is out.
+const ZERO_CHIPS = ['0 running', '0 stale', '0 need human', '0 failed'];
+for (const scheme of ['light', 'dark'] as const) {
+  test(`app bar ${scheme}: axe finds no WCAG A or AA violation, chips filled and outlined`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.goto('/#/jobs');
+    const chips = page.getByLabel('Summary').getByRole('button');
+    await expect(chips.first()).toHaveText(/^\d+ /);
+    const repos = await page.getByLabel('Repository').locator('option').allTextContents();
+    expect(repos.length).toBeGreaterThan(1);
+    const found: string[] = [];
+    const seen = new Set<string>();
+    for (const repo of repos) {
+      await page.getByLabel('Repository').selectOption({ label: repo });
+      await page.reload();
+      await page.addStyleTag({ content: NO_MOTION });
+      await expect(chips.first()).toHaveText(/^\d+ /);
+      await expect(page.getByLabel('Repository').locator('option:checked')).toHaveText(repo);
+      for (const label of await chips.allTextContents()) seen.add(label);
+      await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))');
+      const { violations } = await new AxeBuilder({ page })
+        .include('header')
+        .include('[role="search"][aria-label="Job filters"]')
+        .withTags(WCAG_TAGS)
+        .analyze();
+      for (const v of violations) {
+        for (const n of v.nodes)
+          found.push(`${repo}: ${v.id}: ${n.html} (${n.failureSummary ?? ''})`);
+      }
+    }
+    expect(found).toEqual([]);
+    expect(
+      ZERO_CHIPS.filter((label) => !seen.has(label)),
+      'chips never scanned outlined',
+    ).toEqual([]);
+  });
+}
+
+// Ticket 0477: a chip turns filled or outlined when its count crosses zero. Its text takes the new
+// colour at once, so a background that fades leaves white text on a near-white chip for the
+// length of the fade (axe read 1.13:1). Motion is left on here: this reads the property itself.
+test('app bar: a Summary chip changes its background at once, with its text', async ({ page }) => {
+  await page.goto('/#/jobs');
+  const chips = page.getByLabel('Summary').getByRole('button');
+  await expect(chips.first()).toHaveText(/^\d+ /);
+  for (const chip of await chips.all())
+    await expect(chip).not.toHaveCSS('transition-property', /background-color|all/);
+});
 
 // Ticket 0396: the progress bar slides to its new length, except for a reader who asked for
 // reduced motion.
@@ -1588,3 +1657,53 @@ test('tour: walking every slide and following every link issues only GET request
   expect(requests).toContain('GET /api/jobs/job-16793858');
   expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
 });
+
+// Ticket 0507: axe `target-size` (WCAG 2.2 2.5.8) on the fitted factory map. The ticket page's
+// flow is answered from a fixture: the seeded ticket's own map, with the builder on its third pass
+// (two older strips, so one sits scrolled in the band) and spec on its second.
+for (const scheme of ['light', 'dark'] as const) {
+  test(`factory map ${scheme}: fitted pass strips meet the 24px target size`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const real = await page.request.get('/api/tickets/2/flow');
+    expect(real.ok()).toBe(true);
+    const flow = (await real.json()) as {
+      graph: { nodes: { id: string; state: string; passes: unknown[] }[]; current: string | null };
+    };
+    const pass = (round: number, result: string) => ({
+      round,
+      result,
+      startedAt: '2026-01-01T00:00:00.000Z',
+      endedAt: '2026-01-01T00:01:00.000Z',
+    });
+    const passes: Record<string, unknown[]> = {
+      spec: [pass(1, 'spec.md'), pass(2, 'spec.md')],
+      build: [pass(1, 'committed'), pass(2, 'committed'), pass(3, 'committed')],
+    };
+    flow.graph.nodes = flow.graph.nodes.map((n) =>
+      n.id in passes ? { ...n, state: 'reached', passes: passes[n.id] ?? [] } : n,
+    );
+    await page.route('**/api/tickets/2/flow*', (route) => route.fulfill({ json: flow }));
+    await page.goto('/#/tickets/2');
+    await page.addStyleTag({ content: NO_MOTION });
+    const map = page.getByRole('region', { name: 'Factory map' });
+    const strips = map.getByRole('button', { name: /: bring this pass forward/ });
+    await expect(strips).toHaveCount(3);
+    // The fit has run: the viewport is scaled below 1.
+    await expect(map.locator('.react-flow__viewport')).toHaveAttribute('style', /scale\(0\.\d+\)/);
+    for (const strip of await strips.all()) {
+      const b = await strip.boundingBox();
+      expect(b?.width).toBeGreaterThanOrEqual(24);
+      expect(b?.height).toBeGreaterThanOrEqual(24);
+    }
+    await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))');
+    const { violations } = await new AxeBuilder({ page })
+      .include('[role="region"][aria-label="Factory map"]')
+      .withTags(WCAG_TAGS)
+      .analyze();
+    const found = violations
+      .filter((v) => v.id === 'target-size')
+      .flatMap((v) => v.nodes.map((n) => `${n.html} (${n.failureSummary ?? ''})`));
+    expect(found).toEqual([]);
+  });
+}

@@ -347,7 +347,7 @@ describe('the after-action line (AC6)', () => {
       repo: null,
       ticket: null,
       inFlight: [],
-      child: null,
+      children: [],
       results: [
         {
           ticketId,

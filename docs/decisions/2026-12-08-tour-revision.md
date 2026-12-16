@@ -7,6 +7,27 @@ revisions. This supersedes parts of
 [2026-12-07-tour-boundaries-and-use](2026-12-07-tour-boundaries-and-use.md); the rest of them
 stands.
 
+**How this relates to the evidence rule.** The rule of
+[2026-12-06-tour-shows-real-evidence](2026-12-06-tour-shows-real-evidence.md) still holds for
+every figure the Tour reads or dates: live values and the reference snapshot stay apart and
+labelled. `already-operating` is the one exception: the author's own figures, and the slide says
+whose they are.
+
+**What the Tour shows, as the code has it** (`web/src/tour/`, `web/src/Tour.test.tsx`):
+
+- Typed on a slide and checked by nothing: the `already-operating` figures (`Operating` in
+  `why.tsx`: "340 real tickets across 5 repositories in the last month, 85% unattended").
+- Typed, dated, and checked only for internal consistency: `MODELS` in `tour/reference.ts`, with
+  its `takenAt`. The test checks its arithmetic and that the slide shows it, not the figures
+  against the store.
+- Read live: one `GET /api/jobs/<id>` of an example job (`EXAMPLE_JOB` in `tourReads.tsx`), read
+  once to decide whether `what-it-records` shows its per-row "example" links. The pull request
+  link always shows.
+- Checked by a test: the names on `what-you-can-do`
+  ([2026-12-08-tour-what-you-can-do](2026-12-08-tour-what-you-can-do.md)). Each skill must have a
+  `SKILL.md`, each `orch` verb and flag must be in the CLI help, and each dashboard button name
+  must be in `Actions.tsx` or `Repos.tsx`.
+
 1. **Order is set by the registry, not by module.** `REGISTRY` in `web/src/tour/slides.ts` sets
    the presentation order and the navigator's groups (a group is a run of consecutive slides: Why,
    How, In practice, Where it fits, Wrap-up). The slides stay in one module per topic. The order
@@ -21,7 +42,7 @@ stands.
    snapshot, with its own `takenAt` and the current model pools.
 4. **`using-orch` links to pages, never to items.** Tickets, Jobs and Home: a deck shown from
    another installation must not link to one installation's ticket, job or pull request. The one
-   read, `GET /api/jobs/job-16793858`, is now made only by `what-it-records`.
+   read, `GET /api/jobs/<id>` of an example job, is now made only by `what-it-records`.
 5. **Links out.** `what-it-records`' pull request, the landscape analysis under both Landscape
    slides, and `what-changes`' repository, each in a new tab.
 6. **`assurance-alternatives` is removed.** Its point, that a merge queue checks integration

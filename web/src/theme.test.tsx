@@ -1,12 +1,30 @@
 // @vitest-environment jsdom
-import type { Palette, Theme } from '@mui/material';
+import {
+  Chip,
+  decomposeColor,
+  getContrastRatio,
+  type Palette,
+  recomposeColor,
+  type Theme,
+  ThemeProvider,
+} from '@mui/material';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { STATE } from './format.ts';
-import { fonts, statusColor, theme, weight } from './theme.ts';
+import { flowGrid, fonts, logo, statusColor, theme, weight } from './theme.ts';
 
 // Values captured from the theme on main before it moved out of main.tsx (ticket 0166): the move
 // states MUI's defaults explicitly and must not change what the dashboard renders.
+/** `colour` at `opacity` over `background`, as the browser paints it. */
+const over = (background: string, colour: string, opacity: number) => {
+  const b = decomposeColor(background).values;
+  const values = decomposeColor(colour).values.map((v, i) =>
+    Math.round(v * opacity + (b[i] ?? 0) * (1 - opacity)),
+  ) as [number, number, number];
+  return recomposeColor({ type: 'rgb', values });
+};
+
 const PALETTE = {
   light: {
     primary: '#1976d2',
@@ -84,6 +102,32 @@ describe('dashboard theme', () => {
     expect(theme.components?.MuiTableCell?.styleOverrides?.root).toEqual({ padding: '4px 8px' });
   });
 
+  // Ticket 0477: the chip transition, see theme.ts.
+  it('changes a chip background at once', () => {
+    render(
+      <ThemeProvider theme={theme}>
+        <Chip data-testid="chip" label="0 stale" color="warning" variant="outlined" />
+      </ThemeProvider>,
+    );
+    const style = getComputedStyle(screen.getByTestId('chip'));
+    expect(style.transition).toContain('box-shadow');
+    expect(style.transition).not.toContain('background-color');
+  });
+
+  it('sizes the logo at or above its minimums, in ratio, with its clear space (docs/brand.md)', () => {
+    const { horizontal: h, stacked: s } = logo;
+    expect(h.width).toBeGreaterThanOrEqual(104);
+    expect(h.width / h.height).toBeCloseTo(260 / 100);
+    expect(s.width).toBeGreaterThanOrEqual(64);
+    expect(s.width / s.height).toBeCloseTo(150 / 165);
+    // A quarter of the icon's diameter: the icon is 100 of the lockup's 260 or 150 units wide.
+    expect(h.clear).toBeGreaterThanOrEqual(((h.width * 100) / 260) * 0.25);
+    expect(s.clear).toBeGreaterThanOrEqual(((s.width * 100) / 150) * 0.25);
+    // The app bar's padding and gaps (1.5 spacing units in App.tsx) are the header's clear space.
+    expect(theme.spacing(1.5)).toBe('calc(1.5 * var(--mui-spacing, 8px))');
+    expect(1.5 * 8).toBeGreaterThanOrEqual(h.clear);
+  });
+
   it('maps the four job states to the colours they have always had', () => {
     expect(statusColor).toEqual({
       needsHuman: 'error',
@@ -95,5 +139,50 @@ describe('dashboard theme', () => {
     expect(STATE.blocked.color).toBe('error');
     expect(STATE.failed.color).toBe('error');
     expect(STATE.completed.color).toBe('success');
+  });
+
+  it('gives the factory map text 4.5:1 and its lines 3:1 on what they are drawn on, light and dark', () => {
+    const schemes = (
+      theme as Theme & { colorSchemes: Record<'light' | 'dark', { palette: Palette }> }
+    ).colorSchemes;
+    for (const mode of ['light', 'dark'] as const) {
+      const p = schemes[mode].palette;
+      const paper = p.background.paper;
+      // The actor lines and the output line on a card; the reviewers' label on its frame.
+      const pairs: [string, string, string][] = [
+        ['claude', p.flow.claude, paper],
+        ['orch', p.flow.orch, paper],
+        ['github', p.flow.github, paper],
+        ['you', p.flow.you, paper],
+        ['output', p.primary.main, paper],
+        ['frame label', p.flow.claude, p.flow.frame],
+      ];
+      for (const [name, fg, bg] of pairs) {
+        expect([mode, name, getContrastRatio(fg, bg) >= 4.5]).toEqual([mode, name, true]);
+      }
+      // Every forward line, taken or not, is a graphic: at least 3:1 on the page.
+      for (const name of ['untaken', 'taken', 'last'] as const) {
+        expect([mode, name, getContrastRatio(p.flow[name], paper) >= 3]).toEqual([
+          mode,
+          name,
+          true,
+        ]);
+      }
+      // Each send-back loop too, also untaken: its colour at the untaken opacity over the page.
+      const loops = ['changes', 'fix', 'repair', 'rework', 'escalate'] as const;
+      for (const name of loops) {
+        const faded = over(paper, p.flow[name], flowGrid.untakenOpacity);
+        expect([mode, name, getContrastRatio(faded, paper) >= 3]).toEqual([mode, name, true]);
+      }
+      expect(new Set(loops.map((l) => p.flow[l])).size).toBe(loops.length);
+      // The reviewers' lines run over their frame.
+      for (const name of ['untaken', 'taken', 'last'] as const) {
+        expect([mode, name, getContrastRatio(p.flow[name], p.flow.frame) >= 3]).toEqual([
+          mode,
+          name,
+          true,
+        ]);
+      }
+    }
   });
 });
