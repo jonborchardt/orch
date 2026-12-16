@@ -1166,7 +1166,7 @@ is shown in its own words. Links lists what the ticket depends on, what it block
 related to, each a link; a ticket id and Add dependency or Add related adds one, and the
 `Remove dependency on <key>` or `Remove related ticket <key>` button after a Depends on or Related
 chip removes it, leaving focus in that row (Blocks chips have none: that link belongs to the other
-ticket). Factory map (below) follows Links. Jobs lists every job that worked on the ticket with its stage, status, PR
+ticket). Jobs lists every job that worked on the ticket with its stage, status, PR
 state, and supersession, each linked to its job detail; a job's header links back to its ticket.
 Causes (only when the ticket has any, in either direction) shows up to two tables from
 `GET /api/tickets/<id>`, each only when it has rows. "Jobs this ticket corrects" lists the
