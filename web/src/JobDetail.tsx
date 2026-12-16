@@ -21,7 +21,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { Fragment, useCallback, useEffect, useId, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { JobDetailView } from '../../src/server/types.ts';
@@ -59,6 +59,11 @@ import { type TabName, detailTabs, jobHref, newestConsolidated, resolveTab } fro
 import { ExpandIcon, Remaining } from './TicketDetail.tsx';
 import { ticketHref, ticketKey } from './ticketState.ts';
 import { fonts, textSize, weight } from './theme.ts';
+
+// The map's library loads only when the Overview shows it, as on the ticket page.
+const JobFlowGraph = lazy(() =>
+  import('./FlowGraph.tsx').then((m) => ({ default: m.JobFlowGraph })),
+);
 
 /** What the detail page's own fetch is doing, for the app bar's shared indicator. */
 export type DetailActivity = 'loading' | 'refreshing' | 'idle';
@@ -446,6 +451,11 @@ export function JobDetail({
                 </Box>
               </Box>
             )}
+            <Suspense
+              fallback={<LinearProgress aria-label="Loading the factory map" sx={{ mt: 2 }} />}
+            >
+              <JobFlowGraph jobId={id} refreshMs={refreshMs} />
+            </Suspense>
             <Divider />
             <ProgressSection
               progress={detail.progress}

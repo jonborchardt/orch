@@ -31,7 +31,7 @@ const PALETTE = {
     error: '#d32f2f',
     warning: '#ed6c02',
     success: '#2e7d32',
-    info: '#0288d1',
+    info: '#0277bd',
     text: 'rgba(0, 0, 0, 0.87)',
     background: '#fff',
   },
@@ -183,6 +183,51 @@ describe('dashboard theme', () => {
           true,
         ]);
       }
+    }
+  });
+  it('draws a step not reached yet further back: its text 4.5:1, its lines 2:1, light and dark', () => {
+    const schemes = (
+      theme as Theme & { colorSchemes: Record<'light' | 'dark', { palette: Palette }> }
+    ).colorSchemes;
+    for (const mode of ['light', 'dark'] as const) {
+      const p = schemes[mode].palette;
+      const paper = p.background.paper;
+      // One colour for every text on a faded card (title, actor, purpose, output, pass) and every
+      // faded line label; reviewer cards and their labels sit on the frame.
+      const text = p.flow.unreachedText;
+      for (const [name, bg] of [
+        ['paper', paper],
+        ['frame', p.flow.frame],
+      ] as const) {
+        expect([mode, name, getContrastRatio(text, bg) >= 4.5]).toEqual([mode, name, true]);
+        expect([mode, name, getContrastRatio(p.flow.unreachedLine, bg) >= 2]).toEqual([
+          mode,
+          name,
+          true,
+        ]);
+      }
+      expect(getContrastRatio(p.flow.unreachedLine, paper)).toBeLessThan(
+        getContrastRatio(p.flow.untaken, paper),
+      );
+      expect(getContrastRatio(text, paper)).toBeLessThan(getContrastRatio(p.text.primary, paper));
+    }
+  });
+
+  // Ticket 0524: outlined info chips draw text in info.main; filled ones draw contrastText on it.
+  it('gives info text 4.5:1 on the page and on a filled info chip, light and dark', () => {
+    const schemes = (
+      theme as Theme & { colorSchemes: Record<'light' | 'dark', { palette: Palette }> }
+    ).colorSchemes;
+    for (const mode of ['light', 'dark'] as const) {
+      const { info, background } = schemes[mode].palette;
+      expect(
+        getContrastRatio(info.main, background.paper),
+        `${mode} on paper`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        getContrastRatio(info.contrastText, info.main),
+        `${mode} on chip`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

@@ -100,11 +100,6 @@ const OVERVIEW: ReposOverview = {
       readiness: null,
     }),
   ],
-  models: [
-    { role: 'builder', pool: ['opus'] },
-    { role: 'security', pool: ['sonnet', 'opus'] },
-  ],
-  configFile: 'C:\\Users\\me\\AppData\\Roaming\\orch\\factory.json',
 };
 const runnerWith = (controllers: ControllerStatus[]): RunnerStatus => ({
   controllers,
@@ -141,18 +136,31 @@ beforeEach(() => {
             ? OVERVIEW
             : url === '/api/runner'
               ? runner
-              : url === '/api/session'
-                ? { csrf: 'tok' }
-                : url.startsWith('/api/tickets')
-                  ? {
-                      total: 1,
-                      tickets: [{ id: 7, key: '0007', title: 'Gamma ticket', status: 'open' }],
-                    }
-                  : url.startsWith('/api/runs')
-                    ? { total: 2, completed: 1, cancelled: 0, active: 1, completionRate: 1 }
-                    : url.startsWith('/api/jobs')
-                      ? [{ id: 'job-0000000c', title: 'Gamma job', stage: 'ci', liveness: 'idle' }]
-                      : [];
+              : url === '/api/running'
+                ? {
+                    controllers: [],
+                    sessions: [],
+                    idle: { since: null, source: 'none', last: null },
+                  }
+                : url === '/api/session'
+                  ? { csrf: 'tok' }
+                  : url.startsWith('/api/tickets')
+                    ? {
+                        total: 1,
+                        tickets: [{ id: 7, key: '0007', title: 'Gamma ticket', status: 'open' }],
+                      }
+                    : url.startsWith('/api/runs')
+                      ? { total: 2, completed: 1, cancelled: 0, active: 1, completionRate: 1 }
+                      : url.startsWith('/api/jobs')
+                        ? [
+                            {
+                              id: 'job-0000000c',
+                              title: 'Gamma job',
+                              stage: 'ci',
+                              liveness: 'idle',
+                            },
+                          ]
+                        : [];
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status: 200,
@@ -207,11 +215,8 @@ describe('Repos table', () => {
     expect(await rowOf('github.com/acme/delta')).toHaveTextContent(
       'No checkout: no recorded checkout of it exists here any more',
     );
-    // Read-only model table and its file.
-    const models = screen.getByRole('table', { name: 'Models' });
-    expect(within(models).getByText('sonnet, opus')).toBeInTheDocument();
-    expect(screen.getByText(/factory\.json\. Read-only here/)).toBeInTheDocument();
-    expect(within(models).queryByRole('textbox')).toBeNull();
+    // The model table moved to the Agents page (ticket 0513).
+    expect(screen.queryByRole('table', { name: 'Models' })).toBeNull();
   });
 
   it('Stop next posts at once; Stop confirms first; both only post the stop request', async () => {

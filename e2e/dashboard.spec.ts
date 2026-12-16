@@ -586,6 +586,12 @@ test('Home and Repos (ticket 0258): what needs you, docs, and one row per reposi
     .click();
   const table = page.getByRole('table', { name: 'Repositories' });
   await expect(table.getByRole('link', { name: 'github.com/acme/beta' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Models' })).toHaveCount(0);
+  // Ticket 0513: the model table is on the Agents page.
+  await page
+    .getByRole('navigation', { name: 'Sections' })
+    .getByRole('link', { name: 'Agents' })
+    .click();
   await expect(page.getByRole('table', { name: 'Models' })).toBeVisible();
 });
 

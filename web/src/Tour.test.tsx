@@ -144,6 +144,11 @@ const POPULATED: Record<string, unknown> = {
   '/api/jobs': [{ id: JOB, title: JOB_TITLE, repo: REPO, owner: { session: SESSION } }],
   '/api/tickets': [{ key: TICKET_KEY, title: TICKET_TITLE, repo: REPO }],
   '/api/repos': [REPO],
+  '/api/running': {
+    controllers: [],
+    sessions: [],
+    idle: { since: null, source: 'none', last: null },
+  },
 };
 
 let fetched: ReturnType<typeof vi.fn>;

@@ -198,6 +198,8 @@ let db: {
   >;
   /** What the server says is left of a merged ticket, by ticket; served only while in progress. */
   finish: Record<number, TicketFinish>;
+  /** `/api/tickets/areas` answers 500 while set. */
+  areasDown?: boolean;
   /** What the server's `finishOptions` gives for a ticket with something to finish. */
   finishOptions: FinishOption[];
   /** The artifact that raised an agent ticket (`originArtifact`), by ticket. */
@@ -279,11 +281,18 @@ function mockFetch() {
     if (url === '/api/repos') return json(200, []);
     if (url === '/api/session') return json(200, { csrf: 'tok' });
     if (url === '/api/runner') return json(200, db.runner);
+    if (url === '/api/running')
+      return json(200, {
+        controllers: [],
+        sessions: [],
+        idle: { since: null, source: 'none', last: null },
+      });
     if (url === '/api/tickets?view=all') return json(200, summaries(db.tickets));
     if (url === '/api/tickets?view=order') {
       return json(200, summaries(db.order.flatMap((n) => find(String(n)) ?? [])));
     }
     if (url === '/api/tickets/areas') {
+      if (db.areasDown) return json(500, { error: { type: 'Error', message: 'down' } });
       return json(
         200,
         ['core', 'web', 'other'].map((name) => ({ name, description: name })),
@@ -295,7 +304,22 @@ function mockFetch() {
       if (!t) return missing(one[1] ?? '');
       if (one[2] === '/flow') {
         const graph = { authority: 'local', mode: 'full', nodes: [], edges: [], current: null };
-        return json(200, { jobId: null, steps: [], at: null, authority: 'local', graph });
+        const repository = {
+          verify: { runs: [] },
+          ci: { reads: [], prUrl: null },
+          pr: { branch: null, pushes: [], prUrl: null },
+          merge: null,
+        };
+        return json(200, {
+          jobId: null,
+          jobs: [],
+          steps: [],
+          at: null,
+          authority: 'local',
+          graph,
+          waiting: null,
+          repository,
+        });
       }
       if (one[2]) return json(200, db.history);
       return json(200, {
@@ -605,6 +629,7 @@ describe('ticket list', () => {
         '/api/tickets?view=order',
         '/api/jobs',
         '/api/runner',
+        '/api/running',
         '/api/tickets/areas',
       ]),
     );
@@ -857,6 +882,192 @@ describe('ticket list', () => {
         body: '- [ ] first',
       },
     });
+  });
+});
+
+describe('filters in the URL (ticket 0516)', () => {
+  const ticketsNav = () =>
+    within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', {
+      name: 'Tickets',
+    });
+  const search = () => screen.getByRole('searchbox', { name: 'Search' });
+  const url = (q: Record<string, string>) => `#/tickets?${new URLSearchParams(q).toString()}`;
+
+  it('a fresh load shows the URL filters and lists only the matching tickets (AC1)', async () => {
+    mount(url({ repo: BETA, area: 'web', priority: 'P2' }));
+    await table();
+    expect(screen.getByLabelText('Repository')).toHaveValue(BETA);
+    expect(screen.getByLabelText('Area')).toHaveValue('web');
+    expect(screen.getByLabelText('Priority')).toHaveValue('P2');
+    expect(ids()).toEqual(['2']);
+  });
+
+  it('every filter round-trips through the URL (AC1)', async () => {
+    const t = db.tickets.find((x) => x.id === 1);
+    if (t) t.origin = 'agent';
+    const all = url({
+      show: 'all',
+      repo: ALPHA,
+      priority: 'P1',
+      area: 'core',
+      type: 'bug',
+      origin: 'agent',
+      q: 'race',
+    });
+    mount(all);
+    await table();
+    expect(screen.getByLabelText('Show')).toHaveValue('all');
+    expect(screen.getByLabelText('Type')).toHaveValue('bug');
+    expect(screen.getByLabelText('Origin')).toHaveValue('agent');
+    expect(search()).toHaveValue('race');
+    expect(ids()).toEqual(['1']);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(window.location.hash).toBe(all);
+    expect(ticketsNav()).toHaveAttribute('href', all);
+  });
+
+  it('changes replace the URL without history or hashchange; clearing gives #/tickets (AC2)', async () => {
+    mount('#/tickets');
+    await table();
+    const length = window.history.length;
+    const changes = vi.fn();
+    window.addEventListener('hashchange', changes);
+    try {
+      pick('Priority', 'P1');
+      expect(window.location.hash).toBe('#/tickets?priority=P1');
+      pick('Repository', ALPHA);
+      expect(window.location.hash).toBe(url({ repo: ALPHA, priority: 'P1' }));
+      pick('Show', 'all');
+      expect(window.location.hash).toBe(url({ show: 'all', repo: ALPHA, priority: 'P1' }));
+      pick('Show', 'current');
+      pick('Repository', '');
+      pick('Priority', '');
+      expect(window.location.hash).toBe('#/tickets');
+      expect(window.history.length).toBe(length);
+      expect(changes).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('hashchange', changes);
+    }
+  });
+
+  it('Search writes the URL once after typing stops, or at once on blur (AC2)', async () => {
+    mount('#/tickets');
+    await table();
+    const replace = vi.spyOn(window.history, 'replaceState');
+    vi.useFakeTimers();
+    try {
+      for (const v of ['r', 'ra', 'rac']) {
+        fireEvent.change(search(), { target: { value: v } });
+        vi.advanceTimersByTime(300);
+        expect(window.location.hash).toBe('#/tickets');
+      }
+      vi.advanceTimersByTime(100);
+      expect(window.location.hash).toBe('#/tickets?q=rac');
+      expect(replace.mock.calls.map((c) => c[2])).toEqual(['#/tickets?q=rac']);
+      fireEvent.change(search(), { target: { value: 'race' } });
+      fireEvent.blur(search());
+      expect(window.location.hash).toBe('#/tickets?q=race');
+      // A pending write is dropped when the route changes.
+      fireEvent.change(search(), { target: { value: 'zzz' } });
+      go('#/tickets/1');
+      vi.advanceTimersByTime(1000);
+      expect(window.location.hash).toBe('#/tickets/1');
+    } finally {
+      vi.useRealTimers();
+      replace.mockRestore();
+    }
+  });
+
+  it.each([
+    ['#/tickets?priority=P9', 'Priority', ''],
+    ['#/tickets?show=bogus', 'Show', 'current'],
+    ['#/tickets?type=nope', 'Type', ''],
+    ['#/tickets?origin=nope', 'Origin', ''],
+    ['#/tickets?area=nope', 'Area', ''],
+  ])('%s falls back to its default and leaves the URL (AC5)', async (hash, label, value) => {
+    mount(hash);
+    await table();
+    expect(screen.getByLabelText(label)).toHaveValue(value);
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/tickets');
+    });
+  });
+
+  it('a repo no ticket has gives All repositories once the tickets load (AC5)', async () => {
+    mount(url({ repo: 'github.com/nobody/nothing', priority: 'P1' }));
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/tickets?priority=P1');
+    });
+    expect(screen.getByLabelText('Repository')).toHaveValue('');
+    expect(screen.getByLabelText('Priority')).toHaveValue('P1');
+  });
+
+  it('keeps an area that only the areas list has, and survives a malformed escape (AC5)', async () => {
+    // No ticket matches either, so the filters show without a table.
+    const filters = () => screen.findByRole('search', { name: 'Ticket filters' });
+    mount('#/tickets?area=other');
+    await filters();
+    await waitFor(() => {
+      expect(db.gets).toContain('/api/tickets/areas');
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getByLabelText('Area')).toHaveValue('other');
+    expect(window.location.hash).toBe('#/tickets?area=other');
+    cleanup();
+    mount('#/tickets?q=%E0%A4%A');
+    await filters();
+    expect(search()).toHaveValue(new URLSearchParams('q=%E0%A4%A').get('q'));
+  });
+
+  it('a failed areas list keeps showing the URL area in the picker (AC5)', async () => {
+    db.areasDown = true;
+    mount('#/tickets?area=nope');
+    await screen.findByRole('search', { name: 'Ticket filters' });
+    await waitFor(() => {
+      expect(db.gets).toContain('/api/tickets/areas');
+    });
+    expect(screen.getByLabelText('Area')).toHaveValue('nope');
+    expect(window.location.hash).toBe('#/tickets?area=nope');
+  });
+
+  it('a hashchange with parameters sets exactly those; a bare #/tickets keeps them (AC6)', async () => {
+    mount('#/tickets');
+    await table();
+    pick('Priority', 'P1');
+    fireEvent.change(search(), { target: { value: 'race' } });
+    fireEvent.blur(search());
+    go('#/tickets?type=bug');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Type')).toHaveValue('bug');
+    });
+    expect(screen.getByLabelText('Priority')).toHaveValue('');
+    expect(search()).toHaveValue('');
+    pick('Priority', 'P1');
+    const kept = url({ priority: 'P1', type: 'bug' });
+    expect(window.location.hash).toBe(kept);
+    go('#/tickets/1');
+    await header();
+    go('#/tickets');
+    await table();
+    expect(window.location.hash).toBe(kept);
+    expect(screen.getByLabelText('Priority')).toHaveValue('P1');
+    expect(ids()).toEqual(['1']);
+  });
+
+  it('the Tickets tab links to the filtered list from a ticket and another section (AC7)', async () => {
+    mount('#/tickets');
+    await table();
+    pick('Priority', 'P1');
+    go('#/tickets/1');
+    await header();
+    expect(ticketsNav()).toHaveAttribute('href', '#/tickets?priority=P1');
+    go('#/jobs');
+    expect(ticketsNav()).toHaveAttribute('href', '#/tickets?priority=P1');
+    // The ticket page keeps `?finish=`; the list ignores it.
+    go('#/tickets?finish=close');
+    await table();
+    expect(screen.getByLabelText('Priority')).toHaveValue('P1');
+    expect(window.location.hash).toBe('#/tickets?priority=P1');
   });
 });
 
@@ -1631,156 +1842,80 @@ describe('ticket detail', () => {
   });
 });
 
-describe('ticket flow', () => {
-  const NODES = [
-    'Queued',
-    'Spec',
-    'Spec challenge',
-    'Build',
-    'Simplify',
-    'Review',
-    'Approve',
-    'PR',
-    'CI',
-    'Merge',
-    'Done',
-  ];
-  /** The Flow region of ticket `n`, its list items, and the text of each highlighted one. */
-  async function flow(n: number) {
-    mount(`#/tickets/${String(n)}`);
-    await header();
-    const region = screen.getByRole('region', { name: 'Flow' });
-    // A closed ticket's Flow is one line that opens to the diagram.
-    const fold = within(region).queryByRole('button');
-    if (fold) fireEvent.click(fold);
-    const items = within(region).getAllByRole('listitem');
-    // Each item starts with its arrow (none on the first) and glyph; then "Label: words".
-    expect(items.map((li) => /([A-Z][A-Za-z ]*):/.exec(li.textContent)?.[1])).toEqual(NODES);
-    const node = (label: string) => {
-      const li = items[NODES.indexOf(label)];
-      if (!li) throw new Error(`no node ${label}`);
-      return li;
-    };
-    const current = items.filter((li) => li.getAttribute('aria-current') === 'step');
-    return { region, items, node, current: current.map((li) => li.textContent) };
+describe('the factory map sits where Flow was, under Links (ticket 0517)', () => {
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & FOLLOWS) !== 0;
+  /** The map's own section, once the lazy map has loaded; exactly one heading and one region. */
+  async function map() {
+    const heading = await screen.findByRole('heading', { name: 'Factory map' });
+    await screen.findByRole('region', { name: 'Factory map' });
+    const section = heading.closest('section');
+    if (!section) throw new Error('no map section');
+    return section;
   }
-  const states = (items: HTMLElement[]) => items.map((li) => li.getAttribute('data-flow-state'));
-  const CI = { repairs: 1, maxRepairs: 2 } as BoardRow['ci'];
+  const noFlow = () => {
+    expect(screen.queryByRole('region', { name: 'Flow' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Flow' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Ticket flow' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Flow:/ })).toBeNull();
+  };
 
-  it('highlights Queued for a ticket with no job, before the Jobs section, with every loop edge', async () => {
-    const { region, items, node, current } = await flow(1);
-    expect(current).toEqual(['▶Queued: ready']);
-    expect(items.slice(1).every((li) => li.textContent.startsWith('↓'))).toBe(true);
-    expect(states(items.slice(1))).toEqual(NODES.slice(1).map(() => 'not-started'));
-    expect(node('Spec challenge')).toHaveTextContent(/Spec challenge CHANGES → Spec$/);
-    expect(node('Review')).toHaveTextContent(/Review rework → Build$/);
-    expect(node('Approve')).toHaveTextContent(/Approve rework → Build or Spec$/);
-    expect(node('CI')).toHaveTextContent(/CI repair → Build$/);
-    const jobs = screen.getByRole('region', { name: 'Jobs' });
-    expect(region.compareDocumentPosition(jobs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    go('#/tickets/2');
-    await waitFor(() => {
-      expect(screen.getByTestId('ticket-header')).toHaveTextContent('Add export');
-    });
-    expect(
-      within(screen.getByRole('region', { name: 'Flow' })).getByText(/Queued: blocked/),
-    ).toBeInTheDocument();
+  it('an open ticket with no job: its state in the header, the map after Links and before Jobs', async () => {
+    mount('#/tickets/1');
+    await header();
+    const section = await map();
+    noFlow();
+    expect(stateOf(screen.getByTestId('ticket-header'))).toBe('ready');
+    expect(section).toHaveTextContent('No job has run for this ticket yet.');
+    expect(before(screen.getByRole('region', { name: 'Links' }), section)).toBe(true);
+    expect(before(section, screen.getByRole('region', { name: 'Jobs' }))).toBe(true);
   });
 
-  it('highlights Review for a job in review and shows the round after the first', async () => {
-    db.rows = [
-      job(3, { stage: 'review', round: 2, progress: progress('review', 'current', 'Review') }),
-    ];
-    const { items, node, current } = await flow(3);
-    expect(current).toEqual(['↓▶Review: currentReview rework → Build, round 2 of 3']);
-    expect(states(items)).toEqual([
-      ...NODES.slice(0, 5).map(() => 'done'),
-      'current',
-      ...NODES.slice(6).map(() => 'not-started'),
-    ]);
-    // No count without a repair, and never one on the spec loop.
-    expect(node('CI')).toHaveTextContent(/CI repair → Build$/);
-    expect(node('Spec challenge')).toHaveTextContent(/Spec challenge CHANGES → Spec$/);
+  it('a blocked ticket: blocked in the header, the blockers before the map', async () => {
+    mount('#/tickets/2');
+    await header();
+    const section = await map();
+    noFlow();
+    expect(stateOf(screen.getByTestId('ticket-header'))).toBe('blocked');
+    expect(before(screen.getByTestId('ticket-blockers'), section)).toBe(true);
+    expect(section).toHaveTextContent('No job has run for this ticket yet.');
   });
 
-  it('highlights CI for a CI repair and shows the repairs', async () => {
-    db.rows = [
-      job(3, { stage: 'ci', round: 1, ci: CI, progress: progress('ci', 'current', 'CI') }),
-    ];
-    const { node, current } = await flow(3);
-    expect(current).toEqual(['↓▶CI: currentCI repair → Build, repairs 1 of 2']);
-    // Round 1 is the first pass, not a rework.
-    expect(node('Review')).toHaveTextContent(/Review rework → Build$/);
+  it('a merged ticket: the outcome line before the map, the map before Jobs, no Flow fold', async () => {
+    db.outcomes[4] = {
+      kind: 'merged',
+      at: '2026-11-20T07:00:00.000Z',
+      jobId: 'job-00000004',
+      prUrl: 'https://github.com/acme/alpha/pull/360',
+      mergeCommit: '75ef908aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      reviewRounds: 1,
+    };
+    mount('#/tickets/4');
+    await header();
+    const section = await map();
+    noFlow();
+    expect(before(screen.getByTestId('ticket-outcome'), section)).toBe(true);
+    expect(before(section, screen.getByRole('region', { name: 'Jobs' }))).toBe(true);
   });
 
-  it('marks the step of a needs-human stop as stopped, in the words of the server', async () => {
-    db.rows = [
-      job(5, {
-        stage: 'needs-human',
-        status: 'blocked',
-        liveness: 'blocked',
-        progress: progress('review', 'stopped', 'Review, needs human'),
-      }),
-    ];
-    const { node, current } = await flow(5);
-    expect(current).toEqual(['↓■Review: stopped (Review, needs human)Review rework → Build']);
-    expect(node('Review')).toHaveAttribute('data-flow-state', 'stopped');
-  });
-
-  it('highlights Merge for a completed job whose PR is not merged', async () => {
-    db.rows = [
-      job(8, {
-        stage: 'completed',
-        status: 'completed',
-        liveness: 'completed',
-        progress: progress('completed', 'current', 'Done'),
-      }),
-    ];
-    const { node, current } = await flow(8);
-    expect(current).toEqual(['↓▶Merge: awaiting integration']);
-    expect(node('CI')).toHaveAttribute('data-flow-state', 'done');
-    expect(node('Done')).toHaveAttribute('data-flow-state', 'not-started');
-  });
-
-  it('highlights Done for a done ticket', async () => {
-    const { node, current } = await flow(4);
-    expect(current).toEqual(['↓✓Done: done']);
-    expect(node('Merge')).toHaveAttribute('data-flow-state', 'done');
-  });
-
-  it('shows the stages a fast job never visits as skipped, without their loop edges', async () => {
-    db.rows = [job(3, { mode: 'fast', progress: progress('build', 'current', 'Build', true) })];
-    const { items, current } = await flow(3);
-    expect(current).toEqual(['↓▶Build: current']);
-    expect(
-      items
-        .filter((li) => li.getAttribute('data-flow-state') === 'skipped')
-        .map((li) => li.textContent),
-    ).toEqual([
-      '↓⊘Spec: skipped',
-      '↓⊘Spec challenge: skipped',
-      '↓⊘Simplify: skipped',
-      '↓⊘Review: skipped',
-      '↓⊘Approve: skipped',
-    ]);
-  });
-
-  it('highlights nothing for a dropped or duplicate ticket, and says so', async () => {
+  it('a dropped or duplicate ticket says how it ended in its outcome line', async () => {
     db.tickets.push(
       ticket({ id: 10, status: 'dropped' }),
       ticket({ id: 11, status: 'duplicate', duplicateOf: 1 }),
     );
-    const { region, current } = await flow(10);
-    expect(current).toEqual([]);
-    expect(region).toHaveTextContent('No current step: the ticket is dropped.');
-    go('#/tickets/11');
-    await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Flow' })).toHaveTextContent(
-        'No current step: the ticket is a duplicate.',
+    db.outcomes[10] = { kind: 'dropped', at: '2026-11-20T07:00:00.000Z', note: null };
+    db.outcomes[11] = { kind: 'duplicate', at: '2026-11-20T07:00:00.000Z', of: 1 };
+    for (const n of [10, 11]) {
+      mount(`#/tickets/${String(n)}`);
+      await header();
+      const section = await map();
+      noFlow();
+      expect(screen.getByTestId('ticket-outcome')).toHaveTextContent(
+        n === 10 ? /^Dropped / : /^Duplicate of 0001 /,
       );
-    });
-    expect(document.querySelector('[aria-current="step"]')).toBeNull();
+      expect(before(screen.getByTestId('ticket-outcome'), section)).toBe(true);
+      cleanup();
+    }
   });
 });
 
@@ -1861,18 +1996,6 @@ describe('a closed ticket leads with how it ended (ticket 0471)', () => {
     expect(duplicate.querySelector('time')).toHaveAttribute('dateTime', AT);
   });
 
-  it('folds Flow to one line that opens to the diagram', async () => {
-    mount('#/tickets/4');
-    await header();
-    const flow = screen.getByRole('region', { name: 'Flow' });
-    const fold = within(flow).getByRole('button', { name: 'Flow: all stages done' });
-    expect(fold).toHaveAttribute('aria-expanded', 'false');
-    expect(within(flow).queryByRole('list')).toBeNull();
-    fireEvent.click(fold);
-    expect(fold).toHaveAttribute('aria-expanded', 'true');
-    expect(within(flow).getAllByRole('listitem')).toHaveLength(11);
-  });
-
   it('lists only the links it has, without the add form; none at all, no Links section', async () => {
     db.tickets.push(ticket({ id: 10, status: 'dropped', dependsOn: [1] }));
     mount('#/tickets/10');
@@ -1892,7 +2015,7 @@ describe('a closed ticket leads with how it ended (ticket 0471)', () => {
     expect(screen.queryByRole('region', { name: 'Links' })).toBeNull();
   });
 
-  it('leaves an open ticket as it was: no outcome line, three link rows, the add form, the diagram', async () => {
+  it('leaves an open ticket as it was: no outcome line, three link rows, the add form', async () => {
     mount('#/tickets/1');
     await header();
     expect(screen.queryByTestId('ticket-outcome')).toBeNull();
@@ -1901,9 +2024,6 @@ describe('a closed ticket leads with how it ended (ticket 0471)', () => {
     expect(links.getByLabelText('Ticket id')).toBeInTheDocument();
     expect(links.getByRole('button', { name: 'Add dependency' })).toBeInTheDocument();
     expect(links.getByRole('button', { name: 'Add related' })).toBeInTheDocument();
-    const flow = within(screen.getByRole('region', { name: 'Flow' }));
-    expect(flow.queryByRole('button')).toBeNull();
-    expect(flow.getAllByRole('listitem')).toHaveLength(11);
   });
 });
 

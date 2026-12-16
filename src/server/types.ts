@@ -27,6 +27,7 @@ export type { Area, BlockReason, Priority, TicketStatus, TicketType } from '../c
 import type { Metrics } from '../ops/metrics.ts';
 export type { Metrics };
 export type { ControllerStatus, RunnerStatus } from '../ops/run.ts';
+import type { ControllerStatus, InFlightStatus, RunnerStatus } from '../ops/run.ts';
 export type {
   FinishOption,
   TicketDetail,
@@ -34,6 +35,9 @@ export type {
   TicketJob,
   TicketList,
   TicketOutcome,
+  FlowCiRead,
+  FlowRepository,
+  FlowRun,
   TicketFlow,
   TicketSummary,
   TicketView,
@@ -773,6 +777,9 @@ export interface AgentsView {
   other: TokenCounts | null;
   /** Recorded sessions carrying a per-agent split, of all recorded sessions. */
   attributed: { sessions: number; of: number };
+  /** The effective role -> model pool table `orch factory config` resolves. */
+  models: { role: string; pool: string[] }[];
+  configFile: string;
 }
 
 /** Token counts of the four kinds Claude Code reports per assistant message. */
@@ -907,9 +914,6 @@ export interface RepoRow {
 /** `GET /api/repos/overview`: the Repos tab, loaded on open and on Refresh, never polled. */
 export interface ReposOverview {
   rows: RepoRow[];
-  /** The effective role -> model pool table `orch factory config` resolves. */
-  models: { role: string; pool: string[] }[];
-  configFile: string;
 }
 
 /** `POST /api/controllers/stop`: file a stop request for a live controller slot. */
@@ -934,4 +938,39 @@ export interface RepoPauseBody {
 /** `POST /api/jobs/archive`: archive finished jobs older than `days` days. */
 export interface BulkArchiveBody {
   days: number;
+}
+
+/**
+ * `GET /api/running`: the header's running dots (ticket 0519). What runs is a live controller
+ * (`runnerStatus`) or a live checkout claim (`listCheckouts`); nothing else is detected.
+ */
+export interface RunningView {
+  /** Live controllers, by start time. */
+  controllers: {
+    key: string | null;
+    scope: string;
+    repo: string | null;
+    mode: ControllerStatus['mode'];
+    startedAt: string | null;
+    inFlight: InFlightStatus[];
+  }[];
+  /** Live checkout claims (sessions seen once they edit a file), by claim time. */
+  sessions: {
+    session: string;
+    /** The checkout root, as shown (`displayPath`). */
+    checkout: string;
+    claimedAt: string;
+    /** The later of the last claim renewal and the transcript's last write. */
+    activeAt: string;
+  }[];
+  /**
+   * Since when nothing has run: the latest of the last controller's end and every expired
+   * claim's end. Released claims leave no trace, so this is approximate; `none` is no session
+   * seen and no controller ended.
+   */
+  idle: {
+    since: string | null;
+    source: 'controller' | 'session' | 'none';
+    last: RunnerStatus['last'];
+  };
 }

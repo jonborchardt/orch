@@ -341,8 +341,14 @@ function mockFetch(): FetchMock {
     if (url.startsWith('/api/jobs?') || url === '/api/jobs')
       return (hold.board ?? Promise.resolve()).then(() => json(200, data.rows));
     if (url === '/api/runner' && data.runner !== undefined) return json(200, data.runner);
+    if (url === '/api/running')
+      return json(200, {
+        controllers: [],
+        sessions: [],
+        idle: { since: null, source: 'none', last: null },
+      });
     if (url === '/api/home') return json(200, { needs: [], dashboardStale: false });
-    if (url === '/api/repos/overview') return json(200, { rows: [], models: [], configFile: 'f' });
+    if (url === '/api/repos/overview') return json(200, { rows: [] });
     if (url === '/api/repos') return json(200, [...new Set(data.rows.map((r) => r.repo))]);
     if (url === '/api/session')
       return json(200, { csrf: 'tok', version: '0', database: 'db', actions: [] });
@@ -354,6 +360,24 @@ function mockFetch(): FetchMock {
       return json(200, data.readiness);
     if (/^\/api\/jobs\/job-[0-9a-f]{8}$/.test(url))
       return (hold.detail ?? Promise.resolve()).then(() => json(200, data.detail));
+    // The Overview's factory map (FlowGraph.test.tsx covers it): a job with no events yet.
+    const flow = /^\/api\/jobs\/(job-[0-9a-f]{8})\/flow(\?.*)?$/.exec(url);
+    if (flow)
+      return json(200, {
+        jobId: flow[1],
+        jobs: [flow[1]],
+        steps: [],
+        at: null,
+        authority: 'local',
+        graph: { authority: 'local', mode: 'full', nodes: [], edges: [], current: null },
+        waiting: null,
+        repository: {
+          verify: { runs: [] },
+          ci: { reads: [], prUrl: null },
+          pr: { branch: null, pushes: [], prUrl: null },
+          merge: null,
+        },
+      });
     return json(404, { error: { type: 'NotFoundError', message: `no ${url}` } });
   });
   vi.stubGlobal('fetch', f);
@@ -1088,6 +1112,24 @@ describe('Shared header (ticket 0136)', () => {
     }
   });
 
+  it('ends with the running dots, Help, then GitHub; the dots carry the auto left margin (ticket 0519)', async () => {
+    mockFetch();
+    window.location.hash = '#/jobs';
+    mount();
+    const pill = await screen.findByRole('group', { name: 'Idle' });
+    const bar = must(screen.getByRole('navigation', { name: 'Sections' }).parentElement);
+    const help = within(bar).getByRole('button', { name: 'Help' });
+    const github = within(bar).getByRole('link', { name: 'orch on GitHub' });
+    const order = [...bar.children];
+    expect([pill, help, github].map((e) => order.indexOf(e))).toEqual([
+      order.length - 3,
+      order.length - 2,
+      order.length - 1,
+    ]);
+    expect(getComputedStyle(pill).marginLeft).toBe('auto');
+    expect(getComputedStyle(github).marginLeft).not.toBe('auto');
+  });
+
   it('has no plain Refresh button on a job detail page', async () => {
     mockFetch();
     window.location.hash = '#/jobs/job-00000003';
@@ -1178,12 +1220,17 @@ describe('Browser tab title (ticket 0030)', () => {
     await waitFor(() => {
       expect(document.title).toBe('Gamma blocked · orch');
     });
+    // The Overview's factory map (ticket 0495) reads its own route once it loads.
+    await screen.findByRole('region', { name: 'Factory map' });
     const urls = new Set((f.mock.calls as [string][]).map(([u]) => u.replace(/\?.*$/, '')));
     expect([...urls].sort()).toEqual([
       '/api/jobs',
       '/api/jobs/job-00000003',
+      '/api/jobs/job-00000003/flow',
       '/api/repos',
       '/api/runner',
+      // The header's running dots (ticket 0519).
+      '/api/running',
     ]);
   });
 });
@@ -5320,7 +5367,8 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
   const commitName = (s: string) => `Commit ${s.slice(0, 8)} on GitHub`;
   const external = (a: Element) => {
     expect(a).toHaveAttribute('target', '_blank');
-    expect(a).toHaveAttribute('rel', 'noreferrer noopener');
+    // Both tokens, in any order: the factory map's library credit writes them the other way.
+    expect(a.getAttribute('rel')?.split(' ').sort()).toEqual(['noopener', 'noreferrer']);
   };
   type Plan = NonNullable<JobDetailView['plan']>;
   const check = (id: number, checkId: string, outputPath: string) => ({

@@ -60,7 +60,9 @@ beforeEach(() => {
         ? VIEW
         : url === '/api/runner'
           ? { controllers: [], last: null, build: null, waiting: [] }
-          : [];
+          : url === '/api/running'
+            ? { controllers: [], sessions: [], idle: { since: null, source: 'none', last: null } }
+            : [];
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status: 200,
@@ -104,8 +106,10 @@ describe('Usage section', () => {
     expect(gets.filter((g) => g === '/api/usage?hours=24')).toHaveLength(1);
     expect(gets).not.toContain('/api/jobs');
     const rest = gets.filter((g) => g !== '/api/usage?hours=24');
-    expect(rest.every((g) => g === '/api/runner')).toBe(true);
+    // The header's running dots poll alike (ticket 0519).
+    expect(rest.every((g) => g === '/api/runner' || g === '/api/running')).toBe(true);
     expect(rest.length).toBeGreaterThan(1);
+    expect(rest.filter((g) => g === '/api/runner').length).toBeGreaterThan(1);
     expect(screen.queryByLabelText('Summary')).toBeNull();
     expect(screen.queryByRole('searchbox', { name: 'Filter' })).toBeNull();
   });
@@ -190,6 +194,51 @@ describe('Usage section', () => {
     await waitFor(() => {
       expect(gets.filter((g) => g === '/api/usage?hours=168')).toHaveLength(2);
     });
+  });
+
+  it('opens #/usage?range=168 on 7 days and keeps the range in the URL (ticket 0516 AC4)', async () => {
+    const link = mount('#/usage?range=168');
+    await screen.findByRole('table', { name: 'Usage total' });
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+    expect(gets).toContain('/api/usage?hours=168');
+    expect(gets).not.toContain('/api/usage?hours=24');
+    const length = window.history.length;
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }));
+    expect(window.location.hash).toBe('#/usage?range=720');
+    expect(link('Usage')).toHaveAttribute('href', '#/usage?range=720');
+    await waitFor(() => {
+      expect(gets).toContain('/api/usage?hours=720');
+    });
+    fireEvent.click(screen.getByRole('button', { name: '24 hours' }));
+    expect(window.location.hash).toBe('#/usage');
+    expect(window.history.length).toBe(length);
+    // A bare #/usage keeps the range; a URL with one sets it (Back, a pasted link).
+    fireEvent.click(screen.getByRole('button', { name: '7 days' }));
+    window.location.hash = '#/jobs';
+    fireEvent(window, new HashChangeEvent('hashchange'));
+    expect(link('Usage')).toHaveAttribute('href', '#/usage?range=168');
+    window.location.hash = '#/usage';
+    fireEvent(window, new HashChangeEvent('hashchange'));
+    await screen.findByRole('table', { name: 'Usage total' });
+    expect(window.location.hash).toBe('#/usage?range=168');
+    window.location.hash = '#/usage?range=720';
+    fireEvent(window, new HashChangeEvent('hashchange'));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+  });
+
+  it('a bad range falls back to 24 hours and leaves the URL (ticket 0516 AC5)', async () => {
+    mount('#/usage?range=1');
+    await screen.findByRole('table', { name: 'Usage total' });
+    expect(screen.getByRole('button', { name: '24 hours' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(window.location.hash).toBe('#/usage');
   });
 
   it('labels the range toggles in sentence case, never uppercase (ticket 0166)', async () => {

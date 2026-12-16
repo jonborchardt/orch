@@ -34,7 +34,14 @@ Home. The board's Show, Repository, Filter, and sort live in
 pushed, by the same parameters under `#/jobs`. A job's tab is in `#/jobs/<id>/<tab>`, and a review
 round and reviewer in `#/jobs/<id>/reviews/<round>[/<reviewer>]`; a board change replaces the URL
 (the Filter after a 400 ms pause), a tab click pushes one, and a `hashchange` to a bare `#/jobs`
-keeps the current board settings, so only a fresh load of `#/jobs` shows the defaults. The job counts, the job filters, and the
+keeps the current board settings, so only a fresh load of `#/jobs` shows the defaults. The other
+listing pages keep their filters the same way (`web/src/hashParams.ts`, shared with the board):
+Tickets in `#/tickets?show=&repo=&priority=&area=&type=&origin=&q=` (Search after the same pause,
+or at once on blur; a ticket page takes only `?finish=`), Runs in `#/runs?repo=&period=7|30`, and
+Usage in `#/usage?range=168|720` (hours; 24 is the default). On every page an unknown value
+falls back to its default and is dropped from the URL, a repository (or a Tickets area) the
+loaded data does not have resets once it has loaded (a failed Runs repository list resets
+nothing), and the section tab links to the page with its current filters. The job counts, the job filters, and the
 board's error alert show only in Jobs; a section
 polls only what it shows, so the ticket queue is not read while Jobs is open and the job board
 rests while any other section is. Usage does not poll its own data: it loads on open, on a range
@@ -61,6 +68,15 @@ focus to the button. It has no links.
 
 **orch on GitHub.** At the right end of the app bar, on every section, a GitHub-mark icon link
 (accessible name `orch on GitHub`) opens https://github.com/jonborchardt/orch in a new tab.
+
+**Running dots.** At the right of the app bar, before Help (`web/src/Running.tsx`, ticket 0519),
+a small pill polled from `GET /api/running` at the dashboard's refresh, except on the Tour. It
+shows a red ring and `Idle` when nothing runs, else one green dot per live controller
+(`runnerStatus`) or live checkout claim (`listCheckouts`), controllers first, and `N running`. Each
+dot is focusable; its tooltip says what it is and for how long, and a controller's dot opens Runs.
+A Claude Code session shows only once it edits a file in a checkout with the `orch checkout hook`;
+one that only reads or talks is not seen. Idle time is the later of the last controller's end and
+any expired claim's end (a released claim leaves no trace), so it is approximate.
 
 **Shared header.** Under the app bar, on every section except the Tour (`#/tour`, below), `App`
 renders one **Factory status** box
@@ -308,9 +324,6 @@ in flight, names it until that request's result or error replaces it. A paused r
 "paused" chip, and a paused repository always has a row, so
 it can be resumed after its last ticket and job are gone.
 
-Below the table, a read-only **Models** table lists each role's pool as `orch factory config`
-resolves it (`poolFor`), with the config file's path; models are edited in that file.
-
 A repository's detail (`#/repos/<encoded identity>`) lists its tickets (`/api/tickets?repo=`),
 its jobs (`/api/jobs?repo=`), and its runs aggregate (`GET /api/runs?repo=<identity>`, the Runs
 rules restricted to its jobs), each with a link to the matching section. An unknown identity says
@@ -368,7 +381,9 @@ value, and null (Unavailable) when none has one; the token median is plain total
 output + cache read + cache creation), not weighted. The caption counts the merged tickets with
 recorded tokens.
 
-**Agents** (`GET /api/agents`, `agents` in `src/server/api.ts`) shows two tables, Reviewers and
+**Agents** (`GET /api/agents`, `agents` in `src/server/api.ts`) opens with a read-only **Models**
+table: each role's configured pool as `orch factory config` resolves it (`poolFor`), with the
+config file's path; models are edited in that file. It then shows two tables, Reviewers and
 Stages; every role in `ROLES` (`src/core/roles.ts`) is in exactly one, in `ROLES` order. Only
 finished runs count, so in every row Runs is the sum of its outcome columns. Average and Median
 take measured runs only (a duration above zero); a caption under a table names the roles with runs
@@ -574,7 +589,7 @@ under the app bar shows while a poll is in flight. Archived jobs (see **Archive*
 out of every filter except `archived`, which shows only them, each marked with an `archived` chip.
 The chips and the Filter, Repository, and Show controls sit in a **Job filters** row
 (`role="search"`) below the app bar and the Factory status, laid out like the Tickets page's
-filter row; the app bar itself shows the same logo, sections, Help, and GitHub link on every section. The
+filter row; the app bar itself shows the same logo, sections, running dots, Help, and GitHub link on every section. The
 row appears only on the board (`#/jobs`), the controls wrapping together as one group; a job's
 detail page has no board to filter, so the row, summary chips included, is not rendered there, and
 the filter values are kept for the return to the board.
@@ -1158,23 +1173,7 @@ is shown in its own words. Links lists what the ticket depends on, what it block
 related to, each a link; a ticket id and Add dependency or Add related adds one, and the
 `Remove dependency on <key>` or `Remove related ticket <key>` button after a Depends on or Related
 chip removes it, leaving focus in that row (Blocks chips have none: that link belongs to the other
-ticket). Flow draws the ticket's pipeline as an ordered list of eleven nodes (Queued, Spec, Spec
-challenge, Build, Simplify, Review, Approve, PR, CI, Merge, Done, after the flowchart in
-[workflow.md](workflow.md)) with the current one highlighted (`aria-current="step"`, a glyph, and
-words). The loops are text on the node they leave: `Spec challenge CHANGES → Spec` (never a
-count), `Review rework → Build` (with `round r of maxRounds` from round 2 on),
-`Approve rework → Build or Spec`, and `CI repair → Build` (with `repairs n of m` once there is
-a repair). The highlight is Done for a done ticket; none for a dropped or duplicate one, which the
-section says; Queued with the ticket's state (`ready`, `blocked`) for an open ticket or one with
-no job; else the node of the step the job's `progress` marks current or stopped (a stopped one
-adds `progress.label`, e.g. "Review, needs human"; Spec challenge is never highlighted, Spec is);
-Merge with the ticket's state (`awaiting integration`, `merged, not closed`) once the job
-completed and the ticket is not done; and none, with `progress.label`, when the step is unknown.
-Nodes before the highlight read done and nodes after it not started (all not started when nothing
-is highlighted); for a `fast` job Spec, Spec challenge, Simplify, Review, and Approve read skipped
-and show no loop. Every value comes from the ticket's state and its job's board row (`progress`,
-`round`/`maxRounds`, `ci.repairs`/`ci.maxRepairs`, `mode`): the server computes nothing for this
-section, and the page maps a step id to a node and derives no stage rule. Jobs lists every job that worked on the ticket with its stage, status, PR
+ticket). Jobs lists every job that worked on the ticket with its stage, status, PR
 state, and supersession, each linked to its job detail; a job's header links back to its ticket.
 Causes (only when the ticket has any, in either direction) shows up to two tables from
 `GET /api/tickets/<id>`, each only when it has rows. "Jobs this ticket corrects" lists the
@@ -1195,7 +1194,8 @@ exposes its expanded state, and opening it renders `receipt.markdown`, the newes
 job's evidence summary (`src/ops/receipt.ts`), including the merge evidence once merged.
 History is the ticket's events, oldest first.
 
-**Factory map** sits at the top of the ticket page, under the line a closed ticket leads with. It
+**Factory map** sits on the ticket page after Links (when the ticket has a Links section) and
+before Jobs, in its own section with its own heading. It
 is a fixed state diagram of the ticket's newest job (`web/src/FlowGraph.tsx`, loaded lazily) from
 `GET /api/tickets/<id>/flow[?at=<eventId>]`, which returns the job id, the event stops, the job's
 `authority`, and the graph the pure `flowGraph` in `src/core/flow.ts` computed from the job's
@@ -1251,6 +1251,41 @@ pinch or Ctrl+wheel zooms. The map fits once, when it opens: polling, Play, and 
 move the viewport. Focusing a card's button or a line pans just enough to show it at the current
 zoom. A ticket with no job says so above the empty map, every card not reached.
 
+A step the job has not reached yet (its node `state` is `not-reached`) sits further back: its
+card (`data-faded="true"`) draws every text, the actor, title, purpose, output, and pass, in the
+opaque `flow.unreachedText` (at least 4.5:1 on the page and the reviewers' frame), and its border
+and top bar in `flow.unreachedLine`. A line into such a step (`edge.to`), forward or send-back,
+is faded too: stroke and arrowhead in `flow.unreachedLine` (at least 2:1, fainter than an untaken
+forward line), its label in `flow.unreachedText`, and a loop keeps its dash; its name ends ", into
+a step not reached yet". An untaken line into a reached step keeps its untaken look. The fade is
+colour only, never an opacity on a card, its title button, or a line, so focus rings stay at full
+strength; this narrows decision 2026-12-14-factory-map-lines-are-controls for lines into steps
+not reached (the legend still shows each loop's own colour).
+
+The current card says what it waits on, in place of its purpose and output lines, wrapping over their two lines, and as its button's description
+(and in its details): `waiting` in the flow, composed by the server (`flowWaiting` in
+`src/ops/tickets.ts`), first match wins: acceptance items a person can decide now ("Waiting on
+you: 1 item awaits acceptance (a1 pending)"; an item still `missing` is the job's to produce and
+is skipped), the controller's limit, outage, or checkout wait for this job ("Waiting for ...
+until ..."), the tickets it is queued behind ("Queued behind 0012"), its blocker's summary, and
+in CI the newest read of the checks at the CI head ("CI: 2 of 6 checks"). It is null when nothing
+applies, at an earlier event, and once the job is finished.
+
+What orch ran on the source repository is `repository` in the flow, read from recorded rows and
+events up to `at`, apart from the agents' passes: Local verification lists each `orch verify` run
+(id, head, status, the job's worktree), GitHub CI each read of the PR head's checks (head, each
+check's name, status, conclusion) and the PR, Push and PR the branch, each push, and the PR, and
+Merge the verified merge. A card with any of it shows a small mark ("repo 2", named for example
+"orch ran 2 verification runs on the repository"), and its details list it under "On the
+repository", each run linking to the job's Verification tab.
+
+A ticket with more than one job shows "Job 1 of 2" above the map, newest first, with Previous job
+and Next job (disabled at either end, still focusable); switching asks
+`GET /api/tickets/<id>/flow?job=<jobId>` (a job of another ticket is refused with 400) and draws
+that job from now. The job page's Overview shows the same map for its job, from
+`GET /api/jobs/<id>/flow`, which the same `jobFlowOf` builds, so it matches the ticket route for
+that job and a job without a ticket also gets its map.
+
 A closed ticket (done, dropped, duplicate) leads with how it ended: one line directly under the
 header, before the blockers, worded from `outcome` in `GET /api/tickets/<id>` (`TicketOutcome`
 in `src/ops/tickets.ts`; null for an open or in-progress ticket, so they show no line). A done
@@ -1261,10 +1296,8 @@ and the rounds are the receipt's count (singular for one, left out for none). A 
 wins over who closed the ticket afterwards. A done ticket without one reads
 "Closed by a person", a dropped one "Dropped: <note>" (the closing event's note, or just
 "Dropped"), a duplicate "Duplicate of <key>" linking to that ticket, each with the time of its
-latest closing event. On a closed ticket Flow is one line ("Flow: all stages done" for done;
-the "No current step ..." sentence for dropped and duplicate) on a button that opens to the same
-diagram, and Links shows only the rows that have entries, with no add form, and is absent when
-there is none. The page branches on the ticket's status and the server's `outcome` only.
+latest closing event. On a closed ticket Links shows only the rows that have entries, with no
+add form, and is absent when there is none. The page branches on the ticket's status and the server's `outcome` only.
 
 A write based on an outdated revision is refused by the server (409) and never applied over the
 other change. An action then shows the refusal and the current ticket. An edit keeps the draft,
