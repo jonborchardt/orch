@@ -19,7 +19,7 @@ import {
 import { type RateGroup, rateNotes, tokenNotes } from '../core/model-notes.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import { through } from '../core/memo.ts';
-import { claudeHome, jobArtifactDir } from '../core/paths.ts';
+import { claudeHome, displayPath, jobArtifactDir } from '../core/paths.ts';
 import {
   drawnModelsOf,
   fallbacksOf,
@@ -53,6 +53,7 @@ import {
   withoutToken,
 } from '../ops/actions.ts';
 import { acceptanceView } from '../ops/acceptance.ts';
+import { listCheckouts } from '../ops/checkout.ts';
 import { configPath, loadConfig, planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView, receiptFailure } from '../ops/merge-view.ts';
@@ -64,6 +65,7 @@ import {
   skippedRunFor,
   verifiedRun,
 } from '../ops/receipt.ts';
+import { runnerStatus, type StatusReads } from '../ops/run.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { finishOptions, jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
@@ -123,6 +125,7 @@ import type {
   ReadinessView,
   RoundView,
   RunsHeadline,
+  RunningView,
   RunsView,
   SafeJob,
   SessionLogView,
@@ -956,6 +959,52 @@ function modelMetrics(
       authorTotals: totals,
     },
     notes,
+  };
+}
+
+/**
+ * The header's running dots (ticket 0519): live controllers and live checkout claims, and since
+ * when nothing has run. Read-only; `GET /api/runner` stays `runnerStatus` alone.
+ */
+export function running(store: Store, reads: StatusReads = {}): RunningView {
+  const status = runnerStatus(store, reads);
+  const claims = listCheckouts(store.paths);
+  const ended = claims.filter((c) => !c.live).map((c) => c.expiresAt);
+  const sessionEnd = ended.length ? ended.reduce((a, b) => (b > a ? b : a)) : null;
+  const lastAt = status.last?.at ?? null;
+  const source =
+    sessionEnd !== null && (lastAt === null || sessionEnd > lastAt)
+      ? 'session'
+      : lastAt !== null
+        ? 'controller'
+        : 'none';
+  return {
+    controllers: status.controllers
+      .filter((c) => c.state === 'running')
+      .sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''))
+      .map((c) => ({
+        key: c.key,
+        scope: c.scope,
+        repo: c.repo,
+        mode: c.mode,
+        startedAt: c.startedAt,
+        inFlight: c.inFlight,
+      })),
+    sessions: claims
+      .filter((c) => c.live)
+      .sort((a, b) => a.claimedAt.localeCompare(b.claimedAt))
+      .map((c) => ({
+        session: c.session,
+        checkout: displayPath(c.root),
+        claimedAt: c.claimedAt,
+        // `expiresAt` is the later of the lease and the transcript's mtime, each plus the lease.
+        activeAt: new Date(Date.parse(c.expiresAt) - c.leaseMinutes * 60_000).toISOString(),
+      })),
+    idle: {
+      since: source === 'session' ? sessionEnd : lastAt,
+      source,
+      last: status.last,
+    },
   };
 }
 
