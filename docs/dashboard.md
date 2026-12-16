@@ -572,9 +572,9 @@ out of every filter except `archived`, which shows only them, each marked with a
 The chips and the Filter, Repository, and Show controls sit in a **Job filters** row
 (`role="search"`) below the app bar and the Factory status, laid out like the Tickets page's
 filter row; the app bar itself shows the same logo, sections, and Help on every section. The
-controls appear only on the board (`#/jobs`), wrapping together as one group; a job's detail page has no board to filter, so they are not rendered there, and their values
-are kept for the return to the board. The summary chips stay on every Jobs page, a job's detail
-included.
+row appears only on the board (`#/jobs`), the controls wrapping together as one group; a job's
+detail page has no board to filter, so the row, summary chips included, is not rendered there, and
+the filter values are kept for the return to the board.
 
 The board is a plain MUI table (`web/src/JobBoard.tsx`, no data-grid package). Clicking a row, or
 focusing it and pressing Enter, opens the job; the buttons, links, and chips inside a row act on
