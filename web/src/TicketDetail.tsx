@@ -53,7 +53,6 @@ import type {
   TicketView,
 } from '../../src/server/types.ts';
 import { Markdown } from './Markdown.tsx';
-import { TicketFlow, closedFlowLine } from './Progress.tsx';
 import { AcceptancePanel } from './Acceptance.tsx';
 import { usePolled } from './polled.tsx';
 import { ApiFailure, errorText, fetchTicket, fetchTicketHistory, ticketAction } from './api.ts';
@@ -890,10 +889,6 @@ export function TicketDetail({
       </Box>
 
       {detail.outcome && <Ended outcome={detail.outcome} />}
-      {/* Under how a closed ticket ended (ticket 0471), above everything else. */}
-      <Suspense fallback={<LinearProgress aria-label="Loading the factory map" sx={{ mt: 2 }} />}>
-        <TicketFlowGraph ticketId={id} refreshMs={refreshMs} />
-      </Suspense>
       {t.blockedBy.length > 0 && (
         <Alert severity="warning" role="note" sx={{ mt: 2 }} data-testid="ticket-blockers">
           <Reasons reasons={t.blockedBy} />
@@ -1140,15 +1135,10 @@ export function TicketDetail({
         </Section>
       )}
 
-      <Section title="Flow">
-        {closed ? (
-          <Fold key={t.id} id={`${foldId}-flow`} summary={closedFlowLine(t.status, state.label)}>
-            <TicketFlow status={t.status} stateLabel={state.label} job={jobs.get(t.id)} folded />
-          </Fold>
-        ) : (
-          <TicketFlow status={t.status} stateLabel={state.label} job={jobs.get(t.id)} />
-        )}
-      </Section>
+      {/* Where the Flow list was (ticket 0517): under Links, before Jobs. Its own section and heading. */}
+      <Suspense fallback={<LinearProgress aria-label="Loading the factory map" sx={{ mt: 2 }} />}>
+        <TicketFlowGraph ticketId={id} refreshMs={refreshMs} />
+      </Suspense>
 
       <Section title="Jobs">
         {detail.jobs.length === 0 ? (
