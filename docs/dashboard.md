@@ -59,6 +59,9 @@ CI repairs** (what `N / M` and `repairs n/m` count and that a spent budget escal
 human), and **What the dashboard does not do**. Escape or a click outside closes it and returns
 focus to the button. It has no links.
 
+**orch on GitHub.** At the right end of the app bar, on every section, a GitHub-mark icon link
+(accessible name `orch on GitHub`) opens https://github.com/jonborchardt/orch in a new tab.
+
 **Shared header.** Under the app bar, on every section except the Tour (`#/tour`, below), `App`
 renders one **Factory status** box
 (`web/src/FactoryStatus.tsx`) from one `usePolled(fetchRunner, refreshMs)`: what `orch status`
