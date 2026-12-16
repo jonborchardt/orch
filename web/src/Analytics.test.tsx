@@ -674,6 +674,8 @@ describe('Runs filters in the URL (ticket 0516)', () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(window.location.hash).toBe(hash);
     expect(runsRequest().get('repo')).toBe(ALPHA);
+    // The picker shows the URL's repo, not its first option, over the repo's figures.
+    expect(screen.getByLabelText('Repository')).toHaveValue(ALPHA);
   });
 });
 

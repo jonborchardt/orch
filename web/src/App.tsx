@@ -26,6 +26,7 @@ import type { RunsFilters } from './Runs.tsx';
 import { TICKETS, TicketsPage } from './Tickets.tsx';
 import { failureText, fetchBoard, fetchRepos, fetchRunner } from './api.ts';
 import { type HashPage, onPage, pageParams, useHashParams } from './hashParams.ts';
+import { PERIODS, RANGES } from './periods.ts';
 import { usePolled } from './polled.tsx';
 import { tabOf } from './tabs.ts';
 import { statusColor } from './theme.ts';
@@ -65,6 +66,7 @@ function useHashRoute(): string {
 
 // `?finish=<option>` (the mail's and terminal's per-option link) only opens that option's confirm
 // on a ticket; the list takes its filters' query (`TICKETS` in Tickets.tsx) and never `finish`.
+// Two branches: `#/tickets/<id>[?finish=<option>]` (groups 1, 2), or the list `#/tickets[?<query>]`.
 const TICKETS_ROUTE = /^#\/tickets(?:\/(\d{1,9})\/?(?:\?finish=([a-z-]*))?|\/?(?:\?.*)?)$/;
 const AGENTS_ROUTE = /^#\/agents\/?$/;
 // The Tour is a route, not a section: Home links to it and no Sections tab is current on it.
@@ -76,11 +78,6 @@ const LEGACY_BOARD = /^#\/?\?(.*)$/;
 // `?panel=acceptance` (the mail's acceptance link) scrolls to the acceptance panel.
 const JOB_ROUTE =
   /^#\/jobs\/(job-[0-9a-f]{8})(?:\/([^/?]*)(?:\/([^/?]*)(?:\/([^/?]*))?)?)?(?:\?(?:choose=(\d{1,2})|panel=(acceptance)))?$/;
-
-/** `#/jobs`, with or without the board's parameters; every hash no section claims is Home. */
-function isBoard(hash: string): boolean {
-  return onPage(BOARD, hash);
-}
 
 /** A URL part decoded; null for a malformed escape, which would otherwise throw in render. */
 function safeDecode(s: string): string | null {
@@ -145,7 +142,7 @@ const RUNS: HashPage<RunsFilters> = {
   defaults: { repo: '', days: '' },
   parse: (p) => ({
     repo: p.get('repo') ?? '',
-    days: ['7', '30'].find((d) => d === p.get('period')) ?? '',
+    days: PERIODS.find((d) => d.value === p.get('period'))?.value ?? '',
   }),
   query: (r) => {
     const p = new URLSearchParams();
@@ -155,13 +152,16 @@ const RUNS: HashPage<RunsFilters> = {
   },
 };
 
-/** The Usage page's range in hours, `#/usage?range=168` (ticket 0516); 24 is the default. */
+/** The Usage page's range in hours, `#/usage?range=168` (ticket 0516); `RANGES[0]` is the default. */
+const DEFAULT_RANGE = RANGES[0]?.hours ?? 24;
 const USAGE: HashPage<{ range: UsageRange }> = {
   path: '#/usage',
   keys: ['range'],
-  defaults: { range: 24 },
-  parse: (p) => ({ range: ([168, 720] as const).find((h) => String(h) === p.get('range')) ?? 24 }),
-  query: (u) => new URLSearchParams(u.range === 24 ? {} : { range: String(u.range) }),
+  defaults: { range: DEFAULT_RANGE },
+  parse: (p) => ({
+    range: RANGES.find((r) => String(r.hours) === p.get('range'))?.hours ?? DEFAULT_RANGE,
+  }),
+  query: (u) => new URLSearchParams(u.range === DEFAULT_RANGE ? {} : { range: String(u.range) }),
 };
 
 // The GitHub mark (Octicons `mark-github`, one path on a 16-unit grid), drawn in the text colour.
@@ -270,7 +270,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
             ? 'Repos'
             : tourMatch
               ? 'Tour'
-              : jobMatch || isBoard(hash)
+              : jobMatch || onPage(BOARD, hash)
                 ? 'Jobs'
                 : 'Home';
   // Tickets, Runs, and Agents poll what they show and Usage loads on demand; the board, its

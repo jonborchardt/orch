@@ -28,7 +28,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Area, BoardRow, TicketSummary, TicketView } from '../../src/server/types.ts';
-import { type HashPage } from './hashParams.ts';
+import type { HashPage } from './hashParams.ts';
 import { usePolled } from './polled.tsx';
 import { type FinishOption, Pick, Reasons, TicketDetail, TicketFields } from './TicketDetail.tsx';
 import {
@@ -445,7 +445,7 @@ export function TicketsPage({
         area: unknownArea ? '' : filters.area,
       });
     }
-  }, [unknownRepo, unknownArea]); // runs once per finding, with the filters then current
+  }, [unknownRepo, unknownArea]); // once per finding; one onFilters call so neither reset overwrites the other
   const repos = useMemo(() => {
     const seen = new Map<string, Repo>();
     for (const r of [...tickets, ...(data?.rows ?? [])]) {

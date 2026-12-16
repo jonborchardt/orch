@@ -21,12 +21,8 @@ import type { TokenCounts, UsageBucket, UsageRange, UsageView } from '../../src/
 import { Polled } from './polled.tsx';
 import { fetchUsage } from './api.ts';
 import { WEIGHTS, w, weight } from './format.ts';
+import { RANGES } from './periods.ts';
 
-const RANGES: { hours: UsageRange; label: string }[] = [
-  { hours: 24, label: '24 hours' },
-  { hours: 168, label: '7 days' },
-  { hours: 720, label: '30 days' },
-];
 const KINDS = [
   { key: 'input', label: 'Input' },
   { key: 'output', label: 'Output' },

@@ -21,6 +21,7 @@ import type {
 } from '../../src/server/types.ts';
 import { fetchRepos, fetchRuns } from './api.ts';
 import { w, weight } from './format.ts';
+import { PERIODS } from './periods.ts';
 import { duration, Polled, UNAVAILABLE, usePolled } from './polled.tsx';
 import { Pick } from './TicketDetail.tsx';
 import { ticketHref, ticketKey } from './ticketState.ts';
@@ -124,10 +125,6 @@ function TrustTables({ data }: { data: RunsView }) {
   );
 }
 
-const PERIODS = [
-  { value: '7', label: 'Last 7 days' },
-  { value: '30', label: 'Last 30 days' },
-];
 const DAY_MS = 86_400_000;
 
 /** A server-computed rate with its counts. */

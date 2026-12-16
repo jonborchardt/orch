@@ -198,6 +198,8 @@ let db: {
   >;
   /** What the server says is left of a merged ticket, by ticket; served only while in progress. */
   finish: Record<number, TicketFinish>;
+  /** `/api/tickets/areas` answers 500 while set. */
+  areasDown?: boolean;
   /** What the server's `finishOptions` gives for a ticket with something to finish. */
   finishOptions: FinishOption[];
   /** The artifact that raised an agent ticket (`originArtifact`), by ticket. */
@@ -284,6 +286,7 @@ function mockFetch() {
       return json(200, summaries(db.order.flatMap((n) => find(String(n)) ?? [])));
     }
     if (url === '/api/tickets/areas') {
+      if (db.areasDown) return json(500, { error: { type: 'Error', message: 'down' } });
       return json(
         200,
         ['core', 'web', 'other'].map((name) => ({ name, description: name })),
@@ -1007,6 +1010,17 @@ describe('filters in the URL (ticket 0516)', () => {
     mount('#/tickets?q=%E0%A4%A');
     await filters();
     expect(search()).toHaveValue(new URLSearchParams('q=%E0%A4%A').get('q'));
+  });
+
+  it('a failed areas list keeps showing the URL area in the picker (AC5)', async () => {
+    db.areasDown = true;
+    mount('#/tickets?area=nope');
+    await screen.findByRole('search', { name: 'Ticket filters' });
+    await waitFor(() => {
+      expect(db.gets).toContain('/api/tickets/areas');
+    });
+    expect(screen.getByLabelText('Area')).toHaveValue('nope');
+    expect(window.location.hash).toBe('#/tickets?area=nope');
   });
 
   it('a hashchange with parameters sets exactly those; a bare #/tickets keeps them (AC6)', async () => {
