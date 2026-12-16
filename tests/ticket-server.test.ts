@@ -150,6 +150,13 @@ describe('ticket API', () => {
 
     await body<ApiError>(get('/api/tickets/1/flow?at=x'), 400);
     await body<ApiError>(get('/api/tickets/999/flow'), 404);
+
+    // The job page's map: the same model from the job's own route, and `?job=` on the ticket's.
+    const own = await flow(`/api/jobs/${jobId}/flow`);
+    expect(own).toEqual(await flow(`/api/tickets/1/flow?job=${jobId}`));
+    expect(own).toMatchObject({ jobId, jobs: [jobId], graph: { current: 'challenge' } });
+    await body<ApiError>(get('/api/tickets/1/flow?job=job-00000000'), 400);
+    await body<ApiError>(get('/api/jobs/job-00000000/flow'), 404);
   });
 
   it('mutates through actions with revision checks', async () => {

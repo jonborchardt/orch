@@ -295,7 +295,22 @@ function mockFetch() {
       if (!t) return missing(one[1] ?? '');
       if (one[2] === '/flow') {
         const graph = { authority: 'local', mode: 'full', nodes: [], edges: [], current: null };
-        return json(200, { jobId: null, steps: [], at: null, authority: 'local', graph });
+        const repository = {
+          verify: { runs: [] },
+          ci: { reads: [], prUrl: null },
+          pr: { branch: null, pushes: [], prUrl: null },
+          merge: null,
+        };
+        return json(200, {
+          jobId: null,
+          jobs: [],
+          steps: [],
+          at: null,
+          authority: 'local',
+          graph,
+          waiting: null,
+          repository,
+        });
       }
       if (one[2]) return json(200, db.history);
       return json(200, {

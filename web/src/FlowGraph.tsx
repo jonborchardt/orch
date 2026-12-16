@@ -5,7 +5,9 @@
  * computed; this module only places it. Cards are buttons, and so is every line: React Flow's edge
  * element named for the line, its drawing hidden from assistive technology. A send-back loop keeps
  * its own colour and dash in every state; state is width and opacity (decision
- * 2026-12-14-factory-map-lines-are-controls). React Flow (ticket 0504) only adds the viewport:
+ * 2026-12-14-factory-map-lines-are-controls), except into a step not reached yet, where a card and
+ * every line into it take the opaque unreached colours and a loop keeps only its dash (ticket
+ * 0495). React Flow (ticket 0504) only adds the viewport:
  * zoom, pan, and one fit when the map opens; every position is a constant here.
  */
 import '@xyflow/react/dist/base.css';
@@ -24,10 +26,26 @@ import {
   useReactFlow,
   useViewportStore,
 } from '@xyflow/react';
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
-import type { Actor, FlowEdge, FlowNode, NodeId, TicketFlow } from '../../src/server/types.ts';
-import { fetchTicketFlow, failureText } from './api.ts';
+import type {
+  Actor,
+  FlowEdge,
+  FlowNode,
+  FlowRepository,
+  NodeId,
+  TicketFlow,
+} from '../../src/server/types.ts';
+import { fetchJobFlow, fetchTicketFlow, failureText } from './api.ts';
 import { localTime } from './format.ts';
 import { usePolled } from './polled.tsx';
 import { jobHref, type TabName } from './tabs.ts';
@@ -260,6 +278,8 @@ interface LineData extends Record<string, unknown> {
   edge: FlowEdge;
   /** Another line is highlighted: this one fades. */
   dim: boolean;
+  /** It points to a step not reached yet: drawn in the unreached colours, its dash kept. */
+  faded: boolean;
 }
 
 /**
@@ -272,36 +292,45 @@ function Line({ data }: EdgeProps<Edge<LineData, 'route'>>) {
   const P = (theme.vars ?? theme).palette;
   const e = data?.edge;
   if (!e) return null;
-  const dim = data.dim;
+  const { dim, faded } = data;
   const pts = route(e);
   const at = labelAt(e, pts);
   const state = edgeState(e);
   // A loop keeps its colour and dash in every state; state is width and opacity. A forward line
-  // keeps its look: gray dashed untaken, dark taken, blue taken last.
+  // keeps its look: gray dashed untaken, dark taken, blue taken last. A line into a step not
+  // reached yet is the unreached colour, opaque, and keeps its dash so a loop still reads as one.
   const loop = LOOPS[e.id];
-  const look = loop
+  const look = faded
     ? {
-        colour: P.flow[loop],
-        dash: G.loopDash[loop],
-        width:
-          state === 'untaken'
-            ? G.stroke.untakenLoop
-            : state === 'last'
-              ? G.stroke.last
-              : G.stroke.taken,
-        opacity: state === 'untaken' ? G.untakenOpacity : 1,
-      }
-    : {
-        colour: P.flow[state],
-        dash: state === 'untaken' ? G.dash : 'none',
-        width: state === 'untaken' ? G.stroke.untaken : G.stroke.taken,
+        colour: P.flow.unreachedLine,
+        dash: loop ? G.loopDash[loop] : G.dash,
+        width: loop ? G.stroke.untakenLoop : G.stroke.untaken,
         opacity: 1,
-      };
+      }
+    : loop
+      ? {
+          colour: P.flow[loop],
+          dash: G.loopDash[loop],
+          width:
+            state === 'untaken'
+              ? G.stroke.untakenLoop
+              : state === 'last'
+                ? G.stroke.last
+                : G.stroke.taken,
+          opacity: state === 'untaken' ? G.untakenOpacity : 1,
+        }
+      : {
+          colour: P.flow[state],
+          dash: state === 'untaken' ? G.dash : 'none',
+          width: state === 'untaken' ? G.stroke.untaken : G.stroke.taken,
+          opacity: 1,
+        };
   const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${String(p[0])} ${String(p[1])}`).join(' ');
   return (
     <g
       data-edge={e.id}
       data-state={state}
+      data-faded={String(faded)}
       data-back={String(e.back)}
       data-loop={loop}
       data-dimmed={String(dim)}
@@ -338,7 +367,11 @@ function Line({ data }: EdgeProps<Edge<LineData, 'route'>>) {
           style={{
             fontFamily: theme.typography.fontFamily,
             fontSize: theme.typography.caption.fontSize,
-            fill: state === 'untaken' || dim ? P.text.secondary : P.text.primary,
+            fill: faded
+              ? P.flow.unreachedText
+              : state === 'untaken' || dim
+                ? P.text.secondary
+                : P.text.primary,
             fontWeight: state === 'untaken' ? weight.regular : weight.semibold,
             stroke: P.background.paper,
             strokeWidth: G.label.halo,
@@ -388,6 +421,10 @@ interface CardData extends Record<string, unknown> {
   colour: string;
   /** Another line is highlighted: the card reads in gray, still readable. */
   dimmed: boolean;
+  /** What the current card waits on (`TicketFlow.waiting`); null on every other card. */
+  waiting: string | null;
+  /** What orch ran on the repository at this step (`repoMark`); null when nothing. */
+  mark: { count: number; name: string } | null;
   onPick: (id: NodeId) => void;
 }
 
@@ -479,14 +516,21 @@ const ACTOR_NAME: Record<Actor, string> = {
 };
 
 function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
-  const { node: n, colour, dimmed, onPick } = data;
+  const { node: n, colour, dimmed, waiting, mark, onPick } = data;
   const at = placeOf(n.id);
   const titleButton = useRef<HTMLButtonElement>(null);
+  const waitingId = useId();
+  const theme = useTheme();
+  const P = (theme.vars ?? theme).palette;
   // The pass brought forward, with the pass count it was pinned at; a newer pass releases it.
   const [pinned, setPinned] = useState<{ pass: number; of: number } | null>(null);
   const front = pinned?.of === n.passes.length ? pinned.pass : n.passes.length - 1;
   const reached = n.passes.length > 0;
+  // A step not reached yet sits further back: opaque unreached colours, never an opacity, so the
+  // focus outline drawn by its title stays at full strength.
+  const faded = n.state === 'not-reached';
   const lit = reached && !dimmed;
+  const quiet = faded ? P.flow.unreachedText : 'text.secondary';
   const pass = n.passes[front];
   // Older passes under the card, newest first; the one brought forward is on the card.
   const strips = n.passes.map((p, i) => ({ p, i })).filter(({ i }) => i !== front);
@@ -511,6 +555,7 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
         data-state={n.state}
         data-reached={String(reached)}
         data-dimmed={String(dimmed)}
+        data-faded={String(faded)}
         sx={{
           position: 'relative',
           pointerEvents: 'auto',
@@ -521,12 +566,12 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
           borderRadius: 1,
           border: 1,
           borderStyle: reached ? 'solid' : 'dashed',
-          borderColor: reached ? 'divider' : 'text.secondary',
+          borderColor: faded ? P.flow.unreachedLine : reached ? 'divider' : 'text.secondary',
           borderTopWidth: G.bar,
           borderTopStyle: 'solid',
-          borderTopColor: lit ? colour : 'text.secondary',
+          borderTopColor: faded ? P.flow.unreachedLine : lit ? colour : 'text.secondary',
           bgcolor: 'background.paper',
-          color: lit ? 'text.primary' : 'text.secondary',
+          color: lit ? 'text.primary' : quiet,
           boxShadow:
             n.state === 'current' && !dimmed ? `0 0 0 ${String(G.ring)}px ${colour}` : 'none',
         }}
@@ -534,15 +579,34 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
         <Typography
           variant="caption"
           component="span"
-          sx={{ display: 'block', ...flowActorText, color: lit ? colour : 'text.secondary' }}
+          sx={{ display: 'block', ...flowActorText, color: lit ? colour : quiet }}
         >
           {ACTOR_NAME[n.actor]}
         </Typography>
+        {mark && (
+          <Typography
+            variant="caption"
+            component="span"
+            role="img"
+            aria-label={mark.name}
+            data-mark=""
+            sx={{
+              position: 'absolute',
+              top: G.bar,
+              right: theme.spacing(1),
+              fontWeight: weight.bold,
+              color: lit ? colour : quiet,
+            }}
+          >
+            {`repo ${String(mark.count)}`}
+          </Typography>
+        )}
         {/* The title is the button; it stretches over the whole card (its ::after). */}
         <ButtonBase
           ref={titleButton}
           aria-label={`${n.title}: show its passes`}
           aria-current={n.state === 'current' ? 'step' : undefined}
+          aria-describedby={waiting === null ? undefined : waitingId}
           onClick={() => {
             onPick(n.id);
           }}
@@ -571,17 +635,41 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
             {n.title}
           </Typography>
         </ButtonBase>
-        <Typography variant="caption" component="span" noWrap sx={{ display: 'block' }}>
-          {n.does}
-        </Typography>
-        <Typography
-          variant="caption"
-          component="span"
-          noWrap
-          sx={{ display: 'block', color: lit ? 'primary.main' : 'text.secondary' }}
-        >
-          {n.produces}
-        </Typography>
+        {/* The current card says what it waits on in place of its purpose and output, wrapping over
+            their two lines (both stay in the details, the full text in the description too). */}
+        {waiting === null ? (
+          <>
+            <Typography variant="caption" component="span" noWrap sx={{ display: 'block' }}>
+              {n.does}
+            </Typography>
+            <Typography
+              variant="caption"
+              component="span"
+              noWrap
+              sx={{ display: 'block', color: lit ? 'primary.main' : quiet }}
+            >
+              {n.produces}
+            </Typography>
+          </>
+        ) : (
+          <Typography
+            variant="caption"
+            component="span"
+            id={waitingId}
+            title={waiting}
+            data-testid="waiting"
+            sx={{
+              display: '-webkit-box',
+              WebkitBoxOrient: 'vertical',
+              WebkitLineClamp: 2,
+              overflow: 'hidden',
+              overflowWrap: 'anywhere',
+              fontWeight: weight.bold,
+            }}
+          >
+            {waiting}
+          </Typography>
+        )}
         <Typography
           variant="caption"
           component="span"
@@ -652,6 +740,116 @@ function Card({ data }: NodeProps<Node<CardData, 'card'>>) {
         </Box>
       )}
     </>
+  );
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${String(n)} ${n === 1 ? one : many}`;
+const sha7 = (sha: string | null) => (sha === null ? '?' : sha.slice(0, 7));
+
+/** The card mark for what orch ran on the repository at a step, or null when it ran nothing. */
+function repoMark(r: FlowRepository, id: NodeId): { count: number; name: string } | null {
+  const n =
+    id === 'verify'
+      ? r.verify.runs.length
+      : id === 'ci'
+        ? r.ci.reads.length
+        : id === 'pr'
+          ? r.pr.pushes.length + (r.pr.prUrl === null ? 0 : 1)
+          : id === 'merge' && r.merge !== null
+            ? 1
+            : 0;
+  if (n === 0) return null;
+  const name =
+    id === 'verify'
+      ? `orch ran ${plural(n, 'verification run')} on the repository`
+      : id === 'ci'
+        ? `orch read GitHub's checks ${plural(n, 'time')}`
+        : id === 'pr'
+          ? `orch pushed the branch ${plural(r.pr.pushes.length, 'time')}${r.pr.prUrl === null ? '' : ' and opened the PR'}`
+          : 'orch merged the PR';
+  return { count: n, name };
+}
+
+/** A card's details: what orch ran on the repository there, apart from the agents' passes. */
+function RepoActivity({
+  id,
+  jobId,
+  repository: r,
+}: {
+  id: NodeId;
+  jobId: string;
+  repository: FlowRepository;
+}) {
+  const headingId = useId();
+  const prLink = (url: string | null) =>
+    url !== null && (
+      <Typography variant="body2">
+        <Link href={url}>Pull request</Link>
+      </Typography>
+    );
+  let body: ReactNode = null;
+  if (id === 'verify' && r.verify.runs.length > 0) {
+    body = (
+      <Box component="ul" sx={{ m: 0, pl: 3 }}>
+        {r.verify.runs.map((run) => (
+          <Typography component="li" variant="body2" key={run.id} data-testid="repo-run">
+            <Link href={jobHref(jobId, 'Verification')}>Run {run.id}</Link> · {run.status} at{' '}
+            {sha7(run.head)} · {localTime(run.at)}
+            {run.worktree === null ? '' : ` · in ${run.worktree}`}
+          </Typography>
+        ))}
+      </Box>
+    );
+  } else if (id === 'ci' && r.ci.reads.length > 0) {
+    body = (
+      <>
+        {r.ci.reads.map((read) => (
+          <Box key={read.eventId} data-testid="repo-ci-read">
+            <Typography variant="body2">
+              Checks at {sha7(read.head)} · {localTime(read.at)}
+            </Typography>
+            <Box component="ul" sx={{ m: 0, pl: 3 }}>
+              {read.checks.map((c, i) => (
+                <Typography component="li" variant="body2" key={`${c.name}-${String(i)}`}>
+                  {c.name} · {c.status}
+                  {c.conclusion === '' ? '' : ` · ${c.conclusion}`}
+                </Typography>
+              ))}
+            </Box>
+          </Box>
+        ))}
+        {prLink(r.ci.prUrl)}
+      </>
+    );
+  } else if (id === 'pr' && (r.pr.pushes.length > 0 || r.pr.prUrl !== null)) {
+    body = (
+      <>
+        {r.pr.branch !== null && <Typography variant="body2">Branch {r.pr.branch}</Typography>}
+        {r.pr.pushes.map((p) => (
+          <Typography variant="body2" key={p.eventId}>
+            Pushed {sha7(p.head)} · {localTime(p.at)}
+          </Typography>
+        ))}
+        {prLink(r.pr.prUrl)}
+      </>
+    );
+  } else if (id === 'merge' && r.merge !== null) {
+    body = (
+      <Typography variant="body2">
+        Merged {sha7(r.merge.head)}
+        {r.merge.mergeCommit === null ? '' : ` as ${sha7(r.merge.mergeCommit)}`} ·{' '}
+        {localTime(r.merge.at)}
+      </Typography>
+    );
+  }
+  if (body === null) return null;
+  return (
+    <Box component="section" aria-labelledby={headingId} sx={{ my: 1 }}>
+      <Typography variant="subtitle2" component="h4" id={headingId}>
+        On the repository
+      </Typography>
+      {body}
+    </Box>
   );
 }
 
@@ -753,6 +951,8 @@ export function FlowGraphView({
             node: n,
             colour: P.flow[n.actor],
             dimmed: lit !== undefined && n.id !== lit.from && n.id !== lit.to,
+            waiting: n.id === graph.current ? flow.waiting : null,
+            mark: repoMark(flow.repository, n.id),
             onPick,
           },
           // undefined removes React Flow's default aria-roledescription.
@@ -760,7 +960,11 @@ export function FlowGraphView({
         };
       }),
     ],
-    [graph, P, onPick, lit],
+    [graph, P, onPick, lit, flow.waiting, flow.repository],
+  );
+  const unreached = useMemo(
+    () => new Set(graph.nodes.filter((n) => n.state === 'not-reached').map((n) => n.id)),
+    [graph],
   );
   const edges = useMemo((): Edge[] => {
     // Untaken lines under taken ones, the last taken on top.
@@ -772,7 +976,11 @@ export function FlowGraphView({
         source: e.from,
         target: e.to,
         type: 'route',
-        data: { edge: e, dim: lit !== undefined && lit.id !== e.id },
+        data: {
+          edge: e,
+          dim: lit !== undefined && lit.id !== e.id,
+          faded: unreached.has(e.to),
+        },
         // React Flow's edge element is the line's button. Its name holds the drawn label
         // verbatim, `×N` included (axe label-content-name-mismatch).
         ariaRole: 'button',
@@ -782,7 +990,7 @@ export function FlowGraphView({
             : e.count === 1
               ? 'taken once'
               : `taken ${String(e.count)} times`
-        }${e.last ? ', taken last' : ''}`,
+        }${e.last ? ', taken last' : ''}${unreached.has(e.to) ? ', into a step not reached yet' : ''}`,
         // Last, so these replace React Flow's own: focusable without being selectable, no
         // roledescription, and no description of a selection the map does not offer.
         domAttributes: {
@@ -812,7 +1020,7 @@ export function FlowGraphView({
           },
         },
       }));
-  }, [graph, lit, title, pick]);
+  }, [graph, lit, title, pick, unreached]);
   const node = picked?.kind === 'node' ? graph.nodes.find((n) => n.id === picked.id) : undefined;
   const edge = picked?.kind === 'edge' ? graph.edges.find((e) => e.id === picked.id) : undefined;
   const edgeLoop = edge && LOOPS[edge.id];
@@ -1033,6 +1241,11 @@ export function FlowGraphView({
                 <Typography variant="body2">
                   {node.does} · {node.produces}
                 </Typography>
+                {node.id === graph.current && flow.waiting !== null && (
+                  <Typography variant="body2" sx={{ fontWeight: weight.bold }}>
+                    {flow.waiting}
+                  </Typography>
+                )}
                 {node.passes.length === 0 && (
                   <Typography variant="body2" color="text.secondary">
                     Not reached yet.
@@ -1044,6 +1257,9 @@ export function FlowGraphView({
                     {p.endedAt === null ? 'now' : localTime(p.endedAt)}
                   </Typography>
                 ))}
+                {jobId !== null && (
+                  <RepoActivity id={node.id} jobId={jobId} repository={flow.repository} />
+                )}
                 {jobId !== null && (
                   <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
                     {TABS_OF(node.id).map((tab) => (
@@ -1101,27 +1317,100 @@ export function FlowGraphView({
   );
 }
 
-/** The ticket page's map, polled with the page's interval; a moment in the past holds until Now. */
-export function TicketFlowGraph({ ticketId, refreshMs }: { ticketId: number; refreshMs: number }) {
-  const [at, setAt] = useState<number | null>(null);
-  const fetcher = useCallback(() => fetchTicketFlow(ticketId, at), [ticketId, at]);
-  const { data, error } = usePolled(fetcher, refreshMs);
+/** The map's section: its heading, a failed refresh, and the map once it has loaded. */
+function MapSection({
+  data,
+  error,
+  onAt,
+  empty,
+  children,
+}: {
+  data: TicketFlow | null;
+  error: unknown;
+  onAt: (at: number | null) => void;
+  /** Said when the flow has no job. */
+  empty?: string;
+  children?: ReactNode;
+}) {
   return (
     <Box component="section" sx={{ mt: 2 }}>
       <Typography variant="subtitle1" component="h2">
         Factory map
       </Typography>
-      {error !== null && (
+      {error !== null && error !== undefined && (
         <Typography variant="body2" color="error" role="alert">
           The map could not refresh: {failureText(error)}
         </Typography>
       )}
-      {data?.jobId === null && (
+      {empty !== undefined && data?.jobId === null && (
         <Typography variant="body2" color="text.secondary">
-          No job has run for this ticket yet.
+          {empty}
         </Typography>
       )}
-      {data && <FlowGraphView flow={data} onAt={setAt} />}
+      {children}
+      {/* A new job is a new map: its own fit, nothing picked. */}
+      {data && <FlowGraphView key={data.jobId} flow={data} onAt={onAt} />}
     </Box>
   );
+}
+
+/**
+ * The ticket page's map, polled with the page's interval; a moment in the past holds until Now.
+ * With several jobs, a switcher draws one of them, the newest first.
+ */
+export function TicketFlowGraph({ ticketId, refreshMs }: { ticketId: number; refreshMs: number }) {
+  const [at, setAt] = useState<number | null>(null);
+  // null: the newest job, whichever it is when the poll answers.
+  const [job, setJob] = useState<string | null>(null);
+  const fetcher = useCallback(() => fetchTicketFlow(ticketId, at, job), [ticketId, at, job]);
+  const { data, error } = usePolled(fetcher, refreshMs);
+  const jobs = data?.jobs ?? [];
+  const i = data?.jobId == null ? -1 : jobs.indexOf(data.jobId);
+  const go = (to: string | undefined) => {
+    if (to === undefined) return;
+    setAt(null);
+    setJob(to);
+  };
+  return (
+    <MapSection data={data} error={error} onAt={setAt} empty="No job has run for this ticket yet.">
+      {jobs.length > 1 && i >= 0 && (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', my: 1 }}>
+          <Button
+            variant="outlined"
+            aria-label="Previous job"
+            {...atEnd(i === 0)}
+            onClick={() => {
+              go(jobs[i - 1]);
+            }}
+          >
+            ‹
+          </Button>
+          <Typography variant="body2" aria-live="polite" data-testid="job-of">
+            Job {i + 1} of {jobs.length}
+          </Typography>
+          <Button
+            variant="outlined"
+            aria-label="Next job"
+            {...atEnd(i === jobs.length - 1)}
+            onClick={() => {
+              go(jobs[i + 1]);
+            }}
+          >
+            ›
+          </Button>
+          <Typography variant="body2" color="text.secondary">
+            {data?.jobId}
+          </Typography>
+        </Stack>
+      )}
+    </MapSection>
+  );
+}
+
+/** The job page's map: the same view, from `GET /api/jobs/<id>/flow`. */
+export function JobFlowGraph({ jobId, refreshMs }: { jobId: string; refreshMs: number }) {
+  const [at, setAt] = useState<number | null>(null);
+  const fetcher = useCallback(() => fetchJobFlow(jobId, at), [jobId, at]);
+  const { data, error } = usePolled(fetcher, refreshMs);
+  return <MapSection data={data} error={error} onAt={setAt} />;
 }

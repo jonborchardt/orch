@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { ThemeProvider } from '@mui/material';
+import { hexToRgb, type Palette, type Theme, ThemeProvider } from '@mui/material';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -12,8 +12,17 @@ import type {
   NodeId,
   TicketFlow,
 } from '../../src/server/types.ts';
-import { FlowGraphView, labelAt, LOOPS, placeOf, route, TicketFlowGraph } from './FlowGraph.tsx';
+import {
+  FlowGraphView,
+  JobFlowGraph,
+  labelAt,
+  LOOPS,
+  placeOf,
+  route,
+  TicketFlowGraph,
+} from './FlowGraph.tsx';
 import { localTime } from './format.ts';
+import { jobHref } from './tabs.ts';
 import { flowGrid, theme } from './theme.ts';
 
 afterEach(() => {
@@ -104,6 +113,13 @@ const edge = (
   };
 };
 
+const NO_REPOSITORY: TicketFlow['repository'] = {
+  verify: { runs: [] },
+  ci: { reads: [], prUrl: null },
+  pr: { branch: null, pushes: [], prUrl: null },
+  merge: null,
+};
+
 /** A ci job in its second build pass, after a review rework. */
 function flowAt(build: FlowPass[], counts: { rework: number; last: string }): TicketFlow {
   const nodes = [
@@ -129,8 +145,11 @@ function flowAt(build: FlowPass[], counts: { rework: number; last: string }): Ti
   ].map((e) => ({ ...e, last: e.id === counts.last }));
   return {
     jobId: 'job-1',
+    jobs: ['job-1'],
     at: null,
     authority: 'ci',
+    waiting: null,
+    repository: NO_REPOSITORY,
     steps: [
       { id: 1, at: '2026-01-01T00:00:00.000Z', label: 'Created' },
       { id: 2, at: '2026-01-01T00:01:00.000Z', label: 'Build started' },
@@ -531,8 +550,13 @@ it('gives each loop its own colour and dash in every state; state is width and o
       return edge(from, to, id, count, { back: true, last });
     });
     edges.push(edge('build', 'verify', 'commit', count, { last }));
-    // React Flow draws a line only between cards it has.
-    const nodes = [...base.graph.nodes, node('challenge', 'Spec challenger', 'claude')];
+    // React Flow draws a line only between cards it has. Every loop's target is reached here: a
+    // line into a step not reached yet is drawn faded instead (see the faded test below).
+    const nodes = [
+      ...base.graph.nodes.filter((n) => n.id !== 'human'),
+      node('human', 'Resolve escalation', 'you', [pass(1, 'resumed')]),
+      node('challenge', 'Spec challenger', 'claude'),
+    ];
     return { ...base, graph: { ...base.graph, nodes, edges } };
   };
   interface Look {
@@ -593,16 +617,24 @@ it('names each loop in a legend with a sample of its line', () => {
     'REWORK-BUILD: Review gate → Builder',
     'escalate: Review gate → Resolve escalation',
   ]);
-  for (const loop of ['fix', 'rework', 'escalate']) {
-    const style = (sel: string) => {
-      const el = container.querySelector<SVGElement>(sel);
-      if (!el) throw new Error(`nothing at ${sel}`);
-      return [el.style.stroke, el.style.strokeDasharray];
-    };
+  const style = (sel: string) => {
+    const el = container.querySelector<SVGElement>(sel);
+    if (!el) throw new Error(`nothing at ${sel}`);
+    return [el.style.stroke, el.style.strokeDasharray];
+  };
+  for (const loop of ['fix', 'rework']) {
     expect(style(`[data-legend="${loop}"] line`)).toEqual(
       style(`[data-loop="${loop}"] [data-line]`),
     );
   }
+  // Escalate points to a step not reached yet: drawn faded on the map, its dash kept; the legend
+  // still shows its own colour.
+  const [legendColour, legendDash] = style('[data-legend="escalate"] line');
+  expect(style('[data-loop="escalate"] [data-line]')).toEqual([
+    'var(--mui-palette-flow-unreachedLine)',
+    legendDash,
+  ]);
+  expect(legendColour).toBe('var(--mui-palette-flow-escalate)');
 });
 
 it('highlights a selected line and its two cards, dims the rest, and restores on close', () => {
@@ -768,8 +800,11 @@ it('silences the live region while Play runs', () => {
 it('says so when no job has run for the ticket', async () => {
   const empty: TicketFlow = {
     jobId: null,
+    jobs: [],
     at: null,
     authority: 'local',
+    waiting: null,
+    repository: NO_REPOSITORY,
     steps: [],
     graph: { authority: 'local', mode: 'full', nodes: [], edges: [], current: null },
   };
@@ -931,4 +966,246 @@ it('never zooms a pass strip below 24 CSS px, and anchors a narrow fit top-left'
   await settle();
   expect(viewport(container).zoom * flowGrid.strip).toBeGreaterThanOrEqual(24);
   expect(viewport(container)).toMatchObject({ x: 0, y: 0 });
+});
+
+/** The light scheme's map colours, as the browser resolves them. */
+const LIGHT = (theme as Theme & { colorSchemes: Record<'light', { palette: Palette }> })
+  .colorSchemes.light.palette;
+const rgb = (c: string) => hexToRgb(c);
+
+it('draws steps not reached yet, and the lines into them, in the opaque unreached colours', () => {
+  const { container } = show(later());
+  const flow = later();
+  const unreached = new Set(
+    flow.graph.nodes.filter((n) => n.state === 'not-reached').map((n) => n.id),
+  );
+  expect([...unreached].sort()).toEqual(['human', 'review-ux']);
+  for (const n of flow.graph.nodes) {
+    const el = box(n.title);
+    expect([n.id, el.getAttribute('data-faded')]).toEqual([n.id, String(unreached.has(n.id))]);
+    if (!unreached.has(n.id)) continue;
+    // Actor, title, purpose, output, and pass: every text on the card.
+    const texts = [...el.querySelectorAll('span')].filter((s) => s.children.length === 0);
+    expect(texts.map((t) => t.textContent)).toEqual([
+      n.actor === 'you' ? 'You' : 'Claude',
+      n.title,
+      `${n.title} does`,
+      `${n.title}.out`,
+      'not reached',
+    ]);
+    for (const t of texts) {
+      expect([t.textContent, getComputedStyle(t).color]).toEqual([
+        t.textContent,
+        rgb(LIGHT.flow.unreachedText),
+      ]);
+    }
+    expect(getComputedStyle(el).borderTopColor).toBe(rgb(LIGHT.flow.unreachedLine));
+  }
+  for (const e of flow.graph.edges) {
+    const g = container.querySelector<SVGGElement>(`[data-edge="${e.id}"]`);
+    if (!g) throw new Error(`no line ${e.id}`);
+    const faded = unreached.has(e.to);
+    expect([e.id, g.getAttribute('data-faded')]).toEqual([e.id, String(faded)]);
+    if (!faded) continue;
+    const stroke = g.querySelector<SVGPathElement>('[data-line]')?.style.stroke;
+    const head = g.querySelector<SVGPolygonElement>('polygon')?.style.fill;
+    expect([stroke, head]).toEqual([
+      'var(--mui-palette-flow-unreachedLine)',
+      'var(--mui-palette-flow-unreachedLine)',
+    ]);
+    const label = g.querySelector<SVGTextElement>('text');
+    if (label) expect(label.style.fill).toBe('var(--mui-palette-flow-unreachedText)');
+    // Its name says so too.
+    expect(g.closest('.react-flow__edge')?.getAttribute('aria-label')).toMatch(
+      /, into a step not reached yet$/,
+    );
+  }
+  // The escalate loop into Resolve escalation keeps its own dash, and has a faded label.
+  const escalate = container.querySelector('[data-edge="gate>human"]');
+  expect(escalate?.querySelector<SVGPathElement>('[data-line]')?.style.strokeDasharray).toBe(
+    flowGrid.loopDash.escalate,
+  );
+  expect(escalate?.querySelector('text')).toHaveTextContent('escalate');
+  // An untaken loop between two reached cards keeps its untaken look.
+  const fix = container.querySelector('[data-edge="verify>build"]');
+  expect(fix).toHaveAttribute('data-state', 'untaken');
+  expect(fix).toHaveAttribute('data-faded', 'false');
+  expect(fix?.querySelector<SVGPathElement>('[data-line]')?.style.opacity).toBe(
+    String(flowGrid.untakenOpacity),
+  );
+  // No container sets an opacity, so the focus outline and the ring stay at full strength.
+  for (const id of unreached) {
+    const el = container.querySelector<HTMLElement>(`[data-node="${id}"]`);
+    const title = el?.querySelector('button');
+    for (const x of [el, title]) {
+      if (!x) throw new Error('missing');
+      expect(Number(getComputedStyle(x).opacity || '1')).toBe(1);
+    }
+  }
+  for (const g of container.querySelectorAll<SVGGElement>('[data-edge][data-faded="true"]')) {
+    expect(Number(g.style.opacity || '1')).toBe(1);
+    expect(g.querySelector<SVGPathElement>('[data-ring]')?.style.opacity ?? '').toBe('');
+  }
+});
+
+it('says what the current card waits on, on that card and in its description only', () => {
+  const waiting = 'CI: 2 of 6 checks';
+  show({ ...later(), waiting });
+  expect(card('Builder')).toHaveAccessibleDescription(waiting);
+  expect(box('Builder')).toHaveTextContent(waiting);
+  expect(screen.getAllByText(waiting)).toHaveLength(1);
+  // It wraps over the purpose and output lines instead of cutting off at one.
+  expect(getComputedStyle(screen.getByTestId('waiting')).whiteSpace).not.toBe('nowrap');
+  expect(box('Builder')).not.toHaveTextContent('Builder.out');
+  for (const n of later().graph.nodes.filter((x) => x.id !== 'build')) {
+    expect(box(n.title)).not.toHaveTextContent(waiting);
+    expect(card(n.title)).not.toHaveAccessibleDescription(waiting);
+  }
+  fireEvent.click(card('Builder'));
+  const details = screen.getByRole('region', { name: 'Builder' });
+  expect(details).toHaveTextContent(waiting);
+});
+
+it('marks what orch ran on the repository and lists it in the card’s details', () => {
+  const base = later();
+  const flow: TicketFlow = {
+    ...base,
+    graph: {
+      ...base.graph,
+      nodes: [...base.graph.nodes, node('pr', 'Push and PR', 'orch', [pass(1, 'pr.md')])],
+    },
+    repository: {
+      verify: {
+        runs: [
+          {
+            id: 12,
+            head: 'abcdef1234',
+            worktree: 'C:/wt/job',
+            status: 'passed',
+            at: base.steps[0]?.at ?? '',
+          },
+          {
+            id: 11,
+            head: '0123456789',
+            worktree: 'C:/wt/job',
+            status: 'failed',
+            at: base.steps[0]?.at ?? '',
+          },
+        ],
+      },
+      ci: {
+        reads: [
+          {
+            eventId: 9,
+            at: '2026-01-01T00:03:00.000Z',
+            head: 'feedbeef00',
+            checks: [
+              { name: 'check', status: 'completed', conclusion: 'success' },
+              { name: 'windows 1/6', status: 'in_progress', conclusion: '' },
+            ],
+          },
+        ],
+        prUrl: 'https://github.com/acme/alpha/pull/7',
+      },
+      pr: { branch: null, pushes: [], prUrl: null },
+      merge: null,
+    },
+  };
+  show(flow);
+  expect(
+    within(box('Local verification')).getByRole('img', {
+      name: 'orch ran 2 verification runs on the repository',
+    }),
+  ).toHaveTextContent('repo 2');
+  expect(
+    within(box('GitHub CI')).getByRole('img', { name: "orch read GitHub's checks 1 time" }),
+  ).toBeInTheDocument();
+  expect(within(box('Builder')).queryByRole('img')).toBeNull();
+  expect(within(box('Push and PR')).queryByRole('img')).toBeNull();
+
+  fireEvent.click(card('Local verification'));
+  const repo = screen.getByRole('region', { name: 'On the repository' });
+  const runs = within(repo).getAllByTestId('repo-run');
+  expect(runs.map((r) => r.textContent)).toEqual([
+    `Run 12 · passed at abcdef1 · ${localTime(base.steps[0]?.at ?? '')} · in C:/wt/job`,
+    `Run 11 · failed at 0123456 · ${localTime(base.steps[0]?.at ?? '')} · in C:/wt/job`,
+  ]);
+  expect(within(repo).getByRole('link', { name: 'Run 12' })).toHaveAttribute(
+    'href',
+    jobHref('job-1', 'Verification'),
+  );
+
+  fireEvent.click(card('GitHub CI'));
+  const ci = screen.getByRole('region', { name: 'On the repository' });
+  expect(ci).toHaveTextContent('Checks at feedbee');
+  expect(ci).toHaveTextContent('check · completed · success');
+  expect(ci).toHaveTextContent('windows 1/6 · in_progress');
+  expect(within(ci).getByRole('link', { name: 'Pull request' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/alpha/pull/7',
+  );
+});
+
+/** Answer `/flow` requests from `flows` by job id (`?job=`, or the first for none). */
+function serveFlows(flows: Record<string, TicketFlow>, first: string) {
+  const f = vi.fn((input: string) => {
+    const url = new URL(input, 'http://localhost');
+    const job =
+      url.searchParams.get('job') ??
+      /^\/api\/jobs\/([^/]+)\/flow$/.exec(url.pathname)?.[1] ??
+      first;
+    return Promise.resolve(new Response(JSON.stringify(flows[job]), { status: 200 }));
+  });
+  vi.stubGlobal('fetch', f);
+  return f;
+}
+
+it('switches between a ticket’s jobs, newest first, and starts each at now', async () => {
+  const jobs = ['job-new', 'job-old'];
+  const of = (jobId: string): TicketFlow => ({ ...later(), jobId, jobs });
+  const f = serveFlows({ 'job-new': of('job-new'), 'job-old': of('job-old') }, 'job-new');
+  render(
+    <ThemeProvider theme={theme} defaultMode="light">
+      <TicketFlowGraph ticketId={1} refreshMs={60_000} />
+    </ThemeProvider>,
+  );
+  expect(await screen.findByText('Job 1 of 2')).toBeInTheDocument();
+  expect(screen.getByText('job-new')).toBeInTheDocument();
+  const prev = screen.getByRole('button', { name: 'Previous job' });
+  const next = screen.getByRole('button', { name: 'Next job' });
+  expect(prev).toHaveAttribute('aria-disabled', 'true');
+  expect(next).not.toHaveAttribute('aria-disabled');
+  fireEvent.click(next);
+  expect(await screen.findByText('Job 2 of 2')).toBeInTheDocument();
+  expect(screen.getByText('job-old')).toBeInTheDocument();
+  expect(f).toHaveBeenLastCalledWith('/api/tickets/1/flow?job=job-old', expect.anything());
+  expect(screen.getByRole('button', { name: 'Next job' })).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByRole('button', { name: 'Previous job' })).not.toHaveAttribute('aria-disabled');
+});
+
+it('shows no job switcher for a ticket with one job', async () => {
+  serveFlows({ 'job-1': later() }, 'job-1');
+  render(
+    <ThemeProvider theme={theme} defaultMode="light">
+      <TicketFlowGraph ticketId={1} refreshMs={60_000} />
+    </ThemeProvider>,
+  );
+  expect(await screen.findByRole('region', { name: 'Factory map' })).toBeInTheDocument();
+  expect(screen.queryByText(/^Job \d of \d$/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Next job' })).toBeNull();
+});
+
+it('draws the job page’s map from the job’s own flow route', async () => {
+  const f = serveFlows({ 'job-1': later() }, 'job-1');
+  render(
+    <ThemeProvider theme={theme} defaultMode="light">
+      <JobFlowGraph jobId="job-1" refreshMs={60_000} />
+    </ThemeProvider>,
+  );
+  const region = await screen.findByRole('region', { name: 'Factory map' });
+  expect(
+    await within(region).findByRole('button', { name: 'Builder: show its passes' }),
+  ).toBeVisible();
+  expect(f).toHaveBeenCalledWith('/api/jobs/job-1/flow', expect.anything());
+  expect(screen.getByRole('heading', { name: 'Factory map' })).toBeInTheDocument();
 });
