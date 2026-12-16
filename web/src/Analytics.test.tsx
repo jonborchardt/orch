@@ -595,7 +595,16 @@ describe('Runs filters in the URL (ticket 0516)', () => {
               ? [200, RUNS]
               : path === '/api/runner'
                 ? [200, { controllers: [], last: null, build: null, waiting: [] }]
-                : [200, []];
+                : path === '/api/running'
+                  ? [
+                      200,
+                      {
+                        controllers: [],
+                        sessions: [],
+                        idle: { since: null, source: 'none', last: null },
+                      },
+                    ]
+                  : [200, []];
         return Promise.resolve(
           new Response(JSON.stringify(body), {
             status,
