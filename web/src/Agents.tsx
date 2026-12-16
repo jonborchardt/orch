@@ -297,10 +297,43 @@ function ByModel({ data }: { data: AgentsView }) {
   );
 }
 
+/** Each role's configured model pool, as resolved server-side; read-only. */
+function Models({ data }: { data: AgentsView }) {
+  return (
+    <>
+      <Typography variant="subtitle1" component="h2">
+        Models
+      </Typography>
+      <TableContainer>
+        <Table aria-label="Models">
+          <TableHead>
+            <TableRow>
+              <TableCell>Role</TableCell>
+              <TableCell>Pool</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {data.models.map((m) => (
+              <TableRow key={m.role}>
+                <TableCell>{m.role}</TableCell>
+                <TableCell>{m.pool.join(', ')}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1, mb: 3 }}>
+        As orch factory config resolves them from {data.configFile}. Read-only here.
+      </Typography>
+    </>
+  );
+}
+
 export function AgentsPage({ refreshMs = 4000 }: { refreshMs?: number }) {
   const { data, error } = usePolled(fetchAgents, refreshMs);
   return (
     <Polled label="Agents" error={error} loaded={data !== null}>
+      {data && <Models data={data} />}
       <AgentTable label="Reviewers" rows={data?.reviewers ?? []} columns={REVIEWER_COLUMNS} />
       <AgentTable
         label="Stages"

@@ -552,37 +552,6 @@ function ReposTable({
   );
 }
 
-function Models({ data }: { data: ReposOverview }) {
-  return (
-    <>
-      <Typography variant="subtitle1" component="h2" sx={{ mt: 3 }}>
-        Models
-      </Typography>
-      <TableContainer>
-        <Table aria-label="Models">
-          <TableHead>
-            <TableRow>
-              <TableCell>Role</TableCell>
-              <TableCell>Pool</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {data.models.map((m) => (
-              <TableRow key={m.role}>
-                <TableCell>{m.role}</TableCell>
-                <TableCell>{m.pool.join(', ')}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-        As orch factory config resolves them from {data.configFile}. Read-only here.
-      </Typography>
-    </>
-  );
-}
-
 /** One repository's tickets, jobs, and runs, each with a link to its section. */
 function RepoDetail({ identity }: { identity: string }) {
   const [state, setState] = useState<{
@@ -697,10 +666,7 @@ export function ReposPage({
       {data === null ? (
         error === null && <LinearProgress aria-label="Loading Repos" />
       ) : identity === null ? (
-        <>
-          <ReposTable data={data} runner={runner} reload={load} />
-          <Models data={data} />
-        </>
+        <ReposTable data={data} runner={runner} reload={load} />
       ) : known ? (
         <RepoDetail key={identity} identity={identity} />
       ) : (

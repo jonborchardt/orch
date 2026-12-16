@@ -308,9 +308,6 @@ in flight, names it until that request's result or error replaces it. A paused r
 "paused" chip, and a paused repository always has a row, so
 it can be resumed after its last ticket and job are gone.
 
-Below the table, a read-only **Models** table lists each role's pool as `orch factory config`
-resolves it (`poolFor`), with the config file's path; models are edited in that file.
-
 A repository's detail (`#/repos/<encoded identity>`) lists its tickets (`/api/tickets?repo=`),
 its jobs (`/api/jobs?repo=`), and its runs aggregate (`GET /api/runs?repo=<identity>`, the Runs
 rules restricted to its jobs), each with a link to the matching section. An unknown identity says
@@ -368,7 +365,9 @@ value, and null (Unavailable) when none has one; the token median is plain total
 output + cache read + cache creation), not weighted. The caption counts the merged tickets with
 recorded tokens.
 
-**Agents** (`GET /api/agents`, `agents` in `src/server/api.ts`) shows two tables, Reviewers and
+**Agents** (`GET /api/agents`, `agents` in `src/server/api.ts`) opens with a read-only **Models**
+table: each role's configured pool as `orch factory config` resolves it (`poolFor`), with the
+config file's path; models are edited in that file. It then shows two tables, Reviewers and
 Stages; every role in `ROLES` (`src/core/roles.ts`) is in exactly one, in `ROLES` order. Only
 finished runs count, so in every row Runs is the sum of its outcome columns. Average and Median
 take measured runs only (a duration above zero); a caption under a table names the roles with runs
