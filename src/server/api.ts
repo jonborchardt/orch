@@ -984,11 +984,7 @@ export function running(store: Store, reads: StatusReads = {}): RunningView {
         repo: c.repo,
         mode: c.mode,
         startedAt: c.startedAt,
-        inFlight: c.inFlight.map(({ ticket, waiting, childAlive }) => ({
-          ticket,
-          waiting,
-          childAlive,
-        })),
+        inFlight: c.inFlight,
       })),
     sessions: claims
       .filter((c) => c.live)

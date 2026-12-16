@@ -97,7 +97,7 @@ describe('GET /api/running (ticket 0519)', () => {
     live(store, '2026-12-01T09:00:00.000Z');
     const view = running(store);
     expect(view.sessions).toEqual([]);
-    expect(view.controllers).toEqual([
+    expect(view.controllers).toMatchObject([
       {
         key: null,
         scope: 'every repository',

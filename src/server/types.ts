@@ -949,7 +949,7 @@ export interface RunningView {
     repo: string | null;
     mode: ControllerStatus['mode'];
     startedAt: string | null;
-    inFlight: Pick<InFlightStatus, 'ticket' | 'waiting' | 'childAlive'>[];
+    inFlight: InFlightStatus[];
   }[];
   /** Live checkout claims (sessions seen once they edit a file), by claim time. */
   sessions: {
