@@ -826,6 +826,20 @@ function completeGuarded(store: Store, job: Job, opts: TransitionOptions): Job {
   if (job.stage === 'pr') {
     const tree = requireWorktree(job, 'completing pr');
     const pass = deliveryGate(store, job, tree);
+    // Two-tier CI: the full suite runs only on a non-draft PR, so an approved pass leaves pr with
+    // the PR ready (decision 2026-12-16-two-tier-github-ci).
+    if (
+      pass.approved &&
+      job.prState !== 'ready' &&
+      effectivePolicy(job, tree).policy.preReviewChecks
+    ) {
+      throw new ValidationError(
+        `completing pr is refused: the policy declares verification.preReviewChecks, so the ` +
+          `approved PR must be ready for review before ci (the full suite runs only on a ` +
+          `non-draft PR), and it is ${job.prState ?? 'not recorded'}. Run orch gh pr create ` +
+          `${id} --body-file <pr.md> again to retry marking it ready.`,
+      );
+    }
     // The head the job's acceptance items must be produced for (`transition`'s pr rule).
     return transitionJob(store, id, action, {
       ...opts,

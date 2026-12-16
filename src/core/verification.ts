@@ -57,6 +57,12 @@ export interface VerificationPolicy {
   /** Absent means no regression evidence is recorded. */
   regression?: RegressionSpec | undefined;
   /**
+   * Under `ci` only: the GitHub check names the pre-review ci pass waits for, instead of the base
+   * branch's required checks, which every other ci pass still needs (decision
+   * 2026-12-16-two-tier-github-ci). Absent means every pass needs the required checks.
+   */
+  preReviewChecks?: string[] | undefined;
+  /**
    * The top-level `humanReview` command, shaped like `regression`; `orch verify` runs it after a
    * passed run and records its answer (`core/human-review.ts`). Absent when the key is absent.
    */
@@ -101,7 +107,7 @@ function parseVerification(v: unknown): VerificationPolicy {
   }
   const section = v as Record<string, unknown>;
   for (const key of Object.keys(section)) {
-    if (key !== 'commands' && key !== 'authority' && key !== 'regression') {
+    if (!['commands', 'authority', 'regression', 'preReviewChecks'].includes(key)) {
       fail(`verification: unknown key "${key}"`);
     }
   }
@@ -122,6 +128,20 @@ function parseVerification(v: unknown): VerificationPolicy {
   if (authority === 'ci') out.authority = 'ci';
   if (section['regression'] !== undefined) {
     out.regression = parseCommand(section['regression'], 'verification.regression');
+  }
+  const pre = section['preReviewChecks'];
+  if (pre !== undefined) {
+    if (authority !== 'ci')
+      fail('verification.preReviewChecks is allowed only with authority "ci"');
+    if (
+      !Array.isArray(pre) ||
+      pre.length === 0 ||
+      !pre.every((n) => typeof n === 'string' && n !== '') ||
+      new Set(pre).size !== pre.length
+    ) {
+      fail('verification.preReviewChecks must be a non-empty array of unique, non-empty strings');
+    }
+    out.preReviewChecks = pre as string[];
   }
   return out;
 }
@@ -163,6 +183,7 @@ export function formatPolicy(policy: VerificationPolicy): string {
     ...patterns(c),
   }));
   const ci = authorityOf(policy) === 'ci' ? { authority: 'ci' } : {};
+  const pre = policy.preReviewChecks ? { preReviewChecks: policy.preReviewChecks } : {};
   const r = policy.regression;
   const regression = r
     ? {
@@ -174,7 +195,9 @@ export function formatPolicy(policy: VerificationPolicy): string {
         },
       }
     : {};
-  return JSON.stringify({ verification: { ...ci, commands, ...regression } }, null, 2) + '\n';
+  return (
+    JSON.stringify({ verification: { ...ci, ...pre, commands, ...regression } }, null, 2) + '\n'
+  );
 }
 
 /**
@@ -277,8 +300,8 @@ function patterns(
 
 /**
  * Canonical form: the parsed checks in order with sorted keys, so formatting changes do not count.
- * The authority joins only when it is `ci`, and the regression and human-review commands only
- * when set, so every policy without them keeps its fingerprint.
+ * The authority joins only when it is `ci`, and the regression and human-review commands and
+ * `preReviewChecks` only when set, so every policy without them keeps its fingerprint.
  */
 export function canonicalPolicy(policy: VerificationPolicy): string {
   const checks = policy.commands.map((c) => ({
@@ -293,11 +316,13 @@ export function canonicalPolicy(policy: VerificationPolicy): string {
   const ci = authorityOf(policy) === 'ci';
   const r = policy.regression;
   const h = policy.humanReview;
+  const pre = policy.preReviewChecks;
   if (!ci && !r && !h) return JSON.stringify(checks);
   return JSON.stringify({
     ...(ci ? { authority: 'ci' } : {}),
     commands: checks,
     ...(h ? { humanReview: canonicalRegression(h) } : {}),
+    ...(pre ? { preReviewChecks: pre } : {}),
     ...(r ? { regression: canonicalRegression(r) } : {}),
   });
 }
@@ -363,12 +388,15 @@ export function diffPolicy(
   if (hBefore && !hKept) {
     weakened.push('humanReview');
   }
+  const preReview =
+    JSON.stringify(effective.preReviewChecks) !== JSON.stringify(candidate.preReviewChecks);
   return {
     changed:
       added.length + removed.length + modified.length > 0 ||
       from !== to ||
       regression ||
-      humanReview,
+      humanReview ||
+      preReview,
     added,
     removed,
     modified,

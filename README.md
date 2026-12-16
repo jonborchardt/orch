@@ -138,7 +138,8 @@ orch factory config merge enable --repo ~/code/my-app   # let orch merge this re
 
 A job that edits `factory.json` changes nothing by itself: a human accepts or rejects the
 proposal from the dashboard ([an example policy](docs/workflow.md#verification-evidence)).
-Optional: `"authority": "ci"` when GitHub's CI runs the full suite, and a `humanReview` command,
+Optional: `"authority": "ci"` when GitHub's CI runs the full suite (with `"preReviewChecks"`
+naming a faster workflow's checks that review waits for instead), and a `humanReview` command,
 your own script, that leaves a head it flags to Merge on the dashboard. The merge opt-in and every
 other setting (models, permissions, CI overlap, `maxChildren`) live in your own
 `<config>/factory.json`, never in a repository; `orch repo pause` keeps `orch` off a repository's

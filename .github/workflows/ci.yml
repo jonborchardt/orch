@@ -4,14 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # Linux takes 3 Vitest workers profitably; Windows is saturated by its default (tests spawn Git
 # and Node constantly), so the Windows suite is split across runners instead with Vitest's own
 # --shard, which spreads the files by path hash. Every test file runs in exactly one shard and no
 # file is named here (decision 2026-11-23-ci-windows-vitest-shards). Change the shard count in the
 # matrix, the job name, and the run step together.
+#
+# The full suite runs on main and on non-draft PRs only: a draft PR is a job before approval, which
+# waits for the fast workflow (fast.yml) instead; orch marks the PR ready once the job is approved,
+# and these jobs are the merge's required checks (decision 2026-12-16-two-tier-github-ci).
 jobs:
   check:
+    if: github.event_name == 'push' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +55,7 @@ jobs:
 
   windows:
     name: windows (${{ matrix.shard }}/6)
+    if: github.event_name == 'push' || !github.event.pull_request.draft
     runs-on: windows-latest
     strategy:
       fail-fast: false
