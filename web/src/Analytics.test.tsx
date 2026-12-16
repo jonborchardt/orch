@@ -184,7 +184,13 @@ beforeEach(() => {
             ? AGENTS
             : url === '/api/runner'
               ? { controllers: [], last: null, build: null, waiting: [] }
-              : [];
+              : url === '/api/running'
+                ? {
+                    controllers: [],
+                    sessions: [],
+                    idle: { since: null, source: 'none', last: null },
+                  }
+                : [];
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status: 200,

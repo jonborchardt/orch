@@ -341,6 +341,12 @@ function mockFetch(): FetchMock {
     if (url.startsWith('/api/jobs?') || url === '/api/jobs')
       return (hold.board ?? Promise.resolve()).then(() => json(200, data.rows));
     if (url === '/api/runner' && data.runner !== undefined) return json(200, data.runner);
+    if (url === '/api/running')
+      return json(200, {
+        controllers: [],
+        sessions: [],
+        idle: { since: null, source: 'none', last: null },
+      });
     if (url === '/api/home') return json(200, { needs: [], dashboardStale: false });
     if (url === '/api/repos/overview') return json(200, { rows: [] });
     if (url === '/api/repos') return json(200, [...new Set(data.rows.map((r) => r.repo))]);
@@ -1106,6 +1112,24 @@ describe('Shared header (ticket 0136)', () => {
     }
   });
 
+  it('ends with the running dots, Help, then GitHub; the dots carry the auto left margin (ticket 0519)', async () => {
+    mockFetch();
+    window.location.hash = '#/jobs';
+    mount();
+    const pill = await screen.findByRole('group', { name: 'Idle' });
+    const bar = must(screen.getByRole('navigation', { name: 'Sections' }).parentElement);
+    const help = within(bar).getByRole('button', { name: 'Help' });
+    const github = within(bar).getByRole('link', { name: 'orch on GitHub' });
+    const order = [...bar.children];
+    expect([pill, help, github].map((e) => order.indexOf(e))).toEqual([
+      order.length - 3,
+      order.length - 2,
+      order.length - 1,
+    ]);
+    expect(getComputedStyle(pill).marginLeft).toBe('auto');
+    expect(getComputedStyle(github).marginLeft).not.toBe('auto');
+  });
+
   it('has no plain Refresh button on a job detail page', async () => {
     mockFetch();
     window.location.hash = '#/jobs/job-00000003';
@@ -1205,6 +1229,8 @@ describe('Browser tab title (ticket 0030)', () => {
       '/api/jobs/job-00000003/flow',
       '/api/repos',
       '/api/runner',
+      // The header's running dots (ticket 0519).
+      '/api/running',
     ]);
   });
 });

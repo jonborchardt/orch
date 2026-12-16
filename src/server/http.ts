@@ -54,6 +54,7 @@ import {
   parseStop,
   readiness,
   repos,
+  running,
   runs,
   sessionLog,
   tokenUsage,
@@ -334,6 +335,19 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
           res,
           200,
           runnerStatus(store, {
+            lookup: caches.lookup,
+            installBuild: () => caches.installBuild(),
+            drift: caches.drift,
+          }),
+        );
+        return;
+      }
+      // The header's running dots (ticket 0519): controllers and live checkout claims. Read-only.
+      if (root === 'running' && !id) {
+        send(
+          res,
+          200,
+          running(store, {
             lookup: caches.lookup,
             installBuild: () => caches.installBuild(),
             drift: caches.drift,
