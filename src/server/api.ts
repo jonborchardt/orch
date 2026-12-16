@@ -25,6 +25,7 @@ import {
   fallbacksOf,
   judgeAt,
   modelAt,
+  poolFor,
   roleInMode,
   ROLES,
   type RoleKind,
@@ -53,7 +54,7 @@ import {
 } from '../ops/actions.ts';
 import { acceptanceView } from '../ops/acceptance.ts';
 import { listCheckouts } from '../ops/checkout.ts';
-import { planJob } from '../ops/factory.ts';
+import { configPath, loadConfig, planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView, receiptFailure } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
@@ -544,6 +545,7 @@ export function agents(store: Store): AgentsView {
   const used = agentTokens(store);
   // Null until a recorded session is attributed; then a key with no tokens reads zero.
   const tokensOf = (key: string) => (used.sessions === 0 ? null : (used.totals.get(key) ?? zero()));
+  const pools = loadConfig(store).models;
   const view: AgentsView = {
     reviewers: [],
     stages: [],
@@ -551,6 +553,8 @@ export function agents(store: Store): AgentsView {
     coordinator: tokensOf('coordinator'),
     other: tokensOf('other'),
     attributed: { sessions: used.sessions, of: used.of },
+    models: ROLES.map((r) => ({ role: r.name, pool: poolFor(pools, r) })),
+    configFile: configPath(store),
   };
   for (const role of ROLES) {
     if (role.kind === 'spec-challenge' || role.kind === 'review') {

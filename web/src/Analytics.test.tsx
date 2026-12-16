@@ -140,6 +140,11 @@ const NO_MODELS = {
   coordinator: null,
   other: null,
   attributed: { sessions: 0, of: 0 },
+  models: [
+    { role: 'builder', pool: ['opus'] },
+    { role: 'security', pool: ['sonnet', 'opus'] },
+  ],
+  configFile: 'C:/Users/me/AppData/Roaming/orch/factory.json',
 };
 let AGENTS: AgentsView;
 let runs: RunsView;
@@ -428,6 +433,22 @@ describe('Runs and Agents sections', () => {
     const caption = await screen.findByText(/tokens attributed for/);
     expect(caption.textContent).toContain('coordinator 200, other 5;');
     expect(caption.textContent).toContain('tokens attributed for 3 of 7 recorded sessions.');
+  });
+
+  it('shows the read-only Models table first, before Reviewers (ticket 0513)', async () => {
+    mount('#/agents');
+    const models = await screen.findByRole('table', { name: 'Models' });
+    expect(within(models).getByText('sonnet, opus')).toBeInTheDocument();
+    expect(within(models).queryByRole('textbox')).toBeNull();
+    expect(
+      screen.getByText(
+        'As orch factory config resolves them from C:/Users/me/AppData/Roaming/orch/factory.json. Read-only here.',
+      ),
+    ).toBeInTheDocument();
+    const reviewers = screen.getByRole('table', { name: 'Reviewers' });
+    expect(
+      models.compareDocumentPosition(reviewers) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('reads Unavailable for coordinator and other before any session is attributed', async () => {

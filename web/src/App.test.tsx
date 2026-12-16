@@ -348,7 +348,7 @@ function mockFetch(): FetchMock {
         idle: { since: null, source: 'none', last: null },
       });
     if (url === '/api/home') return json(200, { needs: [], dashboardStale: false });
-    if (url === '/api/repos/overview') return json(200, { rows: [], models: [], configFile: 'f' });
+    if (url === '/api/repos/overview') return json(200, { rows: [] });
     if (url === '/api/repos') return json(200, [...new Set(data.rows.map((r) => r.repo))]);
     if (url === '/api/session')
       return json(200, { csrf: 'tok', version: '0', database: 'db', actions: [] });

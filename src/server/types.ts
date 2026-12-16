@@ -777,6 +777,9 @@ export interface AgentsView {
   other: TokenCounts | null;
   /** Recorded sessions carrying a per-agent split, of all recorded sessions. */
   attributed: { sessions: number; of: number };
+  /** The effective role -> model pool table `orch factory config` resolves. */
+  models: { role: string; pool: string[] }[];
+  configFile: string;
 }
 
 /** Token counts of the four kinds Claude Code reports per assistant message. */
@@ -911,9 +914,6 @@ export interface RepoRow {
 /** `GET /api/repos/overview`: the Repos tab, loaded on open and on Refresh, never polled. */
 export interface ReposOverview {
   rows: RepoRow[];
-  /** The effective role -> model pool table `orch factory config` resolves. */
-  models: { role: string; pool: string[] }[];
-  configFile: string;
 }
 
 /** `POST /api/controllers/stop`: file a stop request for a live controller slot. */

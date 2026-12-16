@@ -100,11 +100,6 @@ const OVERVIEW: ReposOverview = {
       readiness: null,
     }),
   ],
-  models: [
-    { role: 'builder', pool: ['opus'] },
-    { role: 'security', pool: ['sonnet', 'opus'] },
-  ],
-  configFile: 'C:\\Users\\me\\AppData\\Roaming\\orch\\factory.json',
 };
 const runnerWith = (controllers: ControllerStatus[]): RunnerStatus => ({
   controllers,
@@ -220,11 +215,8 @@ describe('Repos table', () => {
     expect(await rowOf('github.com/acme/delta')).toHaveTextContent(
       'No checkout: no recorded checkout of it exists here any more',
     );
-    // Read-only model table and its file.
-    const models = screen.getByRole('table', { name: 'Models' });
-    expect(within(models).getByText('sonnet, opus')).toBeInTheDocument();
-    expect(screen.getByText(/factory\.json\. Read-only here/)).toBeInTheDocument();
-    expect(within(models).queryByRole('textbox')).toBeNull();
+    // The model table moved to the Agents page (ticket 0513).
+    expect(screen.queryByRole('table', { name: 'Models' })).toBeNull();
   });
 
   it('Stop next posts at once; Stop confirms first; both only post the stop request', async () => {
