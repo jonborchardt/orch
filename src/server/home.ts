@@ -4,12 +4,11 @@
  * `ops/` or `core/`, and nothing here writes.
  */
 import { awaitingStep, awaitingText, unaccepted } from '../core/acceptance.ts';
-import { ROLES, poolFor } from '../core/roles.ts';
 import { through } from '../core/memo.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { personMergeStep, TERMINAL_STATUSES } from '../core/workflow.ts';
 import { choiceLinks, needsHuman, policyDrift } from '../ops/actions.ts';
-import { configPath, loadConfig } from '../ops/factory.ts';
+import { loadConfig } from '../ops/factory.ts';
 import { checkReadiness } from '../ops/init.ts';
 import { mergeAuthorized } from '../ops/merge.ts';
 import { repoCheckout, repoScope, scopesOverlap } from '../ops/repo.ts';
@@ -241,9 +240,5 @@ export function reposOverview(store: Store, at = Date.now(), caches?: ReadCaches
       flake: { flaky, runs },
     };
   });
-  return {
-    rows,
-    models: ROLES.map((r) => ({ role: r.name, pool: poolFor(config.models, r) })),
-    configFile: configPath(store),
-  };
+  return { rows };
 }

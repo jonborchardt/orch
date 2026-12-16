@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { displayPath } from '../src/core/paths.ts';
 import { ROLES } from '../src/core/roles.ts';
 import { ticketKey } from '../src/core/tickets.ts';
 import { MAX_ROUNDS_REASON } from '../src/core/workflow.ts';
@@ -412,6 +413,15 @@ describe('GET /api/agents', () => {
       for (const k of ['open', 'invocations', 'measured', 'source'])
         expect(r).not.toHaveProperty(k);
     }
+  });
+
+  it("carries each role's configured model pool and the config file (ticket 0513)", async () => {
+    const file = join(store.paths.config, 'factory.json');
+    writeFileSync(file, JSON.stringify({ models: { builder: ['sonnet', 'opus'] } }));
+    const view = await json<AgentsView>('/api/agents');
+    expect(view.models.map((m) => m.role)).toEqual(ROLES.map((r) => r.name));
+    expect(view.models.find((m) => m.role === 'builder')?.pool).toEqual(['sonnet', 'opus']);
+    expect(view.configFile).toBe(displayPath(file));
   });
 
   it('counts reviewer verdicts from review rows, skipping open ones (AC3)', async () => {
