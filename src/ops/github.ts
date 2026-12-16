@@ -29,7 +29,7 @@ import { ciOutcomeCause } from '../core/intervention.ts';
 import { displayPath, jobArtifactDir } from '../core/paths.ts';
 import { prHeaderLine, whatNeedsYou } from '../core/pr-body.ts';
 import { scrub } from '../core/scrub.ts';
-import { authorityOf, type SkippedRun, type VerificationPolicy } from '../core/verification.ts';
+import { authorityOf, type SkippedRun } from '../core/verification.ts';
 import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
 import { describeRepo } from '../git/repo.ts';
 import { git } from '../git/run.ts';
@@ -78,6 +78,7 @@ import {
   type DeliveryPass,
   deliveryGate,
   isPreReview,
+  readiesBeforeCi,
 } from './gates.ts';
 // A cycle with merge.ts (which imports this module): both sides use the other only inside
 // function bodies, and `prStatus`'s completed-job branch must record as Refresh PR does.
@@ -238,10 +239,8 @@ export function ensureDraftPr(store: Store, id: string, input: EnsurePrInput): P
   recordPr(store, id, { token: input.token, url: pr.url, state });
   let ready: PrResult['ready'] = null;
   let readyError: string | null = null;
-  if (state === 'draft' && pass.approved && effectivePolicy(job, tree).policy.preReviewChecks) {
-    readyError = markPrReady(pr.url, path);
-    recordPrReady(store, id, { token: input.token, head, error: readyError });
-    ready = readyError === null ? 'marked' : 'failed';
+  if (state === 'draft' && readiesBeforeCi(pass, job, tree)) {
+    ({ ready, error: readyError } = markReady(store, id, input.token, pr.url, path, head));
   }
   // The rollup from `gh pr view` is informational: only `orch gh ci` records a per-commit
   // verdict (ciHead), so the ci stage cannot complete on this observation alone.
@@ -424,20 +423,20 @@ export function isObservation(
 }
 
 /**
- * Which tier of GitHub CI this ci pass waits for (decision 2026-12-16-two-tier-github-ci), for a
- * policy that declares `preReviewChecks`: `preReview` is that list in the pre-review pass;
- * `final` is true in every other pass. Without the key (or without a policy read) neither applies.
+ * `gh pr ready`, then its record, strictly in that order: a failed or interrupted write is
+ * recorded and never undoes a verdict already committed.
  */
-function twoTier(
+function markReady(
   store: Store,
-  job: Job,
-  tree: Tree,
-  policy: VerificationPolicy | null,
-): { preReview: string[] | null; final: boolean } {
-  const list = policy?.preReviewChecks;
-  if (!list) return { preReview: null, final: false };
-  const pre = isPreReview(store, job, tree);
-  return { preReview: pre ? list : null, final: !pre };
+  id: string,
+  token: string | undefined,
+  url: string,
+  path: string,
+  head: string,
+): { job: Job; ready: 'marked' | 'failed'; error: string | null } {
+  const error = markPrReady(url, path);
+  const job = recordPrReady(store, id, { token, head, error });
+  return { job, ready: error === null ? 'marked' : 'failed', error };
 }
 
 /**
@@ -455,8 +454,8 @@ function sinceDelivery(events: readonly Event[]): Event[] {
  * In a final two-tier pass a skipped run of a required check is absent, never a pass: the draft's
  * skipped full-suite jobs stay on the head until GitHub reports the run the ready PR started.
  */
-function withoutSkipped(checks: CiCheck[], required: readonly string[] | null): CiCheck[] {
-  const names = new Set(required ?? []);
+function withoutSkipped(checks: CiCheck[], required: readonly string[]): CiCheck[] {
+  const names = new Set(required);
   return checks.filter((c) => !(names.has(c.name) && c.conclusion.toLowerCase() === 'skipped'));
 }
 
@@ -690,17 +689,21 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
   const current = foreign === null && head === tree.head && remote === tree.head;
   // Read only for an open, own, current head: the branches before it never ask.
   const policy = pr.state === 'OPEN' && current ? effectivePolicy(job, tree).policy : null;
-  const tiers = twoTier(store, job, tree, policy);
+  // Two-tier CI (decision 2026-12-16-two-tier-github-ci): with `preReviewChecks`, the pre-review
+  // pass waits for that list; every other pass is final and waits for the base's required checks.
+  const preReview =
+    policy?.preReviewChecks && isPreReview(store, job, tree) ? policy.preReviewChecks : null;
+  const final = Boolean(policy?.preReviewChecks) && preReview === null;
   const configured = requiredChecksFor(repo.nameWithOwner, job.baseBranch, tree.path);
   const checks = listChecksFor(repo.nameWithOwner, head, tree.path);
   const all = listEvents(store.db, id, 1000);
-  const events = tiers.final ? sinceDelivery(all) : all;
+  const events = final ? sinceDelivery(all) : all;
   const polls = events.filter((e) => isObservation(e, head)).length + 1;
   // A successful re-trigger opens a fresh grace window; `polls` stays the head's total.
   const retriggers = retriggersFor(events, head);
   const evaluation = evaluateChecks(
-    tiers.final ? withoutSkipped(checks, configured) : checks,
-    tiers.preReview ?? configured,
+    final ? withoutSkipped(checks, configured ?? []) : checks,
+    preReview ?? configured,
     retriggers.observedSince === null ? polls : retriggers.observedSince + 1,
   );
 
@@ -989,9 +992,11 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
     } else if (prState === 'draft') {
       // Strictly after the verdict commits: a failed or interrupted ready never undoes it, and is
       // not retried (a human runs gh pr ready; the board still shows the PR as draft).
-      readyError = markPrReady(pr.url, tree.path);
-      updated = recordPrReady(store, id, { ...tok, head, error: readyError });
-      ready = readyError === null ? 'marked' : 'failed';
+      ({
+        job: updated,
+        ready,
+        error: readyError,
+      } = markReady(store, id, auth.token, pr.url, tree.path, head));
     } else {
       ready = 'already';
     }

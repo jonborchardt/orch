@@ -609,6 +609,14 @@ export function isPreReview(store: Store, job: Job, tree: Tree): boolean {
   );
 }
 
+/**
+ * Whether this pass must take the PR out of draft before ci: an approved pass of a repository whose
+ * policy declares `preReviewChecks` (decision 2026-12-16-two-tier-github-ci).
+ */
+export function readiesBeforeCi(pass: DeliveryPass, job: Job, tree: Tree): boolean {
+  return pass.approved && Boolean(effectivePolicy(job, tree).policy.preReviewChecks);
+}
+
 /** Under `ci`, review and approval judge only a commit GitHub CI passed. */
 function requireCiPassed(store: Store, job: Job, tree: Tree, what: string): void {
   if (job.ciStatus === 'passing' && job.ciHead === tree.head) return;
@@ -828,11 +836,7 @@ function completeGuarded(store: Store, job: Job, opts: TransitionOptions): Job {
     const pass = deliveryGate(store, job, tree);
     // Two-tier CI: the full suite runs only on a non-draft PR, so an approved pass leaves pr with
     // the PR ready (decision 2026-12-16-two-tier-github-ci).
-    if (
-      pass.approved &&
-      job.prState !== 'ready' &&
-      effectivePolicy(job, tree).policy.preReviewChecks
-    ) {
+    if (job.prState !== 'ready' && readiesBeforeCi(pass, job, tree)) {
       throw new ValidationError(
         `completing pr is refused: the policy declares verification.preReviewChecks, so the ` +
           `approved PR must be ready for review before ci (the full suite runs only on a ` +
