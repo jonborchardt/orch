@@ -109,6 +109,7 @@ describe('Usage section', () => {
     // The header's running dots poll alike (ticket 0519).
     expect(rest.every((g) => g === '/api/runner' || g === '/api/running')).toBe(true);
     expect(rest.length).toBeGreaterThan(1);
+    expect(rest.filter((g) => g === '/api/runner').length).toBeGreaterThan(1);
     expect(screen.queryByLabelText('Summary')).toBeNull();
     expect(screen.queryByRole('searchbox', { name: 'Filter' })).toBeNull();
   });

@@ -91,6 +91,9 @@ function idleDot(idle: RunningView['idle'], now: number): Dot {
   return { key: 'idle', name: `Idle: ${head}`, title: head, lines };
 }
 
+/** Each dot's target size in px; the pill's padding gives way to it so the pill keeps its height. */
+export const TARGET = 24;
+
 const focusRing = {
   '&:focus-visible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 2 },
 } as const;
@@ -112,9 +115,8 @@ export function Running({ view }: { view: RunningView | null }) {
         ml: 'auto',
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 0.75,
-        px: 1,
-        py: 0.25,
+        pl: 0.25,
+        pr: 1,
         border: 1,
         borderColor: 'divider',
         borderRadius: 4,
@@ -145,16 +147,27 @@ export function Running({ view }: { view: RunningView | null }) {
             aria-label={d.name}
             data-dot={idle ? 'idle' : d.href ? 'controller' : 'session'}
             sx={{
-              display: 'inline-block',
-              width: '0.625rem',
-              height: '0.625rem',
+              // A 24 px target (WCAG 2.2 2.5.8) around the 10 px dot drawn inside it.
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: TARGET,
+              height: TARGET,
               borderRadius: '50%',
-              ...(idle
-                ? { border: 2, borderColor: 'error.main' }
-                : { bgcolor: 'success.main', cursor: d.href ? 'pointer' : 'default' }),
+              cursor: d.href ? 'pointer' : 'default',
               ...focusRing,
             }}
-          />
+          >
+            <Box
+              component="span"
+              sx={{
+                width: '0.625rem',
+                height: '0.625rem',
+                borderRadius: '50%',
+                ...(idle ? { border: 2, borderColor: 'error.main' } : { bgcolor: 'success.main' }),
+              }}
+            />
+          </Box>
         </Tooltip>
       ))}
       <Typography variant="body2" component="span" aria-hidden>
