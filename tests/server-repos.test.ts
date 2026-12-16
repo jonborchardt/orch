@@ -9,8 +9,7 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { displayPath, runnerPaths } from '../src/core/paths.ts';
-import { ROLES } from '../src/core/roles.ts';
+import { runnerPaths } from '../src/core/paths.ts';
 import { runnerScope } from '../src/ops/repo.ts';
 import {
   acquireRunnerLock,
@@ -141,7 +140,7 @@ describe('Home', () => {
 });
 
 describe('Repos overview and runs filter', () => {
-  it('has one row per identity from tickets, jobs, and mergeRepos, and the model table', async () => {
+  it('has one row per identity from tickets, jobs, and mergeRepos', async () => {
     writeFileSync(
       configFile(),
       JSON.stringify({ maxRounds: 4, mergeRepos: ['github.com/acme/ghost'] }),
@@ -166,8 +165,8 @@ describe('Repos overview and runs filter', () => {
     expect(b?.tickets).toEqual({ ready: 1, inProgress: 0, blocked: 0 });
     expect(ghost).toMatchObject({ checkout: null, autoMerge: true, readiness: null });
     expect(ghost?.checkoutReason).toMatch(/no ticket or job/);
-    expect(o.models.map((m) => m.role)).toEqual(ROLES.map((r) => r.name));
-    expect(o.configFile).toBe(displayPath(configFile()));
+    expect(o).not.toHaveProperty('models');
+    expect(o).not.toHaveProperty('configFile');
     // The existing route keeps its shape.
     expect(await get<string[]>('/api/repos')).toEqual([ALPHA]);
   });
