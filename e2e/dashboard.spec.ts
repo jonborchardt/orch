@@ -317,7 +317,7 @@ for (const width of WIDTHS) {
       controls.push(union(field, label));
     }
     const others = [
-      must(await page.getByRole('link', { name: 'orch' }).boundingBox()),
+      must(await page.getByRole('link', { name: 'orch', exact: true }).boundingBox()),
       must(await page.getByLabel('Summary').boundingBox()),
     ];
     for (const [i, a] of controls.entries()) {
