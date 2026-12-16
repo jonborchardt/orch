@@ -451,8 +451,9 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           )}
         </>
       )}
-      {/* Job counts and filters belong to the Jobs section only, in a row like the Tickets page's. */}
-      {!other && (
+      {/* Job counts and filters belong to the Jobs board only (not a job's page, ticket 0518), in
+        a row like the Tickets page's. */}
+      {!other && !jobMatch && (
         <Box
           role="search"
           aria-label="Job filters"
@@ -490,45 +491,43 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
               );
             })}
           </Stack>
-          {/* Board-only controls, wrapping as one group; detail routes have nothing to filter. */}
-          {!jobMatch && (
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2 }}>
-              <TextField
-                type="search"
-                label="Filter"
-                placeholder="title, id, stage, branch…"
-                value={text}
-                onChange={(e) => {
-                  change({ q: e.target.value }, true);
-                }}
-                onBlur={flush}
-                slotProps={{ inputLabel: { shrink: true } }}
-                sx={{ minWidth: 200 }}
-              />
-              <Pick
-                label="Repository"
-                value={repo}
-                onChange={(v) => {
-                  change({ repo: v });
-                }}
-                options={repos}
-                all="All repositories"
-                width={180}
-              />
-              <Pick
-                label="Show"
-                value={status}
-                onChange={(v) => {
-                  change({ show: v as StatusFilter });
-                }}
-                options={STATUS_FILTERS.map((s) => ({
-                  value: s,
-                  label: counts ? `${s} (${String(counts[s])})` : s,
-                }))}
-                width={140}
-              />
-            </Box>
-          )}
+          {/* The board's controls, wrapping as one group. */}
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2 }}>
+            <TextField
+              type="search"
+              label="Filter"
+              placeholder="title, id, stage, branch…"
+              value={text}
+              onChange={(e) => {
+                change({ q: e.target.value }, true);
+              }}
+              onBlur={flush}
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ minWidth: 200 }}
+            />
+            <Pick
+              label="Repository"
+              value={repo}
+              onChange={(v) => {
+                change({ repo: v });
+              }}
+              options={repos}
+              all="All repositories"
+              width={180}
+            />
+            <Pick
+              label="Show"
+              value={status}
+              onChange={(v) => {
+                change({ show: v as StatusFilter });
+              }}
+              options={STATUS_FILTERS.map((s) => ({
+                value: s,
+                label: counts ? `${s} (${String(counts[s])})` : s,
+              }))}
+              width={140}
+            />
+          </Box>
         </Box>
       )}
       {error && !other && (

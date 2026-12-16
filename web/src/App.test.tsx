@@ -924,8 +924,8 @@ describe('App board', () => {
     expect(screen.queryByRole('searchbox', { name: 'Filter' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Repository' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Show' })).not.toBeInTheDocument();
-    // The summary chips stay on every route.
-    expect(screen.getByLabelText('Summary')).toBeInTheDocument();
+    // Nor the summary chips: a job's page has no Job filters row (ticket 0518).
+    expect(screen.queryByLabelText('Summary')).toBeNull();
     window.location.hash = '#/jobs';
     fireEvent(window, new HashChangeEvent('hashchange'));
     expect(await screen.findByRole('searchbox', { name: 'Filter' })).toHaveValue('delta');
@@ -1055,15 +1055,14 @@ describe('Shared header (ticket 0136)', () => {
       expect(within(bar).queryByLabelText('Summary')).toBeNull();
       expect(within(bar).queryByRole('searchbox', { name: 'Filter' })).toBeNull();
       const row = screen.queryByRole('search', { name: 'Job filters' });
-      if (hash.startsWith('#/jobs')) {
+      if (hash === '#/jobs') {
         expect(within(must(row)).getByLabelText('Summary')).toBeInTheDocument();
-        if (hash === '#/jobs') {
-          // Where they sit; which routes show them is the "only on the board" test's rule.
-          within(must(row)).getByRole('searchbox', { name: 'Filter' });
-          within(must(row)).getByRole('combobox', { name: 'Show' });
-        }
+        within(must(row)).getByRole('searchbox', { name: 'Filter' });
+        within(must(row)).getByRole('combobox', { name: 'Show' });
       } else {
+        // Only the board has the row; a job's page has neither it nor the chips (ticket 0518).
         expect(row).toBeNull();
+        expect(screen.queryByLabelText('Summary')).toBeNull();
       }
       cleanup();
     }
@@ -6683,17 +6682,13 @@ describe('Deep links (ticket 0007)', () => {
     expect(window.history.length).toBe(length);
   });
 
-  it('a summary chip on a job route leaves the job URL alone; #/jobs then shows it (AC2)', async () => {
+  it('a job route has no summary chips to change the board from (ticket 0518)', async () => {
     window.location.hash = '#/jobs/job-00000003/events';
     mockFetch();
     mount();
     await screen.findByRole('heading', { name: 'Gamma blocked' });
-    fireEvent.click(await screen.findByRole('button', { name: /need human$/ }));
+    expect(screen.queryByRole('button', { name: /need human$/ })).toBeNull();
     expect(window.location.hash).toBe('#/jobs/job-00000003/events');
-    go('#/jobs');
-    await board();
-    expect(select('Show')).toHaveValue('needs human');
-    expect(window.location.hash).toBe('#/jobs?show=needs-human');
   });
 
   it('Filter writes the URL once after typing stops, or at once on blur (AC3)', async () => {
