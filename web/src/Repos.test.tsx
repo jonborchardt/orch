@@ -141,18 +141,31 @@ beforeEach(() => {
             ? OVERVIEW
             : url === '/api/runner'
               ? runner
-              : url === '/api/session'
-                ? { csrf: 'tok' }
-                : url.startsWith('/api/tickets')
-                  ? {
-                      total: 1,
-                      tickets: [{ id: 7, key: '0007', title: 'Gamma ticket', status: 'open' }],
-                    }
-                  : url.startsWith('/api/runs')
-                    ? { total: 2, completed: 1, cancelled: 0, active: 1, completionRate: 1 }
-                    : url.startsWith('/api/jobs')
-                      ? [{ id: 'job-0000000c', title: 'Gamma job', stage: 'ci', liveness: 'idle' }]
-                      : [];
+              : url === '/api/running'
+                ? {
+                    controllers: [],
+                    sessions: [],
+                    idle: { since: null, source: 'none', last: null },
+                  }
+                : url === '/api/session'
+                  ? { csrf: 'tok' }
+                  : url.startsWith('/api/tickets')
+                    ? {
+                        total: 1,
+                        tickets: [{ id: 7, key: '0007', title: 'Gamma ticket', status: 'open' }],
+                      }
+                    : url.startsWith('/api/runs')
+                      ? { total: 2, completed: 1, cancelled: 0, active: 1, completionRate: 1 }
+                      : url.startsWith('/api/jobs')
+                        ? [
+                            {
+                              id: 'job-0000000c',
+                              title: 'Gamma job',
+                              stage: 'ci',
+                              liveness: 'idle',
+                            },
+                          ]
+                        : [];
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status: 200,

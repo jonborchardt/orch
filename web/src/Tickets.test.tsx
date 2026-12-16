@@ -279,6 +279,12 @@ function mockFetch() {
     if (url === '/api/repos') return json(200, []);
     if (url === '/api/session') return json(200, { csrf: 'tok' });
     if (url === '/api/runner') return json(200, db.runner);
+    if (url === '/api/running')
+      return json(200, {
+        controllers: [],
+        sessions: [],
+        idle: { since: null, source: 'none', last: null },
+      });
     if (url === '/api/tickets?view=all') return json(200, summaries(db.tickets));
     if (url === '/api/tickets?view=order') {
       return json(200, summaries(db.order.flatMap((n) => find(String(n)) ?? [])));
@@ -605,6 +611,7 @@ describe('ticket list', () => {
         '/api/tickets?view=order',
         '/api/jobs',
         '/api/runner',
+        '/api/running',
         '/api/tickets/areas',
       ]),
     );

@@ -60,7 +60,9 @@ beforeEach(() => {
         ? VIEW
         : url === '/api/runner'
           ? { controllers: [], last: null, build: null, waiting: [] }
-          : [];
+          : url === '/api/running'
+            ? { controllers: [], sessions: [], idle: { since: null, source: 'none', last: null } }
+            : [];
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status: 200,
@@ -104,7 +106,8 @@ describe('Usage section', () => {
     expect(gets.filter((g) => g === '/api/usage?hours=24')).toHaveLength(1);
     expect(gets).not.toContain('/api/jobs');
     const rest = gets.filter((g) => g !== '/api/usage?hours=24');
-    expect(rest.every((g) => g === '/api/runner')).toBe(true);
+    // The header's running dots poll alike (ticket 0519).
+    expect(rest.every((g) => g === '/api/runner' || g === '/api/running')).toBe(true);
     expect(rest.length).toBeGreaterThan(1);
     expect(screen.queryByLabelText('Summary')).toBeNull();
     expect(screen.queryByRole('searchbox', { name: 'Filter' })).toBeNull();
