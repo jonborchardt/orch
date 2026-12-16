@@ -298,6 +298,9 @@ for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/#/jobs');
     await expect(page.getByRole('table', { name: 'Factory jobs' })).toBeVisible();
+    // Measure only once everything above the row has rendered, so the row is not still moving.
+    await expect(page.getByRole('region', { name: 'Factory status' })).toBeVisible();
+    await expect(page.getByLabel('Summary').getByRole('button').first()).toBeVisible();
     // The app bar holds no filter; the Job filters row below it does (ticket 0493).
     await expect(page.locator('header label')).toHaveCount(0);
     const row = page.getByRole('search', { name: 'Job filters' });
