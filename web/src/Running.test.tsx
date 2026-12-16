@@ -5,7 +5,7 @@ import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { RunningView } from '../../src/server/types.ts';
-import { Running, TARGET } from './Running.tsx';
+import { Running } from './Running.tsx';
 import src from './Running.tsx?raw';
 import { theme } from './theme.ts';
 
@@ -106,7 +106,6 @@ describe('Running dots (ticket 0519)', () => {
   });
 
   it('each dot is a target of at least 24 × 24 px (WCAG 2.2 2.5.8)', () => {
-    expect(TARGET).toBeGreaterThanOrEqual(24);
     mount(TWO);
     const dots = [...document.querySelectorAll<HTMLElement>('[data-dot]')];
     expect(dots).toHaveLength(2);

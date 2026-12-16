@@ -91,8 +91,8 @@ function idleDot(idle: RunningView['idle'], now: number): Dot {
   return { key: 'idle', name: `Idle: ${head}`, title: head, lines };
 }
 
-/** Each dot's target size in px; the pill's padding gives way to it so the pill keeps its height. */
-export const TARGET = 24;
+/** Each dot's target size in px; the pill has no vertical padding, so its height stays the same. */
+const TARGET = 24;
 
 const focusRing = {
   '&:focus-visible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 2 },
@@ -170,7 +170,7 @@ export function Running({ view }: { view: RunningView | null }) {
           </Box>
         </Tooltip>
       ))}
-      <Typography variant="body2" component="span" aria-hidden>
+      <Typography variant="body2" component="span" aria-hidden sx={{ ml: 0.75 }}>
         {label}
       </Typography>
     </Box>
