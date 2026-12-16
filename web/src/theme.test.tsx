@@ -220,16 +220,14 @@ describe('dashboard theme', () => {
     ).colorSchemes;
     for (const mode of ['light', 'dark'] as const) {
       const { info, background } = schemes[mode].palette;
-      expect([mode, 'on paper', getContrastRatio(info.main, background.paper) >= 4.5]).toEqual([
-        mode,
-        'on paper',
-        true,
-      ]);
-      expect([mode, 'on chip', getContrastRatio(info.contrastText, info.main) >= 4.5]).toEqual([
-        mode,
-        'on chip',
-        true,
-      ]);
+      expect(
+        getContrastRatio(info.main, background.paper),
+        `${mode} on paper`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        getContrastRatio(info.contrastText, info.main),
+        `${mode} on chip`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
