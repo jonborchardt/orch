@@ -105,9 +105,11 @@ beforeEach(() => {
           ? home
           : url === '/api/runner'
             ? RUNNER
-            : url === '/api/repos'
-              ? []
-              : [];
+            : url === '/api/running'
+              ? { controllers: [], sessions: [], idle: { since: null, source: 'none', last: null } }
+              : url === '/api/repos'
+                ? []
+                : [];
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status: 200,

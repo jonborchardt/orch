@@ -15,6 +15,7 @@ import type {
   RepoPauseBody,
   ReposOverview,
   RunnerStatus,
+  RunningView,
   RunsView,
   SessionInfo,
   SessionLogView,
@@ -152,6 +153,7 @@ export const fetchJobFlow = (id: string, at: number | null) =>
   getJson<TicketFlow>(`/api/jobs/${encodeURIComponent(id)}/flow${flowQuery(at)}`);
 export const fetchAreas = () => getJson<Area[]>('/api/tickets/areas');
 export const fetchRunner = () => getJson<RunnerStatus>('/api/runner');
+export const fetchRunning = () => getJson<RunningView>('/api/running');
 /** `repo` is a path inside the repository; the server resolves and validates everything. */
 export const createTicket = (body: Record<string, unknown>) =>
   post<TicketView>('/api/tickets', body);
