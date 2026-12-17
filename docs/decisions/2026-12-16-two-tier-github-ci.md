@@ -14,8 +14,9 @@ accept-policy.
   (`deliveryGate(...).approved`, which includes every fast job) of such a repository,
   `orch gh pr create` marks a draft ready through `markPrReady` and `recordPrReady`, and completing `pr` is
   refused while `prState` is not `ready`; running `orch gh pr create` again retries the write. The
-  full-suite workflow runs only on `push` to `main` and on non-draft PRs (`ready_for_review` is a
-  trigger), so it starts once the job is approved; the fast workflow runs on every PR event.
+  repository gates its full-suite workflow on `push` to `main` and on non-draft PRs
+  (`ready_for_review` as a trigger), so it starts once the job is approved; the fast workflow runs
+  on every PR event.
 - **Counting starts at the latest `pr` completion.** In the final pass (not pre-review) of such a
   repository, the head's grace polls, accepted re-runs, re-triggers, and base-failing parking count
   only the job's events after its latest `stage.completed` for `pr`: the fast tier's observations
@@ -29,10 +30,15 @@ accept-policy.
   would not work: the worst run per name wins, so the skipped run would outrank the success
   forever.) The pre-review pass and repositories without the key treat skipped checks as before.
 
-orch's own `factory.json` is to name `fast`, the one job of `.github/workflows/fast.yml`
-(typecheck, lint, format, build, and `vitest run --changed` against the PR's base, on Linux). The
-key lands in a follow-up change: the installed orch that gates the change adding the parser
-refuses a `factory.json` that already uses it, so the policy could not be accepted in one step.
+**Two-step rollout for orch's own repository.** This change (ticket 0523) adds the mechanism and
+`.github/workflows/fast.yml` (check `fast`: typecheck, lint, format, build, and `vitest run
+--changed` against the PR's base, on Linux), and leaves orch's own `factory.json` and `ci.yml`
+as they were: the full suite still runs on every PR, drafts included, and the pre-review pass
+still waits for it. Ticket 0527 switches it on once this merges and the installed orch is
+rebuilt, adding `"preReviewChecks": ["fast"]` to `factory.json` and the draft gating to `ci.yml`
+together. One step is not possible: the installed orch that gates this change parses
+`factory.json` strictly and refuses the unknown key, and shipping the draft gating without the
+key would leave every pre-review pass seeing only skipped required checks.
 
 **Why.** Under `ci` every job waited for the full suite (about 13 minutes, Linux plus six Windows
 shards) before review, and again after every rework round: 2.4 CI runs per job, a median of 18.9

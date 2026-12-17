@@ -1,9 +1,9 @@
 name: Fast
 
-# The fast tier a job's PR waits for before review (verification.preReviewChecks in factory.json):
-# Linux only, the policy's commands plus the tests the change affects. The full suite is ci.yml,
-# which runs once the PR is out of draft (decision 2026-12-16-two-tier-github-ci). Not on push:
-# main gets the full suite.
+# The fast tier a job's PR waits for before review once factory.json names it in
+# verification.preReviewChecks (ticket 0527; decision 2026-12-16-two-tier-github-ci): Linux only,
+# plus the tests the change affects. Not on push: main gets the full suite (ci.yml).
+# typecheck, lint, format:check, and build are the same four commands as factory.json's verification.
 on:
   pull_request:
 
