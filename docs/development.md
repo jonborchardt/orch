@@ -105,8 +105,13 @@ failures too. Test repositories, stores, shims, and worktrees are all `mkdtemp` 
 nothing in the suite uses a fixed path under the temp directory. Two sessions must still not run
 the suite in the _same_ checkout (decision #45): the CLI tests load `src/` from it.
 
-CI runs every check on Ubuntu (typecheck, lint, format, migrations, the Vitest suite with coverage,
-the build, the Playwright dashboard checks, and a database initialized from `dist/` outside the
+CI is two workflows (decision 2026-12-16-two-tier-github-ci). `.github/workflows/fast.yml` (check
+`fast`) runs on every pull request event, on Linux only: typecheck, lint, format, the build, and
+`vitest run --changed` against the PR's base, so only the tests the change affects.
+`.github/workflows/ci.yml` holds the full suite in two jobs, `check` and `windows (n/6)`; both are
+skipped on a draft PR and run once the PR is marked ready and on push to `main`. `check` runs
+every check on Ubuntu (typecheck, lint, format, migrations, the Vitest suite with coverage, the
+build, the Playwright dashboard checks, and a database initialized from `dist/` outside the
 repository) and fails if `src/storage/schema.ts` has changes without a committed migration. The
 whole Vitest suite runs on Windows too, split by Vitest's `--shard` across six runners that each
 get a share of the files automatically, so a new test file needs no workflow change; one shard also

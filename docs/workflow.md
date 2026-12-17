@@ -53,8 +53,10 @@ How a ticket becomes merged software, in order. Each step links to its detailed 
 14. **PR.** The coordinator integrates the base, pushes the approved commit, and creates or reuses
     a draft PR ([GitHub integration](#github-integration)).
 15. **CI.** `orch gh ci` reads GitHub's verdict for the exact PR head: completes the job on
-    passing required checks and marks the PR ready, re-runs a failure once per head, waits while
-    the base fails the same checks, then repairs through build within `maxCiRepairs`, or escalates ([CI reconciliation](#ci-reconciliation)).
+    passing required checks and marks the PR ready (with `verification.preReviewChecks` the
+    approved `pr` pass of step 14 already did, and the pass before review waits for those checks
+    only), re-runs a failure once per head, waits while the base fails the same checks, then
+    repairs through build within `maxCiRepairs`, or escalates ([CI reconciliation](#ci-reconciliation)).
 16. **Merge.** `mergeJob` merges the PR at the CI-verified head as a merge commit and confirms it
     with a second read; a conflict becomes one re-land job ([Merging](#merging)). A verified
     merge removes the job's clean worktree and keeps its branch.

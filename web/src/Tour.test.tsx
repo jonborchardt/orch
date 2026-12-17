@@ -1002,6 +1002,9 @@ describe('Tour: the opening slides (ticket 0392)', () => {
     const variants = main.querySelector('[data-line="variants"]')?.textContent ?? '';
     expect(variants).toMatch(/^A fast job uses Build, PR, and CI\./);
     expect(variants).toMatch(/CI-authoritative verification, the PR and CI run before review/);
+    expect(variants).toMatch(
+      /With preReviewChecks, only the named fast checks must pass before review and the full suite runs after approval\./,
+    );
     // A completed job is not a merge, and a ticket is not "Merged".
     expect(said).not.toContain('Merged');
     expect(section(main)).not.toMatch(/\bMerged\b|\bDone\b/);
@@ -1344,7 +1347,9 @@ describe('Tour: boundaries and use (ticket 0395)', () => {
       'GitHub configuration',
     ]);
     expect(line(main, 'boundaries')).toMatch(/^Local, single-user orchestration/);
-    expect(line(main, 'boundaries')).toMatch(/one ticket at a time, with an option for a second/);
+    expect(line(main, 'boundaries')).toMatch(
+      /by default handles one ticket and one Claude session at a time per repository \(up to four of each, opt-in\)/,
+    );
   });
 
   it('using-orch shows three steps, where each part of a delivered ticket is, the escalation brief and the failure diagram, linking only to pages (AC3)', async () => {

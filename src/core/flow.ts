@@ -99,14 +99,14 @@ const INFO: Record<BaseId, NodeInfo> = {
   pr: {
     actor: 'orch',
     title: 'Push and PR',
-    does: 'Base merge · push · draft PR',
+    does: 'Base merge · push · draft PR · with preReviewChecks, ready once approved',
     produces: 'pr.md · PR',
     stage: 'pr',
   },
   ci: {
     actor: 'github',
     title: 'GitHub CI',
-    does: 'Required checks on the PR head',
+    does: 'Required checks on the PR head · with preReviewChecks, fast checks only before review',
     produces: 'orch gh ci',
     stage: 'ci',
   },

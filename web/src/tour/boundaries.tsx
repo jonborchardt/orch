@@ -373,7 +373,7 @@ const CAN_DO: [entry: string, icon: IconName, line: string][] = [
   [
     'orch start',
     'terminal',
-    'Works the ready tickets one at a time in your terminal; orch stop next ends it after the current ticket.',
+    'Works the ready tickets in your terminal, one at a time by default; orch stop next ends it after the current ticket.',
   ],
   ['orch status', 'list', 'Shows each controller, its ticket and job, and what happens next.'],
   [
@@ -476,7 +476,8 @@ export const BOUNDARIES: TourSlide[] = [
         <Heading>Current scope</Heading>
         <Typography sx={{ maxWidth: measure }} data-line="boundaries">
           Local, single-user orchestration for Claude Code and GitHub. orch runs in the foreground
-          and handles one ticket at a time, with an option for a second during CI.
+          and by default handles one ticket and one Claude session at a time per repository (up to
+          four of each, opt-in).
         </Typography>
       </>
     ),
