@@ -443,11 +443,11 @@ function markReady(
  * The final pass of a two-tier repository counts only what followed the latest `pr` completion:
  * the head's pre-review polls, re-runs, re-triggers and parking belong to the fast tier.
  */
-function sinceDelivery(events: readonly Event[]): Event[] {
+function sinceDelivery(events: readonly Event[]): readonly Event[] {
   const last = events
     .filter((e) => e.type === 'stage.completed' && e.payload['stage'] === 'pr')
     .at(-1);
-  return last ? events.filter((e) => e.id > last.id) : [...events];
+  return last ? events.filter((e) => e.id > last.id) : events;
 }
 
 /**
@@ -693,7 +693,7 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
   // pass waits for that list; every other pass is final and waits for the base's required checks.
   const preReview =
     policy?.preReviewChecks && isPreReview(store, job, tree) ? policy.preReviewChecks : null;
-  const final = Boolean(policy?.preReviewChecks) && preReview === null;
+  const final = policy?.preReviewChecks !== undefined && preReview === null;
   const configured = requiredChecksFor(repo.nameWithOwner, job.baseBranch, tree.path);
   const checks = listChecksFor(repo.nameWithOwner, head, tree.path);
   const all = listEvents(store.db, id, 1000);

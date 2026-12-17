@@ -1525,20 +1525,12 @@ proposed one is accepted. Nothing is invented.
   and marks the PR ready. The pre-review pr pass and approve never integrate the base.
 
 **Two tiers: `preReviewChecks`.** Under `ci` the policy may name the GitHub checks the
-pre-review pass waits for, for example `"preReviewChecks": ["fast"]` (a non-empty list of unique
-names; refused under `local`; a change to it is a policy change). The pre-review `orch gh ci`
-evaluates the head against that list instead of the base branch's required checks. In the approved
-`pr` pass (every pass of a fast job) `orch gh pr create` marks the draft PR ready (`pr.ready`), and
-completing `pr` is refused until `prState` is `ready`: run `orch gh pr create` again to retry the
-write. The repository gates its full suite's workflow on non-draft PRs, so it starts then, and the final
-`orch gh ci` needs the base's required checks. That pass counts the head's polls, re-runs,
-re-triggers, and base-failing parking only from the latest `pr` completion, and drops a required
-check's `skipped` runs (left from the draft) so it waits for the real run. orch's own repository runs
-`.github/workflows/fast.yml` (check `fast`) but does not declare `preReviewChecks` yet: ticket 0527
-adds `"preReviewChecks": ["fast"]` and the draft gating in `ci.yml` together. Costs: no full suite before review, Linux only in the
-fast tier, a `fast` failure caused by `main` spends a repair, and after a rework past approval the
-PR stays ready, so the full suite runs on every push again (decision
-[2026-12-16-two-tier-github-ci](decisions/2026-12-16-two-tier-github-ci.md)).
+pre-review pass waits for, for example `"preReviewChecks": ["fast"]`; the final pass still waits
+for the base branch's required checks. The approved `pr` pass marks the draft PR ready, which
+starts the repository's full suite. orch's own repository runs `.github/workflows/fast.yml` (check
+`fast`) but does not declare `preReviewChecks` yet: ticket 0527 switches it on. The counting rule,
+rollout, and costs are in decision
+[2026-12-16-two-tier-github-ci](decisions/2026-12-16-two-tier-github-ci.md).
 
 **`ci` needs GitHub-required checks.** Under `ci`, `orch gh ci` takes a verdict only when GitHub
 requires at least one check on the base branch (classic branch protection or a ruleset). When it

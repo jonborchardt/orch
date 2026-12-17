@@ -183,7 +183,6 @@ export function formatPolicy(policy: VerificationPolicy): string {
     ...patterns(c),
   }));
   const ci = authorityOf(policy) === 'ci' ? { authority: 'ci' } : {};
-  const pre = policy.preReviewChecks ? { preReviewChecks: policy.preReviewChecks } : {};
   const r = policy.regression;
   const regression = r
     ? {
@@ -196,7 +195,18 @@ export function formatPolicy(policy: VerificationPolicy): string {
       }
     : {};
   return (
-    JSON.stringify({ verification: { ...ci, ...pre, commands, ...regression } }, null, 2) + '\n'
+    JSON.stringify(
+      {
+        verification: {
+          ...ci,
+          ...(policy.preReviewChecks ? { preReviewChecks: policy.preReviewChecks } : {}),
+          commands,
+          ...regression,
+        },
+      },
+      null,
+      2,
+    ) + '\n'
   );
 }
 
@@ -316,13 +326,12 @@ export function canonicalPolicy(policy: VerificationPolicy): string {
   const ci = authorityOf(policy) === 'ci';
   const r = policy.regression;
   const h = policy.humanReview;
-  const pre = policy.preReviewChecks;
   if (!ci && !r && !h) return JSON.stringify(checks);
   return JSON.stringify({
     ...(ci ? { authority: 'ci' } : {}),
     commands: checks,
     ...(h ? { humanReview: canonicalRegression(h) } : {}),
-    ...(pre ? { preReviewChecks: pre } : {}),
+    ...(policy.preReviewChecks ? { preReviewChecks: policy.preReviewChecks } : {}),
     ...(r ? { regression: canonicalRegression(r) } : {}),
   });
 }
