@@ -120,7 +120,8 @@ gate, merge, or controller reads one.
 `GET /api/home` (`home` in `src/server/home.ts`, read-only, polled like the other sections) and
 names each item's repository. In this order, each job once: every unarchived `needs-human` job
 with its `needed` sentence and one link per choice (`choiceLinks`; an unavailable choice has no
-link, and a link opens this dashboard's own port); every unarchived completed job with an open
+link, and a link opens this dashboard's own port; when the installed orch cannot parse the
+worktree's factory.json, `needed` says so first and `accept-policy` is unavailable); every unarchived completed job with an open
 PR and an acceptance item not accepted for its verified head (`awaiting acceptance`, linking to
 the job page at its panel, `?panel=acceptance`; from the items' own state, with or without a
 controller stop); every unarchived completed job whose PR is not

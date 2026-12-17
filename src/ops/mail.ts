@@ -113,7 +113,13 @@ function neededOf(store: Store, job: Job): Needed | null {
       true,
       mergeRecordedFor(store.db, [job.id]).has(job.id),
     );
-    const view = needsHuman(store, job, actions);
+    const view = needsHuman(
+      store,
+      job,
+      actions,
+      undefined,
+      plan?.verification?.policy.candidateError ?? null,
+    );
     if (view) lead = [view.needed, ...briefLines(job.id, view)];
     next.push(
       `Dashboard: run orch ui, then open http://127.0.0.1:${String(DEFAULT_PORT)}/#/jobs/${job.id}`,

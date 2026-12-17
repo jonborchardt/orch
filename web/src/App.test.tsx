@@ -1355,6 +1355,45 @@ describe('Job detail', () => {
     });
   });
 
+  it('shows a refused choice error inside the still-open dialog (ticket 0526)', async () => {
+    mockFetch();
+    data.actionStatus = 422;
+    data.actionBody = {
+      error: {
+        type: 'ValidationError',
+        message: 'factory.json: verification: unknown key "preReviewChecks"',
+      },
+    };
+    data.detail = detail({
+      actions: ['approve', 'answer', 'request-rework', 'accept-policy', 'cancel'],
+      choices: [
+        {
+          kind: 'accept-policy',
+          label: 'Accept policy',
+          action: 'accept-policy',
+          available: true,
+          effect:
+            'the changed verification checks (factory.json) are accepted and the job continues',
+        },
+      ],
+      needed: 'The job needs a decision from a person: pick "Accept policy".',
+    });
+    window.location.hash = '#/jobs/job-00000003';
+    mount();
+    const block = await screen.findByTestId('choices');
+    fireEvent.click(within(block).getByRole('button', { name: 'Accept policy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Accept policy' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => {
+      expect(
+        within(dialog).getByText(
+          'ValidationError: factory.json: verification: unknown key "preReviewChecks"',
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(dialog).toBeInTheDocument();
+  });
+
   it('offers Re-trigger CI for a dropped CI event and confirms what it does', async () => {
     const f = mockFetch();
     data.detail = detail({
