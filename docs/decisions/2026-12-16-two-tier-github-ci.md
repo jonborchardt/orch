@@ -38,9 +38,7 @@ still waits for it. Ticket 0527 switches it on once this merges and the installe
 rebuilt, adding `"preReviewChecks": ["fast"]` to `factory.json` and the draft gating to `ci.yml`
 together. Done: ticket 0527 added both, so orch's own repository now names `fast` in
 `preReviewChecks` and `ci.yml` runs `check` and `windows (n/6)` only on non-draft PRs and on push
-to `main`. One step was not possible: the installed orch that gated ticket 0523 parsed
-`factory.json` strictly and refused the unknown key, and shipping the draft gating without the
-key would have left every pre-review pass seeing only skipped required checks.
+to `main`.
 
 **Why.** Under `ci` every job waited for the full suite (about 13 minutes, Linux plus six Windows
 shards) before review, and again after every rework round: 2.4 CI runs per job, a median of 18.9

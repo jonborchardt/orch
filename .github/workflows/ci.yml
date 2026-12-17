@@ -11,9 +11,7 @@ on:
 # --shard, which spreads the files by path hash. Every test file runs in exactly one shard and no
 # file is named here (decision 2026-11-23-ci-windows-vitest-shards). Change the shard count in the
 # matrix, the job name, and the run step together.
-# The full suite skips draft PRs: a job's draft waits only for the fast tier (fast.yml), and this
-# runs once the PR is marked ready and on every push to main (decision
-# 2026-12-16-two-tier-github-ci).
+# Draft PRs skip check and windows; see decision 2026-12-16-two-tier-github-ci.
 jobs:
   check:
     if: github.event_name == 'push' || !github.event.pull_request.draft
