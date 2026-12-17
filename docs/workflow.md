@@ -1528,7 +1528,8 @@ proposed one is accepted. Nothing is invented.
 pre-review pass waits for, for example `"preReviewChecks": ["fast"]`; the final pass still waits
 for the base branch's required checks. The approved `pr` pass marks the draft PR ready, which
 starts the repository's full suite. orch's own repository runs `.github/workflows/fast.yml` (check
-`fast`) but does not declare `preReviewChecks` yet: ticket 0527 switches it on. The counting rule,
+`fast`) and declares `"preReviewChecks": ["fast"]`; its `ci.yml` skips the full suite on draft
+PRs and runs it once the PR is marked ready and on push to `main` (ticket 0527). The counting rule,
 rollout, and costs are in decision
 [2026-12-16-two-tier-github-ci](decisions/2026-12-16-two-tier-github-ci.md).
 

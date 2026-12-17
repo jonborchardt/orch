@@ -79,7 +79,7 @@ describe('parsing authority', () => {
     expect(formatPolicy(local({ authority: 'ci' }))).not.toContain('regression');
   });
 
-  it("orch's own factory.json turns on the bug-regression gate (ticket 0270)", () => {
+  it("orch's own factory.json turns on the bug-regression gate and names fast for review (tickets 0270, 0527)", () => {
     const p = parsePolicyText(readFileSync(join(installRoot(), 'factory.json'), 'utf8'));
     expect(p.regression).toEqual({
       command: 'npx',
@@ -90,11 +90,15 @@ describe('parsing authority', () => {
     // Ticket 0511's local authority is reverted (decision 2026-12-14, "Reverted").
     expect(p.authority).toBe('ci');
     expect(p.commands.map((c) => c.id)).toEqual(['typecheck', 'lint', 'format', 'build']);
-    // preReviewChecks is turned on in a follow-up: the installed orch that gates this change cannot
-    // parse the key yet (decision 2026-12-16-two-tier-github-ci). The fast workflow ships now.
-    expect(p.preReviewChecks).toBeUndefined();
+    // Two tiers (ticket 0527, decision 2026-12-16-two-tier-github-ci): the pre-review pass waits
+    // for fast.yml's `fast`, and ci.yml's full suite skips drafts until the PR is marked ready.
+    expect(p.preReviewChecks).toEqual(['fast']);
     const fast = readFileSync(join(installRoot(), '.github', 'workflows', 'fast.yml'), 'utf8');
     expect(fast).toMatch(/^ {2}fast:$/m);
+    const ci = readFileSync(join(installRoot(), '.github', 'workflows', 'ci.yml'), 'utf8');
+    expect(ci).toContain('types: [opened, synchronize, reopened, ready_for_review]');
+    const draftIf = "if: github.event_name == 'push' || !github.event.pull_request.draft";
+    expect(ci.split(draftIf).length - 1).toBe(2);
   });
 
   it('preReviewChecks parses only under ci as a non-empty list of unique names', () => {
