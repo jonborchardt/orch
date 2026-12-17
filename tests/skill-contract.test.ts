@@ -453,6 +453,12 @@ describe('skill', () => {
     }
   });
 
+  it('no builder is told to run the affected set locally (ticket 0529)', () => {
+    for (const agent of ['factory-builder.md', 'factory-fast-builder.md']) {
+      expect(readFileSync(join(agentsDir, agent), 'utf8'), agent).not.toContain('--changed');
+    }
+  });
+
   it("an agent's filing is told the held feature and the five-ticket limit (ticket 0284)", () => {
     for (const file of [
       join(skillDir, 'SKILL.md'),

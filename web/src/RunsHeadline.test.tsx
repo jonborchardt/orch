@@ -2,10 +2,11 @@
 import '@testing-library/jest-dom/vitest';
 import { ThemeProvider } from '@mui/material';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { RunsHeadline, RunsView } from '../../src/server/types.ts';
-import { RunsPage } from './Runs.tsx';
+import { RunsPage, type RunsFilters } from './Runs.tsx';
 import { theme } from './theme.ts';
 
 const NO_TRUST: RunsView['trust']['full'] = {
@@ -105,10 +106,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** RunsPage's filters are its caller's (App keeps them in `#/runs`); here a plain state. */
+function Controlled() {
+  const [filters, setFilters] = useState<RunsFilters>({ repo: '', days: '' });
+  return (
+    <RunsPage
+      refreshMs={60_000}
+      filters={filters}
+      onFilters={(f) => {
+        setFilters((old) => ({ ...old, ...f }));
+      }}
+    />
+  );
+}
+
 async function mount() {
   render(
     <ThemeProvider theme={theme} defaultMode="light">
-      <RunsPage refreshMs={60_000} />
+      <Controlled />
     </ThemeProvider>,
   );
   const table = await screen.findByRole('table', { name: 'Headline metrics' });

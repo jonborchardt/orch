@@ -403,7 +403,8 @@ export const HOW: TourSlide[] = [
         <Legend />
         <Typography sx={{ my: 2, maxWidth: measure }} data-line="variants">
           A fast job uses Build, PR, and CI. With CI-authoritative verification, the PR and CI run
-          before review.
+          before review. With preReviewChecks, only the named fast checks must pass before review
+          and the full suite runs after approval.
         </Typography>
       </>
     ),

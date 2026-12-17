@@ -341,8 +341,14 @@ function mockFetch(): FetchMock {
     if (url.startsWith('/api/jobs?') || url === '/api/jobs')
       return (hold.board ?? Promise.resolve()).then(() => json(200, data.rows));
     if (url === '/api/runner' && data.runner !== undefined) return json(200, data.runner);
+    if (url === '/api/running')
+      return json(200, {
+        controllers: [],
+        sessions: [],
+        idle: { since: null, source: 'none', last: null },
+      });
     if (url === '/api/home') return json(200, { needs: [], dashboardStale: false });
-    if (url === '/api/repos/overview') return json(200, { rows: [], models: [], configFile: 'f' });
+    if (url === '/api/repos/overview') return json(200, { rows: [] });
     if (url === '/api/repos') return json(200, [...new Set(data.rows.map((r) => r.repo))]);
     if (url === '/api/session')
       return json(200, { csrf: 'tok', version: '0', database: 'db', actions: [] });
@@ -354,6 +360,24 @@ function mockFetch(): FetchMock {
       return json(200, data.readiness);
     if (/^\/api\/jobs\/job-[0-9a-f]{8}$/.test(url))
       return (hold.detail ?? Promise.resolve()).then(() => json(200, data.detail));
+    // The Overview's factory map (FlowGraph.test.tsx covers it): a job with no events yet.
+    const flow = /^\/api\/jobs\/(job-[0-9a-f]{8})\/flow(\?.*)?$/.exec(url);
+    if (flow)
+      return json(200, {
+        jobId: flow[1],
+        jobs: [flow[1]],
+        steps: [],
+        at: null,
+        authority: 'local',
+        graph: { authority: 'local', mode: 'full', nodes: [], edges: [], current: null },
+        waiting: null,
+        repository: {
+          verify: { runs: [] },
+          ci: { reads: [], prUrl: null },
+          pr: { branch: null, pushes: [], prUrl: null },
+          merge: null,
+        },
+      });
     return json(404, { error: { type: 'NotFoundError', message: `no ${url}` } });
   });
   vi.stubGlobal('fetch', f);
@@ -924,8 +948,8 @@ describe('App board', () => {
     expect(screen.queryByRole('searchbox', { name: 'Filter' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Repository' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Show' })).not.toBeInTheDocument();
-    // The summary chips stay on every route.
-    expect(screen.getByLabelText('Summary')).toBeInTheDocument();
+    // Nor the summary chips: a job's page has no Job filters row (ticket 0518).
+    expect(screen.queryByLabelText('Summary')).toBeNull();
     window.location.hash = '#/jobs';
     fireEvent(window, new HashChangeEvent('hashchange'));
     expect(await screen.findByRole('searchbox', { name: 'Filter' })).toHaveValue('delta');
@@ -1045,7 +1069,7 @@ describe('Shared header (ticket 0136)', () => {
     }
   });
 
-  it('holds only the logo, sections, and Help; the Jobs chips and filters are a row below (ticket 0493)', async () => {
+  it('holds only the logo, sections, Help, and the GitHub link; the Jobs chips and filters are a row below (ticket 0493)', async () => {
     for (const hash of ['#/jobs', '#/jobs/job-00000003', '#/tickets', '#/']) {
       mockFetch();
       window.location.hash = hash;
@@ -1055,18 +1079,55 @@ describe('Shared header (ticket 0136)', () => {
       expect(within(bar).queryByLabelText('Summary')).toBeNull();
       expect(within(bar).queryByRole('searchbox', { name: 'Filter' })).toBeNull();
       const row = screen.queryByRole('search', { name: 'Job filters' });
-      if (hash.startsWith('#/jobs')) {
+      if (hash === '#/jobs') {
         expect(within(must(row)).getByLabelText('Summary')).toBeInTheDocument();
-        if (hash === '#/jobs') {
-          // Where they sit; which routes show them is the "only on the board" test's rule.
-          within(must(row)).getByRole('searchbox', { name: 'Filter' });
-          within(must(row)).getByRole('combobox', { name: 'Show' });
-        }
+        within(must(row)).getByRole('searchbox', { name: 'Filter' });
+        within(must(row)).getByRole('combobox', { name: 'Show' });
       } else {
+        // Only the board has the row; a job's page has neither it nor the chips (ticket 0518).
         expect(row).toBeNull();
+        expect(screen.queryByLabelText('Summary')).toBeNull();
       }
       cleanup();
     }
+  });
+
+  it('ends with a link to orch on GitHub, opening in a new tab (ticket 0520)', async () => {
+    for (const hash of ['#/', '#/jobs', '#/tickets']) {
+      mockFetch();
+      window.location.hash = hash;
+      mount();
+      await screen.findByRole('region', { name: 'Factory status' });
+      const bar = must(screen.getByRole('navigation', { name: 'Sections' }).closest('header'));
+      const link = within(bar).getByRole('link', { name: 'orch on GitHub' });
+      expect(link).toHaveAttribute('href', 'https://github.com/jonborchardt/orch');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link.getAttribute('rel')?.split(' ')).toEqual(
+        expect.arrayContaining(['noopener', 'noreferrer']),
+      );
+      const controls = must(link.parentElement).querySelectorAll('a, button');
+      expect(controls[controls.length - 1]).toBe(link);
+      expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+      cleanup();
+    }
+  });
+
+  it('ends with the running dots, Help, then GitHub; the dots carry the auto left margin (ticket 0519)', async () => {
+    mockFetch();
+    window.location.hash = '#/jobs';
+    mount();
+    const pill = await screen.findByRole('group', { name: 'Idle' });
+    const bar = must(screen.getByRole('navigation', { name: 'Sections' }).parentElement);
+    const help = within(bar).getByRole('button', { name: 'Help' });
+    const github = within(bar).getByRole('link', { name: 'orch on GitHub' });
+    const order = [...bar.children];
+    expect([pill, help, github].map((e) => order.indexOf(e))).toEqual([
+      order.length - 3,
+      order.length - 2,
+      order.length - 1,
+    ]);
+    expect(getComputedStyle(pill).marginLeft).toBe('auto');
+    expect(getComputedStyle(github).marginLeft).not.toBe('auto');
   });
 
   it('has no plain Refresh button on a job detail page', async () => {
@@ -1159,12 +1220,17 @@ describe('Browser tab title (ticket 0030)', () => {
     await waitFor(() => {
       expect(document.title).toBe('Gamma blocked · orch');
     });
+    // The Overview's factory map (ticket 0495) reads its own route once it loads.
+    await screen.findByRole('region', { name: 'Factory map' });
     const urls = new Set((f.mock.calls as [string][]).map(([u]) => u.replace(/\?.*$/, '')));
     expect([...urls].sort()).toEqual([
       '/api/jobs',
       '/api/jobs/job-00000003',
+      '/api/jobs/job-00000003/flow',
       '/api/repos',
       '/api/runner',
+      // The header's running dots (ticket 0519).
+      '/api/running',
     ]);
   });
 });
@@ -1287,6 +1353,45 @@ describe('Job detail', () => {
       choice: 2,
       reason: 'not needed',
     });
+  });
+
+  it('shows a refused choice error inside the still-open dialog (ticket 0526)', async () => {
+    mockFetch();
+    data.actionStatus = 422;
+    data.actionBody = {
+      error: {
+        type: 'ValidationError',
+        message: 'factory.json: verification: unknown key "preReviewChecks"',
+      },
+    };
+    data.detail = detail({
+      actions: ['approve', 'answer', 'request-rework', 'accept-policy', 'cancel'],
+      choices: [
+        {
+          kind: 'accept-policy',
+          label: 'Accept policy',
+          action: 'accept-policy',
+          available: true,
+          effect:
+            'the changed verification checks (factory.json) are accepted and the job continues',
+        },
+      ],
+      needed: 'The job needs a decision from a person: pick "Accept policy".',
+    });
+    window.location.hash = '#/jobs/job-00000003';
+    mount();
+    const block = await screen.findByTestId('choices');
+    fireEvent.click(within(block).getByRole('button', { name: 'Accept policy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Accept policy' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => {
+      expect(
+        within(dialog).getByText(
+          'ValidationError: factory.json: verification: unknown key "preReviewChecks"',
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(dialog).toBeInTheDocument();
   });
 
   it('offers Re-trigger CI for a dropped CI event and confirms what it does', async () => {
@@ -5301,7 +5406,8 @@ describe('Job detail: navigable PR, commit, and log references (todo 0019)', () 
   const commitName = (s: string) => `Commit ${s.slice(0, 8)} on GitHub`;
   const external = (a: Element) => {
     expect(a).toHaveAttribute('target', '_blank');
-    expect(a).toHaveAttribute('rel', 'noreferrer noopener');
+    // Both tokens, in any order: the factory map's library credit writes them the other way.
+    expect(a.getAttribute('rel')?.split(' ').sort()).toEqual(['noopener', 'noreferrer']);
   };
   type Plan = NonNullable<JobDetailView['plan']>;
   const check = (id: number, checkId: string, outputPath: string) => ({
@@ -6663,17 +6769,13 @@ describe('Deep links (ticket 0007)', () => {
     expect(window.history.length).toBe(length);
   });
 
-  it('a summary chip on a job route leaves the job URL alone; #/jobs then shows it (AC2)', async () => {
+  it('a job route has no summary chips to change the board from (ticket 0518)', async () => {
     window.location.hash = '#/jobs/job-00000003/events';
     mockFetch();
     mount();
     await screen.findByRole('heading', { name: 'Gamma blocked' });
-    fireEvent.click(await screen.findByRole('button', { name: /need human$/ }));
+    expect(screen.queryByRole('button', { name: /need human$/ })).toBeNull();
     expect(window.location.hash).toBe('#/jobs/job-00000003/events');
-    go('#/jobs');
-    await board();
-    expect(select('Show')).toHaveValue('needs human');
-    expect(window.location.hash).toBe('#/jobs?show=needs-human');
   });
 
   it('Filter writes the URL once after typing stops, or at once on blur (AC3)', async () => {

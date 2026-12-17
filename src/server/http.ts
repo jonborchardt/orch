@@ -35,6 +35,7 @@ import {
   listTickets,
   showTicket,
   ticketAction,
+  jobFlow,
   ticketAreas,
   ticketFlow,
   ticketHistory,
@@ -53,6 +54,7 @@ import {
   parseStop,
   readiness,
   repos,
+  running,
   runs,
   sessionLog,
   tokenUsage,
@@ -340,6 +342,19 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
         );
         return;
       }
+      // The header's running dots (ticket 0519): controllers and live checkout claims. Read-only.
+      if (root === 'running' && !id) {
+        send(
+          res,
+          200,
+          running(store, {
+            lookup: caches.lookup,
+            installBuild: () => caches.installBuild(),
+            drift: caches.drift,
+          }),
+        );
+        return;
+      }
       // Tickets: the same operations as `orch ticket`, which do all the validation.
       if (root === 'tickets') {
         const reads = { lookup: caches.lookup, receipt: caches.receipt };
@@ -362,6 +377,11 @@ export function startServer(opts: ServerOptions): Promise<RunningServer> {
       }
       if (root === 'jobs' && id && !sub) {
         send(res, 200, detail(store, assertJobId(id), caches));
+        return;
+      }
+      // The job page's factory map: the same model as its ticket's map, drawn at this job.
+      if (root === 'jobs' && id && sub === 'flow' && rest.length === 0) {
+        send(res, 200, jobFlow(store, assertJobId(id), Object.fromEntries(url.searchParams)));
         return;
       }
       // Advice for the Merge dialog, fetched when it opens; never part of the polled detail.

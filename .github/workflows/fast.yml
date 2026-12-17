@@ -1,0 +1,27 @@
+name: Fast
+
+# The fast tier a job's PR waits for before review: factory.json names it in
+# verification.preReviewChecks (decision 2026-12-16-two-tier-github-ci): Linux only,
+# plus the tests the change affects. Not on push: main gets the full suite (ci.yml).
+# typecheck, lint, format:check, and build are the same four commands as factory.json's verification.
+on:
+  pull_request:
+
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run build
+      - name: Tests the change affects
+        run: npx vitest run --changed ${{ github.event.pull_request.base.sha }} --passWithNoTests

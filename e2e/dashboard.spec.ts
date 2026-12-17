@@ -298,6 +298,9 @@ for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/#/jobs');
     await expect(page.getByRole('table', { name: 'Factory jobs' })).toBeVisible();
+    // Measure only once everything above the row has rendered, so the row is not still moving.
+    await expect(page.getByRole('region', { name: 'Factory status' })).toBeVisible();
+    await expect(page.getByLabel('Summary').getByRole('button').first()).toBeVisible();
     // The app bar holds no filter; the Job filters row below it does (ticket 0493).
     await expect(page.locator('header label')).toHaveCount(0);
     const row = page.getByRole('search', { name: 'Job filters' });
@@ -317,7 +320,7 @@ for (const width of WIDTHS) {
       controls.push(union(field, label));
     }
     const others = [
-      must(await page.getByRole('link', { name: 'orch' }).boundingBox()),
+      must(await page.getByRole('link', { name: 'orch', exact: true }).boundingBox()),
       must(await page.getByLabel('Summary').boundingBox()),
     ];
     for (const [i, a] of controls.entries()) {
@@ -583,6 +586,12 @@ test('Home and Repos (ticket 0258): what needs you, docs, and one row per reposi
     .click();
   const table = page.getByRole('table', { name: 'Repositories' });
   await expect(table.getByRole('link', { name: 'github.com/acme/beta' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Models' })).toHaveCount(0);
+  // Ticket 0513: the model table is on the Agents page.
+  await page
+    .getByRole('navigation', { name: 'Sections' })
+    .getByRole('link', { name: 'Agents' })
+    .click();
   await expect(page.getByRole('table', { name: 'Models' })).toBeVisible();
 });
 

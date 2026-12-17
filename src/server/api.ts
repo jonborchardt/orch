@@ -19,12 +19,13 @@ import {
 import { type RateGroup, rateNotes, tokenNotes } from '../core/model-notes.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import { through } from '../core/memo.ts';
-import { claudeHome, jobArtifactDir } from '../core/paths.ts';
+import { claudeHome, displayPath, jobArtifactDir } from '../core/paths.ts';
 import {
   drawnModelsOf,
   fallbacksOf,
   judgeAt,
   modelAt,
+  poolFor,
   roleInMode,
   ROLES,
   type RoleKind,
@@ -52,7 +53,8 @@ import {
   withoutToken,
 } from '../ops/actions.ts';
 import { acceptanceView } from '../ops/acceptance.ts';
-import { planJob } from '../ops/factory.ts';
+import { listCheckouts } from '../ops/checkout.ts';
+import { configPath, loadConfig, planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView, receiptFailure } from '../ops/merge-view.ts';
 import { type Metrics, metrics } from '../ops/metrics.ts';
@@ -63,6 +65,7 @@ import {
   skippedRunFor,
   verifiedRun,
 } from '../ops/receipt.ts';
+import { runnerStatus, type StatusReads } from '../ops/run.ts';
 import { median, span, terminalAt } from '../ops/stats.ts';
 import { finishOptions, jobFinish } from '../ops/tickets.ts';
 import { agentTokens, jobSeconds, jobTokens, storedUsage } from '../ops/token-usage.ts';
@@ -122,6 +125,7 @@ import type {
   ReadinessView,
   RoundView,
   RunsHeadline,
+  RunningView,
   RunsView,
   SafeJob,
   SessionLogView,
@@ -541,6 +545,7 @@ export function agents(store: Store): AgentsView {
   const used = agentTokens(store);
   // Null until a recorded session is attributed; then a key with no tokens reads zero.
   const tokensOf = (key: string) => (used.sessions === 0 ? null : (used.totals.get(key) ?? zero()));
+  const pools = loadConfig(store).models;
   const view: AgentsView = {
     reviewers: [],
     stages: [],
@@ -548,6 +553,8 @@ export function agents(store: Store): AgentsView {
     coordinator: tokensOf('coordinator'),
     other: tokensOf('other'),
     attributed: { sessions: used.sessions, of: used.of },
+    models: ROLES.map((r) => ({ role: r.name, pool: poolFor(pools, r) })),
+    configFile: configPath(store),
   };
   for (const role of ROLES) {
     if (role.kind === 'spec-challenge' || role.kind === 'review') {
@@ -955,6 +962,52 @@ function modelMetrics(
   };
 }
 
+/**
+ * The header's running dots (ticket 0519): live controllers and live checkout claims, and since
+ * when nothing has run. Read-only; `GET /api/runner` stays `runnerStatus` alone.
+ */
+export function running(store: Store, reads: StatusReads = {}): RunningView {
+  const status = runnerStatus(store, reads);
+  const claims = listCheckouts(store.paths);
+  const ended = claims.filter((c) => !c.live).map((c) => c.expiresAt);
+  const sessionEnd = ended.length ? ended.reduce((a, b) => (b > a ? b : a)) : null;
+  const lastAt = status.last?.at ?? null;
+  const source =
+    sessionEnd !== null && (lastAt === null || sessionEnd > lastAt)
+      ? 'session'
+      : lastAt !== null
+        ? 'controller'
+        : 'none';
+  return {
+    controllers: status.controllers
+      .filter((c) => c.state === 'running')
+      .sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''))
+      .map((c) => ({
+        key: c.key,
+        scope: c.scope,
+        repo: c.repo,
+        mode: c.mode,
+        startedAt: c.startedAt,
+        inFlight: c.inFlight,
+      })),
+    sessions: claims
+      .filter((c) => c.live)
+      .sort((a, b) => a.claimedAt.localeCompare(b.claimedAt))
+      .map((c) => ({
+        session: c.session,
+        checkout: displayPath(c.root),
+        claimedAt: c.claimedAt,
+        // `expiresAt` is the later of the lease and the transcript's mtime, each plus the lease.
+        activeAt: new Date(Date.parse(c.expiresAt) - c.leaseMinutes * 60_000).toISOString(),
+      })),
+    idle: {
+      since: source === 'session' ? sessionEnd : lastAt,
+      source,
+      last: status.last,
+    },
+  };
+}
+
 export function repos(store: Store): string[] {
   return [...new Set(listJobs(store.db).map((j) => j.repo))].sort();
 }
@@ -1235,7 +1288,13 @@ export function detail(store: Store, id: string, caches?: ReadCaches): JobDetail
     currentChoices(store, job) !== null,
     mergeRecordedFor(store.db, [id]).has(id),
   );
-  const human = needsHuman(store, job, actions);
+  const human = needsHuman(
+    store,
+    job,
+    actions,
+    undefined,
+    plan?.verification?.policy.candidateError ?? null,
+  );
   const finish = jobFinish(store, job);
   // Uncapped: on a long job the push falls out of the timeline window (ticket 0079).
   const pushes = eventsOfTypes(store.db, id, ['branch.pushed']);

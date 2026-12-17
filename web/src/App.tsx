@@ -4,14 +4,16 @@ import {
   Box,
   Button,
   Chip,
+  IconButton,
   LinearProgress,
   Stack,
+  SvgIcon,
   TextField,
   Toolbar,
 } from '@mui/material';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
-import type { BoardRow } from '../../src/server/types.ts';
+import type { BoardRow, UsageRange } from '../../src/server/types.ts';
 import { FactoryStatus } from './FactoryStatus.tsx';
 import { Help } from './Help.tsx';
 import { HomePage } from './Home.tsx';
@@ -20,9 +22,13 @@ import { Logo } from './Logo.tsx';
 import { JobBoard, parseSort, type Sort } from './JobBoard.tsx';
 import { type DetailActivity, JobDetail } from './JobDetail.tsx';
 import { FINISH_OPTIONS, Pick } from './TicketDetail.tsx';
-import { NO_FILTERS, type TicketFilters, TicketsPage } from './Tickets.tsx';
-import { failureText, fetchBoard, fetchRepos, fetchRunner } from './api.ts';
+import type { RunsFilters } from './Runs.tsx';
+import { TICKETS, TicketsPage } from './Tickets.tsx';
+import { failureText, fetchBoard, fetchRepos, fetchRunner, fetchRunning } from './api.ts';
+import { type HashPage, onPage, pageParams, useHashParams } from './hashParams.ts';
+import { PERIODS, RANGES } from './periods.ts';
 import { usePolled } from './polled.tsx';
+import { Running } from './Running.tsx';
 import { tabOf } from './tabs.ts';
 import { statusColor } from './theme.ts';
 
@@ -40,7 +46,7 @@ const ReposPage = lazy(() => import('./Repos.tsx').then((m) => ({ default: m.Rep
 function moveLegacyBoard(): string {
   const hash = window.location.hash;
   const query = LEGACY_BOARD.exec(hash)?.[1];
-  if (query === undefined || boardParams(`#/jobs?${query}`) === null) return hash;
+  if (query === undefined || pageParams(BOARD, `#/jobs?${query}`) === null) return hash;
   window.history.replaceState(window.history.state, '', `#/jobs?${query}`);
   return window.location.hash;
 }
@@ -59,26 +65,20 @@ function useHashRoute(): string {
   return hash;
 }
 
-// `?finish=<option>` (the mail's and terminal's per-option link) only opens that option's confirm.
-const TICKETS_ROUTE = /^#\/tickets(?:\/(\d{1,9}))?\/?(?:\?finish=([a-z-]*))?$/;
-const RUNS_ROUTE = /^#\/runs\/?$/;
+// `?finish=<option>` (the mail's and terminal's per-option link) only opens that option's confirm
+// on a ticket; the list takes its filters' query (`TICKETS` in Tickets.tsx) and never `finish`.
+// Two branches: `#/tickets/<id>[?finish=<option>]` (groups 1, 2), or the list `#/tickets[?<query>]`.
+const TICKETS_ROUTE = /^#\/tickets(?:\/(\d{1,9})\/?(?:\?finish=([a-z-]*))?|\/?(?:\?.*)?)$/;
 const AGENTS_ROUTE = /^#\/agents\/?$/;
-const USAGE_ROUTE = /^#\/usage\/?$/;
 // The Tour is a route, not a section: Home links to it and no Sections tab is current on it.
 // `#/tour/<slide-id>` opens that slide; `#/tour` and an unknown id open the first (ticket 0390).
 const TOUR_ROUTE = /^#\/tour(?:\/([^/?]*))?\/?$/;
 const REPOS_ROUTE = /^#\/repos(?:\/([^/?]+))?\/?$/;
-const BOARD_ROUTE = /^#\/jobs\/?(?:\?.*)?$/;
 const LEGACY_BOARD = /^#\/?\?(.*)$/;
 // `?choose=<n>` (the mail's and terminal's per-choice link) only opens that choice's confirm;
 // `?panel=acceptance` (the mail's acceptance link) scrolls to the acceptance panel.
 const JOB_ROUTE =
   /^#\/jobs\/(job-[0-9a-f]{8})(?:\/([^/?]*)(?:\/([^/?]*)(?:\/([^/?]*))?)?)?(?:\?(?:choose=(\d{1,2})|panel=(acceptance)))?$/;
-
-/** `#/jobs`, with or without the board's parameters; every hash no section claims is Home. */
-function isBoard(hash: string): boolean {
-  return BOARD_ROUTE.test(hash);
-}
 
 /** A URL part decoded; null for a malformed escape, which would otherwise throw in render. */
 function safeDecode(s: string): string | null {
@@ -113,101 +113,61 @@ interface BoardSettings {
   q: string;
   sort: Sort;
 }
-const DEFAULT_BOARD: BoardSettings = { show: 'current', repo: '', q: '', sort: null };
-const BOARD_KEYS = ['show', 'repo', 'q', 'sort'];
+const BOARD: HashPage<BoardSettings> = {
+  path: '#/jobs',
+  keys: ['show', 'repo', 'q', 'sort'],
+  defaults: { show: 'current', repo: '', q: '', sort: null },
+  parse: (p) => {
+    const show = (p.get('show') ?? '').replace(/-/g, ' ');
+    return {
+      show: STATUS_FILTERS.find((f) => f === show) ?? 'current',
+      repo: p.get('repo') ?? '',
+      q: p.get('q') ?? '',
+      sort: parseSort(p.get('sort')),
+    };
+  },
+  query: (b) => {
+    const p = new URLSearchParams();
+    if (b.show !== 'current') p.set('show', b.show.replace(/ /g, '-'));
+    if (b.repo) p.set('repo', b.repo);
+    if (b.q) p.set('q', b.q);
+    if (b.sort) p.set('sort', `${b.sort.id}:${b.sort.dir}`);
+    return p;
+  },
+};
 
-/** The board parameters of a board hash, or null when it carries none (a bare `#/jobs`). */
-function boardParams(hash: string): URLSearchParams | null {
-  const p = new URLSearchParams(/^#\/jobs\/?\?(.*)$/.exec(hash)?.[1] ?? '');
-  return BOARD_KEYS.some((k) => p.has(k)) ? p : null;
-}
-
-/** Absent or unknown values take their defaults. */
-function parseBoard(p: URLSearchParams): BoardSettings {
-  const show = (p.get('show') ?? '').replace(/-/g, ' ');
-  return {
-    show: STATUS_FILTERS.find((f) => f === show) ?? 'current',
+/** The Runs page's filters, `#/runs?repo=&period=` (ticket 0516); `period` is `PERIODS` in Runs.tsx. */
+const RUNS: HashPage<RunsFilters> = {
+  path: '#/runs',
+  keys: ['repo', 'period'],
+  defaults: { repo: '', days: '' },
+  parse: (p) => ({
     repo: p.get('repo') ?? '',
-    q: p.get('q') ?? '',
-    sort: parseSort(p.get('sort')),
-  };
-}
+    days: PERIODS.find((d) => d.value === p.get('period'))?.value ?? '',
+  }),
+  query: (r) => {
+    const p = new URLSearchParams();
+    if (r.repo) p.set('repo', r.repo);
+    if (r.days) p.set('period', r.days);
+    return p;
+  },
+};
 
-/** The board URL for these settings, defaults omitted: exactly `#/jobs` when all are defaults. */
-function boardHash(b: BoardSettings): string {
-  const p = new URLSearchParams();
-  if (b.show !== 'current') p.set('show', b.show.replace(/ /g, '-'));
-  if (b.repo) p.set('repo', b.repo);
-  if (b.q) p.set('q', b.q);
-  if (b.sort) p.set('sort', `${b.sort.id}:${b.sort.dir}`);
-  const query = p.toString();
-  return query ? `#/jobs?${query}` : '#/jobs';
-}
+/** The Usage page's range in hours, `#/usage?range=168` (ticket 0516); `RANGES[0]` is the default. */
+const DEFAULT_RANGE = RANGES[0]?.hours ?? 24;
+const USAGE: HashPage<{ range: UsageRange }> = {
+  path: '#/usage',
+  keys: ['range'],
+  defaults: { range: DEFAULT_RANGE },
+  parse: (p) => ({
+    range: RANGES.find((r) => String(r.hours) === p.get('range'))?.hours ?? DEFAULT_RANGE,
+  }),
+  query: (u) => new URLSearchParams(u.range === DEFAULT_RANGE ? {} : { range: String(u.range) }),
+};
 
-/** The Filter's URL write waits this long after the last keystroke. */
-const FILTER_WRITE_MS = 400;
-
-/**
- * The board settings and their URL (ticket 0007). A fresh load reads the URL; a `hashchange` to
- * a board URL with parameters overwrites the settings, and to a bare `#/jobs` keeps them and replaces
- * the URL with them. The board's own changes replace the URL (no history entry, no hashchange),
- * only while the route is the board.
- */
-function useBoardSettings() {
-  const [settings, setSettings] = useState<BoardSettings>(() => {
-    const p = boardParams(window.location.hash);
-    return p && isBoard(window.location.hash) ? parseBoard(p) : DEFAULT_BOARD;
-  });
-  const current = useRef(settings);
-  const pending = useRef<number | undefined>(undefined);
-
-  const cancel = () => {
-    window.clearTimeout(pending.current);
-    pending.current = undefined;
-  };
-  const write = () => {
-    cancel();
-    if (isBoard(window.location.hash)) {
-      window.history.replaceState(window.history.state, '', boardHash(current.current));
-    }
-  };
-  useEffect(() => {
-    const on = () => {
-      cancel(); // A pending Filter write never rewrites the new route's URL.
-      const hash = window.location.hash;
-      if (!isBoard(hash)) return;
-      const p = boardParams(hash);
-      if (p) {
-        current.current = parseBoard(p);
-        setSettings(current.current);
-      } else if (boardHash(current.current) !== '#/jobs') {
-        window.history.replaceState(window.history.state, '', boardHash(current.current));
-      }
-    };
-    window.addEventListener('hashchange', on);
-    return () => {
-      window.removeEventListener('hashchange', on);
-      cancel();
-    };
-  }, []);
-
-  /** Apply a board change; the Filter (`debounce`) writes the URL later, the rest at once. */
-  const change = (patch: Partial<BoardSettings>, debounce = false) => {
-    current.current = { ...current.current, ...patch };
-    setSettings(current.current);
-    if (!debounce) {
-      write();
-      return;
-    }
-    cancel();
-    pending.current = window.setTimeout(write, FILTER_WRITE_MS);
-  };
-  /** Land a pending Filter write now (blur, and before a row opens its job). */
-  const flush = () => {
-    if (pending.current !== undefined) write();
-  };
-  return { settings, change, flush };
-}
+// The GitHub mark (Octicons `mark-github`, one path on a 16-unit grid), drawn in the text colour.
+const GITHUB_MARK =
+  'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z';
 
 /** The top-level sections. A new one is an entry here and a branch where `main` is rendered. */
 const SECTIONS = [
@@ -278,15 +238,24 @@ function matchesText(row: BoardRow, text: string): boolean {
 
 export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   const hash = useHashRoute();
-  const { settings, change, flush } = useBoardSettings();
+  const { value: settings, change, flush, href: boardHref } = useHashParams(BOARD);
   const { show: status, repo, q: text } = settings;
-  const boardHref = boardHash(settings);
+  // Every listing page's filters are App session state in its URL (ticket 0516), so they survive
+  // a visit elsewhere and its section tab links back to them.
+  const tickets = useHashParams(TICKETS);
+  const runs = useHashParams(RUNS);
+  const usage = useHashParams(USAGE);
+  const hrefs: Record<string, string> = {
+    Jobs: boardHref,
+    Tickets: tickets.href,
+    Runs: runs.href,
+    Usage: usage.href,
+  };
   const [detailActivity, setDetailActivity] = useState<DetailActivity>('loading');
-  const [ticketFilters, setTicketFilters] = useState<TicketFilters>(NO_FILTERS);
   const ticketMatch = TICKETS_ROUTE.exec(hash);
-  const runsMatch = RUNS_ROUTE.test(hash);
+  const runsMatch = onPage(RUNS, hash);
   const agentsMatch = AGENTS_ROUTE.test(hash);
-  const usageMatch = USAGE_ROUTE.test(hash);
+  const usageMatch = onPage(USAGE, hash);
   const reposMatch = REPOS_ROUTE.exec(hash);
   const jobMatch = parseJobRoute(hash);
   const tourMatch = TOUR_ROUTE.exec(hash);
@@ -302,7 +271,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
             ? 'Repos'
             : tourMatch
               ? 'Tour'
-              : jobMatch || isBoard(hash)
+              : jobMatch || onPage(BOARD, hash)
                 ? 'Jobs'
                 : 'Home';
   // Tickets, Runs, and Agents poll what they show and Usage loads on demand; the board, its
@@ -344,6 +313,8 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
   // installation's live state: no poll there, and neither element is rendered.
   const runner = usePolled(section === 'Tour' ? null : fetchRunner, refreshMs);
   const build = runner.data?.build ?? null;
+  // The header's running dots (ticket 0519), polled alike and also not on the Tour.
+  const running = usePolled(section === 'Tour' ? null : fetchRunning, refreshMs);
 
   const visible = useMemo(
     () => (rows ?? []).filter((r) => matches(r, status) && matchesText(r, text)),
@@ -389,7 +360,8 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           elevation={0}
           sx={{ borderBottom: 1, borderColor: 'divider' }}
         >
-          {/* The same on every section: logo, sections, Help. The Jobs filters are a row below. */}
+          {/* The same on every section: logo, sections, then at the right the running dots, Help, and
+            GitHub. Jobs filters are a row below. */}
           <Toolbar variant="dense" sx={{ columnGap: 1.5, rowGap: 2, py: 1.5, flexWrap: 'wrap' }}>
             {/* The toolbar's padding and gaps are the lockup's clear space (theme.test.tsx). */}
             <Box component="a" href="#/" aria-label="orch" sx={{ display: 'inline-flex' }}>
@@ -399,7 +371,7 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
               {SECTIONS.map((s) => (
                 <Button
                   key={s.label}
-                  href={s.label === 'Jobs' ? boardHref : s.href}
+                  href={hrefs[s.label] ?? s.href}
                   variant={s.label === section ? 'outlined' : 'text'}
                   color="inherit"
                   aria-current={s.label === section ? 'page' : undefined}
@@ -408,7 +380,21 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
                 </Button>
               ))}
             </Box>
+            <Running view={section === 'Tour' ? null : running.data} />
             <Help refreshMs={refreshMs} />
+            {/* The bar's right end: the code the dashboard runs (ticket 0520). */}
+            <IconButton
+              size="small"
+              href="https://github.com/jonborchardt/orch"
+              target="_blank"
+              rel="noreferrer noopener"
+              aria-label="orch on GitHub"
+              color="inherit"
+            >
+              <SvgIcon viewBox="0 0 16 16" aria-hidden>
+                <path d={GITHUB_MARK} />
+              </SvgIcon>
+            </IconButton>
           </Toolbar>
           {/* Fixed-height slot so the page never shifts when a poll starts or ends. */}
           <Box sx={{ height: 4 }}>
@@ -431,8 +417,9 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
           )}
         </>
       )}
-      {/* Job counts and filters belong to the Jobs section only, in a row like the Tickets page's. */}
-      {!other && (
+      {/* Job counts and filters belong to the Jobs board only (not a job's page, ticket 0518), in
+        a row like the Tickets page's. */}
+      {!other && !jobMatch && (
         <Box
           role="search"
           aria-label="Job filters"
@@ -470,45 +457,43 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
               );
             })}
           </Stack>
-          {/* Board-only controls, wrapping as one group; detail routes have nothing to filter. */}
-          {!jobMatch && (
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2 }}>
-              <TextField
-                type="search"
-                label="Filter"
-                placeholder="title, id, stage, branch…"
-                value={text}
-                onChange={(e) => {
-                  change({ q: e.target.value }, true);
-                }}
-                onBlur={flush}
-                slotProps={{ inputLabel: { shrink: true } }}
-                sx={{ minWidth: 200 }}
-              />
-              <Pick
-                label="Repository"
-                value={repo}
-                onChange={(v) => {
-                  change({ repo: v });
-                }}
-                options={repos}
-                all="All repositories"
-                width={180}
-              />
-              <Pick
-                label="Show"
-                value={status}
-                onChange={(v) => {
-                  change({ show: v as StatusFilter });
-                }}
-                options={STATUS_FILTERS.map((s) => ({
-                  value: s,
-                  label: counts ? `${s} (${String(counts[s])})` : s,
-                }))}
-                width={140}
-              />
-            </Box>
-          )}
+          {/* The board's controls, wrapping as one group. */}
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 2 }}>
+            <TextField
+              type="search"
+              label="Filter"
+              placeholder="title, id, stage, branch…"
+              value={text}
+              onChange={(e) => {
+                change({ q: e.target.value }, true);
+              }}
+              onBlur={flush}
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ minWidth: 200 }}
+            />
+            <Pick
+              label="Repository"
+              value={repo}
+              onChange={(v) => {
+                change({ repo: v });
+              }}
+              options={repos}
+              all="All repositories"
+              width={180}
+            />
+            <Pick
+              label="Show"
+              value={status}
+              onChange={(v) => {
+                change({ show: v as StatusFilter });
+              }}
+              options={STATUS_FILTERS.map((s) => ({
+                value: s,
+                label: counts ? `${s} (${String(counts[s])})` : s,
+              }))}
+              width={140}
+            />
+          </Box>
         </Box>
       )}
       {error && !other && (
@@ -531,15 +516,23 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
                 id={ticketMatch[1] === undefined ? null : Number(ticketMatch[1])}
                 finish={FINISH_OPTIONS.find((o) => o === ticketMatch[2]) ?? null}
                 refreshMs={refreshMs}
-                filters={ticketFilters}
-                onFilters={setTicketFilters}
+                filters={tickets.value}
+                // Search writes the URL after a pause; the other filters, and a blur, at once.
+                onFilters={(f) => {
+                  tickets.change(f, f.text !== tickets.value.text);
+                }}
               />
             ) : runsMatch ? (
-              <RunsPage refreshMs={refreshMs} />
+              <RunsPage refreshMs={refreshMs} filters={runs.value} onFilters={runs.change} />
             ) : agentsMatch ? (
               <AgentsPage refreshMs={refreshMs} />
             ) : usageMatch ? (
-              <UsagePage />
+              <UsagePage
+                range={usage.value.range}
+                onRange={(range) => {
+                  usage.change({ range });
+                }}
+              />
             ) : reposMatch ? (
               <ReposPage
                 identity={reposMatch[1] === undefined ? null : safeDecode(reposMatch[1])}

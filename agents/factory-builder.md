@@ -33,11 +33,13 @@ Hard rules:
 - Deterministic validation is `orch verify <jobId> --token <token>` (the coordinator gives you
   both), run after committing. It executes the repository's `factory.json` verification commands
   in the worktree and records a run id with logs under `<artifactDir>/verification/<run>/`. While
-  iterating, run targeted tests for what you change, and broader ones when the change reaches
-  further or targeted tests reveal problems. `orch verify` runs the policy's checks and CI runs
-  the full suite: do not run the full suite locally at all, whatever the policy's authority, even
-  where the project's instructions say to before finishing; before committing, run only the tests
-  your change affects (for Vitest, `npx vitest run --changed origin/<base>`).
+  iterating, run targeted tests for what you change, and more test files you name yourself when
+  the change reaches further or targeted tests reveal problems. `orch verify` runs the policy's
+  checks and CI runs the affected set and the full suite: do not run the full suite locally at
+  all, whatever the policy's authority, even where the project's instructions say to before
+  finishing, and never a test directory or a command that selects the tests a change affects;
+  before committing, run only the test files for the code you touched, by name (for Vitest,
+  `npx vitest run tests/<file>.test.ts`).
   Targeted tests never replace the verification run: `build.md` cites the run id, not your word.
   Fix what you broke. Do not weaken, skip, or delete tests to pass; add tests for new behaviour
   where the project has tests. A test must not change a file another test reads, and every

@@ -342,9 +342,10 @@ coding agents' merge paths beside the merge-queue point of `guarantees-end`.
 | CI             | the checks passed for the delivered head                                                                                                                                                                                                                                                                |
 | Verified merge | the merged head is the verified commit; a second read confirms the merge; where the repository sets a review check (`humanReview` in `factory.json`), its answer for the verified commit is recorded and does not ask for a person (a missing answer blocks too), or the merge is the dashboard's Merge |
 
-Not every ticket takes this path: CI-authoritative verification (a repository that opts in) runs pr
-and ci before review, a fast job runs only build, pr and ci, UI reviewers join by file pattern,
-and acceptance items wait for a person.
+Not every ticket takes this path: CI-authoritative verification (orch's own repository) runs pr
+and ci before review (with `preReviewChecks`, only the named fast checks must pass before review
+and the full suite runs after approval), a fast job runs only build, pr and ci, UI reviewers join
+by file pattern, and acceptance items wait for a person.
 
 ### Operating models: three more dimensions
 
@@ -446,8 +447,10 @@ slide.
    - Follow-up, "What if review keeps failing?": each rework loop has a budget; when it is spent
      the ticket stops for a person (the dashed arrow).
    - Follow-up, "Does every change go through all of this?": no. A fast job uses build, PR and CI,
-     and with CI-authoritative verification the PR and CI run before review. UI reviewers join by
-     file pattern, and acceptance items wait for a person.
+     and with CI-authoritative verification the PR and CI run before review (with
+     `preReviewChecks`, only the named fast checks must pass before review and the full suite
+     runs after approval). UI reviewers join by file pattern, and acceptance items wait for a
+     person.
    - Follow-up, "What exactly does orch check at a step?": the table "What orch requires at each
      step" above.
    - Live evidence: any job's page under Jobs (`#/jobs`): its stage timeline and tabs.

@@ -1,8 +1,8 @@
 # GitHub CI can be the authoritative test gate; CI then passes before review
 
-The "ORCH opt-in" below (orch's own repository under `ci`) is superseded by
-[2026-12-14-orch-runs-reviews-before-ci](2026-12-14-orch-runs-reviews-before-ci.md); the `ci` mode
-itself stands.
+The "ORCH opt-in" below (orch's own repository under `ci`) was superseded by
+[2026-12-14-orch-runs-reviews-before-ci](2026-12-14-orch-runs-reviews-before-ci.md) and stands
+again since that decision was reverted on 2026-12-16.
 
 **Decision.** `factory.json` takes one optional key, `verification.authority`: `local` (the default,
 also when the key is absent) or `ci`. Under `ci` the policy's `commands` are the fast checks
@@ -16,7 +16,9 @@ ci complete use `deliveryGate`: `requireDeliverable` without the approval check 
 holds for HEAD (still clean, verified at HEAD, authorized policy, and in ci a verdict for HEAD).
 Review and approve complete only while `ciStatus` is `passing` for `ciHead === HEAD`.
 `reconcileCi` marks the PR ready only when the job `completeCi` returned is `completed`, so the
-pre-review pass leaves a draft and the session's lease. `deliverableRefusal` still needs the
+pre-review pass leaves a draft and the session's lease. (With `verification.preReviewChecks` the
+approved `pr` pass marks it ready instead, and the pre-review pass waits for those checks only:
+decision [2026-12-16-two-tier-github-ci](2026-12-16-two-tier-github-ci.md).) `deliverableRefusal` still needs the
 approval, so a human merge before review escalates. `canonicalPolicy` includes the authority only
 when it is `ci`, so every existing fingerprint is byte-identical; `diffPolicy` reports an authority
 change (local → ci counts as weakening), so a change needs the existing accept-policy.

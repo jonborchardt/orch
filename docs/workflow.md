@@ -53,8 +53,10 @@ How a ticket becomes merged software, in order. Each step links to its detailed 
 14. **PR.** The coordinator integrates the base, pushes the approved commit, and creates or reuses
     a draft PR ([GitHub integration](#github-integration)).
 15. **CI.** `orch gh ci` reads GitHub's verdict for the exact PR head: completes the job on
-    passing required checks and marks the PR ready, re-runs a failure once per head, waits while
-    the base fails the same checks, then repairs through build within `maxCiRepairs`, or escalates ([CI reconciliation](#ci-reconciliation)).
+    passing required checks and marks the PR ready (with `verification.preReviewChecks` the
+    approved `pr` pass of step 14 already did, and the pass before review waits for those checks
+    only), re-runs a failure once per head, waits while the base fails the same checks, then
+    repairs through build within `maxCiRepairs`, or escalates ([CI reconciliation](#ci-reconciliation)).
 16. **Merge.** `mergeJob` merges the PR at the CI-verified head as a merge commit and confirms it
     with a second read; a conflict becomes one re-land job ([Merging](#merging)). A verified
     merge removes the job's clean worktree and keeps its branch.
@@ -463,6 +465,8 @@ ci`, never completed. When `orch gh ci` completes the job on a passing verdict i
 ready` for an open draft (event `pr.ready` with the head, `ok`, and gh's error; `prState` becomes
 `ready` on success). That step comes strictly after the completion commits, changes no stage,
 status, or CI field, and is never retried: a failure is reported and a human runs `gh pr ready`.
+A repository with `verification.preReviewChecks` is the exception: there the approved `pr` pass
+marks the PR ready before ci ([Verification authority](#verification-authority)).
 Then, the same way, it rewrites the PR body once, in this order: a header line of recorded
 evidence, `## What needs you`, the registered `pr.md` verbatim, and a `## Merge receipt` built
 read-only from recorded evidence (`src/ops/receipt.ts`; result `receipt: updated | failed`). The
@@ -580,7 +584,9 @@ leaves the PR a draft, calls no `gh pr ready`, and the session keeps its lease. 
 infrastructure, `none`, outdated, and merged-by-a-human results act exactly as in the table, so
 nothing short of a passing verdict for HEAD reaches review; a human merge before review escalates,
 because the delivery gate still needs the approval. Only the pass after approval completes the job
-and marks the PR ready.
+and marks the PR ready (with `verification.preReviewChecks`, the approved `pr` pass marks it ready
+instead, and the pre-review pass waits for those checks only; see
+[Verification authority](#verification-authority)).
 
 ## Recovery worker
 
@@ -1084,7 +1090,8 @@ the worktree HEAD. An open (or merged) PR for the
 branch with the same base is reused instead of creating a duplicate. The PR is recorded on the job
 (`prUrl`, `prState`) together with the CI rollup (`ciStatus`: `none`, `pending`, `passing`,
 `failing`) but no head (`ciHead` is written by `orch gh ci` alone). `orch` never force-pushes, and marks the
-PR ready only after `orch gh ci` completes the job; a recorded draft PR is not a passing CI run, which is what the `ci` stage then establishes.
+PR ready only after `orch gh ci` completes the job (or, with `verification.preReviewChecks`, in the
+approved `pr` pass); a recorded draft PR is not a passing CI run, which is what the `ci` stage then establishes.
 Merging a completed job is `mergeJob` ([Merging](#merging)), not the factory session: a dashboard
 Merge click, or `orch job merge` and the controller where the repository is opted in to
 `mergeRepos`. After completion, `prState` (`draft`, `ready`, `merged`, `closed`) changes
@@ -1518,6 +1525,15 @@ proposed one is accepted. Nothing is invented.
   `ciHead` equal to HEAD. The second pr/ci pass is today's delivery: it integrates the base if it
   moved, pushes (a no-op when nothing changed), reuses the PR, re-reads GitHub for a fresh verdict,
   and marks the PR ready. The pre-review pr pass and approve never integrate the base.
+
+**Two tiers: `preReviewChecks`.** Under `ci` the policy may name the GitHub checks the
+pre-review pass waits for, for example `"preReviewChecks": ["fast"]`; the final pass still waits
+for the base branch's required checks. The approved `pr` pass marks the draft PR ready, which
+starts the repository's full suite. orch's own repository runs `.github/workflows/fast.yml` (check
+`fast`) and declares `"preReviewChecks": ["fast"]`; its `ci.yml` skips the full suite on draft
+PRs and runs it once the PR is marked ready and on push to `main` (ticket 0527). The counting rule,
+rollout, and costs are in decision
+[2026-12-16-two-tier-github-ci](decisions/2026-12-16-two-tier-github-ci.md).
 
 **`ci` needs GitHub-required checks.** Under `ci`, `orch gh ci` takes a verdict only when GitHub
 requires at least one check on the base branch (classic branch protection or a ruleset). When it

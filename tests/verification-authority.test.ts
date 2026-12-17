@@ -20,6 +20,8 @@ import {
 } from '../src/core/verification.ts';
 import { dashboardAction } from '../src/ops/actions.ts';
 import { pushBranch } from '../src/ops/github.ts';
+import { worktreeOf } from '../src/ops/tree.ts';
+import { effectivePolicy } from '../src/ops/verify.ts';
 import { claimJob, getJob } from '../src/storage/jobs.ts';
 import {
   add,
@@ -77,7 +79,7 @@ describe('parsing authority', () => {
     expect(formatPolicy(local({ authority: 'ci' }))).not.toContain('regression');
   });
 
-  it("orch's own factory.json turns on the bug-regression gate (ticket 0270)", () => {
+  it("orch's own factory.json turns on the bug-regression gate and names fast for review (tickets 0270, 0527)", () => {
     const p = parsePolicyText(readFileSync(join(installRoot(), 'factory.json'), 'utf8'));
     expect(p.regression).toEqual({
       command: 'npx',
@@ -85,21 +87,48 @@ describe('parsing authority', () => {
       cwd: '.',
       timeoutMs: 1_800_000,
     });
-    // Ticket 0511: orch runs its reviews before GitHub CI (decision 2026-12-14).
-    expect(p.authority ?? 'local').toBe('local');
-    expect(p.commands.map((c) => c.id)).toEqual([
-      'typecheck',
-      'lint',
-      'format',
-      'build',
-      'affected-tests',
-    ]);
-    expect(p.commands.at(-1)).toMatchObject({
-      command: 'npx',
-      args: ['vitest', 'run', '--changed', 'origin/main', '--passWithNoTests'],
-      required: true,
-      timeoutMs: 1_800_000,
-    });
+    // Ticket 0511's local authority is reverted (decision 2026-12-14, "Reverted").
+    expect(p.authority).toBe('ci');
+    expect(p.commands.map((c) => c.id)).toEqual(['typecheck', 'lint', 'format', 'build']);
+    // Two tiers (ticket 0527, decision 2026-12-16-two-tier-github-ci): the pre-review pass waits
+    // for fast.yml's `fast`, and ci.yml's full suite skips drafts until the PR is marked ready.
+    expect(p.preReviewChecks).toEqual(['fast']);
+    const fast = readFileSync(join(installRoot(), '.github', 'workflows', 'fast.yml'), 'utf8');
+    expect(fast).toMatch(/^ {2}fast:$/m);
+    const ci = readFileSync(join(installRoot(), '.github', 'workflows', 'ci.yml'), 'utf8');
+    expect(ci).toContain('types: [opened, synchronize, reopened, ready_for_review]');
+    const draftIf = "if: github.event_name == 'push' || !github.event.pull_request.draft";
+    expect(ci.split(draftIf).length - 1).toBe(2);
+  });
+
+  it('preReviewChecks parses only under ci as a non-empty list of unique names', () => {
+    const p = local({ authority: 'ci', preReviewChecks: ['fast', 'lint'] });
+    expect(p.preReviewChecks).toEqual(['fast', 'lint']);
+    expect(parsePolicyText(formatPolicy(p))).toEqual(p);
+    for (const bad of [[], [''], ['a', 'a'], 'fast', [1], null, {}]) {
+      expect(() => local({ authority: 'ci', preReviewChecks: bad }), JSON.stringify(bad)).toThrow(
+        /verification.preReviewChecks/,
+      );
+    }
+    for (const extra of [{}, { authority: 'local' }]) {
+      expect(() => local({ ...extra, preReviewChecks: ['fast'] })).toThrow(
+        /verification.preReviewChecks is allowed only with authority "ci"/,
+      );
+    }
+  });
+
+  it('preReviewChecks joins the fingerprint only when set; changing it is a policy change', () => {
+    const ci = local({ authority: 'ci' });
+    const before = '{"authority":"ci","commands":[';
+    expect(canonicalPolicy(ci).startsWith(before)).toBe(true);
+    expect(canonicalPolicy(ci)).not.toContain('preReviewChecks');
+    const fast = local({ authority: 'ci', preReviewChecks: ['fast'] });
+    const other = local({ authority: 'ci', preReviewChecks: ['fast', 'e2e'] });
+    expect(new Set([ci, fast, other].map(policyFingerprint)).size).toBe(3);
+    expect(diffPolicy(ci, fast).changed).toBe(true);
+    expect(diffPolicy(fast, ci).changed).toBe(true);
+    expect(diffPolicy(fast, other).changed).toBe(true);
+    expect(diffPolicy(fast, fast).changed).toBe(false);
   });
 
   it('a change of authority is a policy change; local -> ci weakens', () => {
@@ -151,7 +180,7 @@ describe('parsing authority', () => {
       { command: 'node', cwd: 'a/../..' },
       { command: 'node', timeoutMs: 10 },
       { command: 'node', timeoutMs: 1.5 },
-      { command: 'node', timeoutMs: 4 * 60 * 60_000 },
+      { command: 'node', timeoutMs: 2 * 60 * 60_000 },
       'node --test',
       [],
       null,
@@ -237,6 +266,23 @@ describe('changing authority needs a human', () => {
     go(store, c2, 'start');
     verify(store, c2);
     expect(() => pushBranch(store, c.id, { token: c2.token })).toThrow(/No DECISION: APPROVE/);
+  });
+});
+
+describe('preReviewChecks on a job branch', () => {
+  it('adding the key is a policy diff a human accepts', () => {
+    useCiAuthority(clone);
+    const c = start(store, clone);
+    const diff = () => {
+      const job = getJob(store.db, c.id);
+      const tree = worktreeOf(job);
+      if (!tree) throw new Error('no worktree');
+      return effectivePolicy(job, tree).diff;
+    };
+    expect(diff()).toBeNull();
+    const two = { verification: { ...CI_POLICY.verification, preReviewChecks: ['fast'] } };
+    commitFile(c.wt, 'factory.json', JSON.stringify(two, null, 2) + '\n');
+    expect(diff()).toMatchObject({ changed: true });
   });
 });
 

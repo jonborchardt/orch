@@ -1,5 +1,15 @@
 # orch runs its reviews before GitHub CI: local authority with affected tests
 
+**Reverted 2026-12-16.** orch's own `factory.json` is back under `authority: ci` with the four fast
+checks; the "ORCH opt-in" of
+[2026-11-22-ci-authoritative-verification](2026-11-22-ci-authoritative-verification.md) stands
+again. Measured on orch's jobs: local verify went from 3.4 to 4.3 min a day on average
+(2026-12-12 to 12-14) to 19.8 min (12-15) and 37.1 min (12-16), longest 81 min; finished jobs
+from 9 to 18 a day to 2 to 6. A change to a widely imported module selected about 290 of 338
+test files, which took about 70 minutes on this machine (GitHub's sharded CI runs the whole
+suite in about 13), and the machine-wide verification lock held every other job's verify
+meanwhile. The text below is kept as the record of what was tried.
+
 Supersedes the "ORCH opt-in" part of
 [2026-11-22-ci-authoritative-verification](2026-11-22-ci-authoritative-verification.md) (orch's
 own `factory.json` under `authority: ci`). The `ci` mode itself stays, for other repositories.
@@ -39,6 +49,22 @@ pushed to GitHub, not after.
 A check's default timeout is 10 minutes (`DEFAULT_TIMEOUT_MS` in `src/core/verification.ts`); a
 broad change's affected set approaches the full suite. 30 minutes is the value the `regression`
 command already uses.
+
+Update 2026-12-16: raised to 3600000, the cap (`MAX_TIMEOUT_MS`). Ticket 0495 changed
+`src/ops/tickets.ts` and `src/server/http.ts`, selected 287 of 338 test files, and timed out at
+30 minutes in seven verify runs, alone on the machine as well. A change broader than 60 minutes
+of local tests is ticket 0521.
+
+Update 2026-12-16, later: 0495 timed out at 60 minutes too (runs 1242 and 1243, nothing else
+running), and its branch does not slow the tests (`tests/ci-rerun.test.ts` took 333 s on main and
+352 s on the branch). `MAX_TIMEOUT_MS` is raised to three hours and `affected-tests` to 7200000.
+The machine-wide verification lock is held for the whole run, so a broad change blocks every
+other job's verify that long: ticket 0521 is the fix, this is the stopgap.
+
+Update 2026-12-17: `MAX_TIMEOUT_MS` is back to one hour (3600000), ticket 0531. PR #422 reverted
+the local `affected-tests` check, so no local check needs more: the longest takes about 2
+minutes and `regression` is 1800000. A longer cap only lets a stuck check hold the machine-wide
+verification lock that long.
 
 ## Why `regression` stays
 
