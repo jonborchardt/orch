@@ -6,7 +6,12 @@ import { tmpdir } from 'node:os';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { gradeReadiness, localTests, type ReadinessFacts } from '../src/core/readiness.ts';
+import {
+  gradeReadiness,
+  localTests,
+  type ReadinessFacts,
+  syncHint,
+} from '../src/core/readiness.ts';
 import { branchRuleFacts } from '../src/integrations/github.ts';
 import { type GhShim, ghShim } from './helpers.ts';
 
@@ -186,6 +191,23 @@ describe('branchRuleFacts through the gh shim', () => {
     } finally {
       process.env['ORCH_GH_SHIM'] = saved;
       process.env['PATH'] = path;
+    }
+  });
+});
+
+describe('syncHint', () => {
+  it('names the direction between the branch and origin', () => {
+    expect(syncHint('main', { ahead: 0, behind: 3 })).toBe('git pull --ff-only');
+    expect(syncHint('main', { ahead: 2, behind: 0 })).toBe('git push origin main');
+    const diverged = syncHint('main', { ahead: 2, behind: 3 });
+    expect(diverged).toContain('diverged');
+    expect(diverged).toContain('2 local');
+    expect(diverged).toContain('3 on origin');
+    expect(diverged).not.toContain('git push');
+    expect(diverged).not.toContain('pull --ff-only');
+    for (const hint of [syncHint('main', null), syncHint('main', { ahead: 0, behind: 0 })]) {
+      expect(hint).toContain('git switch main');
+      expect(hint).not.toContain('git push');
     }
   });
 });

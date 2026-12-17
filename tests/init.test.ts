@@ -396,6 +396,27 @@ describe('orch init --check: readiness', () => {
     expect(checkReadiness(clone).status).toBe('ready');
   });
 
+  it('says to pull when the branch is behind origin, and that the two diverged when both moved', () => {
+    const { clone, bare } = makeRepoWithOrigin();
+    dirs.push(clone, bare);
+    commitFile(clone, 'factory.json', JSON.stringify(POLICY) + '\n', 'change policy');
+    gitIn(clone, 'push', '-q', 'origin', 'main');
+    gitIn(clone, 'reset', '-q', '--hard', 'HEAD~1');
+    const behind = checkReadiness(clone);
+    expect(behind).toMatchObject({ status: 'unpushed', baseRef: 'origin/main' });
+    expect(behind.next).toBe('git pull --ff-only');
+
+    commitFile(
+      clone,
+      'factory.json',
+      '{"verification":{"commands":[{"id":"other","command":"node"}]}}\n',
+      'another policy',
+    );
+    const diverged = checkReadiness(clone);
+    expect(diverged).toMatchObject({ status: 'unpushed', baseRef: 'origin/main' });
+    expect(diverged.next).toContain('diverged (1 local, 1 on origin)');
+  });
+
   it('reports an empty policy and executables missing from PATH', () => {
     const dir = repo();
     commitFile(dir, 'factory.json', '{"verification":{"commands":[]}}\n');

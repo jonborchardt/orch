@@ -23,6 +23,7 @@ import {
   type PermissionGap,
   localTests,
   type ReadinessGrade,
+  syncHint,
 } from '../core/readiness.ts';
 import { allowedToolsOf, runnerArgsFor, uncoveredExecutables } from '../core/roles.ts';
 import {
@@ -297,13 +298,21 @@ export function checkReadiness(
     return at('invalid', (err as Error).message, `Fix ${POLICY_FILE}, commit, and push.`);
   }
   if (policyFingerprint(trusted) !== policyFingerprint(policy)) {
-    return ref.startsWith('origin/')
-      ? at(
-          'unpushed',
-          `${POLICY_FILE} differs from ${ref}, which is where a job started from ${currentBranch} reads its policy.`,
-          `git push origin ${currentBranch}`,
-        )
-      : at('uncommitted', `${POLICY_FILE} is not committed on ${currentBranch}.`, commit);
+    if (!ref.startsWith('origin/')) {
+      return at('uncommitted', `${POLICY_FILE} is not committed on ${currentBranch}.`, commit);
+    }
+    // Commits only on local <branch>, then only on origin/<branch>; no answer without a local branch.
+    const counts = /^(\d+)\s+(\d+)$/.exec(
+      tryGit(root, 'rev-list', '--left-right', '--count', `${currentBranch}...${ref}`) ?? '',
+    );
+    return at(
+      'unpushed',
+      `${POLICY_FILE} differs from ${ref}, which is where a job started from ${currentBranch} reads its policy.`,
+      syncHint(
+        currentBranch,
+        counts ? { ahead: Number(counts[1]), behind: Number(counts[2]) } : null,
+      ),
+    );
   }
   if (policy.commands.length === 0) {
     return at(
