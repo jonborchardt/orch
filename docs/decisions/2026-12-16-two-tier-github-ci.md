@@ -29,8 +29,10 @@ accept-policy.
   would not work: the worst run per name wins, so the skipped run would outrank the success
   forever.) The pre-review pass and repositories without the key treat skipped checks as before.
 
-orch's own `factory.json` names `fast`, the one job of `.github/workflows/fast.yml` (typecheck,
-lint, format, build, and `vitest run --changed` against the PR's base, on Linux).
+orch's own `factory.json` is to name `fast`, the one job of `.github/workflows/fast.yml`
+(typecheck, lint, format, build, and `vitest run --changed` against the PR's base, on Linux). The
+key lands in a follow-up change: the installed orch that gates the change adding the parser
+refuses a `factory.json` that already uses it, so the policy could not be accepted in one step.
 
 **Why.** Under `ci` every job waited for the full suite (about 13 minutes, Linux plus six Windows
 shards) before review, and again after every rework round: 2.4 CI runs per job, a median of 18.9
