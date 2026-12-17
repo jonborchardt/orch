@@ -87,7 +87,8 @@ export function home(store: Store, dashboardStale: boolean, caches?: ReadCaches)
   }
 
   for (const j of jobs) {
-    if (TERMINAL_STATUSES.includes(j.status) || seen.has(j.id) || !drift(store, j)) continue;
+    if (TERMINAL_STATUSES.includes(j.status) || seen.has(j.id) || !drift(store, j).required)
+      continue;
     item({
       kind: 'accept-policy',
       ...base(j),

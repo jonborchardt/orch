@@ -233,19 +233,26 @@ export function needsHuman(
   // Home and the runner's waiting jobs (GET /api/home, GET /api/runner) pass a cached one
   // (decision 2026-12-13-dashboard-read-caches).
   drift: typeof policyDrift = policyDrift,
+  /** With `actions`: the `candidateError` of the plan they came from (`drift` is not read then). */
+  candidateError: string | null = null,
 ): NeedsHuman | null {
   const b = blocked(store, job);
   if (b === null) return null;
-  const allowed =
-    actions ??
-    allowedActions(
+  let allowed = actions;
+  // Why the installed orch cannot read the worktree's factory.json: Accept policy cannot succeed.
+  let unreadable = candidateError;
+  if (allowed === undefined) {
+    const d = drift(store, job);
+    unreadable = d.candidateError;
+    allowed = allowedActions(
       job,
-      drift(store, job),
+      d.required,
       null,
       null,
       true,
       mergeRecordedFor(store.db, [job.id]).has(job.id),
     );
+  }
   const key = b.ticket === null ? null : ticketKey(b.ticket.id);
   const choices = b.choices.map((c, n): ChoiceView => {
     const action = CHOICE_ACTIONS[c.kind];
@@ -254,7 +261,10 @@ export function needsHuman(
       ...c,
       action,
       // A ticket decision applies only to a ticket still in progress (`disposeTicketForCancel`).
-      available: allowed.includes(action) && (!decides || b.ticket?.status === 'in-progress'),
+      available:
+        allowed.includes(action) &&
+        (!decides || b.ticket?.status === 'in-progress') &&
+        (c.kind !== 'accept-policy' || unreadable === null),
       effect: choiceEffect(c, key),
       ...(decides ? { command: `orch job answer ${job.id} ${String(n)}` } : {}),
     };
@@ -268,8 +278,12 @@ export function needsHuman(
       ? (labels[0] ?? '')
       : `${labels.slice(0, -1).join(', ')} or ${labels.at(-1) ?? ''}`;
   const decide = b.derived > 0 && key !== null ? `, or decide ticket ${key}` : '';
+  const cannotRead =
+    unreadable === null
+      ? ''
+      : `The installed orch cannot read the worktree's factory.json (${unreadable}), so its policy cannot be accepted until orch is updated or the file is fixed. `;
   return {
-    needed: `${situation(job, b.reason)}: pick ${list}${decide}.`,
+    needed: `${cannotRead}${situation(job, b.reason)}: pick ${list}${decide}.`,
     choices,
     brief: {
       ticket: key,
@@ -282,12 +296,23 @@ export function needsHuman(
   };
 }
 
-/** Whether the job's factory.json changed so a person must accept it (`accept-policy`). */
-export function policyDrift(store: Store, job: Job): boolean {
+interface PolicyDrift {
+  /** The job's factory.json changed so a person must accept it (`accept-policy`). */
+  required: boolean;
+  /** Why the installed orch cannot parse the worktree's factory.json, or null when it can. */
+  candidateError: string | null;
+}
+
+/** The job's policy drift, from its plan (Git). */
+export function policyDrift(store: Store, job: Job): PolicyDrift {
   try {
-    return planJob(store, job.id).verification?.policy.authorization === 'required';
+    const policy = planJob(store, job.id).verification?.policy;
+    return {
+      required: policy?.authorization === 'required',
+      candidateError: policy?.candidateError ?? null,
+    };
   } catch {
-    return false; // no plan: no policy drift, as on the board
+    return { required: false, candidateError: null }; // no plan: no policy drift, as on the board
   }
 }
 
