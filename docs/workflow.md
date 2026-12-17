@@ -1649,7 +1649,7 @@ A size rule (`git diff --shortstat` over a threshold) or a rule on a dependency 
 same few lines. A repository may also start a headless reviewer and exit non-zero on its verdict;
 then it owns the prompt, the model, the cost, and the timeout. `orch` starts no agent for this.
 Such a command inherits `ORCH_SESSION` and `ORCH_JOB` from the controller, its timeout is capped
-by `MAX_TIMEOUT_MS` (three hours), and the machine-wide verification lock is held while it runs, so
+by `MAX_TIMEOUT_MS` (one hour), and the machine-wide verification lock is held while it runs, so
 no other job verifies meanwhile.
 
 The same recorded answer (`humanReviewFor` in `src/ops/verify.ts`, the reader the merge uses) is

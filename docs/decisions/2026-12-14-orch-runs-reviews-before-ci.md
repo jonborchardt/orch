@@ -61,6 +61,11 @@ running), and its branch does not slow the tests (`tests/ci-rerun.test.ts` took 
 The machine-wide verification lock is held for the whole run, so a broad change blocks every
 other job's verify that long: ticket 0521 is the fix, this is the stopgap.
 
+Update 2026-12-17: `MAX_TIMEOUT_MS` is back to one hour (3600000), ticket 0531. PR #422 reverted
+the local `affected-tests` check, so no local check needs more: the longest takes about 2
+minutes and `regression` is 1800000. A longer cap only lets a stuck check hold the machine-wide
+verification lock that long.
+
 ## Why `regression` stays
 
 The bug-fix regression gate (`regressionRefusal` in `src/ops/verify.ts`, decision

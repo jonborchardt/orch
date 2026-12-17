@@ -12,7 +12,7 @@ import { type ChangeStatus, classifyChanges } from './sensitive.ts';
 /** Name of the repository-level policy file (at the worktree root). */
 export const POLICY_FILE = 'factory.json';
 export const DEFAULT_TIMEOUT_MS = 10 * 60_000;
-export const MAX_TIMEOUT_MS = 3 * 60 * 60_000;
+export const MAX_TIMEOUT_MS = 60 * 60_000;
 /** Output kept per check (head + tail); the rest is dropped and the log marked truncated. */
 export const OUTPUT_CAP = 256 * 1024;
 
