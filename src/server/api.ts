@@ -1288,7 +1288,13 @@ export function detail(store: Store, id: string, caches?: ReadCaches): JobDetail
     currentChoices(store, job) !== null,
     mergeRecordedFor(store.db, [id]).has(id),
   );
-  const human = needsHuman(store, job, actions);
+  const human = needsHuman(
+    store,
+    job,
+    actions,
+    undefined,
+    plan?.verification?.policy.candidateError ?? null,
+  );
   const finish = jobFinish(store, job);
   // Uncapped: on a long job the push falls out of the timeline window (ticket 0079).
   const pushes = eventsOfTypes(store.db, id, ['branch.pushed']);
