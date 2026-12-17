@@ -90,9 +90,9 @@ describe('parsing authority', () => {
     // Ticket 0511's local authority is reverted (decision 2026-12-14, "Reverted").
     expect(p.authority).toBe('ci');
     expect(p.commands.map((c) => c.id)).toEqual(['typecheck', 'lint', 'format', 'build']);
-    // preReviewChecks is turned on in a follow-up: the installed orch that gates this change cannot
-    // parse the key yet (decision 2026-12-16-two-tier-github-ci). The fast workflow ships now.
-    expect(p.preReviewChecks).toBeUndefined();
+    // Two-tier CI is on (ticket 0525, decision 2026-12-16-two-tier-github-ci): the pre-review pass
+    // waits for the fast workflow's check.
+    expect(p.preReviewChecks).toEqual(['fast']);
     const fast = readFileSync(join(installRoot(), '.github', 'workflows', 'fast.yml'), 'utf8');
     expect(fast).toMatch(/^ {2}fast:$/m);
   });

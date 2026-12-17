@@ -1,7 +1,7 @@
 name: Fast
 
-# The fast tier a job's PR waits for before review once factory.json names it in
-# verification.preReviewChecks (ticket 0527; decision 2026-12-16-two-tier-github-ci): Linux only,
+# The fast tier a job's PR waits for before review: factory.json names it in
+# verification.preReviewChecks (decision 2026-12-16-two-tier-github-ci): Linux only,
 # plus the tests the change affects. Not on push: main gets the full suite (ci.yml).
 # typecheck, lint, format:check, and build are the same four commands as factory.json's verification.
 on:

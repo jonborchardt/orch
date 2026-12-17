@@ -1,6 +1,7 @@
 {
   "verification": {
     "authority": "ci",
+    "preReviewChecks": ["fast"],
     "commands": [
       { "id": "typecheck", "command": "npm", "args": ["run", "typecheck"], "required": true },
       { "id": "lint", "command": "npm", "args": ["run", "lint"], "required": true },

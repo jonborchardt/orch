@@ -1527,9 +1527,9 @@ proposed one is accepted. Nothing is invented.
 **Two tiers: `preReviewChecks`.** Under `ci` the policy may name the GitHub checks the
 pre-review pass waits for, for example `"preReviewChecks": ["fast"]`; the final pass still waits
 for the base branch's required checks. The approved `pr` pass marks the draft PR ready, which
-starts the repository's full suite. orch's own repository runs `.github/workflows/fast.yml` (check
-`fast`) but does not declare `preReviewChecks` yet: ticket 0527 switches it on. The counting rule,
-rollout, and costs are in decision
+starts the repository's full suite. orch's own repository declares `"preReviewChecks": ["fast"]`
+(`.github/workflows/fast.yml`); its `ci.yml` still runs the full suite on drafts too until ticket
+0527 adds the draft gating. The counting rule, rollout, and costs are in decision
 [2026-12-16-two-tier-github-ci](decisions/2026-12-16-two-tier-github-ci.md).
 
 **`ci` needs GitHub-required checks.** Under `ci`, `orch gh ci` takes a verdict only when GitHub

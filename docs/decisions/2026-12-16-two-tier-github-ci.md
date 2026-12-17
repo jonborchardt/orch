@@ -34,10 +34,11 @@ accept-policy.
 `.github/workflows/fast.yml` (check `fast`: typecheck, lint, format, build, and `vitest run
 --changed` against the PR's base, on Linux), and leaves orch's own `factory.json` and `ci.yml`
 as they were: the full suite still runs on every PR, drafts included, and the pre-review pass
-still waits for it. Ticket 0527 switches it on once this merges and the installed orch is
-rebuilt, adding `"preReviewChecks": ["fast"]` to `factory.json` and the draft gating to `ci.yml`
-together. One step is not possible: the installed orch that gates this change parses
-`factory.json` strictly and refuses the unknown key, and shipping the draft gating without the
+still waits for it. Once that merged and the installed orch was rebuilt, ticket 0525 added
+`"preReviewChecks": ["fast"]` to `factory.json`, so the pre-review pass waits for `fast` only;
+the draft gating of `ci.yml` follows in ticket 0527, and until then the full suite still runs on
+drafts too. One step was not possible: the installed orch that gated ticket 0523 parses
+`factory.json` strictly and refused the unknown key, and shipping the draft gating without the
 key would leave every pre-review pass seeing only skipped required checks.
 
 **Why.** Under `ci` every job waited for the full suite (about 13 minutes, Linux plus six Windows
