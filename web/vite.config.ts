@@ -15,8 +15,15 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
-    // Vendor code alone exceeds the 500 kB chunk warning, so React and the rest split off.
     rolldownOptions: {
+      // "use no memo" is only a hint to the React Compiler, so bundling may drop it safely.
+      onLog(level, log, defaultHandler) {
+        if (log.code === 'MODULE_LEVEL_DIRECTIVE' && log.id?.includes('react-compiler-runtime')) {
+          return;
+        }
+        defaultHandler(level, log);
+      },
+      // Vendor code alone exceeds the 500 kB chunk warning, so React and the rest split off.
       output: {
         codeSplitting: {
           groups: [
