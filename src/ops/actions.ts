@@ -296,7 +296,7 @@ export function needsHuman(
   };
 }
 
-export interface PolicyDrift {
+interface PolicyDrift {
   /** The job's factory.json changed so a person must accept it (`accept-policy`). */
   required: boolean;
   /** Why the installed orch cannot parse the worktree's factory.json, or null when it can. */
