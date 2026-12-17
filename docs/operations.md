@@ -1226,8 +1226,10 @@ branch. Details: [workflow.md](workflow.md#verification-evidence).
 
 A repository whose GitHub CI runs the full suite as checks the base branch requires can add
 `"authority": "ci"` to `verification` and list only fast checks (typecheck, lint, format, build):
-the commit then goes to the draft PR and must pass CI before review and approval. The default,
-`local`, keeps today's order and suits a repository without CI. Details:
+the commit then goes to the draft PR and must pass CI before review and approval. With
+`preReviewChecks` only the named fast checks must pass before review, and the full suite (the
+base branch's required checks) runs after approval. The default, `local`, keeps today's order and
+suits a repository without CI. Details:
 [workflow.md](workflow.md#verification-authority). A PR that changes
 `.github/workflows/` is merged only by a human's click on the dashboard.
 
