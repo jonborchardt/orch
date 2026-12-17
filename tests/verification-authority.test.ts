@@ -180,7 +180,7 @@ describe('parsing authority', () => {
       { command: 'node', cwd: 'a/../..' },
       { command: 'node', timeoutMs: 10 },
       { command: 'node', timeoutMs: 1.5 },
-      { command: 'node', timeoutMs: 4 * 60 * 60_000 },
+      { command: 'node', timeoutMs: 2 * 60 * 60_000 },
       'node --test',
       [],
       null,
