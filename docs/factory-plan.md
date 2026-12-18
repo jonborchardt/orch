@@ -16,6 +16,7 @@ The rest of this document:
 3. [Why build, not adopt](#why-build-not-adopt): what we would use as it is, and the small part we would write.
 4. [Proposed implementation plan](#proposed-implementation-plan): what to build, from which existing tools, in what order, and what a working day looks like after each phase.
 5. [Goals and requirements](#goals-and-requirements-shared-agentic-engineering-system): the team's goals document in full. Numbers in parentheses in the plan, such as (2.4), are its section numbers.
+6. [Light evaluation: pi-durable as the backbone](#light-evaluation-pi-durable-as-the-backbone): what it would change, the case for and against, and what would make us look again.
 
 The picture we are building toward is the software factory diagram from Taylor ([software-factory-v2.svg](software-factory-v2.svg)). What each existing tool is, and where it stops, is in [factory-tools-writeup.md](factory-tools-writeup.md).
 
@@ -111,13 +112,14 @@ One state machine and a command-line tool around it: the code that decides wheth
 | [Gas Town](https://github.com/gastownhall/gastown) and [Gas City](https://github.com/gastownhall/gascity) (open source) | Many long-lived agents under a daemon; Gas City is a platform for assembling your own factory from step graphs | Breadth and concurrency. In Gas Town the merge is an agent's judgement; with Gas City we would still build the factory and its gates ourselves, on someone else's engine |
 | [agent-orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) (open source) | A desktop app supervising a fleet of agent sessions, one worktree each, with a careful merge check | A person triggers every merge and there are no enforced stages. It supervises sessions; it does not run a lifecycle |
 | [Beads](https://github.com/gastownhall/beads) (open source) | A dependency-aware work graph that agents read and write | A work tracker, deliberately not a factory, and a second system of record beside GitHub Issues |
+| [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) (open source, experimental) | An agent harness whose model turns, tool calls, and waits are stored, so a killed process continues mid-task; tools and approval gates that wait for a webhook or a person without holding a process; any model provider | Evaluated lightly (documentation read, nothing run). With it we would own the agent loop, the sandbox, and a second place for rules beside Claude Code, in exchange for not writing waits and recovery. It fits best if we want open or mixed models, and less while Claude is the target (3.17). Not the starting choice; the [appendix](#light-evaluation-pi-durable-as-the-backbone) has both sides and what would make us look again |
 | GitHub Copilot coding agent | An issue to a pull request inside GitHub, with fixes for failed checks and auto-merge on green | Native and zero setup. The agent decides the steps and the only gate is branch rules; nothing verifies before the pull request or binds a review to the commit |
 | Devin, Cursor cloud agents | A task to a merge-ready pull request in a cloud machine, many in parallel | The same shape: the merge decision is left to the host's rules, and the workflow inside is not ours to change or measure |
 | Factory (Droid), Tessl Factory, [Mastra Factory](https://github.com/mastra-ai/mastra) | Hosted or self-hosted orchestrators with boards, integrations, and scale | The stage rules are instructions to an agent or a board the agent moves itself. We could not tune the review rules from our own feedback or read the evidence behind a decision |
 
 What all the third-party options have in common: 2027 is about learning which workflows help, and that needs a system we can open up, change, and measure.
 
-The four internal tools are described in more detail in [factory-tools-writeup.md](factory-tools-writeup.md). The third-party rows come from the survey in [landscape.md](landscape.md), read from each project's source or official documentation on 2026-12-06. None was installed or run, and these tools change weekly, so re-read before a decision rests on a row. The ledger row comes from reading [allenai/olmo-post-training-ledger](https://github.com/allenai/olmo-post-training-ledger) (internal, the Olmo post-training team's) on 2026-12-15; the part we take is *The brief* and step 3 of *The loop* in its `skills/ledger/SKILL.md`. Its `skills/ledger-manager/SKILL.md` is the one to read before building phase 3's queue controller and review rule: it lists what a supervising role has to cover (what it may do alone, what goes to a person, what to watch for), written for an agent session where ours is code.
+The four internal tools are described in more detail in [factory-tools-writeup.md](factory-tools-writeup.md). The third-party rows come from the survey in [landscape.md](landscape.md), read from each project's source or official documentation on 2026-12-06. None was installed or run, and these tools change weekly, so re-read before a decision rests on a row. The pi-durable row comes from reading its README and design documents on 2026-12-17; the [appendix](#light-evaluation-pi-durable-as-the-backbone) has the write-up. The ledger row comes from reading [allenai/olmo-post-training-ledger](https://github.com/allenai/olmo-post-training-ledger) (internal, the Olmo post-training team's) on 2026-12-15; the part we take is *The brief* and step 3 of *The loop* in its `skills/ledger/SKILL.md`. Its `skills/ledger-manager/SKILL.md` is the one to read before building phase 3's queue controller and review rule: it lists what a supervising role has to cover (what it may do alone, what goes to a person, what to watch for), written for an agent session where ours is code.
 
 **When we would change our mind.** If a product arrives that enforces the lifecycle in code, binds evidence to commits, and keeps team-visible state, we should adopt it. The review rules, the repository rule files, and the plugin would carry over, because they are files in our repositories and not features of the tool.
 
@@ -144,17 +146,22 @@ Three things hold in every phase:
 
 How much is delegated, and when a person is asked, after each phase:
 
-![Who decides, phase by phase](factory-who-decides.svg)\### The design in one page
+![Who decides, phase by phase](factory-who-decides.svg)### The design in one page
 
 **A new TypeScript repository, seeded from orch's rules, with a shared record everyone can see: GitHub to start.**
 
-![Where state lives](factory-state.svg)\- **Why TypeScript.** The largest body of reusable, tested rule code among the four tools is orch's `src/core/` (the transition function, verification validity, sensitive paths, acceptance items, intervention causes), and it is pure: no I/O. bang's and DEGAS's logic is tied to their storage and runtimes.
+![Where state lives](factory-state.svg)- **Why TypeScript.** The largest body of reusable, tested rule code among the four tools is orch's `src/core/` (the transition function, verification validity, sensitive paths, acceptance items, intervention causes), and it is pure: no I/O. bang's and DEGAS's logic is tied to their storage and runtimes.
 
 - **Why not orch itself.** orch keeps the queue, the claims, and the evidence in one user's SQLite file. A team cannot see any of it. That assumption runs through its storage, dashboard, and controller, so the storage and queue layers are replaced, not ported.
+
 - **Where shared state lives: a shared record, GitHub to start.** The design needs one team-visible place for three things: work items, who holds each one, and evidence tied to a commit. GitHub is proposed as the first because it needs no new service, not because it is the best tracker. Two parts are worth judging separately. Evidence as a check run or commit status on a head SHA suits GitHub well: it already invalidates the evidence when the head moves (2.11), and it is where merge rules are enforced. Work tracking in Issues (an issue per task, a claim as an exclusive, expiring lease that the assignee and a label reflect, dependencies as GitHub's issue dependencies) is the weaker fit and the contested one; it is decision 1 in phase 0. The CLI reaches the record through one narrow interface, so the tracker can be replaced without touching the stages or the gates. The aim either way is team visibility, ownership, and traceability (3.1, 3.11), with nobody maintaining a work item in two systems.
+
 - **Where in-flight state lives: with the controller.** The controller is the command you run. It keeps a job's stage, round, budgets, and artifacts in a local store (orch's job model), so a crash or a closed laptop resumes from persisted state (2.14). It is disposable; the shared record is what counts.
+
 - **Where execution happens: Claude's remote sessions, started from a local command** (3.19). The controller starts one remote session per task; the agents work there, on a fresh checkout, and push a branch. This gives isolation from the first phase that runs agents, without our building or operating sandboxes. It is untested: we have not yet confirmed that a session can be started and followed from a command, that it loads the team plugin, or what tooling and network access it allows. The controller's own verify run needs a clean checkout of the pushed commit, either fetched locally or run in CI; which one is part of the same test. If remote sessions fall short, the fallback is a local Git worktree, and our own containers are built only for what the sessions cannot do.
+
 - **Agents judge, code decides** (2.2). Agents request a transition by calling the CLI. The CLI checks registered evidence against HEAD and decides. The merge gate is a required check posted by code plus GitHub's own rulesets; a model may add a flag and never clear one.
+
 - **Shared knowledge is a plugin** (3.10, 2.12). Skills, agents, and review rules ship as a Claude Code plugin from the factory repository, as Sarah's does. A rule changes by PR. Rules are read at the base of a change, so a PR cannot loosen what it is judged by.
 
 The alternative considered and set aside is forking orch whole and bolting a GitHub Issues adapter on. It is faster at first, and then every team feature fights the single-user storage.
@@ -205,7 +212,7 @@ Two rules keep the boundary clean:
 | **Monitoring** | What production has today; OpenTelemetry where instrumentation is missing; an OpenFeature-compatible flag service if A/B tests are wanted |  | Building any of it into the factory: the factory only needs an alert to become an issue |
 | **Incident** | A skill that reads the alert, logs, and recent merges and writes a report and a fix plan | Sarah's `triage-ticket` (sources, rules, report, facts as separate files; read-only; evidence, then a next step) | Auto-remediation in production before phase 5 evidence |
 | **Triage rules** | Code that turns an incident into an issue with a priority | orch's corrective tickets and its closed set of causes | Any path that skips the gate. Urgency moves a ticket up the queue only |
-| **Factory observability** | Check runs and PR comments as the record; a metrics command | orch's job events, `orch metrics` definitions, and intervention causes; bang's hooks that record tool calls and working or waiting state; DEGAS's record model as the standard to aim at | More than a minimal view at first |
+| **Factory observability** | Check runs and PR comments as the record; a metrics command | orch's job events, `orch metrics` definitions, and intervention causes; bang's hooks that record tool calls and working or waiting state; DEGAS's record model as the standard to aim at; pi-durable's rule for telemetry: a record names the task, stage, tool, and outcome and points to the transcript, and never holds prompts, arguments, or results, so it can be shared more widely than the code | More than a minimal view at first |
 | **Learning loop** |  | review-tools' feedback log and `--retro`, aggregated across the team; orch's corrective tickets | Shared agent memory that changes without a PR (2.12) |
 
 Claude Code features worth checking before building the equivalent: the plugin marketplace (distribution), hooks (blocking a tool call in code), subagents with per-agent models, headless mode, the GitHub Action, its OpenTelemetry export for cost and usage, and Claude Approvals (a policy file that can run as a required check).
@@ -217,7 +224,7 @@ Each has a recommendation so that work can start, and the alternative worth weig
 | \# | decision | recommendation | reasonable alternative | reversible? |
 | --- | --- | --- | --- | --- |
 | 1 | Work tracker | GitHub Issues, with native dependencies, as the simplest thing to start with | Two separate alternatives from Taylor. (a) A traditional message queue holds the work, so tasks need not fit the shape of a GitHub ticket and we do not depend on GitHub's ticketing; it costs a service to run and needs some way for people to see the work. (b) [Linear](https://linear.app/) as the tracker in place of Issues; it costs a second system beside GitHub. Keeping the tracker behind one interface makes any of the three swappable | Costly after phase 3 |
-| 2 | Agent harness for unattended runs | Claude Code, run in its remote sessions and started by the controller: the skills, plugins, and review rules already run in it, and the session outlives a closed laptop. Untested | Taylor's proposal: a harness purpose-built for durable workflows. [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) is early but promising and may be able to handle more of the workflow than Claude Code can, which could shrink what we write ourselves; Pydantic AI has durable execution too. It would mean porting or calling the Claude Code plugins, skills, and review-tools rules from the new harness, and Claude's remote sessions would no longer be the execution model. Not yet read or tried by us. Keep launching and resuming an agent behind one interface so the harness can be changed | Yes, if kept behind one interface |
+| 2 | Agent harness for unattended runs | Claude Code, run in its remote sessions and started by the controller: the skills, plugins, and review rules already run in it, and the session outlives a closed laptop. Untested | Taylor's proposal: a harness purpose-built for durable workflows, [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) or Pydantic AI's durable execution. pi-durable was evaluated lightly on 2026-12-17: its documentation was read and nothing was run ([appendix](#light-evaluation-pi-durable-as-the-backbone)). It would handle more of the workflow than Claude Code does (stored waits for CI and for a person, recovery in the middle of a task, our code before every tool call, any provider). In exchange we would own the agent loop and the sandbox, keep rules in two places, and build on an API marked experimental. It is the stronger choice if we want open or mixed models and the weaker one while Claude is the target (3.17). Pydantic AI's durable execution is not yet read. Keep launching and resuming an agent behind one interface, with a test suite any implementation must pass, so the harness can be changed | Yes, if kept behind one interface |
 | 3 | Change ownership | The person who dispatches an issue owns the change; the assignee field says so (2.1) | The repository's owner (CODEOWNERS) owns every factory change in it; clearer for on-call, a bottleneck for dispatch | Yes |
 | 4 | Spec format | Markdown with a checkbox list of acceptance criteria, able to carry or point to a branch, code, and images | Gherkin scenarios for the criteria, executable from the start; more precise, slower to write and to adopt | Yes |
 | 5 | Data governance | Confirm which repos may be sent to Claude before any agent execution begins, including on the pilot repo | Start with open-source or already-approved repos only and widen later | Blocks any agent run |
@@ -231,11 +238,11 @@ Each phase opens with the same picture: Taylor's software factory diagram ([soft
 
 ![The factory after phase 0](factory-phase-0.svg)**A day after this phase.** Nothing changes in how you work. You may be asked for an opinion on the open decisions.
 
-1. Make decisions 3 to 6, and record each as a short file in the new repo. For decisions 1 and 2, investigate the alternatives (a message queue, Linear, pi-durable, Pydantic AI's durable execution) far enough to say what each would take, pick what to start with, and write down how the choice will be tested.
+1. Make decisions 3 to 6, and record each as a short file in the new repo. For decisions 1 and 2, investigate the alternatives (a message queue, Linear, Pydantic AI's durable execution) far enough to say what each would take, pick what to start with, and write down how the choice will be tested. pi-durable has had a light evaluation (read on 2026-12-17, not run): the [appendix](#light-evaluation-pi-durable-as-the-backbone) says what it would take and what would justify a fuller one.
 2. Create the repo: TypeScript, strict, a test runner, CI, a plugin marketplace manifest, a `CLAUDE.md`. Protect `main` with required checks from the start, since this repo defines the gates for the others.
 3. Collect the baseline from the GitHub history of the team's existing repositories, since the factory repo has none: time from PR open to merge, review rounds, reverts and corrective PRs, CI failure rate. Start a one-line log of what cannot be read from history: human review time and interventions (5).
 4. Write the factory repo's check file: the commands that mean "verified" there.
-5. Test the execution model before anything is built on it: start a Claude remote session from a local command, have it make a small change with the team plugin loaded, and get a pushed branch and a result back. Write down what worked, what tooling and network access the session had, whether it has a browser, and where the controller's verify run will happen, given that its result must be one an agent cannot post for itself. Check the interactive case too, since some of the team already work mainly in cloud sessions: the team plugin loads there, and `verify` can post its result from one. If it does not work, phase 2 starts on local worktrees.
+5. Test the execution model before anything is built on it: start a Claude remote session from a local command, have it make a small change with the team plugin loaded, and get a pushed branch and a result back. Write down what worked, what tooling and network access the session had, whether it has a browser, and where the controller's verify run will happen, given that its result must be one an agent cannot post for itself. Check the interactive case too, since some of the team already work mainly in cloud sessions: the team plugin loads there, and `verify` can post its result from one. If it does not work, phase 2 starts on local worktrees. Also check whether a session that is killed partway can be continued where it stopped: continuing mid-task is the main thing a durable harness would add ([appendix](#light-evaluation-pi-durable-as-the-backbone)), so it is worth knowing how much of it Claude Code already gives.
 6. Pick a few hypotheses to test, each stated so that it can turn out false, and write down how two workflows will be compared: which measures, on which kinds of task, against which baseline (3.16).
 
 Exit: decisions recorded, the remote-session test written up, hypotheses and the comparison method written down, baseline collected, an empty plugin installs.
@@ -267,12 +274,12 @@ Until the sandbox has a browser, phases 2 and 3 take only work whose hard constr
 
  1. **State machine.** Port `transition` and the stage rules. Stages: pick-up check, build, simplify, review, verify, approve, PR, CI. Execution is bound to an accepted, versioned specification and its acceptance criteria. A stage completes only when its artifact is registered against HEAD. Execution permissions, credential isolation, and evidence integrity must be enforced independently of the agent before unattended execution is permitted.
  2. **Spec protection.** A builder cannot edit the accepted criteria; a change to them is an amendment that goes back to a person (2.3).
- 3. **Job store and recovery.** A local store for the job, its artifacts, and its events; `resume` from it; `cancel` that leaves the repo clean (2.14).
+ 3. **Job store and recovery.** A local store for the job, its artifacts, and its events; `resume` from it; `cancel` that leaves the repo clean (2.14). Two rules that orch and pi-durable both arrived at: record the intent before an outside effect (a push, opening the PR) so that `resume` finds what was done and does not do it twice, and stop a job that has been cut off several times without progress, with a brief, where resuming it again would repeat the crash. A cancel stops what the job started (its reviewer agents, a CI repair) before the job itself, as pi-durable's abort does.
  4. **Claim.** Atomically acquire an exclusive, expiring lease before starting work. Renew the lease while executing, reject competing claims, and safely recover abandoned work. An expired lease holder cannot continue making workflow transitions. The assignee and label reflect the claim but do not enforce it.
  5. **Agents.** Builder, simplifier, reviewers by lens (using the phase 1 rules), approver. One file names roles and models.
  6. **Bounds.** Review rounds and CI repairs are budgeted. The same finding surviving two rounds stops the job. A stop produces a brief: what was asked, each criterion with evidence, why it stopped, the options, one recommended (2.10).
  7. **PR and CI.** Open the PR with the evidence summary, watch CI, repair within budget, post the factory's own status. The summary carries two lists, as the ledger's PRs do: what a person decided, and what the agent defaulted (criteria and design choices it filled in). The reviewer reads the second list first. The job ends at "ready, CI green".
- 8. **Metrics.** Unattended-to-ready rate, interventions by cause from a closed list, stage time, cost per job.
+ 8. **Metrics.** Unattended-to-ready rate, interventions by cause from a closed list, stage time, cost per job, counting failed and abandoned attempts.
  9. **A view of what is going on.** Some visual way for the team to see the work at a glance: what is queued, what is running and at which stage, what stopped and why, and what is waiting for a person. What it is built on follows the tracker decision; it may be the tracker's own board or a small page of our own. It shows state and decides nothing.
 10. **Product repository.** Onboard one representative product repo: its check file, the plugin, and `factory do`, with a person merging every PR. Needs the data governance answer to cover that repo.
 
@@ -283,10 +290,10 @@ Exit: several engineers have run real issues across the factory and product repo
 ![The factory after phase 3](factory-phase-3.svg)**A day after this phase.** The team agrees a spec in a pull request. `/plan` proposes how to break it into issues, and you check the breakdown. The queue then works through them while your controller command is running; close the laptop and the task in flight finishes in its remote session, and the queue waits until you resume. Small, low-risk changes merge on their evidence. You are asked to look only when the repository's rule says a person is needed, and the request comes with a summary written for someone who has not read the code. More of your review time goes to specs and to the changes that were flagged.
 
 1. **Merge gate.** `mergeDecision` as code, published as a required check: verified on this commit, CI green, acceptance criteria evidenced, no open blocking finding, the repo's review rule satisfied. Turn on the merge queue.
-2. **The repository's review rule.** One file in the repo, read at the base, that says when a person is required: paths, change size, risk labels, or a script's exit code. A model may add a "needs a person" flag; nothing but a person's approval clears one (2.8, 3.7).
+2. **The repository's review rule.** One file in the repo, read at the base, that says when a person is required: paths, change size, risk labels, or a script's exit code. A model may add a "needs a person" flag; nothing but a person's approval clears one (2.8, 3.7). An approval is for the commit it was given on: a later commit asks again (GitHub's setting that dismisses stale approvals), and the gate reads the rule file as it is at the base now, not as it was when the approval was given.
 3. **Auto-merge for the lowest risk class.** Enable auto-merge for the lowest-risk class on the pilot repo only after Phase 2 demonstrates reliable verification, no stale evidence, and acceptable defect rates. The team must explicitly approve the initial risk policy. Verify that the proposed integration matches the verified code before merging. Changes affecting verification evidence require re-verification.
 4. **Planning.** `/plan`: a merged team spec becomes issues with dependencies and acceptance criteria. A person reviews the breakdown before it enters the queue.
-5. **Queue controller.** A foreground command that takes the next ready issue, runs it, and continues; one at a time. Bounded waits for usage limits and CI.
+5. **Queue controller.** A foreground command that takes the next ready issue, runs it, and continues; one at a time. Bounded waits for usage limits and CI. No agent session is held open during a wait: the controller waits, and the agent starts again with the result.
 6. **Product repository.** Begin extending gated delivery to the product repository as its verification capabilities and our experience support it. Human merging remains the default, with autonomy introduced incrementally.
 
 Exit: the gate, the review rule, and the queue are in everyday use on the factory repository; the low-risk auto-merge trial is running under a risk policy and rule file the team approved in writing; gated delivery has begun on the product repository; and we have enough practical experience to begin phase 4 while continuing to improve the existing capabilities.
@@ -298,7 +305,7 @@ Exit: the gate, the review rule, and the queue are in everyday use on the factor
 1. **Fill the gaps in the sandbox.** Whatever the phase 0 test and phases 2 and 3 showed the remote sessions cannot do. Our own container per task, with an egress allowlist and the gate config mounted read-only, only if their isolation is not enough.
 2. **Tooling in the sandbox**: browser, throwaway database, mocked external APIs, per repo.
 3. **Concurrency.** Several tasks at once, bounded per repo; conflicts handled by rebase-and-reverify, never by trusting an old run.
-4. **A shared controller**, so a queue does not need someone's laptop to stay open. Extend the execution identity and least-privilege credential mechanisms established in phase 2 to support shared execution (3.18).
+4. **A shared controller**, so a queue does not need someone's laptop to stay open. It holds no process while it waits (the rule pi-durable is built on): a GitHub event (CI finished, a review submitted) starts it, it re-reads the record, takes the next step, and exits. Because it decides from the record and not from the event, a result that arrived before it was waiting is not lost, and a repeated event does nothing. Extend the execution identity and least-privilege credential mechanisms established in phase 2 to support shared execution (3.18).
 5. **Budgets and notifications.** A spend cap per job and per day; one Slack message per stop, carrying the brief.
 6. **Adversarial verification.** A verifier that writes tests meant to break the change (2.4).
 7. **Team view.** Grow phase 2's minimal view only now, and only where it has proved insufficient.
@@ -333,8 +340,8 @@ Re-check DEGAS here. If its coding-agent milestone has passed, per-operation cre
 | risk | what to do about it |
 | --- | --- |
 | The team waits for the factory instead of using phase 1 | Ship the plugin first, with review only |
-| Claude's remote sessions cannot be driven the way the plan assumes | Test it first, in phase 0. Keep starting and resuming an agent behind one interface; fall back to a local worktree, and build our own containers only for the gap |
-| The shared record turns out to be the wrong one, in particular GitHub Issues as the work tracker | Keep it behind one interface. Keep in-flight state with the controller and write to the record only at stage boundaries. Revisit at the end of phase 2, with what the runs showed |
+| Claude's remote sessions cannot be driven the way the plan assumes | Test it first, in phase 0. Keep starting and resuming an agent behind one interface, with a test suite any implementation must pass; fall back to a local worktree, and build our own containers only for the gap |
+| The shared record turns out to be the wrong one, in particular GitHub Issues as the work tracker | Keep it behind one interface, with a test suite any implementation must pass. Keep in-flight state with the controller and write to the record only at stage boundaries. Revisit at the end of phase 2, with what the runs showed |
 | Porting orch code brings its single-user assumptions with it | Port `core/` (pure) with its tests; rewrite storage, queue, and controller |
 | Review noise burns trust early | Measure precision from the first reviews; tune rules from feedback before adding reviewers |
 | Auto-merge is turned on by enthusiasm | Initial auto-merge requires satisfactory Phase 2 evidence and a written team decision. Expanding auto-merge requires practical experience from the Phase 3 trial. Auto-merge can be disabled at any time through protected configuration |
@@ -1290,3 +1297,101 @@ The team should progressively move toward more effective engineering workflows a
 The resulting engineering capacity should allow us to solve larger and more meaningful problems, improve existing software, reduce operational burdens, and deliver greater organizational impact.
 
 The ultimate measure of success is not how much engineering work we have automated. It is what the engineering team becomes capable of accomplishing because that automation exists.
+
+## Light evaluation: pi-durable as the backbone
+
+The question, should a harness built for durable workflows be the backbone of the factory, in place of Claude Code driven by a controller we write? It is asked here as if nothing were decided.
+
+### What it is
+
+- **A durable agent harness.** It runs the model loop itself. Conversations, model turns, tool calls, and our own state are committed to storage before anything is shown, and a process that dies mid-turn continues from the last commit.
+- **Stored waits.** A task, a tool call, or a gate in front of a tool can wait for a time, for a typed signal from outside (a CI webhook, a person's answer), or for child tasks. While it waits, no process runs.
+- **Gates in code.** A hook before every tool call can block it, change its arguments, or hold it until a person approves.
+- **Subagents, a model per conversation, any provider.** Its model layer has modules for Anthropic, OpenAI, Google, and about thirty others.
+- **Its own coding tools** (read, write, edit, bash) and its own extension format. It does not run Claude Code, or Claude Code's skills, plugins, and hooks.
+- **Maturity.** First commit 2026-09-18, version 1.10.0 on 2026-12-11, about 380 commits, a long written specification, and test suites exported for custom storage. Its README says "Experimental. The API changes without notice between releases." Pi's own command-line agent does not depend on it yet. MIT licence, written in TypeScript.
+
+### What it covers
+
+A factory backbone is three things, and pi-durable covers them unevenly.
+
+| layer | covered? |
+| --- | --- |
+| Running one task end to end: agent turns, tools, subagents, waits, retries, recovery, cancel | Yes. This is what it is for |
+| Policy: evidence tied to a commit, the merge gate, the review rule | The mechanism (gates, approvals that wait), not the rules. Those are ours to write in either world |
+| The shared record: the queue, claims, dependencies, what the team sees | No. Its unit is one store written by one process. Something above it holds the team's work |
+
+So the realistic proposal is pi-durable as the engine that runs each task, under a record and rules we still supply.
+
+### How the two worlds differ
+
+For someone using the factory they look almost the same: start a task, come back to a ready pull request or a stop with a brief. Phase 1 is the same in both, since it is people using Claude Code. The worlds separate at phase 2, and the difference is in what we build and what we own.
+
+|  | with pi-durable | with Claude Code and our own controller |
+| --- | --- | --- |
+| What we do not write | Waits, retries, recovery after a crash, subagent plumbing, cost accounting | The agent loop, the coding tools, the sandbox, a way to watch a session |
+| What we do write | A host process and its deployment, a sandbox per task, a viewer, our tools and gates as extensions | The state machine, a controller with waits, a wrapper that starts and resumes sessions |
+| When a run stops halfway | We need our own way to look at it and continue it | Someone opens the same session in Claude Code and carries on |
+| Who tunes the agent | We do: tools, prompts, context handling | Anthropic does, and improvements arrive without our effort |
+| Rules and skills | Two places: Claude Code for people, pi-durable for the factory | One place for both |
+| Where our code can say no | Before every tool call | At stage boundaries, and in Claude Code's hooks |
+| Models | Any provider, per role | Claude |
+| Billing | Per token, through an API key. A subscription sign-in exists in its model layer; whether we may use it is unchecked | Per seat with a usage limit, or per token: our choice (decision 6) |
+| What we depend on | A young open-source API that says it will change | A vendor's product we cannot change |
+
+In one sentence: with pi-durable we own the agent and are given the plumbing; without it we own the plumbing and are given the agent.
+
+### Reasons to go this way
+
+- **The plumbing is real work.** In orch, the waits for CI, usage limits, and slow Git, the leases, the recovery worker, and the hand-offs are a large share of the code, and the controller alone is about 3,600 lines. pi-durable provides the equivalent.
+- **Enforcement inside the loop.** The goals ask that software enforce policy independently of the agent (2.2) and that execution be observable and auditable (2.11). A hook in front of every tool call, with the whole transcript as our own data, is a closer fit than checking an opaque session at stage boundaries.
+- **A system we can open up and measure.** That is this plan's own reason for building. Owning the loop extends it to the agent itself: which model saw what, at what cost, per role (3.17's required capabilities).
+- **Models.** If we come to want open-weight, locally hosted, or mixed models, we need a harness that is not one vendor's, and we own the agent loop whatever we choose. The main cost of pi-durable is then already paid.
+- **Hosted from the start.** One harness per task in a container is the deployment it documents, which is where phase 4 is heading.
+
+### Reasons not to
+
+- **Owning the agent is open-ended.** The plumbing is work of a known size. Matching a vendor-tuned coding agent is not, and we did not check how pi-durable's tools compare on the quality of the work.
+- **The team currently works in Claude Code.** Phase 1 is review-tools, skills, and a plugin there. Prose rules can probably be shared; hooks and plugins cannot. Two places for rules is the kind of drift 4.6 warns about.
+- **Taking over by hand.** In the early phases most runs will stop. Continuing a stopped run in the same session is the cheapest recovery there is, and we would have to build its equivalent.
+- **A young foundation.** Three months old, an API that changes without notice, and not yet used by its authors' own agent.
+- **It does not remove the hard part.** The gates, the evidence, and the shared record are ours in both worlds.
+
+### What this depends on
+
+- **GitHub as the record.** With GitHub, a wait can simply be the absence of a process: an event starts a short step that re-reads the record. Then there is less plumbing to save. With a queue or a tracker of our own (decision 1's alternatives), stored waits are worth more.
+- **Claude first.** Reverse this and the balance reverses with it.
+
+### Where the plan stands
+
+Not the starting choice, and no fuller evaluation now. This is a judgement from reading, not a finding: for a team whose goal in 2027 is to learn which workflows help, owning the agent loop looks like the more expensive thing to own, and the property pi-durable is strongest on (any model) is one the goals defer.
+
+A fuller evaluation becomes worth its cost if any of these happens:
+
+1. **A demonstrated need for a model Claude Code cannot run** (the open decision on additional model support in section 6).
+2. **The phase 0 test of Claude's remote sessions fails.** The fallback is then local worktrees, and pi-durable becomes the leading way to get hosted runs that outlive a laptop.
+3. **Stage-boundary enforcement proves too coarse:** we find things an agent does inside a stage that must be stopped per tool call, and Claude Code's hooks cannot do it.
+4. **Phase 2 shows the plumbing is most of the work**, or that agents killed mid-stage cost a large share of the spend.
+
+A fuller evaluation would be about a week: one real task run through pi-durable and through Claude Code with the same Claude model, each killed once mid-run and each held once for a person's approval, comparing the quality of the result, the cost, the code we had to write, and which of the team's rules carried over.
+
+### What we do not know
+
+- How well its coding tools do the work, against Claude Code with the same model.
+- What a job costs at API prices against the seats, and whether a Claude subscription may be used from it.
+- Whether the team's skills and review rules load as they are or need rewriting.
+- How it behaves with open or locally hosted models; only the list of providers was checked.
+- How the other options of this kind compare: Pydantic AI's durable execution, and a general workflow engine such as Temporal or DBOS with Claude Code as one step, which would keep the Claude Code assets and still store its waits. None was read.
+
+### What the plan takes from it anyway
+
+These hold whichever harness runs the agents, and are written into the plan at the place named.
+
+- **Record the intent before an outside effect, end a crash loop with a brief, and cancel a job's children before the job** (phase 2, job store and recovery).
+- **Cost counts failed and abandoned attempts** (phase 2, metrics).
+- **An approval is for the commit it was given on, and the gate reads today's rules** (phase 3, the repository's review rule).
+- **No agent session is held open during a wait** (phase 3, queue controller).
+- **A waiting controller is no process: an event starts it, it re-reads the record, takes one step, and exits,** so an early result is not lost and a repeated event does nothing (phase 4, shared controller).
+- **Every swappable interface has a test suite any implementation must pass** (decision 2, and the risks table).
+- **Telemetry carries identifiers and outcomes, never prompts, arguments, or results** (the factory observability row).
+- **Find out how much mid-task recovery Claude Code already gives** (phase 0, step 5).
