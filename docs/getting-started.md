@@ -282,7 +282,7 @@ Every choice and what it does: [operations.md](operations.md#resolving-needs-hum
 **No policy on the base branch.** Symptom: `orch init --check` does not print `READY`,
 `orch doctor` shows `WARN Verification policy`, or a job cannot pass its build stage. A
 `factory.json` that exists only in your working tree, or is committed but not pushed, does not
-count. Fix:
+count. A checkout that is only behind origin is ready: jobs start from `origin/<branch>`. Fix:
 
 ```sh
 orch init --from-package-json      # or --command "<id>=<executable> [args...]"

@@ -1,7 +1,9 @@
+import { rmSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { formatChecks, nodeVersionOk, runDoctor, toolVersion } from '../src/cli/doctor.ts';
-import { tempDir } from './helpers.ts';
+import { commitFile, gitIn, makeRepoWithOrigin, tempDir } from './helpers.ts';
 
 describe('nodeVersionOk', () => {
   it('compares numerically, not lexically', () => {
@@ -40,5 +42,26 @@ describe('runDoctor', () => {
     ]);
     for (const c of checks) expect(['ok', 'warn', 'fail']).toContain(c.status);
     expect(formatChecks(checks)).toContain('Node.js');
+  });
+
+  it('reports a checkout that is only behind origin as ok, and says it is behind', () => {
+    const { clone, bare } = makeRepoWithOrigin();
+    try {
+      commitFile(
+        clone,
+        'factory.json',
+        '{"verification":{"commands":[{"id":"later","command":"node"}]}}\n',
+        'policy moved',
+      );
+      gitIn(clone, 'push', '-q', 'origin', 'main');
+      gitIn(clone, 'reset', '-q', '--hard', 'HEAD~1');
+      const policy = runDoctor(clone, tempDir('orch-doctor-')).find(
+        (c) => c.name === 'Verification policy',
+      );
+      expect(policy?.status).toBe('ok');
+      expect(policy?.detail).toContain('behind origin/main');
+    } finally {
+      for (const d of [clone, bare]) rmSync(d, { recursive: true, force: true });
+    }
   });
 });

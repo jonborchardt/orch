@@ -396,15 +396,37 @@ describe('orch init --check: readiness', () => {
     expect(checkReadiness(clone).status).toBe('ready');
   });
 
-  it('says to pull when the branch is behind origin, and that the two diverged when both moved', () => {
+  /** A clone whose origin/main has `policy` and whose local main is one commit behind it. */
+  const behindClone = (policy: string): string => {
     const { clone, bare } = makeRepoWithOrigin();
     dirs.push(clone, bare);
-    commitFile(clone, 'factory.json', JSON.stringify(POLICY) + '\n', 'change policy');
+    commitFile(clone, 'factory.json', policy, 'change policy');
     gitIn(clone, 'push', '-q', 'origin', 'main');
     gitIn(clone, 'reset', '-q', '--hard', 'HEAD~1');
+    return clone;
+  };
+
+  it('a checkout only behind origin is ready and says it is behind; diverged is still refused', () => {
+    const clone = behindClone(JSON.stringify(POLICY) + '\n');
+    const head = gitIn(clone, 'rev-parse', 'HEAD');
     const behind = checkReadiness(clone);
-    expect(behind).toMatchObject({ status: 'unpushed', baseRef: 'origin/main' });
-    expect(behind.next).toBe('git pull --ff-only');
+    expect(behind).toMatchObject({
+      status: 'ready',
+      ready: true,
+      baseRef: 'origin/main',
+      checks: POLICY.verification.commands.map((c) => c.id), // origin's, not the local "noop"
+    });
+    expect(behind.checks).not.toContain('noop');
+    expect(behind.detail).toContain('Local main is 1 commit(s) behind origin/main');
+    expect(behind.next).toContain('git pull --ff-only (optional');
+    // Read-only: the checkout is where it was.
+    expect(gitIn(clone, 'rev-parse', 'HEAD')).toBe(head);
+    expect(gitIn(clone, 'status', '--porcelain')).toBe('');
+
+    // Behind with factory.json edited and not committed is still uncommitted.
+    writeFileSync(join(clone, 'factory.json'), NOOP_POLICY + '\n');
+    expect(checkReadiness(clone)).toMatchObject({ status: 'uncommitted', ready: false });
+    gitIn(clone, 'checkout', '-q', '--', 'factory.json');
 
     commitFile(
       clone,
@@ -415,6 +437,18 @@ describe('orch init --check: readiness', () => {
     const diverged = checkReadiness(clone);
     expect(diverged).toMatchObject({ status: 'unpushed', baseRef: 'origin/main' });
     expect(diverged.next).toContain('diverged (1 local, 1 on origin)');
+  });
+
+  it('only behind origin, the policy at origin/<branch> decides unconfigured and missing-tools', () => {
+    const empty = checkReadiness(behindClone('{"verification":{"commands":[]}}\n'));
+    expect(empty).toMatchObject({ status: 'unconfigured', ready: false, checks: [] });
+    const r = checkReadiness(
+      behindClone(
+        '{"verification":{"commands":[{"id":"b","command":"definitely-not-a-tool-xyz"}]}}\n',
+      ),
+    );
+    expect(r).toMatchObject({ status: 'missing-tools', ready: false, checks: ['b'] });
+    expect(r.missingTools).toEqual(['definitely-not-a-tool-xyz']);
   });
 
   it('reports an empty policy and executables missing from PATH', () => {
