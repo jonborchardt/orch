@@ -300,7 +300,7 @@ export function checkReadiness(
   } catch (err) {
     return at('invalid', (err as Error).message, `Fix ${POLICY_FILE}, commit, and push.`);
   }
-  // Above 0 only when local <branch> is only behind origin/<branch> with another policy there.
+  // Read only on the ready path below: the count when local <branch> is only behind origin/<branch>.
   let behind = 0;
   if (policyFingerprint(trusted) !== policyFingerprint(policy)) {
     if (!ref.startsWith('origin/')) {
@@ -325,11 +325,14 @@ export function checkReadiness(
     policy = trusted;
     base.checks = checkIds(policy);
   }
+  // The fix for a policy judged at origin starts from origin: an edit of the stale local file
+  // would be committed on an old base and its push refused.
+  const pullFirst = behind > 0 ? 'git pull --ff-only, then: ' : '';
   if (policy.commands.length === 0) {
     return at(
       'unconfigured',
       `${POLICY_FILE} at ${ref} declares no verification commands; jobs would stop at configuration-required.`,
-      'Add at least one check (orch init --force --command ...), commit, and push.',
+      `${pullFirst}Add at least one check (orch init --force --command ...), commit, and push.`,
     );
   }
   base.missingTools = [...new Set(policy.commands.map((c) => c.command))].filter(
@@ -339,7 +342,7 @@ export function checkReadiness(
     return at(
       'missing-tools',
       `Not on PATH: ${base.missingTools.join(', ')}. Checks would fail to start on this machine.`,
-      'Install the missing tools or change the commands.',
+      `${pullFirst}Install the missing tools or change the commands.`,
     );
   }
   return {
@@ -351,7 +354,7 @@ export function checkReadiness(
       (behind > 0
         ? ` Local ${currentBranch} is ${String(behind)} commit(s) behind ${ref}; jobs start from ${ref}.`
         : ''),
-    next: behind > 0 ? 'git pull --ff-only (optional: jobs do not need it)' : null,
+    next: behind > 0 ? 'git pull --ff-only (optional)' : null,
   };
 }
 

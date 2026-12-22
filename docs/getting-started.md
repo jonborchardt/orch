@@ -282,13 +282,15 @@ Every choice and what it does: [operations.md](operations.md#resolving-needs-hum
 **No policy on the base branch.** Symptom: `orch init --check` does not print `READY`,
 `orch doctor` shows `WARN Verification policy`, or a job cannot pass its build stage. A
 `factory.json` that exists only in your working tree, or is committed but not pushed, does not
-count. A checkout that is only behind origin is ready: jobs start from `origin/<branch>`. Fix:
+count. Fix:
 
 ```sh
 orch init --from-package-json      # or --command "<id>=<executable> [args...]"
 git add factory.json && git commit -m "Add factory verification policy" && git push
 orch init --check
 ```
+
+A checkout that is only behind origin is ready: jobs start from `origin/<branch>`.
 
 **The runner's allow-list is missing a tool.** Symptom: under `orch start` or `orch do` a job
 stops making progress in `build`, in a repository whose builder needs something other than

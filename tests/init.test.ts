@@ -406,7 +406,7 @@ describe('orch init --check: readiness', () => {
     return clone;
   };
 
-  it('a checkout only behind origin is ready and says it is behind; diverged is still refused', () => {
+  it('a checkout only behind origin is ready and says it is behind', () => {
     const clone = behindClone(JSON.stringify(POLICY) + '\n');
     const head = gitIn(clone, 'rev-parse', 'HEAD');
     const behind = checkReadiness(clone);
@@ -418,7 +418,7 @@ describe('orch init --check: readiness', () => {
     });
     expect(behind.checks).not.toContain('noop');
     expect(behind.detail).toContain('Local main is 1 commit(s) behind origin/main');
-    expect(behind.next).toContain('git pull --ff-only (optional');
+    expect(behind.next).toBe('git pull --ff-only (optional)');
     // Read-only: the checkout is where it was.
     expect(gitIn(clone, 'rev-parse', 'HEAD')).toBe(head);
     expect(gitIn(clone, 'status', '--porcelain')).toBe('');
@@ -426,8 +426,10 @@ describe('orch init --check: readiness', () => {
     // Behind with factory.json edited and not committed is still uncommitted.
     writeFileSync(join(clone, 'factory.json'), NOOP_POLICY + '\n');
     expect(checkReadiness(clone)).toMatchObject({ status: 'uncommitted', ready: false });
-    gitIn(clone, 'checkout', '-q', '--', 'factory.json');
+  });
 
+  it('a checkout that diverged from origin is still refused', () => {
+    const clone = behindClone(JSON.stringify(POLICY) + '\n');
     commitFile(
       clone,
       'factory.json',
@@ -442,6 +444,8 @@ describe('orch init --check: readiness', () => {
   it('only behind origin, the policy at origin/<branch> decides unconfigured and missing-tools', () => {
     const empty = checkReadiness(behindClone('{"verification":{"commands":[]}}\n'));
     expect(empty).toMatchObject({ status: 'unconfigured', ready: false, checks: [] });
+    // The fix starts from origin's policy, not the stale local file.
+    expect(empty.next).toMatch(/^git pull --ff-only, then: Add at least one check/);
     const r = checkReadiness(
       behindClone(
         '{"verification":{"commands":[{"id":"b","command":"definitely-not-a-tool-xyz"}]}}\n',
@@ -449,12 +453,18 @@ describe('orch init --check: readiness', () => {
     );
     expect(r).toMatchObject({ status: 'missing-tools', ready: false, checks: ['b'] });
     expect(r.missingTools).toEqual(['definitely-not-a-tool-xyz']);
+    expect(r.next).toBe(
+      'git pull --ff-only, then: Install the missing tools or change the commands.',
+    );
   });
 
   it('reports an empty policy and executables missing from PATH', () => {
     const dir = repo();
     commitFile(dir, 'factory.json', '{"verification":{"commands":[]}}\n');
-    expect(checkReadiness(dir)).toMatchObject({ status: 'unconfigured', ready: false });
+    const empty = checkReadiness(dir);
+    expect(empty).toMatchObject({ status: 'unconfigured', ready: false });
+    expect(empty.next).toMatch(/^Add at least one check/); // no pull when not behind
+
     commitFile(
       dir,
       'factory.json',

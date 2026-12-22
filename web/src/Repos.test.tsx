@@ -78,7 +78,7 @@ const OVERVIEW: ReposOverview = {
         status: 'ready',
         ready: true,
         detail: '1 check(s) committed. Local main is 2 commit(s) behind origin/main.',
-        next: 'git pull --ff-only (optional: jobs do not need it)',
+        next: 'git pull --ff-only (optional)',
       },
     }),
     repo('github.com/acme/gamma', {
@@ -226,9 +226,7 @@ describe('Repos table', () => {
     // A ready row says more only when it has a next step: behind origin (ticket 0533).
     const beta = await rowOf('github.com/acme/beta');
     expect(within(beta).getByText('ready')).toBeInTheDocument();
-    expect(beta).toHaveTextContent(
-      'behind origin/main. Next: git pull --ff-only (optional: jobs do not need it)',
-    );
+    expect(beta).toHaveTextContent('behind origin/main. Next: git pull --ff-only (optional)');
     expect(await rowOf('github.com/acme/alpha')).not.toHaveTextContent('Next:');
     // The model table moved to the Agents page (ticket 0513).
     expect(screen.queryByRole('table', { name: 'Models' })).toBeNull();
