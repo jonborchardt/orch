@@ -131,8 +131,9 @@ export function localTests(
 /**
  * What to run when the checkout's policy differs from `origin/<branch>`, from how many commits
  * local `<branch>` is ahead of and behind it (null when Git gave no answer, such as no local
- * branch). Equal or unknown counts mean another branch is checked out. Behind only never reaches
- * this (see `checkReadiness`).
+ * branch). Equal or unknown counts mean another branch is checked out. Behind only throws: there
+ * the checkout is on `<branch>` already, so no hint here fits, and `checkReadiness` calls it
+ * ready without asking (decision 2026-12-21-behind-origin-checkout-is-ready).
  */
 export function syncHint(branch: string, counts: { ahead: number; behind: number } | null): string {
   const { ahead, behind } = counts ?? { ahead: 0, behind: 0 };
@@ -140,5 +141,10 @@ export function syncHint(branch: string, counts: { ahead: number; behind: number
     return `Local ${branch} and origin/${branch} have diverged (${String(ahead)} local, ${String(behind)} on origin): rebase or merge ${branch} onto origin/${branch}, then run the check again.`;
   }
   if (ahead > 0) return `git push origin ${branch}`;
+  if (behind > 0) {
+    throw new Error(
+      `syncHint: ${branch} is only behind origin/${branch} (${String(behind)}), which is ready and has no sync hint`,
+    );
+  }
   return `git switch ${branch}, then run the check again.`;
 }
