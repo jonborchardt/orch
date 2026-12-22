@@ -300,7 +300,8 @@ export function checkReadiness(
   } catch (err) {
     return at('invalid', (err as Error).message, `Fix ${POLICY_FILE}, commit, and push.`);
   }
-  // Read only on the ready path below: the count when local <branch> is only behind origin/<branch>.
+  // Set only when factory.json differs from origin/<branch>: the commits only on origin. Read by
+  // the hints below and by the ready detail.
   let behind = 0;
   if (policyFingerprint(trusted) !== policyFingerprint(policy)) {
     if (!ref.startsWith('origin/')) {
