@@ -103,6 +103,24 @@ describe('dispatch prepares a job for another repository', () => {
     expect(created?.actor).toBe(PARENT);
   });
 
+  it('creates the job for a checkout that is only behind origin, and leaves the checkout alone', () => {
+    commitFile(
+      beta,
+      'factory.json',
+      '{"verification":{"commands":[{"id":"later","command":"node"}]}}\n',
+      'policy moved',
+    );
+    gitIn(beta, 'push', '-q', 'origin', 'main');
+    gitIn(beta, 'reset', '-q', '--hard', 'HEAD~1');
+    const head = gitIn(beta, 'rev-parse', 'HEAD');
+    const r = dispatch(beta);
+    expect(r.readiness).toMatchObject({ status: 'ready', checks: ['later'] });
+    expect(r.readiness.detail).toContain('behind origin/main');
+    expect([r.job.stage, r.job.status]).toEqual(['spec', 'pending']);
+    expect(gitIn(beta, 'rev-parse', 'HEAD')).toBe(head);
+    expect(gitIn(beta, 'status', '--porcelain')).toBe('');
+  });
+
   it('targets the current directory when --repo is omitted', () => {
     const r = dispatchJob(store, {
       title: 'Alpha feature',

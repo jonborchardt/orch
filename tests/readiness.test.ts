@@ -197,7 +197,6 @@ describe('branchRuleFacts through the gh shim', () => {
 
 describe('syncHint', () => {
   it('names the direction between the branch and origin', () => {
-    expect(syncHint('main', { ahead: 0, behind: 3 })).toBe('git pull --ff-only');
     expect(syncHint('main', { ahead: 2, behind: 0 })).toBe('git push origin main');
     const diverged = syncHint('main', { ahead: 2, behind: 3 });
     expect(diverged).toContain('diverged');

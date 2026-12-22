@@ -285,7 +285,10 @@ Each row's controller comes from the shared runner poll. A row shows:
   shows it;
 - ready, in-progress, and blocked ticket counts (the server's `ready` and `blockedBy`);
 - its open PRs (a recorded PR neither merged nor closed), with their phase and CI chips;
-- `factory.json` readiness (`checkReadiness` on the checkout): status, detail, and next step;
+- `factory.json` readiness (`checkReadiness` on the checkout): status, detail, and next step; a
+  `ready` row shows only the chip, except a checkout that is only behind origin, which also says
+  so (decision
+  [2026-12-21-behind-origin-checkout-is-ready](decisions/2026-12-21-behind-origin-checkout-is-ready.md));
 - an **Auto-merge** switch (`mergeAuthorized`);
 - verify flakes over the last 7 days: `verification.flaky` events of its jobs out of the
   verification runs completed then, as "n of m runs", or "Unavailable" with no runs.

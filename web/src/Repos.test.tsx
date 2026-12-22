@@ -72,7 +72,15 @@ const controller = (over: Partial<ControllerStatus>): ControllerStatus => ({
 const OVERVIEW: ReposOverview = {
   rows: [
     repo('github.com/acme/alpha', { slotKeys: ['ka'], flake: { flaky: 1, runs: 4 } }),
-    repo('github.com/acme/beta', { slotKeys: ['kb'] }),
+    repo('github.com/acme/beta', {
+      slotKeys: ['kb'],
+      readiness: {
+        status: 'ready',
+        ready: true,
+        detail: '1 check(s) committed. Local main is 2 commit(s) behind origin/main.',
+        next: 'git pull --ff-only (optional)',
+      },
+    }),
     repo('github.com/acme/gamma', {
       checkout: 'C:\\My Repos\\gamma',
       tickets: { ready: 2, inProgress: 1, blocked: 3 },
@@ -215,6 +223,11 @@ describe('Repos table', () => {
     expect(await rowOf('github.com/acme/delta')).toHaveTextContent(
       'No checkout: no recorded checkout of it exists here any more',
     );
+    // A ready row says more only when it has a next step: behind origin (ticket 0533).
+    const beta = await rowOf('github.com/acme/beta');
+    expect(within(beta).getByText('ready')).toBeInTheDocument();
+    expect(beta).toHaveTextContent('behind origin/main. Next: git pull --ff-only (optional)');
+    expect(await rowOf('github.com/acme/alpha')).not.toHaveTextContent('Next:');
     // The model table moved to the Agents page (ticket 0513).
     expect(screen.queryByRole('table', { name: 'Models' })).toBeNull();
   });

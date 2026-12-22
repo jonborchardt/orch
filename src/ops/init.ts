@@ -255,13 +255,16 @@ export function checkReadiness(
       'Run orch init --command ... to create it.',
     );
   }
+  // The checkout's policy; replaced by the trusted one when the checkout is only behind origin.
   let policy: VerificationPolicy;
   try {
     policy = parsePolicyText(readFileSync(file, 'utf8'));
   } catch (err) {
     return at('invalid', (err as Error).message, `Fix ${POLICY_FILE} and commit the correction.`);
   }
-  base.checks = policy.commands.map((c) => `${c.id}${c.required ? '' : ' (optional)'}`);
+  const checkIds = (p: VerificationPolicy): string[] =>
+    p.commands.map((c) => `${c.id}${c.required ? '' : ' (optional)'}`);
+  base.checks = checkIds(policy);
   if (tryGit(root, 'check-ignore', '-q', POLICY_FILE) !== undefined) {
     return at(
       'ignored',
@@ -297,6 +300,9 @@ export function checkReadiness(
   } catch (err) {
     return at('invalid', (err as Error).message, `Fix ${POLICY_FILE}, commit, and push.`);
   }
+  // Set only when factory.json differs from origin/<branch>: the commits only on origin. Read by
+  // the hints below and by the ready detail.
+  let behind = 0;
   if (policyFingerprint(trusted) !== policyFingerprint(policy)) {
     if (!ref.startsWith('origin/')) {
       return at('uncommitted', `${POLICY_FILE} is not committed on ${currentBranch}.`, commit);
@@ -305,20 +311,29 @@ export function checkReadiness(
     const counts = /^(\d+)\s+(\d+)$/.exec(
       tryGit(root, 'rev-list', '--left-right', '--count', `${currentBranch}...${ref}`) ?? '',
     );
-    return at(
-      'unpushed',
-      `${POLICY_FILE} differs from ${ref}, which is where a job started from ${currentBranch} reads its policy.`,
-      syncHint(
-        currentBranch,
-        counts ? { ahead: Number(counts[1]), behind: Number(counts[2]) } : null,
-      ),
-    );
+    const ahead = counts ? Number(counts[1]) : 0;
+    behind = counts ? Number(counts[2]) : 0;
+    if (ahead > 0 || behind === 0) {
+      return at(
+        'unpushed',
+        `${POLICY_FILE} differs from ${ref}, which is where a job started from ${currentBranch} reads its policy.`,
+        syncHint(currentBranch, { ahead, behind }),
+      );
+    }
+    // Only behind: a job starts from origin/<branch> and reads its policy there, so nothing it
+    // uses comes from this checkout. The trusted policy is judged from here on (decision
+    // 2026-12-21-behind-origin-checkout-is-ready).
+    policy = trusted;
+    base.checks = checkIds(policy);
   }
+  // The fix for a policy judged at origin starts from origin: an edit of the stale local file
+  // would be committed on an old base and its push refused.
+  const pullFirst = behind > 0 ? 'git pull --ff-only, then: ' : '';
   if (policy.commands.length === 0) {
     return at(
       'unconfigured',
       `${POLICY_FILE} at ${ref} declares no verification commands; jobs would stop at configuration-required.`,
-      'Add at least one check (orch init --force --command ...), commit, and push.',
+      `${pullFirst}Add at least one check (orch init --force --command ...), commit, and push.`,
     );
   }
   base.missingTools = [...new Set(policy.commands.map((c) => c.command))].filter(
@@ -328,15 +343,19 @@ export function checkReadiness(
     return at(
       'missing-tools',
       `Not on PATH: ${base.missingTools.join(', ')}. Checks would fail to start on this machine.`,
-      'Install the missing tools or change the commands.',
+      `${pullFirst}Install the missing tools or change the commands.`,
     );
   }
   return {
     ...base,
     status: 'ready',
     ready: true,
-    detail: `${String(policy.commands.length)} check(s) committed at ${ref} (${sha.slice(0, 7)}): ${base.checks.join(', ')}.`,
-    next: null,
+    detail:
+      `${String(policy.commands.length)} check(s) committed at ${ref} (${sha.slice(0, 7)}): ${base.checks.join(', ')}.` +
+      (behind > 0
+        ? ` Local ${currentBranch} is ${String(behind)} commit(s) behind ${ref}; jobs start from ${ref}.`
+        : ''),
+    next: behind > 0 ? 'git pull --ff-only (optional)' : null,
   };
 }
 
@@ -434,7 +453,7 @@ export function gradedReadiness(
   const info = describeRepo(r.root);
   const base = branch ?? info.currentBranch;
   const trusted = trustedPolicy(r.root, r.baseRef);
-  // Ready means the working copy matches the trusted policy, so its commands are these.
+  // Ready means the trusted policy is the one that was judged, so its commands are these.
   const commands = r.ready && trusted ? trusted.policy.commands : [];
   const policyTest = localTests(commands);
   const { args, gap } = permissionGap(
