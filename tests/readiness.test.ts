@@ -209,4 +209,8 @@ describe('syncHint', () => {
       expect(hint).not.toContain('git push');
     }
   });
+
+  it('throws for a branch that is only behind, which is ready and has no hint', () => {
+    expect(() => syncHint('main', { ahead: 0, behind: 3 })).toThrow('only behind origin/main');
+  });
 });
