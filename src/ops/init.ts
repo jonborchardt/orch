@@ -316,7 +316,7 @@ export function checkReadiness(
       return at(
         'unpushed',
         `${POLICY_FILE} differs from ${ref}, which is where a job started from ${currentBranch} reads its policy.`,
-        syncHint(currentBranch, counts ? { ahead, behind } : null),
+        syncHint(currentBranch, { ahead, behind }),
       );
     }
     // Only behind: a job starts from origin/<branch> and reads its policy there, so nothing it
