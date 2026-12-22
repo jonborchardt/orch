@@ -131,8 +131,8 @@ export function localTests(
 /**
  * What to run when the checkout's policy differs from `origin/<branch>`, from how many commits
  * local `<branch>` is ahead of and behind it (null when Git gave no answer, such as no local
- * branch). Equal or unknown counts mean another branch is checked out. Only behind is never asked:
- * that checkout is ready (decision 2026-12-21-behind-origin-checkout-is-ready).
+ * branch). Equal or unknown counts mean another branch is checked out. Behind only never reaches
+ * this (see `checkReadiness`).
  */
 export function syncHint(branch: string, counts: { ahead: number; behind: number } | null): string {
   const { ahead, behind } = counts ?? { ahead: 0, behind: 0 };
