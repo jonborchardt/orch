@@ -436,7 +436,7 @@ function ReposTable({
                           variant="outlined"
                           sx={{ color: 'text.primary' }}
                         />
-                        {!row.readiness.ready && (
+                        {(!row.readiness.ready || row.readiness.next) && (
                           <Typography variant="caption" sx={{ display: 'block' }}>
                             {row.readiness.detail}
                             {row.readiness.next && ` Next: ${row.readiness.next}`}

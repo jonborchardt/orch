@@ -290,6 +290,8 @@ git add factory.json && git commit -m "Add factory verification policy" && git p
 orch init --check
 ```
 
+A checkout that is only behind origin is ready: jobs start from `origin/<branch>`.
+
 **The runner's allow-list is missing a tool.** Symptom: under `orch start` or `orch do` a job
 stops making progress in `build`, in a repository whose builder needs something other than
 `orch`, `git`, `npm`, `npx`, `node`, and `cd` (for example `pnpm`, `cargo`, or `pytest`). The
