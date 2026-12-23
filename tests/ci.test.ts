@@ -114,6 +114,26 @@ describe('evaluateChecks (pure)', () => {
     expect(evaluateChecks([bad], ['lint'], 1).outcome).toBe('failing');
   });
 
+  it('a missing required check waits while any reported check is pending (ticket 0572)', () => {
+    const e2e = { ...running, name: 'e2e' };
+    // An aggregator `verify` appears only after the jobs it needs finish.
+    expect(evaluateChecks([e2e], ['verify'], CI_GRACE_POLLS + 3)).toMatchObject({
+      outcome: 'pending',
+      missing: ['verify'],
+      reason: 'waiting for: verify',
+    });
+    const done = evaluateChecks([{ ...ok, name: 'e2e' }], ['verify'], CI_GRACE_POLLS + 3);
+    expect(done).toMatchObject({ outcome: 'infrastructure', missing: ['verify'] });
+    expect(done.reason).toContain('never reported: verify');
+    // The pending check may be required too.
+    const check = { ...running, name: 'check' };
+    expect(evaluateChecks([check], ['check', 'verify'], CI_GRACE_POLLS).outcome).toBe('pending');
+    // A failed required check still wins.
+    expect(
+      evaluateChecks([{ ...bad, name: 'check' }, e2e], ['check', 'verify'], CI_GRACE_POLLS).outcome,
+    ).toBe('failing');
+  });
+
   it('cancelled, stale, startup failures, and action_required are infrastructure, not defects', () => {
     for (const k of ['cancelled', 'stale', 'startup_failure', 'action_required', 'error']) {
       const r = evaluateChecks([{ ...ok, conclusion: k }], null, 1);
