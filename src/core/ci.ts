@@ -46,6 +46,8 @@ export interface CiEvaluation {
 /**
  * Observations of the same commit with no checks reported before "nothing reported" becomes a
  * verdict instead of a wait: workflows take a moment to register their check runs after a push.
+ * A missing required check becomes "never reported" only once these are spent and no check
+ * reported for the commit is still pending.
  */
 export const CI_GRACE_POLLS = 5;
 
@@ -200,7 +202,10 @@ export function evaluateChecks(
           reason: `GitHub reports no checks for this commit after ${String(polls)} observations`,
         };
   }
-  if (pending.length > 0 || (missing.length > 0 && grace)) {
+  // A missing required check may be an aggregator GitHub creates only after the jobs it `needs:`
+  // finish: its absence is no verdict while any check of the commit, required or not, is pending.
+  const anyPending = checks.some((c) => conclusionOf(c) === 'pending');
+  if (pending.length > 0 || (missing.length > 0 && (grace || anyPending))) {
     const waiting = [...pending, ...missing];
     return { ...base, outcome: 'pending', reason: `waiting for: ${waiting.join(', ')}` };
   }
