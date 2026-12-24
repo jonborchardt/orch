@@ -109,6 +109,7 @@ function review(round: number, reviewer: string, verdict: Review['verdict']): Re
     summary: null,
     model: null,
     sameAsAuthor: null,
+    carriedFromRound: null,
     createdAt: '',
     completedAt: null,
   };

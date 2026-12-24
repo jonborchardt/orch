@@ -110,7 +110,9 @@ export function jobUsage(store: Store, id: string): UsageReport {
   for (const v of stages) {
     if (v.durationMs !== null) stageMs[v.stage] = (stageMs[v.stage] ?? 0) + v.durationMs;
   }
-  const reviews: ReviewerRun[] = listReviews(store.db, id).map((r) => ({
+  // A carried row is a recording, not a reviewer run.
+  const ran = listReviews(store.db, id).filter((r) => r.carriedFromRound === null);
+  const reviews: ReviewerRun[] = ran.map((r) => ({
     round: r.round,
     reviewer: r.reviewer,
     configuredModel: r.model ?? models[r.reviewer] ?? null,

@@ -3287,6 +3287,61 @@ describe('Job detail: reviews', () => {
     });
   });
 
+  it('says which round and head a carried review comes from (ticket 0621)', async () => {
+    const review = {
+      jobId: 'job-00000003',
+      artifactId: 1,
+      summary: null,
+      path: 'round-1/security.md',
+      model: 'opus',
+      sameAsAuthor: false,
+      createdAt: '2026-11-13T08:10:00.000Z',
+      completedAt: '2026-11-13T08:20:00.000Z',
+    };
+    const pass = { ...review, reviewer: 'security', verdict: 'pass' as const };
+    data.detail = detail({
+      rounds: [
+        {
+          round: 1,
+          reviews: [{ ...pass, id: 1, round: 1, head: 'abc1234def' }],
+          consolidated: null,
+          blocking: 1,
+        },
+        {
+          round: 2,
+          reviews: [
+            {
+              ...pass,
+              id: 2,
+              round: 2,
+              head: 'fff',
+              carriedFromRound: 1,
+              carriedFromHead: 'abc1234def',
+            },
+            {
+              ...pass,
+              id: 3,
+              round: 2,
+              head: 'fff',
+              reviewer: 'code-quality',
+              carriedFromRound: null,
+            },
+          ],
+          consolidated: null,
+          blocking: 0,
+        },
+      ],
+    });
+    mockFetch();
+    window.location.hash = '#/jobs/job-00000003';
+    mount();
+    await screen.findByRole('heading', { name: 'Gamma blocked' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Reviews (2 rounds)' }));
+    expect(screen.getByText('carried from round 1 at abc1234')).toBeInTheDocument();
+    // The run reviews keep their model line.
+    expect(screen.getAllByText('opus (same as author: no)')).toHaveLength(2);
+  });
+
   it('marks the round equal to job.round as current and keeps earlier rounds listed', async () => {
     const review = {
       jobId: 'job-00000003',

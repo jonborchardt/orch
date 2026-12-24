@@ -592,7 +592,9 @@ export function JobDetail({
                         <Typography sx={{ fontWeight: weight.semibold }}>{rv.reviewer}</Typography>
                         <Chip label={rv.verdict ?? 'pending'} color={verdictColor(rv.verdict)} />
                         <Typography variant="body2" color="text.secondary">
-                          {modelText(rv.model, rv.sameAsAuthor)}
+                          {rv.carriedFromRound == null
+                            ? modelText(rv.model, rv.sameAsAuthor)
+                            : `carried from round ${String(rv.carriedFromRound)} at ${rv.carriedFromHead?.slice(0, 7) ?? 'an unrecorded head'}`}
                         </Typography>
                         {rv.summary && <Typography variant="body2">{rv.summary}</Typography>}
                       </Stack>

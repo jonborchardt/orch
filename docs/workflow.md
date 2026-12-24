@@ -422,7 +422,31 @@ merge whose result matches one of its parents (the rule delivery applies to the 
 `ci` authority that is how a clean base merge in `pr`, between simplify and review, reaches
 review without a rebuild. A commit of the job's own after `simplify.md`, or a merge with edits
 inside it, is new code and is refused (decision
-[2026-11-24-clean-base-merge-keeps-simplify-evidence](decisions/2026-11-24-clean-base-merge-keeps-simplify-evidence.md)). If every verdict is `pass` and `BLOCKING: 0`, the job moves to `approve`; otherwise the round is
+[2026-11-24-clean-base-merge-keeps-simplify-evidence](decisions/2026-11-24-clean-base-merge-keeps-simplify-evidence.md)).
+
+**Carried verdicts.** A round sent back by exactly one reviewer runs only that reviewer again when
+the fix stays within the files its review named: the plan lists the others under `carried`
+(`{ reviewer, fromRound, fromHead }`) instead of `agents`, and
+`orch job review record <id> --reviewer <name> --carry` records each one's PASS of the previous
+round as a row of the new round, bound to HEAD, with `carriedFromRound` set (the
+`review.recorded` event adds `carriedFromRound` and `carriedFromHead`). `orch` recomputes the rule
+at every `--carry` (`carryDecision` in `src/core/review-carry.ts`, its facts from `carryFor` in
+`src/ops/gates.ts`) and refuses, naming the condition, unless all hold: the previous round
+completed with one reviewer at CHANGES and did not proceed at the round limit; its registered
+`consolidated.md` is fully attributed and tags every `[BLOCKING]` line with that reviewer alone;
+the carried reviewer passed at that round's head and that round carried nothing itself; that head
+is an ancestor of HEAD and every path of `git diff --name-only <head> HEAD` is named under
+`## Findings` of the registered `review-<reviewer>.md` (as `path`, `` `path` ``, `path:42` or
+`path:12-14`; a longer path or a bare file name does not count); no changed path is sensitive; and
+`spec.md` was not registered since those verdicts. The reviewer that asked for the changes, and a
+reviewer with no such PASS, always run. A run verdict recorded later replaces a carried row;
+`--carry` never replaces a run verdict. A `[BLOCKING]` line of the new round may not name a carried
+reviewer. Every other round runs every reviewer, and build, verification, simplify, approval, and CI
+are never shortened. The receipt, `orch factory status`, and the job page show a carried review as
+`carried from round N at <head>`; the Agents counts and `orch job usage` leave carried rows out
+(decision [2026-12-24-carried-review-verdicts](decisions/2026-12-24-carried-review-verdicts.md)).
+
+If every verdict is `pass` and `BLOCKING: 0`, the job moves to `approve`; otherwise the round is
 a rejection and the job returns to `build`, unless the round is the last allowed one (`round >=
 maxRounds`, from `--max-rounds`, default 3). There only a blocking finding stops the job: with
 `BLOCKING` above zero it escalates to `needs-human` with `max review rounds reached`, and with

@@ -135,6 +135,14 @@ export function formatPlan(plan: Plan): string {
   ];
   if (plan.blockedReason) next.push(['Blocked', plan.blockedReason]);
   if (plan.previousHead) next.push(["Previous round's head", plan.previousHead]);
+  if (plan.carried.length > 0) {
+    next.push([
+      'Carried',
+      plan.carried
+        .map((c) => `${c.reviewer} (round ${String(c.fromRound)} at ${c.fromHead.slice(0, 7)})`)
+        .join(', '),
+    ]);
+  }
   if (plan.flake) {
     const tracked = plan.flake.tests.flatMap((t) =>
       t.ticket === null ? [] : [ticketKey(t.ticket)],

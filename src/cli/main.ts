@@ -185,6 +185,7 @@ export async function main(argv: string[]): Promise<number> {
         stage: str,
         limit: str,
         replace: bool,
+        carry: bool,
         by: str,
         choice: { type: 'string', multiple: true },
         box: { type: 'string', multiple: true },

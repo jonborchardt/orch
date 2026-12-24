@@ -73,6 +73,7 @@ export interface JobOptions {
   stage?: string;
   limit?: string;
   replace?: boolean;
+  carry?: boolean;
   by?: string;
   provider?: string;
   ref?: string;
@@ -164,6 +165,8 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             kept on an artifact.resynced event. An unfinished job uses artifact add --replace
   review record <id> --reviewer <name> [--verdict pass|changes] [--summary <s>] --token <t>
             the verdict is read from round-<n>/review-<name>.md, which must agree
+  review record <id> --reviewer <name> --carry --token <t>
+            record the previous round's PASS as this round's, when the carry rule holds at HEAD
   repo <id> [--repo <path>] --token <t>     confirm the checkout's current remote identity
   supersede <id> --by <new-id> --session <name> [--force]
             record that <new-id> replaced <id> (same repository; both histories are kept)
@@ -428,11 +431,15 @@ export function runJob(store: Store, args: string[], o: JobOptions, env = proces
     case 'review': {
       if (rest[0] !== 'record') throw new UsageError('Usage: orch job review record <id> ...');
       const jobId = need(rest[1], '<id>');
+      if (o.carry && (o.verdict !== undefined || o.summary !== undefined)) {
+        throw new UsageError('--carry takes neither --verdict nor --summary.');
+      }
       const review = recordVerdict(store, jobId, {
         ...auth,
         reviewer: need(o.reviewer, '--reviewer'),
         verdict: oneOf<Verdict>(o.verdict, VERDICTS, '--verdict'),
         summary: o.summary,
+        carry: o.carry,
       });
       return summary(getJob(store.db, jobId), store, { review });
     }

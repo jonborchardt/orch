@@ -1220,6 +1220,11 @@ export interface ReviewInput extends Auth {
   summary?: string | undefined;
   /** Worktree HEAD the verdict was given against (ops/gates.ts supplies it). */
   head?: string | null | undefined;
+  /**
+   * Record round `fromRound`'s PASS as this round's row instead of a run verdict. Only
+   * `recordVerdict` in ops/gates.ts sets it, after recomputing `carryDecision` at HEAD.
+   */
+  carry?: { fromRound: number; fromHead: string } | undefined;
 }
 
 /**
@@ -1260,40 +1265,61 @@ export function recordReview(store: Store, id: string, input: ReviewInput): Revi
         createdAt: ts,
       }).id;
     }
-    const head = input.verdict ? (input.head ?? null) : null;
+    // A carried row is the source round's PASS, bound to the head it is recorded at.
+    const source = input.carry
+      ? tx
+          .select()
+          .from(reviews)
+          .where(
+            and(
+              eq(reviews.jobId, id),
+              eq(reviews.round, input.carry.fromRound),
+              eq(reviews.reviewer, input.reviewer),
+            ),
+          )
+          .get()
+      : undefined;
+    if (input.carry && !source) {
+      throw new ValidationError(
+        `${input.reviewer} has no review in round ${String(input.carry.fromRound)} to carry.`,
+      );
+    }
+    const verdict = source ? 'pass' : (input.verdict ?? null);
+    if (source) artifactId = source.artifactId;
+    const head = verdict ? (input.head ?? null) : null;
     // The model the reviewer has now: its draw, or its latest fallback (decision
     // 2026-11-26-per-model-limit-falls-back), compared with its author's model now.
     const modelEvents = eventsOfTypes(tx, id, ['models.drawn', 'models.fallback']);
-    const { model, sameAsAuthor } = judgeAt(
-      drawnModelsOf(modelEvents),
-      fallbacksOf(modelEvents),
-      input.reviewer,
-    );
+    const { model, sameAsAuthor } =
+      source ?? judgeAt(drawnModelsOf(modelEvents), fallbacksOf(modelEvents), input.reviewer);
+    const carriedFromRound = input.carry?.fromRound ?? null;
     const review = tx
       .insert(reviews)
       .values({
         jobId: id,
         round: job.round,
         reviewer: input.reviewer,
-        verdict: input.verdict ?? null,
+        verdict,
         artifactId,
         head,
         summary: input.summary ?? null,
         model,
         sameAsAuthor,
+        carriedFromRound,
         createdAt: ts,
-        completedAt: input.verdict ? ts : null,
+        completedAt: verdict ? ts : null,
       })
       .onConflictDoUpdate({
         target: [reviews.jobId, reviews.round, reviews.reviewer],
         set: {
-          verdict: input.verdict ?? null,
+          verdict,
           artifactId,
           head,
           summary: input.summary ?? null,
           model,
           sameAsAuthor,
-          completedAt: input.verdict ? ts : null,
+          carriedFromRound,
+          completedAt: verdict ? ts : null,
         },
       })
       .returning()
@@ -1303,7 +1329,14 @@ export function recordReview(store: Store, id: string, input: ReviewInput): Revi
       events: [
         {
           type: 'review.recorded',
-          payload: { round: job.round, reviewer: input.reviewer, verdict: input.verdict ?? null },
+          payload: {
+            round: job.round,
+            reviewer: input.reviewer,
+            verdict,
+            ...(input.carry
+              ? { carriedFromRound: input.carry.fromRound, carriedFromHead: input.carry.fromHead }
+              : {}),
+          },
         },
       ],
       value: review,

@@ -195,6 +195,7 @@ function runRow(
     summary: null,
     model: null,
     sameAsAuthor: null,
+    carriedFromRound: null,
     createdAt: '',
     completedAt: null,
   });
