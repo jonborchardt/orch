@@ -31,7 +31,7 @@ import { prHeaderLine, whatNeedsYou } from '../core/pr-body.ts';
 import { scrub } from '../core/scrub.ts';
 import { authorityOf, type SkippedRun } from '../core/verification.ts';
 import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
-import { describeRepo } from '../git/repo.ts';
+import { describeRepo, remoteHead } from '../git/repo.ts';
 import { git } from '../git/run.ts';
 import {
   actionsJobLog,
@@ -114,10 +114,14 @@ export function issue(ref: string, cwd: string): GhIssue {
   return viewIssue(ref, repo.root, m?.[1]);
 }
 
-/** Remote SHA of `branch` on origin, or undefined when it is not there. */
-function remoteHead(cwd: string, branch: string): string | undefined {
-  const out = git(cwd, 'ls-remote', '--heads', 'origin', branch);
-  return out ? out.split(/\s+/)[0] : undefined;
+/**
+ * Remote SHA of `branch` on origin (the shared `remoteHead`), or undefined when it is not there;
+ * throws ToolError when origin did not answer.
+ */
+function originSha(cwd: string, branch: string): string | undefined {
+  const sha = remoteHead(cwd, branch);
+  if (sha !== null && typeof sha === 'object') throw new ToolError(sha.error);
+  return sha ?? undefined;
 }
 
 export interface PushResult {
@@ -155,7 +159,7 @@ export function pushBranch(store: Store, id: string, auth: Auth): PushResult {
   }
   // `skip`: what the gate accepted in place of a run for HEAD, if it did (`baseMergeSkip`).
   const { skip } = requireApprovedHead(store, job, tree);
-  const pushed = remoteHead(path, branch) !== head;
+  const pushed = originSha(path, branch) !== head;
   let updated = job;
   if (pushed) {
     git(path, 'push', '--set-upstream', 'origin', branch);
@@ -210,11 +214,11 @@ export function ensureDraftPr(store: Store, id: string, input: EnsurePrInput): P
   if (!existsSync(input.bodyFile))
     throw new ValidationError(`Body file not found: ${displayPath(input.bodyFile)}`);
   resolveRepo(job, path);
-  if (!remoteHead(path, job.baseBranch)) {
+  if (!originSha(path, job.baseBranch)) {
     throw new ValidationError(`Base branch ${job.baseBranch} does not exist on origin.`);
   }
   const pass = requireApprovedHead(store, job, tree);
-  const remote = remoteHead(path, branch);
+  const remote = originSha(path, branch);
   if (!remote) throw new ValidationError(`Branch ${branch} is not pushed; run orch gh push first.`);
   if (remote !== head) {
     throw new ValidationError(
@@ -680,7 +684,7 @@ export function reconcileCi(store: Store, id: string, auth: Auth): CiReconcileRe
   const head = pr.headSha;
   if (!head) throw new ValidationError(`GitHub did not report a head commit for ${job.prUrl}.`);
   const prState = prWorkflowState(pr);
-  const remote = remoteHead(tree.path, tree.branch);
+  const remote = originSha(tree.path, tree.branch);
   // The PR must be the job's own: from the job branch into the job's base.
   const foreign =
     pr.headRefName !== tree.branch || pr.baseRefName !== job.baseBranch
