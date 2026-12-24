@@ -152,7 +152,7 @@ Every ticket records who filed it, once, at creation; no command edits it. `orig
   job, the origin ticket, and that artifact as links.
 - `person`: `orch ticket add` without a job, and every ticket the dashboard files (it ignores any
   origin fields a request sends).
-- `orch`: the follow-up `orch ticket split` writes, the `bug` ticket orch files for a
+- `orch`: the follow-up `orch ticket split` writes, the `chore` ticket orch files for a
   recurring unreliable test, and the corrective ticket it files for a recurring intervention
   cause (both below).
 
@@ -173,10 +173,13 @@ days classes it `intermittent` and it failed in at least 3 jobs. The rule is `fl
   otherwise nothing. Only `dropped` or `duplicate` matches file nothing.
 - Priority: P1 when a job that failed on the test was escalated (`job.blocked`) at or after that
   failure, else P2. An open ticket below P1 is raised to P1 on a P1 sighting; never lowered.
-- A new ticket is a `bug` in area `tests`, origin `orch`, with `originJob` the run's job,
+- A new ticket is a `chore` in area `tests`, origin `orch`, with `originJob` the run's job,
   `originTicket` that job's ticket, and `originCommit` the run's head. Its body and its
   `ticket.created` event carry the run id; the body lists every failing run of the test in the
-  window (run, time, job, log). The agent rules below do not apply.
+  window (run, time, job, log). The agent rules below do not apply. It is a `chore`, not a
+  `bug`, because the bug-fix regression gate asks for a test red at the merge base and green at
+  HEAD, which an intermittent failure cannot give (decision
+  [2026-12-23-flaky-filings-are-chores](decisions/2026-12-23-flaky-filings-are-chores.md)).
 - A ticket filed after a `done` match names it: "covered this test and is done; this sighting
   came after its fix", or "covered this test and was closed without a recorded fix", by the
   corrective rule's condition below (`fixRecorded`).

@@ -44,8 +44,9 @@ Hard rules:
   that test fails on the merge base and passes at HEAD. Never reclassify the ticket
   (`orch ticket edit --type`) yourself; if no such test is possible, escalate.
   A defect that cannot fail deterministically (flaky, load-dependent) escalates with a reason
-  naming `orch ticket edit <key> --type chore` for a person to run; never rerun the test until a
-  lucky red, which is not evidence.
+  naming `orch ticket edit <key> --type chore` for a person to run and
+  `cause: regression-not-deterministic` on the next line; never rerun the test until a lucky red,
+  which is not evidence.
 - A ticket you file (`orch ticket add`, the job implied by `ORCH_JOB`) runs only as orch decides:
   a `bug` or `chore` is ready, its priority capped at this ticket's and at P2; a `feature`, the
   job's sixth and later tickets (five per job), and one three agent filings deep are held as a

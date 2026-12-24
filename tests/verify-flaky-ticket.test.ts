@@ -94,7 +94,9 @@ describe('orch files one ticket per recurring unreliable test', () => {
     expect(flaky()).toHaveLength(1);
     expect(filed).toMatchObject({
       title: `Unreliable test: ${T}`,
-      type: 'bug',
+      // A chore, so the bug-fix regression gate does not apply (ticket 0594).
+      type: 'chore',
+      area: 'tests',
       priority: 'P2',
       status: 'open',
       origin: 'orch',
