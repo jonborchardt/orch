@@ -31,7 +31,7 @@ import { prHeaderLine, whatNeedsYou } from '../core/pr-body.ts';
 import { scrub } from '../core/scrub.ts';
 import { authorityOf, type SkippedRun } from '../core/verification.ts';
 import type { ActionSource, Choice, CiStatus, PrState } from '../core/workflow.ts';
-import { describeRepo, remoteHead as remoteHeadOf } from '../git/repo.ts';
+import { describeRepo } from '../git/repo.ts';
 import { git } from '../git/run.ts';
 import {
   actionsJobLog,
@@ -116,9 +116,8 @@ export function issue(ref: string, cwd: string): GhIssue {
 
 /** Remote SHA of `branch` on origin, or undefined when it is not there. */
 function remoteHead(cwd: string, branch: string): string | undefined {
-  const r = remoteHeadOf(cwd, branch);
-  if (r !== null && typeof r === 'object') throw new ToolError(r.error);
-  return r ?? undefined;
+  const out = git(cwd, 'ls-remote', '--heads', 'origin', branch);
+  return out ? out.split(/\s+/)[0] : undefined;
 }
 
 export interface PushResult {
