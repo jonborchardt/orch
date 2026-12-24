@@ -14,6 +14,7 @@ const IDLE: RunnerStatus = {
   build: null,
   waiting: [],
   parked: [],
+  notTaken: [],
   questions: [],
 };
 const T0 = Date.parse('2026-11-26T10:00:00.000Z');

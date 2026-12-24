@@ -3456,10 +3456,9 @@ export interface RunnerStatus {
   /**
    * The unfinished, unowned jobs of in-progress tickets an open session passed over and will not
    * take again, once per job, decided from the ticket's newest result: today only for a spent
-   * attempt budget (`retake`). A job still in needs-human is under `waiting`. Display only;
-   * absent is none.
+   * attempt budget (`budgetSpent`). A job still in needs-human is under `waiting`. Display only.
    */
-  notTaken?: NotTakenJob[];
+  notTaken: NotTakenJob[];
   /**
    * Every open question ticket of every repository, whatever the controllers are doing: read
    * from the ticket store, never from session state. Display only.
@@ -3506,12 +3505,11 @@ function notTakenOf(store: Store, slots: readonly RunnerSlot[]): NotTakenJob[] {
       const job = facts.job;
       if (jobId === null || job === null || out.has(jobId)) continue;
       if (inFlightOf(session, ticketId) !== undefined) continue;
-      const { retake: taken, reason } = retake(facts);
-      if (taken || reason !== BUDGET_SPENT) continue;
+      if (!budgetSpent(facts)) continue;
       if (job.stage === 'needs-human' || TERMINAL_STATUSES.includes(job.status)) continue;
       if (job.ownerSession !== null && !leaseExpired(job, facts.now)) continue;
       if (getTicket(store.db, ticketId).status !== 'in-progress') continue;
-      out.set(jobId, { ticketId, jobId, reason });
+      out.set(jobId, { ticketId, jobId, reason: BUDGET_SPENT });
     }
   }
   return [...out.values()];

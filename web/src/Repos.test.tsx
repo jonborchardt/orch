@@ -115,6 +115,7 @@ const runnerWith = (controllers: ControllerStatus[]): RunnerStatus => ({
   build: null,
   waiting: [],
   parked: [],
+  notTaken: [],
   questions: [],
 });
 
