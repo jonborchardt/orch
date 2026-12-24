@@ -92,7 +92,12 @@ describe('orch factory start', () => {
 });
 
 describe('a return to pr', () => {
-  /** A job on base local-only escalated from `stage`, offering a resume to it. */
+  /**
+   * A job on base local-only escalated from `stage`, offering a resume to it. Not the helper in
+   * tests/needs-human-choices.test.ts: this one needs a real clone as repoPath
+   * (origin is queried), an escalation that records the returnStage and a resume choice, and the
+   * lease released so the dashboard action can take it.
+   */
   function escalated(stage: Stage): string {
     const { id } = createJob(store, {
       title: 'Ship',

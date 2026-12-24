@@ -1055,8 +1055,8 @@ function runAction(
   }
   // A return to pr needs the base on origin (ticket 0603); checked before the lease, so a
   // refusal writes nothing.
-  const generic = !['accept-delivery', 'accept-policy', 'retrigger-ci'].includes(input.action);
-  if (generic && target(input.action, before, input.to) === 'pr') {
+  const resumeBranch = !['accept-delivery', 'accept-policy', 'retrigger-ci'].includes(input.action);
+  if (resumeBranch && target(input.action, before, input.to) === 'pr') {
     requireBaseOnOrigin(ghCwd(before), before.baseBranch, `The job stays in ${before.stage}.`);
   }
   withLease(store, before, DASHBOARD_SESSION, input.force, (token) => {

@@ -165,14 +165,16 @@ export function fetchBase(cwd: string, branch: string, timeoutMs = 15_000): stri
 
 /**
  * `branch`'s SHA on origin (`git ls-remote --heads`), bounded like `fetchBase`: null when origin
- * answered without it, `{ error }` when origin did not answer (failure or timeout).
+ * answered without it, `{ error }` when origin did not answer (failure or timeout). Callers must
+ * test `null` and `{ error }` separately: `{ error }` is truthy. The pattern is the full
+ * `refs/heads/<branch>`, so base `x` does not match `feature/x`.
  */
 export function remoteHead(
   cwd: string,
   branch: string,
   timeoutMs = 15_000,
 ): string | null | { error: string } {
-  const r = spawnTool('git', ['ls-remote', '--heads', 'origin', branch], {
+  const r = spawnTool('git', ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`], {
     cwd,
     timeout: timeoutMs,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },

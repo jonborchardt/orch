@@ -68,7 +68,8 @@ export function jobRepository(path: string, base?: string, commonDir?: string): 
  * Refuse a base branch origin definitely does not have, before a job is created or sent back to
  * pr (ticket 0603), with the push that fixes it. Skipped when origin was never fetched (no
  * `refs/remotes/origin/*`, which also covers no `origin` at all) or did not answer: the pr gate
- * (`ensureDraftPr`) stays the backstop. `tail` ends the message.
+ * (`ensureDraftPr`) stays the backstop. `tail` is appended after the push command (for
+ * example `Nothing was created.`).
  */
 export function requireBaseOnOrigin(cwd: string, base: string, tail: string): void {
   if (!tryGit(cwd, 'for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes/origin')) {
