@@ -109,7 +109,9 @@ describe('cause codes and classes (AC1)', () => {
       'external',
       'unknown',
     ]);
-    expect(CAUSES).toHaveLength(24);
+    expect(CAUSES).toHaveLength(26);
+    expect(CAUSE_CLASSES['regression-not-deterministic']).toBe('recoverable');
+    expect(CAUSE_CLASSES['already-delivered']).toBe('recoverable');
     for (const c of CAUSES) expect(INTERVENTION_CLASSES).toContain(CAUSE_CLASSES[c]);
     expect(Object.values(CAUSE_CLASSES)).not.toContain('unnecessary');
     expect(CAUSE_CLASSES['product-decision']).toBe('inherently-human');
@@ -149,6 +151,10 @@ describe('reasons (AC2)', () => {
     expect(blockedCause({ reason: 'x', cause: 'product-decision' })).toBe('product-decision');
     expect(blockedCause({ reason: MAX_ROUNDS_REASON, cause: 'nonsense' })).toBe('review-budget');
     expect(blockedCause({ reason: 'x' })).toBe('unknown');
+    expect(blockedCause({ cause: 'regression-not-deterministic', reason: 'x' })).toBe(
+      'regression-not-deterministic',
+    );
+    expect(blockedCause({ cause: 'already-delivered', reason: 'x' })).toBe('already-delivered');
   });
 
   it('CI escalation outcomes', () => {
@@ -268,6 +274,18 @@ describe('linking (AC7)', () => {
     const out = attribute([ev('job.blocked', { from: 'spec', reason: 'needs a product call' })]);
     expect(out[0]).toMatchObject({ cause: 'unknown', class: 'unknown' });
   });
+
+  it.each(['regression-not-deterministic', 'already-delivered'] as const)(
+    'a stop recorded with --cause %s is attributed to it, not unknown',
+    (cause) => {
+      const out = attribute([
+        ev('job.blocked', { from: 'build', reason: 'x', cause }),
+        ev('job.resumed', { to: 'build' }, 'jon'),
+      ]);
+      expect(out).toHaveLength(1);
+      expect(out[0]).toMatchObject({ cause, class: 'recoverable' });
+    },
+  );
 });
 
 describe('resolution (AC8, AC9)', () => {

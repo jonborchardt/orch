@@ -36,6 +36,11 @@ const NAMED: [string, Record<string, unknown>, string][] = [
     { from: 'approve', reason: 'a human must decide', choices: [] },
     'job.blocked: from approve, a human must decide',
   ],
+  [
+    'job.blocked',
+    { from: 'spec', cause: 'already-delivered', reason: 'already on main' },
+    'job.blocked: from spec, cause already-delivered, already on main',
+  ],
   ['job.resumed', { to: 'build', maxRounds: 4 }, 'job.resumed: to build'],
   [
     'job.reworked',

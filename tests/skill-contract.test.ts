@@ -510,6 +510,21 @@ describe('skill', () => {
       expect(read(join(agentsDir, agent)), agent).toContain('`cause: <code>`');
     }
   });
+
+  it('names the two causes of ticket 0594 where those stops happen', () => {
+    const raw = readFileSync(join(skillDir, 'SKILL.md'), 'utf8');
+    const norm = (s: string) => s.replace(/\s+/g, ' ');
+    const paragraph = (anchor: string) =>
+      norm(raw.split(/\r?\n\s*\r?\n/).find((p) => norm(p).includes(anchor)) ?? '');
+    const bugTickets = norm(raw.split('### Bug tickets')[1]?.split('\n### ')[0] ?? '');
+    expect(bugTickets).toContain('--cause regression-not-deterministic');
+    expect(paragraph('offer `duplicate:<ticket>`')).toContain('--cause already-delivered');
+    expect(paragraph('partly or wholly met already')).toContain('--cause already-delivered');
+    for (const agent of ['factory-builder.md', 'factory-fast-builder.md']) {
+      const text = norm(readFileSync(join(agentsDir, agent), 'utf8'));
+      expect(text, agent).toContain('`cause: regression-not-deterministic`');
+    }
+  });
 });
 
 describe('orch install with the real skill and agents', () => {

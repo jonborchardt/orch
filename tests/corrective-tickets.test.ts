@@ -145,6 +145,11 @@ describe('corrective tickets rule', () => {
     const built = CAUSES.filter((c) => TEMPLATES[c]?.fix === 'build');
     expect(built).toEqual(['ci-not-reported', 'ci-provider', 'environment']);
     expect(templateOf('github').fix).toBe('question');
+    for (const cause of ['regression-not-deterministic', 'already-delivered'] as const) {
+      expect(TEMPLATES[cause]?.wanted).toBeTruthy();
+      expect(TEMPLATES[cause]?.fix).toBe('question');
+      expect(correctiveDecision(facts({ cause }))).toMatchObject({ kind: 'file', as: 'question' });
+    }
   });
 
   it('the title is the matcher key, one per cause', () => {
