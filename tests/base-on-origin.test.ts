@@ -62,6 +62,13 @@ describe('dispatch', () => {
     expect(getTicket(store.db, t.id).status).toBe('open');
   });
 
+  it('refuses a base that origin has only as a suffix of another branch', () => {
+    gitIn(clone, 'push', '-q', 'origin', 'local-only:feature/local-only');
+    expect(() => dispatch()).toThrow(MESSAGE);
+    expect(() => dispatch()).toThrow(/Nothing was created\./);
+    expect(listJobs(store.db)).toEqual([]);
+  });
+
   it('dispatches once the branch is pushed (AC3)', () => {
     gitIn(clone, 'push', '-q', '-u', 'origin', 'local-only');
     expect(dispatch().job.baseBranch).toBe('local-only');
