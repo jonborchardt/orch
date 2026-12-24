@@ -38,8 +38,14 @@ describe('a one-reviewer rework round carries the other verdicts', () => {
       { reviewer: 'security', fromRound: 1, fromHead: reviewed },
       { reviewer: 'correctness', fromRound: 1, fromHead: reviewed },
     ]);
-    expect(plan.reason).toContain('review record --carry');
-    expect(plan.reason).toContain('run 1 reviewers');
+    // The reason names each carried reviewer once, under "Do not run", and only the reviewer to
+    // run under "Pending".
+    expect(plan.reason).toBe(
+      'Review round 2 of 3: run 1 reviewer, record verdicts, consolidate. ' +
+        'Do not run security, correctness: the fix stays within the files the one CHANGES review ' +
+        `named, so each PASS of round 1 (at ${reviewed.slice(0, 7)}) is carried forward with ` +
+        'review record --carry. Pending: code-quality.',
+    );
     const tok = ' --token <token>';
     expect(plan.commands).toContain(
       `orch job review record ${c.id} --reviewer security --carry${tok}`,
@@ -95,6 +101,7 @@ describe('a one-reviewer rework round carries the other verdicts', () => {
 
     // AC7: a blocking finding of this round cannot name a carried reviewer.
     verdict(store, c, 'code-quality');
+    expect(planJob(store, c.id).reason).toMatch(/Do not run security: .* All verdicts recorded\.$/);
     expect(() => add(store, c, 'round-2/consolidated.md', consolidated(store, c, '1'))).toThrow(
       /security, whose verdict this round is carried/,
     );

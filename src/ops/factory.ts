@@ -887,8 +887,10 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
       break;
     }
     case 'review': {
-      const tree = worktree.head ? { ...worktree, head: worktree.head } : null;
-      const carry = tree ? carryFor(store, job, tree).carried : [];
+      // carryFor needs a head; a worktree without one carries nothing.
+      const carry = worktree.head
+        ? carryFor(store, job, { ...worktree, head: worktree.head }).carried
+        : [];
       plan.carried = carry.filter((c) => reviewers.some((r) => r.name === c.reviewer));
       const runs = reviewers.filter((r) => !plan.carried.some((c) => c.reviewer === r.name));
       plan.agents = runs.map((r) => ({
@@ -900,18 +902,26 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
       // Rows come in id order, so the last earlier row with a head belongs to the newest round.
       plan.previousHead =
         detail.reviews.filter((r) => r.round < job.round && r.head !== null).at(-1)?.head ?? null;
-      const pending = reviewers
-        .filter((r) => !current.some((c) => c.reviewer === r.name && c.verdict !== null))
-        .map((r) => r.name);
+      const unrecorded = (name: string): boolean =>
+        !current.some((c) => c.reviewer === name && c.verdict !== null);
+      // Pending names only reviewers to run: a carried one is named under "Do not run", never both.
+      const pending = runs.map((r) => r.name).filter(unrecorded);
+      const toCarry = plan.carried.map((c) => c.reviewer).filter(unrecorded);
+      const first = plan.carried[0];
       plan.reason =
-        `Review round ${String(job.round)} of ${String(job.maxRounds)}: run ${String(runs.length)} reviewers` +
-        `${ui ? ' (UI reviewers included)' : ''} concurrently, record verdicts, consolidate.` +
-        (plan.carried.length
+        `Review round ${String(job.round)} of ${String(job.maxRounds)}: run ` +
+        (runs.length === 1 ? '1 reviewer' : `${String(runs.length)} reviewers`) +
+        `${ui ? ' (UI reviewers included)' : ''}${runs.length === 1 ? '' : ' concurrently'}, record verdicts, consolidate.` +
+        (first
           ? ` Do not run ${plan.carried.map((c) => c.reviewer).join(', ')}: the fix stays within the files ` +
-            `the one CHANGES review named, so each PASS of round ${String(job.round - 1)} ` +
-            `(at ${plan.carried[0]?.fromHead.slice(0, 7) ?? ''}) is carried forward with review record --carry.`
+            `the one CHANGES review named, so each PASS of round ${String(first.fromRound)} ` +
+            `(at ${first.fromHead.slice(0, 7)}) is carried forward with review record --carry.`
           : '') +
-        (pending.length ? ` Pending: ${pending.join(', ')}.` : ' All verdicts recorded.');
+        (pending.length
+          ? ` Pending: ${pending.join(', ')}.`
+          : toCarry.length
+            ? ` Still to carry: ${toCarry.join(', ')}.`
+            : ' All verdicts recorded.');
       plan.commands = [
         ...start,
         ...runs.map((r) => `orch job review record ${id} --reviewer ${r.name}${tok}`),
