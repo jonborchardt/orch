@@ -640,8 +640,12 @@ dashboard, the recovery worker): fixing the PR on GitHub alone takes it again on
 read, and removing unverified commits leaves `ciHead` unchanged, so `head-changed` then needs
 `orch do <ticket>`. Whatever the code, a ticket is attempted at most three times per session
 (`MAX_ATTEMPTS`); the count is `attempts` in `runner.json`, kept across `orch resume` (continuing
-the ticket in flight is the same attempt). The end-of-session summary lists the passed-over
-tickets that reached their bound under "Attempt bound reached".
+the ticket in flight is the same attempt). A person's answer on the job after the ticket's newest
+result (a needs-human resume, `orch factory resume --to` or a dashboard choice, or an accepted
+acceptance item) gives it one more attempt past the bound; each answer counts once (decision
+2026-12-24-an-answer-reopens-a-spent-budget). The end-of-session summary lists the passed-over
+tickets that reached their bound under "Attempt bound reached", and `orch status` lists their
+unfinished, unowned jobs as `not taken ... attempt budget spent` while the session is open.
 
 ### Runner events on the job
 

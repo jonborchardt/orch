@@ -11,6 +11,7 @@ import { dirname } from 'node:path';
 import { eq } from 'drizzle-orm';
 
 import { jobArtifactDir } from '../../src/core/paths.ts';
+import { MAX_ATTEMPTS } from '../../src/core/retake.ts';
 import type { LifecycleAction } from '../../src/core/tickets.ts';
 import {
   type Choice,
@@ -420,6 +421,57 @@ const OPS = {
    */
   childrenPass: (c: Ctx, launch: NonNullable<RunOptions['launch']>, opts: RunOptions = {}) =>
     resumeSession(c.store, {}, pass(c, launch, { childLimit: c.limits.children, ...opts })),
+  /**
+   * The record a killed controller of the repository's queue leaves after `ticket` stopped at
+   * needs-human on its newest job for the third time (ticket 0620): nothing in flight, its
+   * attempts at `MAX_ATTEMPTS`, and one `needs-human` result with `endedAt` a second ago. A file
+   * write, like `twoEntries`; refused while any session is open.
+   */
+  spentEntry: (c: Ctx, ticket: number) => {
+    if (runnerSlots(c.store.paths).some(slotOpen)) {
+      throw new ValidationError('A factory session is running or interrupted.');
+    }
+    const t = getTicket(c.store.db, ticket);
+    const job = ticketJobs(c.store.db, ticket).at(-1);
+    if (job === undefined) throw new ValidationError('A stopped ticket has a job.');
+    const scope = runnerScope(c.repo);
+    const ts = new Date().toISOString();
+    writeSession(
+      c.store.paths,
+      {
+        id: `spent-${ts}`,
+        pid: 2 ** 31 - 1,
+        startedAt: ts,
+        beatAt: ts,
+        mode: 'queue',
+        repo: c.repo,
+        scope: scope.name,
+        ticket: null,
+        inFlight: [],
+        children: [],
+        results: [
+          {
+            ticketId: t.id,
+            title: t.title,
+            repo: t.repo,
+            jobId: job.id,
+            outcome: 'needs-human',
+            code: 'needs-human',
+            reason: 'stopped for the third time',
+            relands: 0,
+            next: null,
+            endedAt: new Date(Date.now() - 1000).toISOString(),
+            prState: job.prState,
+            ciHead: job.ciHead,
+          },
+        ],
+        attempts: { [String(t.id)]: MAX_ATTEMPTS },
+        skipped: [],
+        finished: null,
+      },
+      scope.key,
+    );
+  },
 
   /** Time passing: the lease ran out a minute ago. The one row write, as in tests/run-fixture.ts. */
   expireLease: (c: Ctx, job: string) => {
@@ -447,6 +499,8 @@ export const N_OPS: readonly OpName[] = ['nEntries'];
 export const CHILDREN_OPS: readonly OpName[] = ['childrenPass'];
 /** The operation ticket 0485 added: setting.test.ts uses it. */
 export const SETTING_OPS: readonly OpName[] = ['settingPass'];
+/** The operation ticket 0620 added: retake.test.ts uses it. */
+export const RETAKE_OPS: readonly OpName[] = ['spentEntry'];
 /** The operations ticket 0317 added: endings.test.ts uses each, sequences.test.ts none. */
 export const ENDING_OPS: readonly OpName[] = [
   'limitPass',

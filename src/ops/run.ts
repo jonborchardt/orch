@@ -37,8 +37,9 @@ import { displayPath, installRoot, jobArtifactDir } from '../core/paths.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import {
   acceptedUnmerged,
-  attemptBudget,
   BASE_FAILING,
+  BUDGET_SPENT,
+  budgetSpent,
   codeOf,
   type PassedOver,
   retake,
@@ -67,7 +68,13 @@ import {
 import type { TokenCounts } from '../server/types.ts';
 import { listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
-import { eventsAfter, latestEventsByJob, listEvents, maxEventId } from '../storage/events.ts';
+import {
+  eventsAfter,
+  eventsOfTypes,
+  latestEventsByJob,
+  listEvents,
+  maxEventId,
+} from '../storage/events.ts';
 import {
   acceptanceEntries,
   attachSession,
@@ -80,7 +87,7 @@ import {
   renewLease,
 } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
-import { ticketJobs, waitingOn } from '../storage/tickets.ts';
+import { getTicket, ticketJobs, waitingOn } from '../storage/tickets.ts';
 import {
   briefLines,
   type ChoiceLink,
@@ -334,7 +341,7 @@ export interface RunSummary {
   merged: MergedTicket[];
   /** Tickets whose job still waits in needs-human, with its choices: display only, like `merged`. */
   waiting: WaitingJob[];
-  /** Passed-over tickets whose attempts in this session reached their bound (`attemptBudget`). */
+  /** Passed-over tickets whose attempts in this session are spent (`budgetSpent`). */
   spent: { ticketId: number; attempts: number }[];
   /** Repositories whose tickets a whole-queue session left alone after one ended repository-wide. */
   suspended: Suspended[];
@@ -1972,6 +1979,30 @@ function resumeJobOf(store: Store, t: { id: number; activeJob: string | null }):
   return acceptedUnmerged(last, items, now()) ? last.id : null;
 }
 
+/**
+ * Whether `r` is its ticket's newest result in the session and a person answered its job after it
+ * ended: a `job.resumed` carrying `to` (only a needs-human resume writes one) or an acceptance
+ * accept, created after `r.endedAt` (decision 2026-12-24-an-answer-reopens-a-spent-budget). The
+ * next result ends later, so one answer counts once. False for a record without `endedAt`.
+ */
+function answeredAfter(store: Store, session: RunnerSession, r: TicketResult): boolean {
+  const { endedAt, jobId } = r;
+  if (endedAt === undefined || jobId === null) return false;
+  const i = session.results.indexOf(r);
+  const newer = session.results.some(
+    (x, j) => j !== i && x.ticketId === r.ticketId && (j > i || (x.endedAt ?? '') > endedAt),
+  );
+  if (newer) return false;
+  const after = Date.parse(endedAt);
+  return eventsOfTypes(store.db, jobId, ['job.resumed', 'acceptance.decided']).some(
+    (e) =>
+      Date.parse(e.createdAt) > after &&
+      (e.type === 'job.resumed'
+        ? typeof e.payload['to'] === 'string'
+        : e.payload['decision'] === 'accept'),
+  );
+}
+
 interface PassedEntry {
   ticketId: number;
   jobId: string | null;
@@ -2005,6 +2036,7 @@ function passedOver(store: Store, session: RunnerSession): PassedEntry[] {
         outcome: r.outcome,
         code: r.code,
         attempts: attemptsOf(session, r.ticketId),
+        answeredAfter: answeredAfter(store, session, r),
         endedAfter: later.length > 0,
         doneAfter: later.some((x) => x.outcome === 'done'),
         ageSeconds: ended ? (Date.parse(at) - Date.parse(endedAt)) / 1000 : null,
@@ -2021,6 +2053,7 @@ function passedOver(store: Store, session: RunnerSession): PassedEntry[] {
       const facts: PassedOver = {
         outcome: SKIPPED,
         attempts: attemptsOf(session, s.ticketId),
+        answeredAfter: false,
         endedAfter: false,
         doneAfter: false,
         ageSeconds: null,
@@ -2067,7 +2100,7 @@ function observeCi(run: Run): number | null {
     const code = codeOf(facts);
     const job = facts.job;
     if (jobId === null || job === null || !CI_CODES.includes(code)) continue;
-    if (facts.attempts >= attemptBudget(code)) continue;
+    if (budgetSpent(facts)) continue;
     if (job.stage !== 'ci' || job.status === 'cancelled') continue;
     if (job.ownerSession !== null && !leaseExpired(job, facts.now)) continue;
     run.assertOwned();
@@ -2656,7 +2689,8 @@ function summarize(
     waiting: waitingOf(store, session.results),
     spent: session.results.flatMap((r) => {
       const attempts = attemptsOf(session, r.ticketId);
-      return passesOver(session, r) && attempts >= attemptBudget(codeOf(r))
+      return passesOver(session, r) &&
+        budgetSpent({ ...r, attempts, answeredAfter: answeredAfter(store, session, r) })
         ? [{ ticketId: r.ticketId, attempts }]
         : [];
     }),
@@ -3420,6 +3454,13 @@ export interface RunnerStatus {
    */
   parked: ParkedJob[];
   /**
+   * The unfinished, unowned jobs of in-progress tickets an open session passed over and will not
+   * take again, once per job, decided from the ticket's newest result: today only for a spent
+   * attempt budget (`retake`). A job still in needs-human is under `waiting`. Display only;
+   * absent is none.
+   */
+  notTaken?: NotTakenJob[];
+  /**
    * Every open question ticket of every repository, whatever the controllers are doing: read
    * from the ticket store, never from session state. Display only.
    */
@@ -3445,6 +3486,35 @@ function parkedOf(
     const on = waitingOn(store.db, getJob(store.db, r.jobId));
     return on.length > 0 ? [{ ticketId: r.ticketId, jobId: r.jobId, on }] : [];
   });
+}
+
+/** A job an open session will not take again, as `orch status` shows it. */
+export interface NotTakenJob {
+  ticketId: number;
+  jobId: string;
+  reason: string;
+}
+
+/** `RunnerStatus.notTaken` for the open slots' sessions. */
+function notTakenOf(store: Store, slots: readonly RunnerSlot[]): NotTakenJob[] {
+  const out = new Map<string, NotTakenJob>();
+  for (const { session } of slots.filter(slotOpen)) {
+    if (session === null) continue;
+    // The ticket's newest entry decides (results end in order; skips carry no job).
+    const newest = new Map(passedOver(store, session).map((p) => [p.ticketId, p]));
+    for (const { ticketId, jobId, facts } of newest.values()) {
+      const job = facts.job;
+      if (jobId === null || job === null || out.has(jobId)) continue;
+      if (inFlightOf(session, ticketId) !== undefined) continue;
+      const { retake: taken, reason } = retake(facts);
+      if (taken || reason !== BUDGET_SPENT) continue;
+      if (job.stage === 'needs-human' || TERMINAL_STATUSES.includes(job.status)) continue;
+      if (job.ownerSession !== null && !leaseExpired(job, facts.now)) continue;
+      if (getTicket(store.db, ticketId).status !== 'in-progress') continue;
+      out.set(jobId, { ticketId, jobId, reason });
+    }
+  }
+  return [...out.values()];
 }
 
 /** What `orch status` says next when no controller is open. */
@@ -3660,6 +3730,7 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
     ),
     waiting: waitingOf(store, recorded, reads.drift),
     parked: parkedOf(store, recorded),
+    notTaken: notTakenOf(store, slots),
     questions: questionsOf(store, null, reads.lookup),
   };
 }

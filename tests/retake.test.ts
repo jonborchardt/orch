@@ -8,6 +8,7 @@ import {
   acceptedUnmerged,
   attemptBudget,
   BASE_FAILING,
+  budgetSpent,
   CI_PENDING_RETAKE_SECONDS,
   MAX_ATTEMPTS,
   type PassedOver,
@@ -32,6 +33,7 @@ const job = (o: Partial<NonNullable<PassedOver['job']>> = {}): NonNullable<Passe
 const facts = (o: Partial<PassedOver>): PassedOver => ({
   outcome: 'blocked',
   attempts: 1,
+  answeredAfter: false,
   endedAfter: false,
   doneAfter: false,
   ageSeconds: 0,
@@ -204,6 +206,53 @@ describe('the retake rule', () => {
       retake: false,
       reason: 'attempt budget spent',
     });
+  });
+
+  it("a person's answer after the newest result gives one more attempt past the budget (ticket 0620)", () => {
+    const escalation = {
+      outcome: 'needs-human',
+      code: 'needs-human',
+      attempts: MAX_ATTEMPTS,
+      job: job({ stage: 'pr', status: 'pending' }),
+    };
+    expect(retake(facts({ ...escalation, answeredAfter: true }))).toEqual({
+      retake: true,
+      reason: 'a person moved its job on',
+    });
+    expect(retake(facts(escalation))).toEqual({ retake: false, reason: 'attempt budget spent' });
+    // Still bounded by the case: an answer does not take a job a person has not moved on.
+    expect(
+      taken(
+        facts({ ...escalation, answeredAfter: true, job: job({ stage: 'needs-human', ...live }) }),
+      ),
+    ).toBe(false);
+  });
+
+  it('accepted acceptance items after the newest result take a budget-spent ticket (ticket 0620)', () => {
+    const f = facts({
+      code: 'awaiting-acceptance',
+      attempts: MAX_ATTEMPTS,
+      answeredAfter: true,
+      job: job({ stage: 'completed', status: 'completed', unaccepted: 0 }),
+    });
+    expect(retake(f)).toEqual({ retake: true, reason: 'a person accepted its acceptance items' });
+    expect(taken({ ...f, answeredAfter: false })).toBe(false);
+  });
+
+  it('budgetSpent is the one budget rule retake and waitsFor share', () => {
+    for (const code of ['needs-human', 'no-progress', 'claimed', 'ci-pending']) {
+      for (const attempts of [1, 2, 3]) {
+        for (const answeredAfter of [false, true]) {
+          const f = facts({ code, attempts, answeredAfter, job: job({ stage: 'ci', ...live }) });
+          const spent = budgetSpent(f);
+          expect(spent).toBe(attempts >= attemptBudget(code) && !answeredAfter);
+          if (spent) {
+            expect(retake(f).reason).toBe('attempt budget spent');
+            expect(waitsFor({ ...f, ciOutcome: 'pending' })).toBeNull();
+          } else expect(retake(f).reason).not.toBe('attempt budget spent');
+        }
+      }
+    }
   });
 });
 
