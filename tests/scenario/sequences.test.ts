@@ -33,6 +33,7 @@ import {
   OP_NAMES,
   type Scenario,
   scenario,
+  RETAKE_OPS,
   SETTING_OPS,
   TWO_OPS,
   usedOps,
@@ -308,6 +309,7 @@ describe('cross-feature sequences', () => {
       ...N_OPS,
       ...CHILDREN_OPS,
       ...SETTING_OPS,
+      ...RETAKE_OPS,
     ];
     const here = OP_NAMES.filter((op) => !elsewhere.includes(op));
     expect([...usedOps].sort()).toEqual(here.sort());

@@ -1,7 +1,9 @@
 /**
  * Whether the factory controller's queue takes a passed-over ticket again in the same session
  * (decision 2026-11-29-passed-over-tickets-are-reconsidered): one rule per code, from facts the
- * caller read from SQLite and configuration only, under a per-ticket attempt budget. Pure.
+ * caller read from SQLite and configuration only, under a per-ticket attempt budget that a
+ * person's answer after the ticket's last result reopens for one more attempt (decision
+ * docs/decisions/2026-12-24-an-answer-reopens-a-spent-budget.md). Pure.
  */
 import { leaseExpired } from './ownership.ts';
 import { WAITING_ON_TICKET } from './tickets.ts';
@@ -35,6 +37,17 @@ export function attemptBudget(code: string | undefined): number {
   return code !== undefined && RETRY_ONCE.includes(code) ? 2 : MAX_ATTEMPTS;
 }
 
+/**
+ * Whether a passed-over ticket's attempts in the session are spent: at its code's budget, unless a
+ * person answered after its newest result. The one budget rule `retake`, `waitsFor`, and the
+ * controller's reports decide from.
+ */
+export function budgetSpent(
+  f: Pick<PassedOver, 'outcome' | 'code' | 'attempts' | 'answeredAfter'>,
+): boolean {
+  return f.attempts >= attemptBudget(codeOf(f)) && !f.answeredAfter;
+}
+
 export interface PassedOver {
   /** The result's outcome, or `SKIPPED`. */
   outcome: string;
@@ -42,6 +55,12 @@ export interface PassedOver {
   code?: string | undefined;
   /** Attempts of this ticket in the session so far. */
   attempts: number;
+  /**
+   * Whether this is the ticket's newest result in the session and a person answered its job after
+   * it ended (a `job.resumed` carrying `to`, or an acceptance accept): one more attempt whatever
+   * `attempts` says (`budgetSpent`).
+   */
+  answeredAfter: boolean;
   /** Whether any result ended after this one in the session, and whether one of them `done`. */
   endedAfter: boolean;
   doneAfter: boolean;
@@ -65,6 +84,9 @@ export interface PassedOver {
   now: string;
 }
 
+/** `retake`'s reason for a ticket whose attempts are spent (`budgetSpent`). */
+export const BUDGET_SPENT = 'attempt budget spent';
+
 export interface Retake {
   retake: boolean;
   reason: string;
@@ -80,7 +102,7 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
   const take = (reason: string): Retake => ({ retake: true, reason });
   const still = (reason: string): Retake => ({ retake: false, reason });
   const code = codeOf(f);
-  if (f.attempts >= attemptBudget(code)) return still('attempt budget spent');
+  if (budgetSpent(f)) return still(BUDGET_SPENT);
   const job = f.job;
   const prChanged =
     f.ended !== null &&
@@ -154,7 +176,7 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
 export function waitsFor(f: PassedOver & { ciOutcome: string | null }): string | null {
   const code = codeOf(f);
   const job = f.job;
-  if (job === null || f.attempts >= attemptBudget(code)) return null;
+  if (job === null || budgetSpent(f)) return null;
   const inCi = job.stage === 'ci' && job.status !== 'cancelled';
   switch (code) {
     case 'claimed':
