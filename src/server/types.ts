@@ -264,7 +264,16 @@ export interface SessionView extends SessionRef {
 
 export interface RoundView {
   round: number;
-  reviews: (Review & { path: string | null })[];
+  /**
+   * A carried review (no reviewer ran; `review record --carry`) names the round its PASS comes
+   * from and the head it was given at; both null for a run review. `detail()` always sets them;
+   * optional only so a view built before the fields existed (a test fixture) still types.
+   */
+  reviews: (Omit<Review, 'carriedFromRound'> & {
+    path: string | null;
+    carriedFromRound?: number | null;
+    carriedFromHead?: string | null;
+  })[];
   consolidated: string | null;
   blocking: number | null;
 }

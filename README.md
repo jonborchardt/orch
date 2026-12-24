@@ -82,7 +82,9 @@ sourced: [docs/landscape.md](docs/landscape.md#named-comparisons).
   that may cross repositories, and computed readiness ([docs/tickets.md](docs/tickets.md)).
 - **Independent review and rework.** A spec challenger, a simplifier, three always-on reviewers
   (security, correctness, code quality) plus three UI reviewers when the diff renders UI, and an
-  approver; findings send the job back to build, within a budget.
+  approver; findings send the job back to build, within a budget. A round sent back by one
+  reviewer, fixed inside the files it named, runs only that reviewer again; the others' PASS is
+  carried forward and marked as such ([docs/workflow.md](docs/workflow.md)).
 - **CI verification and repair.** GitHub's verdict for the PR head is read and acted on: one
   re-run per head, then a bounded repair cycle through build, review, and approval.
 - **Recovery and human escalation.** State lives in the database, artifacts, and Git; every retry

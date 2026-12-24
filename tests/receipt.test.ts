@@ -262,6 +262,8 @@ describe('merge receipt', () => {
       verdict: 'pass',
       model: null,
       sameAsAuthor: null,
+      carriedFromRound: null,
+      carriedFromHead: null,
     });
     const merge = {
       head: null,

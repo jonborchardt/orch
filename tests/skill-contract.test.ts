@@ -217,6 +217,11 @@ describe('agents', () => {
     expect(skill).toContain(fourParts);
     expect(skill).toContain('the options, each with its trade-off, one recommended');
     expect(skill).toContain('`plan.previousHead`');
+    // Ticket 0621: carried reviewers are recorded, never launched.
+    expect(skill).toContain('Every round runs every reviewer in `plan.agents`.');
+    expect(skill).toContain(
+      'Record each reviewer in `plan.carried` with `orch job review record <id> --reviewer <name> --carry --token <t>` and launch none of them',
+    );
     expect(skill).toContain(
       'as "the previous round\'s head": code unchanged since that head is out of scope',
     );

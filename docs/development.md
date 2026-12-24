@@ -316,6 +316,7 @@ orch job transition <id> start|complete|fail|escalate|resume|rework|cancel --tok
 orch job artifact add <id> <relative-path> --token <t> [--replace] [--revision <n>]
 orch job artifact resync <id> <relative-path> [--session <name>] [--force]   # finished job: re-register a changed file
 orch job review record <id> --reviewer <name> [--verdict pass|changes] [--summary <s>] --token <t>
+orch job review record <id> --reviewer <name> --carry --token <t>   # the previous round's PASS, when the carry rule holds
 orch job repo      <id> [--repo <path>] --token <t>   # refresh the identity now (mutations do it anyway)
 orch job supersede <id> --by <new-id> --session <name> [--force]   # record that <new-id> replaced <id>
 orch job merge     <id> [--session <name>] [--force]   # merge the completed job's PR where opted in

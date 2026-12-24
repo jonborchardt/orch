@@ -52,13 +52,19 @@ export interface Receipt {
    * model and `sameAsAuthor`; null if not recorded.
    */
   models: DrawnModels | null;
-  /** `model` and `sameAsAuthor` are null when the row did not record them (legacy jobs). */
+  /**
+   * `model` and `sameAsAuthor` are null when the row did not record them (legacy jobs).
+   * `carriedFromRound` and `carriedFromHead` name the round and head a carried PASS was given at
+   * (no reviewer ran for the row); both null for a run review.
+   */
   reviews: {
     round: number;
     reviewer: string;
     verdict: string | null;
     model: string | null;
     sameAsAuthor: boolean | null;
+    carriedFromRound: number | null;
+    carriedFromHead: string | null;
   }[];
   round: number;
   maxRounds: number;
@@ -355,6 +361,12 @@ export function buildReceipt(store: Store, job: Job): Receipt {
         verdict: r.verdict,
         model: r.model,
         sameAsAuthor: r.sameAsAuthor,
+        carriedFromRound: r.carriedFromRound,
+        carriedFromHead:
+          r.carriedFromRound === null
+            ? null
+            : (reviews.find((x) => x.round === r.carriedFromRound && x.reviewer === r.reviewer)
+                ?.head ?? null),
       }))
       .sort((a, b) => a.round - b.round),
     round: job.round,
@@ -488,7 +500,11 @@ export function receiptMarkdown(r: Receipt): string {
               .filter((x) => x.round === n)
               .map(
                 (x) =>
-                  `${x.reviewer} ${x.verdict ?? 'pending'} (${modelText(x.model, x.sameAsAuthor)})`,
+                  `${x.reviewer} ${x.verdict ?? 'pending'} (` +
+                  (x.carriedFromRound === null
+                    ? modelText(x.model, x.sameAsAuthor)
+                    : `carried from round ${String(x.carriedFromRound)} at ${x.carriedFromHead?.slice(0, 7) ?? 'an unrecorded head'}`) +
+                  ')',
               )
               .join(', '),
         )

@@ -18,6 +18,7 @@ import {
 } from '../core/flake.ts';
 import { leaseExpired } from '../core/ownership.ts';
 import { displayPath, jobArtifactDir } from '../core/paths.ts';
+import type { Carried } from '../core/review-carry.ts';
 import { COVERAGE_HEADING, coverageLine, type SensitiveReport } from '../core/sensitive.ts';
 import { CHECKLIST_DELIMITER, openChecklist, ticketKey, waitToIntegrate } from '../core/tickets.ts';
 import {
@@ -69,7 +70,7 @@ import {
 import type { Artifact, Event, Integration, Job, Review } from '../storage/schema.ts';
 import { getTicket, waitingOn } from '../storage/tickets.ts';
 import { latestRun, listIntegrations } from '../storage/verification.ts';
-import { isPreReview } from './gates.ts';
+import { carryFor, isPreReview } from './gates.ts';
 import { issue as ghIssue, isObservation, rerunsFor } from './github.ts';
 import { trackedTickets } from './flaky-tickets.ts';
 import { type HumanReviewStatus, humanReviewStatus } from './receipt.ts';
@@ -164,6 +165,12 @@ export interface Plan {
   /** Rendered UI touched (decides whether UI reviewers run). */
   ui: boolean;
   agents: AgentTask[];
+  /**
+   * In the review stage, the reviewers that do not run this round: each one's PASS of `fromRound`,
+   * given at `fromHead`, is recorded with `review record --carry` (`carryFor` in ops/gates.ts).
+   * Empty when the carry rule does not hold, and outside review.
+   */
+  carried: Carried[];
   /** Reviewers of the current round, with their recorded verdicts. */
   reviews: { reviewer: string; verdict: Review['verdict'] }[];
   /**
@@ -584,6 +591,7 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
     integration,
     ui,
     agents: [],
+    carried: [],
     reviews: current.map((r) => ({ reviewer: r.reviewer, verdict: r.verdict })),
     previousHead: null,
     requiredArtifacts: describeNext(job).requiredArtifacts,
@@ -879,7 +887,13 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
       break;
     }
     case 'review': {
-      plan.agents = reviewers.map((r) => ({
+      // carryFor needs a head; a worktree without one carries nothing.
+      const carry = worktree.head
+        ? carryFor(store, job, { ...worktree, head: worktree.head }).carried
+        : [];
+      plan.carried = carry.filter((c) => reviewers.some((r) => r.name === c.reviewer));
+      const runs = reviewers.filter((r) => !plan.carried.some((c) => c.reviewer === r.name));
+      plan.agents = runs.map((r) => ({
         role: r.name,
         agent: r.agent,
         model: r.model,
@@ -888,18 +902,34 @@ export function planJob(store: Store, id: string, opts: PlanOptions = {}): Plan 
       // Rows come in id order, so the last earlier row with a head belongs to the newest round.
       plan.previousHead =
         detail.reviews.filter((r) => r.round < job.round && r.head !== null).at(-1)?.head ?? null;
-      const pending = reviewers
-        .filter((r) => !current.some((c) => c.reviewer === r.name && c.verdict !== null))
-        .map((r) => r.name);
+      const unrecorded = (name: string): boolean =>
+        !current.some((c) => c.reviewer === name && c.verdict !== null);
+      // Pending names only reviewers to run: a carried one is named under "Do not run", never both.
+      const pending = runs.map((r) => r.name).filter(unrecorded);
+      const toCarry = plan.carried.map((c) => c.reviewer).filter(unrecorded);
+      const first = plan.carried[0];
       plan.reason =
-        `Review round ${String(job.round)} of ${String(job.maxRounds)}: run ${String(reviewers.length)} reviewers` +
-        `${ui ? ' (UI reviewers included)' : ''} concurrently, record verdicts, consolidate.` +
-        (pending.length ? ` Pending: ${pending.join(', ')}.` : ' All verdicts recorded.');
+        `Review round ${String(job.round)} of ${String(job.maxRounds)}: run ` +
+        (runs.length === 1 ? '1 reviewer' : `${String(runs.length)} reviewers`) +
+        `${ui ? ' (UI reviewers included)' : ''}${runs.length === 1 ? '' : ' concurrently'}, record verdicts, consolidate.` +
+        (first
+          ? ` Do not run ${plan.carried.map((c) => c.reviewer).join(', ')}: the fix stays within the files ` +
+            `the one CHANGES review named, so each PASS of round ${String(first.fromRound)} ` +
+            `(at ${first.fromHead.slice(0, 7)}) is carried forward with review record --carry.`
+          : '') +
+        (pending.length
+          ? ` Pending: ${pending.join(', ')}.`
+          : toCarry.length
+            ? ` Still to carry: ${toCarry.join(', ')}.`
+            : ' All verdicts recorded.');
       plan.commands = [
         ...start,
-        ...reviewers.map((r) => `orch job review record ${id} --reviewer ${r.name}${tok}`),
+        ...runs.map((r) => `orch job review record ${id} --reviewer ${r.name}${tok}`),
+        ...plan.carried.map(
+          (c) => `orch job review record ${id} --reviewer ${c.reviewer} --carry${tok}`,
+        ),
         `orch factory check-readonly ${id} --fingerprint ${worktree.fingerprint}`,
-        ...reviewers.map(
+        ...runs.map(
           (r) =>
             `orch job review record ${id} --reviewer ${r.name} --verdict <pass|changes> --summary "<one line>"${tok}`,
         ),

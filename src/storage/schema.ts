@@ -309,6 +309,11 @@ export const reviews = sqliteTable(
     model: text(),
     /** Whether `model` equals the builder's drawn model; null for legacy jobs. */
     sameAsAuthor: integer({ mode: 'boolean' }),
+    /**
+     * The round whose PASS this row carries forward instead of a reviewer run (`carryDecision` in
+     * core/review-carry.ts; written only by `review record --carry`); null for a run review.
+     */
+    carriedFromRound: integer(),
     createdAt: text().notNull(),
     completedAt: text(),
   },

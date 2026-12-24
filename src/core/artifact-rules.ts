@@ -93,9 +93,11 @@ export function assertStageOwns(
   }
 }
 
+/** `s` with every regular-expression metacharacter escaped, to match it literally. */
+export const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function hasHeading(content: string, heading: string): boolean {
-  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^#{1,6}\\s*${escaped}\\b`, 'im').test(content);
+  return new RegExp(`^#{1,6}\\s*${escapeRe(heading)}\\b`, 'im').test(content);
 }
 
 /** The build.md section a job whose plan runs the accessibility reviewer must carry. */

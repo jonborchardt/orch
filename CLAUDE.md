@@ -146,6 +146,12 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   build, simplify, or approve, and carries no CI verdict; add a condition there, never a second
   exemption (decision
   [2026-12-10-ci-proves-clean-disjoint-base-merge](docs/decisions/2026-12-10-ci-proves-clean-disjoint-base-merge.md)).
+- A review verdict is carried into the next round only by `review record --carry`, which
+  recomputes the pure `carryDecision` in `src/core/review-carry.ts` from the facts `carryFor` in
+  `src/ops/gates.ts` reads (the plan's `carried` uses the same call). A carried row is a `reviews`
+  row of the new round with `carriedFromRound` set; add a condition there, never a flag that
+  forces or disables a carry, and never count a carried row as a reviewer run (decision
+  [2026-12-24-carried-review-verdicts](docs/decisions/2026-12-24-carried-review-verdicts.md)).
 - Base integration goes through `integrateBase` in `src/ops/worktree.ts`, which records an
   `integrations` row before Git runs and reconciles a `started` row on the next call. Edits inside
   a merge commit (`git diff-tree --cc`) are new code: `rework`, never a push.

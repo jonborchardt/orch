@@ -21,7 +21,7 @@ export interface FindingAnswer {
 export type Outcome = 'fixed' | 'declined' | 'overruled' | 'vanished' | 'open';
 
 /** Lines under `heading` up to the next heading of any level. */
-function section(content: string, heading: RegExp): string[] {
+export function section(content: string, heading: RegExp): string[] {
   const lines = content.split(/\r?\n/);
   const start = lines.findIndex((l) => heading.test(l));
   if (start < 0) return [];

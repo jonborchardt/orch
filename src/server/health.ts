@@ -149,7 +149,8 @@ export function health(store: Store, hours: string | null, at = Date.now()): Hea
     if (failedRun(r)) hit('verification.failed', r.completedAt);
   }
   for (const r of [...reviewsByJob(store.db, ids).values()].flat()) {
-    if (r.verdict === null || r.completedAt === null) continue;
+    // A carried row (`carriedFromRound`) is not a reviewer run.
+    if (r.verdict === null || r.completedAt === null || r.carriedFromRound !== null) continue;
     hit(`review.runs.${r.reviewer}`, r.completedAt);
     if (r.verdict === 'changes') hit(`review.changes.${r.reviewer}`, r.completedAt);
   }

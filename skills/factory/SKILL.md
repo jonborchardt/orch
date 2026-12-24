@@ -408,13 +408,19 @@ registered against.
 
 Follow `plan.commands`; the coordinator adds:
 
-- Record every reviewer as pending first
+- Record every reviewer in `plan.agents` as pending first
   (`orch job review record <id> --reviewer <name> --token <t>`) and capture
   `plan.worktree.fingerprint`. When `plan.ui` is true and the project has Playwright or a
   screenshot script, run it once in the worktree and save output under
   `<artifactDir>/round-N/evidence/` so all reviewers share one evidence set.
 - Launch all reviewers concurrently (one message, several Agent calls) when the harness allows it;
   otherwise sequentially. Every round runs every reviewer in `plan.agents`.
+- Record each reviewer in `plan.carried` with
+  `orch job review record <id> --reviewer <name> --carry --token <t>` and launch none of them:
+  the round was sent back by one reviewer and the fix stays within the files its review named,
+  so `orch` carries their PASS forward from `fromRound` (given at `fromHead`). `plan.carried` is
+  empty on every other round. If a `--carry` is refused (exit 1), run `orch factory next <id>`
+  again and follow the new plan; never tag a carried reviewer on a `[BLOCKING]` line.
 - If `orch factory check-readonly` exits 1, the round failed: `orch job transition <id> fail`.
 - For rounds > 1, give every reviewer the paths to every earlier `round-*/consolidated.md`, and
   `plan.previousHead` (`orch factory status` prints it as `Previous round's head`) as "the

@@ -526,7 +526,13 @@ function reviewerRow(
 export function agents(store: Store): AgentsView {
   const jobs = listJobs(store.db);
   const ids = jobs.map((j) => j.id);
-  const reviewsOf = reviewsByJob(store.db, ids);
+  // Reviewer runs only: a carried row (`carriedFromRound`) is a recording of an earlier PASS.
+  const reviewsOf = new Map(
+    [...reviewsByJob(store.db, ids)].map(([id, rows]) => [
+      id,
+      rows.filter((r) => r.carriedFromRound === null),
+    ]),
+  );
   const eventsOf = eventsByJob(store.db, ids, ['stage.started', ...ENDS]);
   const allReviews = [...reviewsOf.values()].flat();
   const artifactsOf = artifactsByJob(store.db, ids);
@@ -1012,6 +1018,13 @@ export function repos(store: Store): string[] {
   return [...new Set(listJobs(store.db).map((j) => j.repo))].sort();
 }
 
+/** The head a carried review's PASS was given at (its source row's); null for a run review. */
+export function carriedFromHead(reviews: readonly Review[], r: Review): string | null {
+  if (r.carriedFromRound === null) return null;
+  const source = reviews.find((x) => x.round === r.carriedFromRound && x.reviewer === r.reviewer);
+  return source?.head ?? null;
+}
+
 function rounds(reviews: Review[], artifacts: Artifact[]): RoundView[] {
   const byId = new Map(artifacts.map((a) => [a.id, a.path]));
   const numbers = new Set<number>(reviews.map((r) => r.round));
@@ -1028,6 +1041,7 @@ function rounds(reviews: Review[], artifacts: Artifact[]): RoundView[] {
         .map((r) => ({
           ...r,
           path: r.artifactId === null ? null : (byId.get(r.artifactId) ?? null),
+          carriedFromHead: carriedFromHead(reviews, r),
         })),
       consolidated: artifacts.some((a) => a.path === `round-${String(round)}/consolidated.md`)
         ? `round-${String(round)}/consolidated.md`

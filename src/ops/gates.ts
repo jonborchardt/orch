@@ -17,14 +17,17 @@ import {
   type FindingAnswer,
 } from '../core/findings.ts';
 import { jobArtifactDir } from '../core/paths.ts';
+import { type CarryDecision, carryDecision, carrySource } from '../core/review-carry.ts';
 import { reviewersForFiles, ROLES } from '../core/roles.ts';
 import { baseRef, blobAt, hashFile } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
 import { containsRef, editedMerges, parseNameStatus } from '../git/worktree.ts';
 import {
+  buildReport,
   COVERAGE_HEADING,
   coverageLine,
   coverageReasons,
+  policyScriptPaths,
   sensitiveSummary,
 } from '../core/sensitive.ts';
 import {
@@ -44,11 +47,13 @@ import {
   ciCarriesThroughIntegration,
   requiredArtifact,
   type ReviewedHeadFacts,
+  reviewArtifact,
   reviewedHeadRefusal,
   reviewSourceArtifact,
 } from '../core/workflow.ts';
 import { findArtifact, listArtifacts, validateArtifact } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
+import { eventsOfTypes } from '../storage/events.ts';
 import {
   acceptanceItems,
   type Auth,
@@ -78,6 +83,7 @@ import {
   latestValidRun,
   sensitiveReport,
   testCountItems,
+  testScan,
   verificationStatus,
 } from './verify.ts';
 import { requireClean, type Tree, worktreeOf } from './tree.ts';
@@ -407,10 +413,23 @@ function requireAttribution(store: Store, job: Job, rel: string): FindingAnswer[
   // validateArtifact first: structure, marker, and confinement before the text is read.
   if (rel === consolidated && job.stage === 'review') {
     validateArtifact(dir, rel);
-    const reviewed = listReviews(store.db, job.id)
-      .filter((r) => r.round === job.round)
-      .map((r) => r.reviewer);
-    checkConsolidated(job.round, readFileSync(join(dir, ...rel.split('/')), 'utf8'), reviewed);
+    const reviewed = listReviews(store.db, job.id).filter((r) => r.round === job.round);
+    const findings = checkConsolidated(
+      job.round,
+      readFileSync(join(dir, ...rel.split('/')), 'utf8'),
+      reviewed.map((r) => r.reviewer),
+    );
+    // A carried verdict is the previous round's PASS: it raised nothing in this round.
+    const carried = reviewed.filter((r) => r.carriedFromRound !== null).map((r) => r.reviewer);
+    const tagged = [
+      ...new Set(findings.flatMap((f) => f.reviewers).filter((r) => carried.includes(r))),
+    ];
+    if (tagged.length > 0) {
+      throw new ValidationError(
+        `${rel}: reviewers tag names ${tagged.join(', ')}, whose verdict this round is carried ` +
+          'from an earlier round; a finding of this round names a reviewer that ran in it',
+      );
+    }
     return undefined;
   }
   if (rel !== 'build.md' || job.stage !== 'build') return undefined;
@@ -429,12 +448,119 @@ function requireAttribution(store: Store, job: Job, rel: string): FindingAnswer[
   return checkAnswers(findings, readFileSync(join(dir, 'build.md'), 'utf8'));
 }
 
-/** `orch job review record`: a verdict is recorded against a clean worktree's HEAD. */
-export function recordVerdict(store: Store, id: string, input: ReviewInput): Review {
+/** The registered artifact's text, or null when it is not registered or changed on disk since. */
+function registeredText(store: Store, jobId: string, rel: string): string | null {
+  const registered = findArtifact(store.db, jobId, rel);
+  if (!registered) return null;
+  const dir = jobArtifactDir(jobId, store.paths);
+  try {
+    if (validateArtifact(dir, rel).sha256 !== registered.sha256) return null;
+    return readFileSync(join(dir, ...rel.split('/')), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The carry rule for the job's current review round at the worktree HEAD: the facts
+ * `carryDecision` (core/review-carry.ts) needs, read from Git, the registered artifacts, and the
+ * job's events. Read-only; shared by the plan and `review record --carry`, which recomputes it.
+ */
+export function carryFor(store: Store, job: Job, info: Tree): CarryDecision {
+  const rows = listReviews(store.db, job.id);
+  const source = carrySource(job.round, rows);
+  if (!source.ok) return { reason: source.reason, changesBy: null, carried: [] };
+  if (job.stage !== 'review' || info.dirty.length > 0) {
+    const reason = 'the job is not in review with a clean worktree';
+    return { reason, changesBy: source.changesBy, carried: [] };
+  }
+  const { fromRound, fromHead, changesBy } = source;
+  const completed = eventsOfTypes(store.db, job.id, ['stage.completed']).find(
+    (e) => e.payload['stage'] === 'review' && e.payload['round'] === fromRound,
+  );
+  const consolidated = registeredText(store, job.id, `round-${String(fromRound)}/consolidated.md`);
+  const out = tryGit(info.path, 'diff', '--name-status', '--no-renames', fromHead, 'HEAD');
+  let changes = out === undefined ? null : parseNameStatus(out);
+  let sensitive: string[] = [];
+  // Fail closed: a diff or a policy that cannot be read carries nobody.
+  const scan = changes ? testScan(info.path, fromHead, 'HEAD', changes) : undefined;
+  let scripts: string[] | null = null;
+  try {
+    scripts = policyScriptPaths(effectivePolicy(job, info).policy.commands);
+  } catch {
+    // An unreadable policy is the plan's and the gates' to report.
+  }
+  if (!scan || !scripts) changes = null;
+  if (changes && scan && scripts) {
+    const report = buildReport(changes, scan, null, false, scripts);
+    if (report.needsReview) {
+      sensitive = [
+        ...new Set([
+          ...report.changes.map((c) => c.path),
+          ...report.scan.disabled.map((d) => d.path),
+          ...report.scan.removedTests.map((r) => r.path),
+        ]),
+      ];
+    }
+  }
+  return carryDecision({
+    round: job.round,
+    reviews: rows,
+    completed: completed
+      ? { proceededAtLimit: completed.payload['proceededAtLimit'] === true }
+      : null,
+    findings: consolidated === null ? null : attributedFindings(fromRound, consolidated),
+    reviewText: registeredText(store, job.id, reviewArtifact(fromRound, changesBy)),
+    ancestor: containsRef(info.path, fromHead, 'HEAD'),
+    changed: changes?.map((c) => c.path) ?? null,
+    sensitive,
+    specRegisteredAt:
+      eventsOfTypes(store.db, job.id, [
+        'artifact.registered',
+        'artifact.replaced',
+        'artifact.resynced',
+      ]).find((e) => e.payload['path'] === 'spec.md')?.createdAt ?? null,
+  });
+}
+
+/**
+ * `orch job review record`: a verdict is recorded against a clean worktree's HEAD. With `carry`
+ * the row is the previous round's PASS, recorded only when the carry rule holds at HEAD.
+ */
+export function recordVerdict(
+  store: Store,
+  id: string,
+  input: Omit<ReviewInput, 'carry' | 'head'> & { carry?: boolean | undefined },
+): Review {
   return recordingRefusal(store, id, input, 'review record', (job) => {
-    const info = input.verdict ? worktreeOf(job) : null;
-    if (info) requireClean(info, 'a review verdict must describe a committed state.');
-    return recordReview(store, id, { ...input, head: info?.head ?? null });
+    const { carry, ...rest } = input;
+    if (!carry) {
+      const info = input.verdict ? worktreeOf(job) : null;
+      if (info) requireClean(info, 'a review verdict must describe a committed state.');
+      return recordReview(store, id, { ...rest, head: info?.head ?? null });
+    }
+    if (job.stage !== 'review' || job.status !== 'running') {
+      throw new ValidationError('Reviews can only be recorded while the review stage is running.');
+    }
+    const info = requireWorktree(job, 'review record --carry');
+    requireClean(info, 'a carried verdict must describe a committed state.');
+    const decision = carryFor(store, job, info);
+    const hit = decision.carried.find((c) => c.reviewer === input.reviewer);
+    if (!hit) {
+      throw new ValidationError(
+        `Cannot carry ${input.reviewer}'s verdict into round ${String(job.round)}: ` +
+          (decision.reason ??
+            (decision.changesBy === input.reviewer
+              ? `${input.reviewer} asked for the changes and reviews the fix itself`
+              : `${input.reviewer} has no PASS of its own from round ${String(job.round - 1)}, or already recorded a verdict this round`)) +
+          '. Run the reviewer.',
+      );
+    }
+    return recordReview(store, id, {
+      ...rest,
+      head: info.head,
+      carry: { fromRound: hit.fromRound, fromHead: hit.fromHead },
+    });
   });
 }
 
