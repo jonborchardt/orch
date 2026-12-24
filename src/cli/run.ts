@@ -160,8 +160,14 @@ export function formatStatus(s: RunnerStatus): string {
       `waiting on  ${p.on.map(ticketKey).join(', ')}: ticket ${ticketKey(p.ticketId)} ` +
       `(job ${p.jobId}); no person needed`,
   );
+  // A job the open session passed over and will not take again.
+  const notTaken = s.notTaken.map(
+    (n) => `not taken   ticket ${ticketKey(n.ticketId)} (job ${n.jobId}): ${n.reason}`,
+  );
   // Open questions of every repository, whatever the controllers are doing.
-  return [...waiting, ...parked, ...lines, ...questionSections(s.questions)].join('\n');
+  return [...waiting, ...parked, ...notTaken, ...lines, ...questionSections(s.questions)].join(
+    '\n',
+  );
 }
 
 /**

@@ -154,6 +154,7 @@ const idle = (over: Partial<RunnerStatus> = {}): RunnerStatus => ({
   build: null,
   waiting: [],
   parked: [],
+  notTaken: [],
   questions: [],
   ...over,
 });
