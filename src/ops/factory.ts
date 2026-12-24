@@ -73,7 +73,7 @@ import { isPreReview } from './gates.ts';
 import { issue as ghIssue, isObservation, rerunsFor } from './github.ts';
 import { trackedTickets } from './flaky-tickets.ts';
 import { type HumanReviewStatus, humanReviewStatus } from './receipt.ts';
-import { jobRepository } from './repo.ts';
+import { jobRepository, requireBaseOnOrigin } from './repo.ts';
 import { controllerTakesCi } from './runner-state.ts';
 import { type TicketJobRequest, ticketJobRequest } from './tickets.ts';
 import {
@@ -1185,6 +1185,7 @@ export function startJob(store: Store, input: StartInput): StartResult {
       ? undefined
       : ticketJobRequest(store, input.ticket, input.repo ?? input.cwd);
   const { repo, base } = jobRepository(input.repo ?? input.cwd, input.base);
+  requireBaseOnOrigin(repo.root, base, 'Nothing was created.');
   const job = createRequestedJob(store, {
     ...input,
     issueRef: input.issue,

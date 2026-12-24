@@ -1086,7 +1086,11 @@ Before pushing or creating a PR, `orch` checks that the job is in the `pr` stage
 base-integration merge (`rev-list --no-merges <approved>..HEAD ^<base>` is empty), that the job
 branch is not the base branch, that GitHub's repository for the checkout matches the job's
 identity, that the base branch exists on `origin`, and (for the PR) that `origin/<branch>` equals
-the worktree HEAD. An open (or merged) PR for the
+the worktree HEAD. Dispatch (`orch factory dispatch`, the controller's, and `orch factory start`)
+and a person's return of a job to `pr` (dashboard Resume, Approve, or a choice) check the base
+branch on `origin` too, and refuse with the push command when origin answers without it; a
+repository whose `origin` was never fetched, or that does not answer, is not refused there.
+An open (or merged) PR for the
 branch with the same base is reused instead of creating a duplicate. The PR is recorded on the job
 (`prUrl`, `prState`) together with the CI rollup (`ciStatus`: `none`, `pending`, `passing`,
 `failing`) but no head (`ciHead` is written by `orch gh ci` alone). `orch` never force-pushes, and marks the
