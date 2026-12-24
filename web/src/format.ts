@@ -276,6 +276,10 @@ export function eventDetail(e: JobDetailView['events'][number]): string {
       parts = [str('stage'), labelled('round', 'round'), str('reason')];
       break;
     case 'job.blocked':
+    case 'job.resumed':
+    case 'job.reworked':
+    case 'job.cancelled':
+    case 'job.interrupted':
       parts = [
         str('stage'),
         labelled('from', 'from'),
@@ -283,12 +287,6 @@ export function eventDetail(e: JobDetailView['events'][number]): string {
         labelled('cause', 'cause'),
         str('reason'),
       ];
-      break;
-    case 'job.resumed':
-    case 'job.reworked':
-    case 'job.cancelled':
-    case 'job.interrupted':
-      parts = [str('stage'), labelled('from', 'from'), labelled('to', 'to'), str('reason')];
       break;
     case 'ci.observed':
       parts = [join(str('outcome') ?? str('ciStatus'), at()), labelled('poll', 'polls')];
