@@ -4,6 +4,7 @@
  * reviewer again; the others' PASS verdicts are carried forward as rows of the new round. Pure:
  * `ops/gates.ts` gathers the Git, artifact, and event facts and is the only caller that records.
  */
+import { escapeRe } from './artifact-rules.ts';
 import { type Finding, section } from './findings.ts';
 
 export interface CarryReview {
@@ -79,8 +80,6 @@ export interface CarryDecision {
   changesBy: string | null;
   carried: Carried[];
 }
-
-const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Whether `text` names `path` (repository-relative, forward slashes), case-sensitively: preceded
