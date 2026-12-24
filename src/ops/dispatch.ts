@@ -18,7 +18,7 @@ import { listJobs, sessionsByJob } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
 import { createRequestedJob } from './factory.ts';
 import { checkReadiness, type Readiness } from './init.ts';
-import { findJobs, jobRepository } from './repo.ts';
+import { findJobs, jobRepository, requireBaseOnOrigin } from './repo.ts';
 import { ticketJobRequest } from './tickets.ts';
 
 export interface DispatchInput {
@@ -82,6 +82,7 @@ export function dispatchJob(store: Store, input: DispatchInput): DispatchResult 
       `Base branch ${base} not found in ${displayPath(repo.root)} (local or origin). Nothing was created.`,
     );
   }
+  requireBaseOnOrigin(repo.root, base, 'Nothing was created.');
   const issue = input.issue === undefined ? undefined : normalizeIssue(input.issue);
   if (issue !== undefined) {
     const existing = findJobs(store, { repo: repo.root }).find(

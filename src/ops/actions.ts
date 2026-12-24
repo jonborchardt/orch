@@ -53,7 +53,7 @@ import {
 import { allTickets, getTicket } from '../storage/tickets.ts';
 import type { Event, Job, Ticket } from '../storage/schema.ts';
 import { authorizePolicy } from '../storage/verification.ts';
-import { ghCwd, repoCheckout } from './repo.ts';
+import { ghCwd, repoCheckout, requireBaseOnOrigin } from './repo.ts';
 import { pauseMessage, setRepositoryPaused } from './tickets.ts';
 import { terminalAt } from './stats.ts';
 import { observePr, retriggerCi } from './github.ts';
@@ -1052,6 +1052,14 @@ function runAction(
       disposition: answered && isDisposition(answered.kind) ? answered.kind : undefined,
       ...by,
     });
+  }
+  // A return to pr needs the base on origin (ticket 0603); checked before the lease, so a
+  // refusal writes nothing.
+  const returnsToPr =
+    !['accept-delivery', 'accept-policy', 'retrigger-ci'].includes(input.action) &&
+    target(input.action, before, input.to) === 'pr';
+  if (returnsToPr) {
+    requireBaseOnOrigin(ghCwd(before), before.baseBranch, `The job stays in ${before.stage}.`);
   }
   withLease(store, before, DASHBOARD_SESSION, input.force, (token) => {
     const current = getJob(store.db, id);

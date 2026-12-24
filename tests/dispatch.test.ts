@@ -349,6 +349,8 @@ describe('a job created from a linked worktree belongs to the primary checkout',
     });
     expect(canonicalPath(s.job.repoPath)).toBe(canonicalPath(beta));
     expect(s.job.baseBranch).toBe('main');
+    // A base must be on origin (ticket 0603).
+    gitIn(linked, 'push', '-q', 'origin', 'agents/y');
     const t = startJob(store, {
       title: 'Explicit base',
       description: 'Test request',

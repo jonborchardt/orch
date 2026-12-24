@@ -20,6 +20,7 @@ import {
   commonGitDir,
   describeRepo,
   primaryCheckout,
+  remoteHead,
   type RepoInfo,
 } from '../git/repo.ts';
 import { tryGit } from '../git/run.ts';
@@ -61,6 +62,23 @@ export function jobRepository(path: string, base?: string, commonDir?: string): 
     ? describeRepo(primaryCheckout(here.root))
     : here;
   return { repo, base: base ?? repo.currentBranch };
+}
+
+/**
+ * Refuse a base branch origin definitely does not have, before a job is created or sent back to
+ * pr (ticket 0603), with the push that fixes it. Skipped when origin was never fetched (no
+ * `refs/remotes/origin/*`, which also covers no `origin` at all) or did not answer: the pr gate
+ * (`ensureDraftPr`) stays the backstop. `tail` is appended after the push command (for
+ * example `Nothing was created.`).
+ */
+export function requireBaseOnOrigin(cwd: string, base: string, tail: string): void {
+  if (!tryGit(cwd, 'for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes/origin')) {
+    return;
+  }
+  if (remoteHead(cwd, base) !== null) return;
+  throw new ValidationError(
+    `Base branch ${base} does not exist on origin; push it first with git push -u origin ${base}. ${tail}`,
+  );
 }
 
 /**
