@@ -36,6 +36,8 @@ export const CAUSE_CLASSES = {
   'merge-conflict': 'recoverable',
   'dependency-wait': 'recoverable',
   'orch-rebuilt': 'recoverable',
+  'regression-not-deterministic': 'recoverable',
+  'already-delivered': 'recoverable',
   'orch-defect': 'system-defect',
   github: 'external',
   'ci-provider': 'external',

@@ -217,8 +217,9 @@ short line for the human, for example
 `--choice "resume:approve=Approve as is" --choice "cancel=Stop this job"`. `cancel` ends the job
 and returns its ticket to the queue, where it gets a new job. When the request is already done by
 another ticket, offer `duplicate:<ticket>` instead (for example
-`--choice "duplicate:0208=Close 0210: fixed by 0208"`): it ends the job and closes its ticket as a
-duplicate of that one, so it is not run again. The dashboard shows
+`--choice "duplicate:0208=Close 0210: fixed by 0208"`) and pass `--cause already-delivered`: it
+ends the job and closes its ticket as a duplicate of that one, so it is not run again. The
+dashboard shows
 them as a Choices block; the human's pick runs that action, and the answer reaches the next
 session as a notice in `orch factory next`. A fast job refuses a `resume` to a stage it never
 visits (exit 1): escalate again with valid choices or none. Leave `--choice` out when the question
@@ -280,8 +281,9 @@ merge base and green at HEAD on `orch verify`; without a `passed` or `exempt` re
 run reports `failed` and build, simplify, approve, and delivery are refused. Neither you nor any
 agent reclassifies the ticket (`orch ticket edit --type`) to lift it; a job that cannot add such a
 test escalates, and a human decides. A defect that cannot fail deterministically (flaky,
-load-dependent) escalates with a reason naming `orch ticket edit <key> --type chore` (the ticket's
-real key) for a person to run; never retry the test until a lucky red, which is not evidence.
+load-dependent) escalates with `--cause regression-not-deterministic` and a reason naming
+`orch ticket edit <key> --type chore` (the ticket's real key) for a person to run; never retry the
+test until a lucky red, which is not evidence.
 
 ### Escalation causes
 
@@ -312,6 +314,9 @@ and the cause is then `unknown`. A guess is worse than `unknown`. When an agent 
 - `merge-conflict`: a conflict with the base that needs a person.
 - `dependency-wait`: the job waits on other work that `orch job wait` cannot express.
 - `orch-rebuilt`: `orch` was rebuilt while the job ran.
+- `regression-not-deterministic`: a `bug` ticket's regression gate cannot be met because the
+  failure is not deterministic (flaky, load-dependent); a person retypes the ticket.
+- `already-delivered`: another ticket already merged the ticket's work.
 - `orch-defect`: `orch` itself refused or recorded something wrongly.
 - `github`: GitHub could not be read or refused an operation.
 - `ci-provider`: the CI service is down or never finishes.
@@ -382,7 +387,10 @@ specify code for it. Escalate with one `--box` per box it assessed, carrying its
 evidence, and the ticket decision it recommends as the first `--choice` (`close` when every box
 is met, `split` or `split:hold` when some remain for a person, `question` when a person must
 decide, `drop` when nothing is wanted); never only `resume:spec`, which would send the same
-request round again.
+request round again. Pass `--cause already-delivered` only when the spec writer's evidence names
+another ticket's merge as what delivered the work; when the repository met it some other way, or
+a person is needed for another reason, pass no cause from that pair (another code only when it
+plainly fits).
 
 ### Simplify stage
 

@@ -369,6 +369,31 @@ describe('a job rebuilt again after a hand-off that did not happen (ticket 0415,
   });
 });
 
+describe('the two named causes of ticket 0594 file under their own name', () => {
+  ownStore();
+
+  it.each(['regression-not-deterministic', 'already-delivered'] as const)(
+    'three jobs escalated with --cause %s file a question naming it, not unknown',
+    (cause) => {
+      const [, , third] = each(() => job(blocked(cause)));
+      expect(evaluate(third ?? '')).toMatchObject([
+        { kind: 'file', cause, class: 'recoverable', jobs: CORRECTIVE_JOBS },
+      ]);
+      const [ticket] = titled(cause);
+      expect(ticket).toMatchObject({
+        title: `Recurring intervention: ${cause}`,
+        type: 'question',
+        origin: 'orch',
+      });
+      const body = ticket?.body ?? '';
+      expect(body.split('\n')[0]).toContain(`\`${cause}\` (recoverable)`);
+      const wanted = body.split('## Autonomous behaviour wanted\n')[1]?.trim().split('\n')[0];
+      expect(wanted).toBe(TEMPLATES[cause]?.wanted);
+      expect(titled('unknown')).toEqual([]);
+    },
+  );
+});
+
 describe('a corrective question closed without a recorded fix is not a fix (ticket 0416)', () => {
   ownStore();
   /** A corrective question filed for the cause of stop `code`, then closed from the dashboard. */

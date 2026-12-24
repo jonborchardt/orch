@@ -102,6 +102,18 @@ export const TEMPLATES: Partial<Record<Cause, CorrectiveTemplate>> = {
       'A controller that stops for a rebuilt orch hands its tickets to the new build without a person.',
     fix: 'question',
   },
+  'regression-not-deterministic': {
+    wanted:
+      'A ticket for a failure that cannot be made red deterministically (a flaky or ' +
+      'load-dependent test) does not stop at the bug-fix regression gate for a person to retype it.',
+    fix: 'question',
+  },
+  'already-delivered': {
+    wanted:
+      'A ticket whose work another ticket already merged is recognised as delivered and offered ' +
+      'for closing without a job stopping on it.',
+    fix: 'question',
+  },
   'orch-defect': {
     wanted:
       'The stop codes behind this cause are states orch should not reach; each is fixed where it arises.',

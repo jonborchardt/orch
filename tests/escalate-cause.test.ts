@@ -33,23 +33,26 @@ const cli = (...args: string[]) => orch(store.home, tmpdir(), args);
 const blocked = (id: string) => eventsOfTypes(store.db, id, ['job.blocked']);
 
 describe('escalate --cause', () => {
-  it('records the cause on job.blocked', () => {
-    const { id, token } = started();
-    const r = cli(
-      'job',
-      'transition',
-      id,
-      'escalate',
-      '--cause',
-      'product-decision',
-      '--reason',
-      'x',
-      '--token',
-      token,
-    );
-    expect(r.code, r.err).toBe(0);
-    expect(blocked(id)[0]?.payload).toMatchObject({ cause: 'product-decision', reason: 'x' });
-  });
+  it.each(['product-decision', 'regression-not-deterministic', 'already-delivered'])(
+    'records the cause %s on job.blocked',
+    (cause) => {
+      const { id, token } = started();
+      const r = cli(
+        'job',
+        'transition',
+        id,
+        'escalate',
+        '--cause',
+        cause,
+        '--reason',
+        'x',
+        '--token',
+        token,
+      );
+      expect(r.code, r.err).toBe(0);
+      expect(blocked(id)[0]?.payload).toMatchObject({ cause, reason: 'x' });
+    },
+  );
 
   it('refuses an unknown code or another action, writing nothing', () => {
     const { id, token } = started();

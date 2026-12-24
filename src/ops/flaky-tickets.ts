@@ -1,5 +1,5 @@
 /**
- * After a verification run: file one `bug` ticket per recurring unreliable test, or note the open
+ * After a verification run: file one `chore` ticket per recurring unreliable test, or note the open
  * one (decision 2026-12-03-orch-files-recurring-flaky-tests). The rule is `flakyDecision` in
  * core/flaky-tickets.ts; this supplies its facts and applies its answer. Never changes the run.
  */
@@ -186,7 +186,9 @@ export function fileFlakyTickets(
       case 'file':
         createTicket(store, {
           title,
-          type: 'bug',
+          // A chore: the bug-fix regression gate cannot be met by an intermittent failure
+          // (decision 2026-12-23-flaky-filings-are-chores).
+          type: 'chore',
           area: 'tests',
           priority: decision.priority,
           body: [
