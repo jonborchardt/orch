@@ -952,14 +952,17 @@ export function repoAliasList(db: Db): RepoAlias[] {
  * inside the caller's transaction that records the identity. The only writer of `repo_aliases`.
  */
 export function assignRepoAlias(tx: Db, repo: string, repoPath: string | null, ts: string): void {
-  if (tx.select().from(repoAliases).where(eq(repoAliases.repo, repo)).get()) return;
-  const taken = tx.select({ alias: repoAliases.alias }).from(repoAliases).all();
+  const rows = tx
+    .select({ repo: repoAliases.repo, alias: repoAliases.alias })
+    .from(repoAliases)
+    .all();
+  if (rows.some((r) => r.repo === repo)) return;
   tx.insert(repoAliases)
     .values({
       repo,
       alias: repoAlias(
         repo,
-        taken.map((t) => t.alias),
+        rows.map((r) => r.alias),
       ),
       repoPath,
       assignedAt: ts,
