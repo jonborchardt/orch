@@ -32,8 +32,12 @@ Lists are global. `--repo` narrows them:
   remote. This is the rule jobs use (`inRepositoryAt` in `src/ops/repo.ts`), so a remote that was
   added or changed after a ticket was filed does not hide it, and two unrelated repositories with
   the same directory name stay apart;
-- anything else is an identity (`github.com/acme/web`) or its last segment (`web`). A short name
-  that fits two repositories is refused.
+- a bare name is first a repository's alias, case ignored: every repository orch knows gets one
+  by itself, the last segment of its identity (`web`), numbered (`web2`) when an older repository
+  has it already, and it never changes (`orch repo list` shows them; decision
+  [2026-12-27-repository-aliases](decisions/2026-12-27-repository-aliases.md));
+- anything else is an identity in full (`github.com/acme/web`). An unknown bare name exits 3 and
+  lists the known aliases.
 
 `orch ticket edit <id> --repo <path>` re-associates a ticket (a moved checkout). Creating a job for
 a ticket refreshes a stale identity. When the recorded checkout is missing, the ticket is kept
@@ -60,9 +64,12 @@ matched exactly:
   Git repository, the command pauses the identity `orch ticket add` would record there (a linked
   worktree names its primary checkout; a repository without `origin` is its directory name). No
   ticket or job needs to exist;
+- a bare name is a repository's alias, case ignored (decision
+  [2026-12-27-repository-aliases](decisions/2026-12-27-repository-aliases.md)), and pauses that
+  alias's identity;
 - anything else must be an identity in full that is already known: the `repo` of a ticket or a
-  job, an entry of `mergeRepos`, or a paused repository. A last segment (`web`) is not accepted:
-  a pause is a write, so it names one repository in full. Anything else exits 3 and writes nothing.
+  job, an entry of `mergeRepos` or `baseMergeCiRepos`, or a paused repository. Anything else
+  exits 3, lists the known aliases, and writes nothing.
 
 A ticket still recorded under a stale identity (its remote was added or re-pointed after it was
 filed) is not held until its identity is refreshed: `orch ticket edit <id> --repo <path>`. Both

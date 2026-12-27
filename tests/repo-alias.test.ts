@@ -3,13 +3,14 @@
  * rule, the storage writer and backfill on real SQLite, the shared `--repo` resolver, and the CLI
  * from a cwd outside every repository.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { repoAlias } from '../src/core/repo-alias.ts';
-import { NotFoundError } from '../src/core/errors.ts';
+import { NotFoundError, ValidationError } from '../src/core/errors.ts';
 import { canonicalPath } from '../src/core/paths.ts';
 import { configPath } from '../src/ops/factory.ts';
 import { listRepoAliases, type RepoAliasRow, resolveRepoArg } from '../src/ops/repo.ts';
@@ -20,6 +21,7 @@ import { type Job, jobs, repoAliases } from '../src/storage/schema.ts';
 import {
   backfillRepoAliases,
   createTicket,
+  recordRepoAlias,
   repoAliasList,
   setRepoPaused,
   splitTicket,
@@ -148,6 +150,20 @@ describe('resolveRepoArg', () => {
     store = tempStore();
     createTicket(store, { title: 'a', repo: 'github.com/acme/gone', repoPath: '/no/such/dir' });
     expect(resolveRepoArg(store, 'gone', tempDir())).toBe('github.com/acme/gone');
+    expect(() => resolveRepoArg(store, 'gone', tempDir(), 'path')).toThrow(ValidationError);
+  });
+
+  it('drops the stored checkout once its remote names another repository', () => {
+    store = tempStore();
+    const dir = makeRepo('git@github.com:acme/moved.git');
+    recordRepoAlias(store, 'github.com/acme/moved', dir);
+    const outside = tempDir();
+    expect(canonicalPath(resolveRepoArg(store, 'moved', outside))).toBe(canonicalPath(dir));
+    execFileSync('git', ['remote', 'set-url', 'origin', 'git@github.com:acme/else.git'], {
+      cwd: dir,
+    });
+    expect(resolveRepoArg(store, 'moved', outside)).toBe('github.com/acme/moved');
+    expect(listRepoAliases(store).find((r) => r.alias === 'moved')?.checkout).toBeNull();
   });
 });
 
@@ -241,5 +257,21 @@ describe('--repo <alias> on the CLI', () => {
       expect(r.err).toContain(`orch (${ORCH})`);
     }
     expect(ok<TicketList>(outside, 'ticket', 'list').total).toBe(before);
+  });
+});
+
+describe('--repo <alias> of a controller command without a checkout', () => {
+  it('names the alias and its identity, and exits non-zero', () => {
+    const home = tempDir();
+    const outside = tempDir();
+    const { clone } = makeRepoWithOrigin('git@github.com:acme/lost.git');
+    expect(orch(home, clone, ['ticket', 'add', 'Lost']).code).toBe(0);
+    rmSync(clone, { recursive: true, force: true });
+    for (const command of ['start', 'stop', 'resume']) {
+      const r = orch(home, outside, [command, '--repo', 'lost']);
+      expect([command, r.code]).toEqual([command, 1]);
+      expect(r.err).toContain('The alias lost is github.com/acme/lost');
+      expect(r.err).toContain('no checkout on this machine');
+    }
   });
 });

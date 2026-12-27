@@ -556,6 +556,7 @@ export interface RepoAliasRow {
   checkout: string | null;
 }
 
+// ops/factory.ts imports this module too; the cycle is safe because both only call at run time.
 /** Every alias, after the backfill gave each known repository one (decision 2026-12-27-repository-aliases). */
 function knownAliases(store: Store): RepoAlias[] {
   const config = loadConfig(store);
@@ -579,8 +580,10 @@ function aliasCheckout(rows: RecordedRows, a: RepoAlias): string | null {
   } catch {
     // A checkout that does not answer Git: fall back to the stored one.
   }
-  if (found !== null) return found;
-  return a.repoPath !== null && localRepoKey(a.repoPath) !== undefined ? a.repoPath : null;
+  if (found !== null || a.repoPath === null) return found;
+  // Only while it still is this repository: a re-cloned folder or a changed remote is not it.
+  const here = repositoryAt(a.repoPath);
+  return here?.repo === a.repo ? here.repoPath : null;
 }
 
 /** `orch repo list`: every known repository with its alias and checkout. */
@@ -597,7 +600,8 @@ export function listRepoAliases(store: Store): RepoAliasRow[] {
  * The one rule for a `--repo` value (decision 2026-12-27-repository-aliases). A path (absolute,
  * with a separator, or a leading dot) is returned unchanged. A bare name that is an alias (case
  * ignored) is that repository: as `identity`, its identity; else the cwd's checkout when the cwd
- * is in it, else `aliasCheckout`, else its identity. Any other bare name is returned unchanged
+ * is in it, else `aliasCheckout`, else its identity (as `path`, a ValidationError: the
+ * controller commands need a checkout). Any other bare name is returned unchanged
  * when it is an existing path relative to `cwd` or exactly a known identity; else NotFoundError
  * listing the aliases.
  */
@@ -605,7 +609,7 @@ export function resolveRepoArg(
   store: Store,
   value: string,
   cwd: string,
-  as: 'checkout' | 'identity' = 'checkout',
+  as: 'checkout' | 'identity' | 'path' = 'checkout',
 ): string {
   if (isPathLike(value)) return value;
   const aliases = knownAliases(store);
@@ -616,10 +620,19 @@ export function resolveRepoArg(
     try {
       here = repositoryAt(cwd);
     } catch {
+      // The cwd's checkout does not answer Git: it is not the one to prefer.
       here = undefined;
     }
     if (here?.repo === hit.repo) return here.repoPath;
-    return aliasCheckout(recordedRows(store), hit) ?? hit.repo;
+    const checkout = aliasCheckout(recordedRows(store), hit);
+    if (checkout !== null) return checkout;
+    if (as === 'path') {
+      throw new ValidationError(
+        `The alias ${hit.alias} is ${hit.repo}, which has no checkout on this machine; ` +
+          'pass a path inside a clone of it, or run from one.',
+      );
+    }
+    return hit.repo;
   }
   if (existsSync(resolve(cwd, value)) || aliases.some((a) => a.repo === value)) return value;
   const known = aliases.map((a) => `${a.alias} (${a.repo})`).join(', ');

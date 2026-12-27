@@ -330,7 +330,9 @@ export async function main(argv: string[]): Promise<number> {
       // handler that reads --repo.
       const store = openStoreWithBackup();
       try {
-        o.repo = resolveRepoArg(store, o.repo, process.cwd());
+        // The controller commands need a checkout, never an identity (`path`).
+        const controller = command === 'start' || command === 'stop' || command === 'resume';
+        o.repo = resolveRepoArg(store, o.repo, process.cwd(), controller ? 'path' : 'checkout');
       } finally {
         store.close();
       }
