@@ -17,7 +17,7 @@ import { listRepoAliases, type RepoAliasRow, resolveRepoArg } from '../src/ops/r
 import type { MergeOptIn } from '../src/ops/merge.ts';
 import type { TicketList, TicketView } from '../src/ops/tickets.ts';
 import { claimJob, createJob, setRepo } from '../src/storage/jobs.ts';
-import { type Job, jobs, repoAliases } from '../src/storage/schema.ts';
+import { type Job, jobs, repoAliases, tickets } from '../src/storage/schema.ts';
 import {
   backfillRepoAliases,
   createTicket,
@@ -130,6 +130,8 @@ describe('resolveRepoArg', () => {
     const outside = tempDir();
     createTicket(store, { title: 'a', repo: 'github.com/acme/twin', repoPath: older });
     createTicket(store, { title: 'b', repo: 'github.com/acme/twin', repoPath: newer });
+    // Both recorded in one millisecond: the later ticket is still the newer checkout.
+    store.db.update(tickets).set({ createdAt: '2026-12-27T00:00:00.000Z' }).run();
     expect(repoAliasList(store.db).map((a) => a.alias)).toEqual(['twin']);
     expect(resolveRepoArg(store, 'twin', outside)).toBe(newer);
     expect(resolveRepoArg(store, 'TWIN', older)).toBe(older);

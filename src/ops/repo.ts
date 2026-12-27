@@ -345,15 +345,24 @@ export interface RepoCheckout {
  * The checkout of a dashboard repository row (ticket 0258): the newest ticket's or job's
  * recorded path that still exists and is a Git repository, when it resolves to `identity`. The
  * Start command and the auto-merge switch both use it; the merge switch checks the identity
- * again when it writes.
+ * again when it writes. `createdAt` has millisecond resolution: on a tie the later ticket (the
+ * higher numeric id) is newer; other ties keep the input order (`listJobs` is newest first).
  */
 export function repoCheckout(
-  rows: readonly { repo: string; repoPath: string; createdAt: string }[],
+  rows: readonly { repo: string; repoPath: string; createdAt: string; id?: number | string }[],
   identity: string,
 ): RepoCheckout {
   const paths = rows
     .filter((r) => r.repo === identity)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+    .sort((a, b) =>
+      a.createdAt < b.createdAt
+        ? 1
+        : a.createdAt > b.createdAt
+          ? -1
+          : typeof a.id === 'number' && typeof b.id === 'number'
+            ? b.id - a.id
+            : 0,
+    )
     .map((r) => r.repoPath);
   let candidate: string | null = null;
   let commonDir = '';
