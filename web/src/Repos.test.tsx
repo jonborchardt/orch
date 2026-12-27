@@ -229,7 +229,7 @@ describe('Repos table', () => {
     expect(await rowOf('github.com/acme/alpha')).toHaveTextContent('1 of 4 runs');
     // A refused jobCheckouts entry reads not ready; no checkout at all reads Unavailable (ticket 0738).
     expect(gamma.querySelector('[data-readiness]')).not.toHaveTextContent('Unavailable');
-    expect(within(gamma).getByText('not ready').closest('[data-readiness]')).not.toBeNull();
+    expect(gamma.querySelector('[data-readiness]')).toHaveTextContent('not ready');
     const delta = await rowOf('github.com/acme/delta');
     expect(delta).toHaveTextContent('No checkout: no recorded checkout of it exists here any more');
     expect(delta.querySelector('[data-readiness]')).toHaveTextContent('Unavailable');
