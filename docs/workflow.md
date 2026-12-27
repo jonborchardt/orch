@@ -1825,14 +1825,19 @@ twice. Like the flag, a class is a label: no gate, run status, validity, or retr
 
 **One at a time.** Checks run for one `orch verify` at a time per runtime home (a lock file,
 `verify.lock` in the data directory, holding the holder's PID and job id). Another `orch verify`
-waits inside its own command, prints `orch verify: waiting ...` (naming the holder's job) to stderr
-once, and polls; a lock whose holder is no longer running is taken over. While it waits it keeps a
-queue entry in `verify-queue/` in the data directory, removed once it holds the lock or exits.
+waits inside its own command, prints `orch verify: waiting ...` (naming the holder's job and how
+many runs are queued ahead of it) to stderr once, and polls; a lock whose holder is no longer
+running is taken over. While it waits it keeps a queue entry in `verify-queue/` in the data
+directory, touched on every poll and removed once it holds the lock or exits. Waiters are served
+in the order they asked: a run takes the lock only when no live entry is older than its own
+(`since`, ties by PID), and a run that arrives while others are queued joins behind them even if
+the lock is free at that moment. An entry is live while its PID is running and it was touched in
+the last 60 seconds; any other entry is ignored, and the next `orch verify` deletes it (decision
+[2026-12-26-verify-lock-serves-waiters-in-order](decisions/2026-12-26-verify-lock-serves-waiters-in-order.md)).
 `orch verify show`, `plan.verification`, and the dashboard's Verification tab carry the job's
-`queue` state: `running` (it holds the lock) or `queued` (since when, behind which job, and how
-many live waiters started earlier, a hint since waiters are not served in order), or `null`. Dead
-PIDs are ignored, and the state never affects validity. A job without a policy
-(`configuration-required`) never waits.
+`queue` state: `running` (it holds the lock) or `queued` (since when, behind which job, and
+`ahead`, the number of live waiters served before it), or `null`. The state never affects
+validity. A job without a policy (`configuration-required`) never waits.
 Under the lock the worktree and policy are checked again, since either may have moved meanwhile.
 The lock file records `requestedAt` (when the run asked) and `startedAt` (when it took the lock,
 which `queue.since` reports while running; a lock written by an older build has only `startedAt`).

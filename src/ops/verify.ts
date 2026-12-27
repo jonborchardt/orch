@@ -702,13 +702,13 @@ export function verifyJob(
     jobId: id,
     queueDir: verifyQueueDir(store.paths),
     pollMs: opts.pollMs,
-    onWait: (holder) =>
+    onWait: (holder, ahead) =>
       opts.onWait?.(
         'orch verify: waiting for another verification to finish' +
           (holder
             ? ` (${holder.jobId ? `job ${holder.jobId}, ` : ''}pid ${String(holder.pid)})`
             : '') +
-          '; checks run one at a time.',
+          `, ${String(ahead)} queued ahead of this one; checks run one at a time.`,
       ),
     onPoll: () => {
       if (Date.now() - renewedAt < RENEW_EVERY_MS) return;
