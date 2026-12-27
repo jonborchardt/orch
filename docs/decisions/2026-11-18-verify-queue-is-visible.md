@@ -16,3 +16,8 @@ the CLI one-shot and need no schema change or new run status.
 `valid` or `reason`, so gate decisions are unchanged. A reused PID can keep a dead waiter looking
 queued; delete its entry by hand. Lock files without a job id still work and report the holder
 job as unknown.
+
+_Note of 2026-12-26 (ticket 0732):_ the queue is now first come, first served and `ahead` is the
+exact place; an entry is live only while its PID runs and its waiter keeps touching it, so a reused
+PID no longer keeps a dead waiter queued and nothing is deleted by hand
+([2026-12-26-verify-lock-serves-waiters-in-order](2026-12-26-verify-lock-serves-waiters-in-order.md)).
