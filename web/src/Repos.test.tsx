@@ -87,6 +87,8 @@ const OVERVIEW: ReposOverview = {
     repo('github.com/acme/gamma', {
       checkout: 'C:\\My Repos\\gamma',
       jobCheckout: { path: '/clones/gone', refused: 'does not exist' },
+      // The server sends no readiness for a refused entry (review round 1, finding 1.1).
+      readiness: null,
       tickets: { ready: 2, inProgress: 1, blocked: 3 },
       prs: [
         {
@@ -242,6 +244,7 @@ describe('Repos table', () => {
     expect(gamma.querySelector('[data-job-checkout]')).toHaveTextContent(
       'No ticket job is created: jobCheckouts names /clones/gone, which does not exist',
     );
+    expect(within(gamma).queryByText('ready')).toBeNull();
     // The model table moved to the Agents page (ticket 0513).
     expect(screen.queryByRole('table', { name: 'Models' })).toBeNull();
   });

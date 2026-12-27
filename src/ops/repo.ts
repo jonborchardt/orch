@@ -444,6 +444,20 @@ export function jobCheckoutRefusal(
   return `is ${remote === undefined ? 'a repository without an origin' : `a clone of ${remote}`}, not of ${identity}`;
 }
 
+/**
+ * The checkout a ticket's jobs are created from: the user's `jobCheckouts` entry for `repo`, else
+ * the ticket's `recorded` checkout. `setting` is the identity the entry is judged against
+ * (`jobCheckoutRefusal`); undefined when the recorded checkout is used.
+ */
+export function checkoutForJobs(
+  jobCheckouts: Readonly<Record<string, string>>,
+  repo: string | undefined,
+  recorded: string,
+): { path: string; setting: string | undefined } {
+  const path = repo === undefined ? undefined : jobCheckouts[repo];
+  return path === undefined ? { path: recorded, setting: undefined } : { path, setting: repo };
+}
+
 /** A refusal as one clause for a ticket's block reason or a dispatch error. */
 export const jobCheckoutRefused = (identity: string, path: string, reason: string): string =>
   `the "jobCheckouts" setting for ${identity} names ${displayPath(path)}, which ${reason} (correct it in the user's factory.json)`;

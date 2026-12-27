@@ -115,6 +115,7 @@ import { mergedHead } from './merge-view.ts';
 import { changedFiles } from './overlap.ts';
 import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts';
 import {
+  checkoutForJobs,
   describeBase,
   type NewJobBase,
   newJobBase,
@@ -1686,8 +1687,9 @@ async function begin(run: Run, e: Entry): Promise<void> {
     // Said once per repository, before its first job is created: a wrong base shows here.
     if (!run.basesSaid.has(ticket.repoPath)) {
       run.basesSaid.add(ticket.repoPath);
-      // The checkout jobs are created from: the user's `jobCheckouts` entry, else the recorded one.
-      const base = newJobBase(jobCheckoutsOf(store)[ticket.repo] ?? ticket.repoPath);
+      const base = newJobBase(
+        checkoutForJobs(jobCheckoutsOf(store), ticket.repo, ticket.repoPath).path,
+      );
       if (base !== null) run.log(`  base: new jobs get ${describeBase(base)}`);
     }
     while (job === undefined) {

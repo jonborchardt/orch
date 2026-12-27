@@ -124,6 +124,7 @@ import { buildReceipt, type Receipt, receiptMarkdown, receiptSummary } from './r
 // function, never while the modules load.
 import { loadConfig } from './factory.ts';
 import {
+  checkoutForJobs,
   inRepositoryAt,
   jobCheckoutRefusal,
   jobCheckoutRefused,
@@ -410,11 +411,10 @@ export function repoProblemOf(
     return problem(key);
   };
   return (t) => {
-    const jobCheckout = t.repo === undefined ? undefined : jobCheckouts[t.repo];
-    const p = jobCheckout ?? t.repoPath;
+    const { path: p, setting } = checkoutForJobs(jobCheckouts, t.repo, t.repoPath);
     // A setting is judged against its identity, so it is remembered apart from a recorded path.
-    const memo = jobCheckout === undefined ? p : `${t.repo ?? ''} = ${p}`;
-    if (!seen.has(memo)) seen.set(memo, check(p, jobCheckout === undefined ? undefined : t.repo));
+    const memo = setting === undefined ? p : `${setting} = ${p}`;
+    if (!seen.has(memo)) seen.set(memo, check(p, setting));
     return seen.get(memo) ?? null;
   };
 }
@@ -1931,9 +1931,11 @@ export function ticketJobRequest(
 ): TicketJobRequest {
   const ticket = getLinkedTicket(store.db, parseTicketId(ticketId));
   const key = ticketKey(ticket.id);
-  const jobCheckout =
-    target === undefined ? loadConfig(store).jobCheckouts[ticket.repo] : undefined;
-  let path = jobCheckout ?? ticket.repoPath;
+  const { path: jobPath, setting } =
+    target === undefined
+      ? checkoutForJobs(loadConfig(store).jobCheckouts, ticket.repo, ticket.repoPath)
+      : { path: ticket.repoPath, setting: undefined };
+  let path = jobPath;
   if (target !== undefined) {
     // The ticket decides the repository; a caller standing anywhere else is told where to go.
     if (!ticketIsAt(ticket, target)) {
@@ -1952,11 +1954,7 @@ export function ticketJobRequest(
           `within ${String(DISPATCH_REPO_CHECK_BUDGET_MS / 1000)} s. Nothing was created.`,
       );
     }
-    const problem = checkoutProblem(
-      path,
-      jobCheckout === undefined ? undefined : ticket.repo,
-      found,
-    );
+    const problem = checkoutProblem(path, setting, found);
     if (problem !== null) {
       throw new ValidationError(
         `Ticket ${key} cannot be started: ${problem}. Nothing was created.`,
