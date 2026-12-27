@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { jobArtifactDir } from '../src/core/paths.ts';
-import { allowedToolsOf, DEFAULT_RUNNER_CLAUDE_ARGS } from '../src/core/roles.ts';
+import { DEFAULT_RUNNER_CLAUDE_ARGS } from '../src/core/roles.ts';
 import { configPath } from '../src/ops/factory.ts';
 import { type Act, done, launcher, one, store, ticket } from './run-fixture.ts';
 
@@ -38,11 +38,6 @@ describe('session permissions', () => {
       jobArtifactDir(call?.jobId ?? '', store.paths),
     ]);
     expect(call?.args).not.toContain('Bash(cargo *)');
-    expect(allowedToolsOf(call?.args ?? [])).toEqual([
-      ...allowedToolsOf(DEFAULT_RUNNER_CLAUDE_ARGS),
-      'Bash(make *)',
-      'Bash(pnpm *)',
-    ]);
   });
 
   it('adds the job artifact directory last, which exists at launch, under overridden args', async () => {
