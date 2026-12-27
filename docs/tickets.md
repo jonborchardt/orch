@@ -107,7 +107,7 @@ A ticket can carry a person's code. `orch ticket adopt "<title>" [classification
   ticket records `seedBranch` and `seedSha`; nothing else writes them and no command edits them.
 - It refuses (exit 1, nothing changed) outside a checkout with an `origin`, on a detached HEAD,
   during a merge, rebase, or cherry-pick, and when there is nothing to seed. The base is the one
-  a job for the repository gets: the primary checkout's branch, `origin/<base>` when it exists.
+  a job for the repository gets: origin's default branch, `origin/<base>` when it exists.
 - If the commit, the push, or the filing fails, the checkout stays on the seed branch with the
   work, no ticket is filed, and the message names the commands that retry or undo it. It never forces,
   resets, or switches back over unpushed work.

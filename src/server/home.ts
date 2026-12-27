@@ -139,7 +139,9 @@ function readCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: st
       reason,
       scope,
       readiness:
-        repo === null ? null : checkReadiness(repo.root, undefined, repo.currentBranch, repo.root),
+        repo === null
+          ? null
+          : checkReadiness(repo.root, undefined, repo.currentBranch, repo.root, repo.currentBranch),
     };
   } catch (err) {
     return {

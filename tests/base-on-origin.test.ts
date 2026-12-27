@@ -43,8 +43,17 @@ afterEach(() => {
 
 const MESSAGE =
   /Base branch local-only does not exist on origin; push it first with git push -u origin local-only\./;
-const dispatch = (repo = clone, over: { ticket?: number } = {}) =>
-  dispatchJob(store, { repo, title: 't', description: 'd', session: 's', cwd: repo, ...over });
+// The base is given explicitly: without one a job gets origin's default branch (ticket 0726).
+const dispatch = (repo = clone, over: { ticket?: number; base?: string | undefined } = {}) =>
+  dispatchJob(store, {
+    repo,
+    title: 't',
+    description: 'd',
+    session: 's',
+    cwd: repo,
+    base: 'local-only',
+    ...over,
+  });
 
 describe('dispatch', () => {
   it('refuses a local-only base, naming the push, and creates nothing (AC1)', () => {
@@ -78,7 +87,7 @@ describe('dispatch', () => {
     for (const repo of [makeRepo(), makeRepo('git@github.com:acme/never-fetched.git')]) {
       try {
         commitFile(repo, 'factory.json', NOOP_POLICY);
-        expect(dispatch(repo).job.baseBranch).toBe('main');
+        expect(dispatch(repo, { base: undefined }).job.baseBranch).toBe('main');
       } finally {
         rmSync(repo, { recursive: true, force: true });
       }
@@ -88,7 +97,16 @@ describe('dispatch', () => {
 
 describe('orch factory start', () => {
   it('refuses a local-only base with exit 1 and makes no job or worktree (AC2)', () => {
-    const r = orch(store.home, clone, ['factory', 'start', '--title', 't', '--session', 's']);
+    const r = orch(store.home, clone, [
+      'factory',
+      'start',
+      '--title',
+      't',
+      '--session',
+      's',
+      '--base',
+      'local-only',
+    ]);
     expect(r.code, r.err).toBe(1);
     expect(r.err).toMatch(MESSAGE);
     expect(r.err).toMatch(/Nothing was created\./);

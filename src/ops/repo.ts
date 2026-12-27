@@ -19,6 +19,7 @@ import {
   checkoutIdentity,
   commonGitDir,
   describeRepo,
+  originDefaultBranch,
   primaryCheckout,
   remoteHead,
   type RepoInfo,
@@ -47,21 +48,84 @@ export function sameLocalRepo(job: Pick<Job, 'repoPath'>, path: string): boolean
 export interface JobRepository {
   /** The primary checkout's view: root, identity, current branch. */
   repo: RepoInfo;
-  /** `base` when given, else the primary checkout's current branch. */
-  base: string;
+  /**
+   * `base` when given, else the base a new job gets (`newJobBase`). Read lazily: origin is asked
+   * only when a caller reads it without having given a base, never for the identity alone.
+   */
+  readonly base: string;
 }
 
 /**
  * The repository a new job created from `path` belongs to. A linked worktree (a session's own)
- * resolves to its primary checkout, so the job records that checkout and its branch as the base,
- * and the worktree stays free to be adopted. A primary checkout resolves to itself.
+ * resolves to its primary checkout, so the job records that checkout, and the worktree stays
+ * free to be adopted. A primary checkout resolves to itself.
  */
 export function jobRepository(path: string, base?: string, commonDir?: string): JobRepository {
   const here = describeRepo(path);
   const repo = linkedWorktree(here.root, commonDir)
     ? describeRepo(primaryCheckout(here.root))
     : here;
-  return { repo, base: base ?? repo.currentBranch };
+  let resolved = base;
+  return {
+    repo,
+    get base() {
+      return (resolved ??= defaultBase(repo).branch);
+    },
+  };
+}
+
+/** The base a job created without an explicit one gets, and where it came from. */
+export interface NewJobBase {
+  branch: string;
+  /** `origin`: origin's default branch. `checkout`: the checked-out branch; origin names none. */
+  source: 'origin' | 'checkout';
+  /** The primary checkout's current branch (`HEAD` when detached). */
+  checkedOut: string;
+}
+
+/**
+ * The one rule for the base of a job created without an explicit base (decision
+ * 2026-12-26-new-job-base-is-origin-default-branch): the branch origin's `HEAD` names, asked
+ * from origin, else the local `refs/remotes/origin/HEAD`, else the primary checkout's current
+ * branch. Origin is not asked when it was never fetched (`originFetched`).
+ */
+function defaultBase(repo: RepoInfo): NewJobBase {
+  const branch = originFetched(repo.root) ? originDefaultBranch(repo.root) : undefined;
+  return {
+    branch: branch ?? repo.currentBranch,
+    source: branch === undefined ? 'checkout' : 'origin',
+    checkedOut: repo.currentBranch,
+  };
+}
+
+/**
+ * `defaultBase` for the repository containing `path`; null for no path, a path that is not in
+ * one, or when Git fails.
+ */
+export function newJobBase(path: string | null): NewJobBase | null {
+  try {
+    return path !== null && existsSync(path) && findProjectRoot(path) !== undefined
+      ? defaultBase(jobRepository(path).repo)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `NewJobBase` in one phrase, for the controller's log and `orch status`. */
+export function describeBase(b: NewJobBase): string {
+  if (b.source === 'checkout') {
+    return `${b.branch}, the checked-out branch (origin names no default branch)`;
+  }
+  const elsewhere = b.checkedOut === b.branch ? '' : ` (${b.checkedOut} is checked out)`;
+  return `${b.branch}, origin's default branch${elsewhere}`;
+}
+
+/** Whether origin was ever fetched (any `refs/remotes/origin/*`); false also without `origin`. */
+function originFetched(cwd: string): boolean {
+  return Boolean(
+    tryGit(cwd, 'for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes/origin'),
+  );
 }
 
 /**
@@ -72,9 +136,7 @@ export function jobRepository(path: string, base?: string, commonDir?: string): 
  * example `Nothing was created.`).
  */
 export function requireBaseOnOrigin(cwd: string, base: string, tail: string): void {
-  if (!tryGit(cwd, 'for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes/origin')) {
-    return;
-  }
+  if (!originFetched(cwd)) return;
   if (remoteHead(cwd, base) !== null) return;
   throw new ValidationError(
     `Base branch ${base} does not exist on origin; push it first with git push -u origin ${base}. ${tail}`,

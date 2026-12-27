@@ -173,6 +173,7 @@ const controller = (over: Partial<ControllerStatus> = {}): ControllerStatus => (
   next: 'Resume a stranded in-progress ticket, else select the next ready one.',
   maxJobsInFlight: 1,
   maxJobsInFlightIgnored: null,
+  base: null,
   ...over,
 });
 

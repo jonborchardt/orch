@@ -114,7 +114,14 @@ import { mergeAuthorized, mergeJob } from './merge.ts';
 import { mergedHead } from './merge-view.ts';
 import { changedFiles } from './overlap.ts';
 import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts';
-import { runnerScope, scopesOverlap, ticketRunnerScope } from './repo.ts';
+import {
+  describeBase,
+  type NewJobBase,
+  newJobBase,
+  runnerScope,
+  scopesOverlap,
+  ticketRunnerScope,
+} from './repo.ts';
 import {
   acquireRunnerLock,
   appendSessionEvidence,
@@ -431,6 +438,8 @@ interface Run {
   limits: LimitRecord[];
   /** The commit of the build this process started from (`stampCommit`); null without a stamp. */
   buildCommit: string | null;
+  /** The checkouts whose new-job base this process has logged (once each, before a dispatch). */
+  basesSaid: Set<string>;
   /** Whether this controller still holds the lock it took. */
   owned(): boolean;
   /**
@@ -1670,6 +1679,12 @@ async function begin(run: Run, e: Entry): Promise<void> {
   if (job === undefined) {
     // Seconds waited in a row for a checkout that did not answer Git, and how many waits.
     const waits = e.checkout;
+    // Said once per repository, before its first job is created: a wrong base shows here.
+    if (!run.basesSaid.has(ticket.repoPath)) {
+      run.basesSaid.add(ticket.repoPath);
+      const base = newJobBase(ticket.repoPath);
+      if (base !== null) run.log(`  base: new jobs get ${describeBase(base)}`);
+    }
     while (job === undefined) {
       run.assertOwned();
       try {
@@ -2856,6 +2871,7 @@ async function drive(
     queueWaits: { ...QUEUE_WAITS, ...opts.queueWaits },
     limits: [],
     buildCommit,
+    basesSaid: new Set(),
     owned: () => lock.owned(),
     assertOwned: () => {
       if (!lock.owned()) throw new LostLockError(slotPid(paths, slot));
@@ -3441,6 +3457,11 @@ export interface ControllerStatus {
   maxChildren?: InFlightLimit;
   /** Why the user's setting above 1 is ignored (whole queue, `orch do`); null when nothing is. */
   maxJobsInFlightIgnored: string | null;
+  /**
+   * The base a job this controller creates gets (`newJobBase` of its one repository); null for
+   * the whole queue, and whenever no reader was passed (`StatusReads.base`: the dashboard).
+   */
+  base: NewJobBase | null;
 }
 
 export interface RunnerStatus {
@@ -3534,7 +3555,11 @@ function keyList(entries: readonly InFlightStatus[]): string {
     : keys.join(' and ');
 }
 
-function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
+function controllerStatus(
+  store: Store,
+  slot: RunnerSlot,
+  baseOf: StatusReads['base'],
+): ControllerStatus {
   const { pid } = slot;
   const stop = stopRequests(store.paths, slot.key);
   const session = slot.session?.finished === null ? slot.session : null;
@@ -3661,7 +3686,18 @@ function controllerStatus(store: Store, slot: RunnerSlot): ControllerStatus {
     maxJobsInFlight: setting.limit,
     maxChildren: setting.children,
     maxJobsInFlightIgnored: setting.ignored,
+    base: baseOf === undefined || session === null ? null : baseOf(sessionCheckout(store, session)),
   };
+}
+
+/** The one checkout a session creates jobs in: its repository's, or its ticket's; else null. */
+function sessionCheckout(store: Store, session: RunnerSession): string | null {
+  if (session.repo !== null || session.ticket === null) return session.repo;
+  try {
+    return getTicket(store.db, session.ticket).repoPath;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -3692,6 +3728,11 @@ export interface StatusReads {
   installBuild?: (() => InstallBuild | null) | undefined;
   /** A waiting job's `policyDrift` (its plan, from Git), for `needsHuman`. */
   drift?: typeof policyDrift | undefined;
+  /**
+   * `ControllerStatus.base` for a controller's checkout (null: the whole queue). Only
+   * `orch status` passes it (`newJobBase`); it asks origin, so `GET /api/runner` never does.
+   */
+  base?: ((checkout: string | null) => NewJobBase | null) | undefined;
 }
 
 /**
@@ -3712,7 +3753,7 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
   );
   const controllers = slots
     .filter(slotOpen)
-    .map((s) => controllerStatus(store, s))
+    .map((s) => controllerStatus(store, s, reads.base))
     .sort(
       (a, b) =>
         Number(b.pid !== null) - Number(a.pid !== null) || started(a).localeCompare(started(b)),
