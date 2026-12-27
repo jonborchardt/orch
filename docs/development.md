@@ -364,7 +364,10 @@ orch usage backfill                    # record finished jobs' token usage from 
 ```
 
 `job create` detects the repository from the current directory (or `--repo`), records its identity
-(normalized `origin` URL, e.g. `github.com/org/repo`, or the directory name) and current branch,
+(normalized `origin` URL, e.g. `github.com/org/repo`, or the directory name) and, without `--base`,
+the default branch of `origin` as its base (the checked-out branch only when origin names none;
+decision
+[2026-12-26-new-job-base-is-origin-default-branch](decisions/2026-12-26-new-job-base-is-origin-default-branch.md)),
 and does not need GitHub: `--issue` is an opaque reference. The identity is the remote's: it groups
 jobs and is checked against GitHub at delivery. The job's binding to its local repository is the
 checkout's Git common directory, so adding or re-pointing `origin` later refreshes the identity on

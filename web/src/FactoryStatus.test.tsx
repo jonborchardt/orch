@@ -198,6 +198,7 @@ it('lists both tickets and jobs of a controller with two in flight (ticket 0352)
           next: sentence,
           maxJobsInFlight: 1,
           maxJobsInFlightIgnored: null,
+          base: null,
         },
       ],
     });

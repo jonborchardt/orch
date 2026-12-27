@@ -219,8 +219,10 @@ export interface Readiness {
 
 /**
  * Read-only: is the policy the factory would trust committed, valid, and runnable here? `branch`
- * names the branch a job would start from; it defaults to the checked-out branch. `root` is the
- * top level of `repo ?? cwd` when the caller already knows it (the Repos tab), saving a Git run.
+ * names the branch a job would start from; it defaults to the checked-out branch. A `branch` that
+ * is not the one checked out (a detached HEAD counts) is judged by its committed policy alone:
+ * the working-tree `factory.json` is not consulted. `root` is the top level of `repo ?? cwd`
+ * when the caller already knows it (the Repos tab), saving a Git run.
  */
 export function checkReadiness(
   cwd: string,
@@ -248,38 +250,49 @@ export function checkReadiness(
     detail,
     next,
   });
-  if (!existsSync(file)) {
-    return at(
-      'missing',
-      `${displayPath(file)} does not exist.`,
-      'Run orch init --command ... to create it.',
-    );
-  }
-  // The checkout's policy; replaced by the trusted one when the checkout is only behind origin.
-  let policy: VerificationPolicy;
-  try {
-    policy = parsePolicyText(readFileSync(file, 'utf8'));
-  } catch (err) {
-    return at('invalid', (err as Error).message, `Fix ${POLICY_FILE} and commit the correction.`);
-  }
+  // Off base: a job would start from a branch that is not checked out here, so nothing it uses
+  // comes from the working tree; only the policy committed at that branch is judged (decision
+  // 2026-12-26-new-job-base-is-origin-default-branch).
+  const checkedOut = describeRepo(root).currentBranch;
+  const offBase = branch !== undefined && branch !== checkedOut;
   const checkIds = (p: VerificationPolicy): string[] =>
     p.commands.map((c) => `${c.id}${c.required ? '' : ' (optional)'}`);
-  base.checks = checkIds(policy);
-  if (tryGit(root, 'check-ignore', '-q', POLICY_FILE) !== undefined) {
-    return at(
-      'ignored',
-      `${POLICY_FILE} is ignored by Git, so it can never become the trusted policy.`,
-      `Remove the ignore rule and commit ${POLICY_FILE}.`,
-    );
-  }
   const commit = `git add ${POLICY_FILE} && git commit -m "Add factory verification policy"`;
-  if (tryGit(root, 'status', '--porcelain', '--', POLICY_FILE) !== '') {
-    return at('uncommitted', `${POLICY_FILE} has uncommitted changes.`, commit);
-  }
-  // Exactly what a job created from this checkout does: its base branch is the current branch,
-  // its worktree starts at baseRef (origin/<branch> as last fetched, else the local branch), and
-  // `effectivePolicy` reads factory.json at the merge base, which for a new job is that commit.
-  const currentBranch = branch ?? describeRepo(root).currentBranch;
+  const workingTreePolicy = (): VerificationPolicy | Readiness => {
+    if (!existsSync(file)) {
+      return at(
+        'missing',
+        `${displayPath(file)} does not exist.`,
+        'Run orch init --command ... to create it.',
+      );
+    }
+    let parsed: VerificationPolicy;
+    try {
+      parsed = parsePolicyText(readFileSync(file, 'utf8'));
+    } catch (err) {
+      return at('invalid', (err as Error).message, `Fix ${POLICY_FILE} and commit the correction.`);
+    }
+    base.checks = checkIds(parsed);
+    if (tryGit(root, 'check-ignore', '-q', POLICY_FILE) !== undefined) {
+      return at(
+        'ignored',
+        `${POLICY_FILE} is ignored by Git, so it can never become the trusted policy.`,
+        `Remove the ignore rule and commit ${POLICY_FILE}.`,
+      );
+    }
+    if (tryGit(root, 'status', '--porcelain', '--', POLICY_FILE) !== '') {
+      return at('uncommitted', `${POLICY_FILE} has uncommitted changes.`, commit);
+    }
+    return parsed;
+  };
+  // The checkout's policy; replaced by the trusted one off base or when only behind origin.
+  const local = offBase ? undefined : workingTreePolicy();
+  if (local !== undefined && 'status' in local) return local;
+  let policy = local;
+  // Exactly what a job on this base does: its worktree starts at baseRef (origin/<branch> as
+  // last fetched, else the local branch), and `effectivePolicy` reads factory.json at the merge
+  // base, which for a new job is that commit.
+  const currentBranch = branch ?? checkedOut;
   const ref = baseRef(root, currentBranch);
   if (!ref) {
     const why =
@@ -303,7 +316,10 @@ export function checkReadiness(
   // Set only when factory.json differs from origin/<branch>: the commits only on origin. Read by
   // the hints below and by the ready detail.
   let behind = 0;
-  if (policyFingerprint(trusted) !== policyFingerprint(policy)) {
+  if (policy === undefined) {
+    policy = trusted;
+    base.checks = checkIds(policy);
+  } else if (policyFingerprint(trusted) !== policyFingerprint(policy)) {
     if (!ref.startsWith('origin/')) {
       return at('uncommitted', `${POLICY_FILE} is not committed on ${currentBranch}.`, commit);
     }
@@ -333,7 +349,9 @@ export function checkReadiness(
     return at(
       'unconfigured',
       `${POLICY_FILE} at ${ref} declares no verification commands; jobs would stop at configuration-required.`,
-      `${pullFirst}Add at least one check (orch init --force --command ...), commit, and push.`,
+      offBase
+        ? `Commit ${POLICY_FILE} with at least one check on ${currentBranch} and push it (or merge the branch that adds it there).`
+        : `${pullFirst}Add at least one check (orch init --force --command ...), commit, and push.`,
     );
   }
   base.missingTools = [...new Set(policy.commands.map((c) => c.command))].filter(
@@ -354,7 +372,9 @@ export function checkReadiness(
       `${String(policy.commands.length)} check(s) committed at ${ref} (${sha.slice(0, 7)}): ${base.checks.join(', ')}.` +
       (behind > 0
         ? ` Local ${currentBranch} is ${String(behind)} commit(s) behind ${ref}; jobs start from ${ref}.`
-        : ''),
+        : offBase
+          ? ` ${checkedOut === 'HEAD' ? 'A detached HEAD' : checkedOut} is checked out; jobs start from ${ref}.`
+          : ''),
     next: behind > 0 ? 'git pull --ff-only (optional)' : null,
   };
 }

@@ -19,8 +19,10 @@ import {
   runnerStatus,
   type RunSummary,
   startSession,
+  statusBase,
   stopSession,
 } from '../ops/run.ts';
+import { describeBase } from '../ops/repo.ts';
 import { formatSummary } from '../ops/run-report.ts';
 import { questionSections } from '../ops/tickets.ts';
 import { openStoreWithBackup } from '../ops/backup.ts';
@@ -113,6 +115,7 @@ function controllerLines(s: ControllerStatus): string[] {
       lines.push(`claude      PID ${String(c.childPid)}${c.childAlive ? '' : ' (exited)'}`);
     }
   }
+  if (s.base !== null) lines.push(`base        new jobs get ${describeBase(s.base)}`);
   if (s.wait !== null) lines.push(`wait        ${s.wait.reason}, until ${s.wait.until}`);
   // Only when the user set maxJobsInFlight above 1: honoured (repository queue) or ignored.
   const n = String(s.inFlight.length);
@@ -240,7 +243,7 @@ async function runOnce(
   try {
     if (command === 'status') {
       noMore(arg);
-      const status = runnerStatus(store);
+      const status = runnerStatus(store, { base: statusBase });
       return { text: formatStatus(status), data: status, exitCode: 0 };
     }
     if (command === 'stop') {

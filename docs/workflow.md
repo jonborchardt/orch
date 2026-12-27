@@ -1079,8 +1079,15 @@ drifted without authorization, and that the latest verification run is valid for
 - `create`, `adopt`, `remove`, and `integrate` require the job's owner token; `show` is read-only.
 - A job created from a linked worktree (`orch factory dispatch`, `orch factory start`, or
   `orch job create`, with `--repo` or the current directory inside it) records the primary
-  checkout as `repoPath`, and without `--base` the primary checkout's current branch as its base,
-  so that worktree stays adoptable (`jobRepository` in `src/ops/repo.ts`).
+  checkout as `repoPath`, so that worktree stays adoptable (`jobRepository` in
+  `src/ops/repo.ts`).
+- Without `--base` a new job's base is the default branch of `origin`, whatever branch the
+  checkout is on: the branch origin's `HEAD` names, else the local `refs/remotes/origin/HEAD`,
+  else (no origin, or one never fetched) the primary checkout's current branch. Readiness at
+  dispatch is judged on the policy committed at that base, not on the working tree, when another
+  branch is checked out. A controller logs the base before its first job in a repository and
+  `orch status` prints it (decision
+  [2026-12-26-new-job-base-is-origin-default-branch](decisions/2026-12-26-new-job-base-is-origin-default-branch.md)).
 
 **Ownership is advisory at the filesystem level.** The CLI enforces that only the owner records
 changes about a job, but any process with filesystem access (including a subagent pointed at the

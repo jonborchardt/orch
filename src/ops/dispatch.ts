@@ -59,8 +59,9 @@ export function normalizeIssue(ref: string): string {
  * repeated dispatch for the same repository and issue returns the existing active job.
  */
 export function dispatchJob(store: Store, input: DispatchInput): DispatchResult {
-  // Judge readiness against what the job will use: the primary checkout and its branch, also
-  // when the target is a linked worktree. Outside any repository, readiness reports why.
+  // Judge readiness against what the job will use: the primary checkout and the job's base
+  // (origin's default branch unless one was given), also when the target is a linked worktree.
+  // Outside any repository, readiness reports why.
   const forTicket =
     input.ticket === undefined ? undefined : ticketJobRequest(store, input.ticket, input.repo);
   const target = forTicket?.path ?? input.repo ?? input.cwd;

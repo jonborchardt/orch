@@ -1578,7 +1578,7 @@ export function adoptTicket(
     );
   }
   const files = statusLines(root);
-  // The base a job for this repository gets (`jobRepository`): the primary checkout's branch.
+  // The base a job for this repository gets (`jobRepository`): origin's default branch.
   const base = baseRef(root, jobRepository(root).base);
   const ahead = base === undefined ? 0 : commitsAhead(root, base);
   if (files.length === 0 && ahead === 0) {
