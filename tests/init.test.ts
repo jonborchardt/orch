@@ -441,6 +441,26 @@ describe('orch init --check: readiness', () => {
     expect(diverged.next).toContain('diverged (1 local, 1 on origin)');
   });
 
+  it('a branch that is not checked out is judged by its committed policy alone (ticket 0726)', () => {
+    const { clone, bare } = makeRepoWithOrigin();
+    dirs.push(clone, bare);
+    // Naming the checked-out branch is the same as naming none.
+    expect(checkReadiness(clone, undefined, 'main')).toEqual(checkReadiness(clone));
+    gitIn(clone, 'checkout', '-q', '--detach');
+    expect(checkReadiness(clone).status).toBe('no-base-branch');
+    // Detached, with the working-tree file edited: main's policy is still the one judged.
+    writeFileSync(join(clone, 'factory.json'), '{"verification":{"commands":[]}}\n');
+    const off = checkReadiness(clone, undefined, 'main');
+    expect(off).toMatchObject({
+      status: 'ready',
+      baseRef: 'origin/main',
+      checks: ['noop'],
+      next: null,
+    });
+    expect(off.detail).toContain('A detached HEAD is checked out; jobs start from origin/main.');
+    expect(checkReadiness(clone, undefined, 'absent').status).toBe('no-base-branch');
+  });
+
   it('only behind origin, the policy at origin/<branch> decides unconfigured and missing-tools', () => {
     const empty = checkReadiness(behindClone('{"verification":{"commands":[]}}\n'));
     expect(empty).toMatchObject({ status: 'unconfigured', ready: false, checks: [] });
@@ -684,12 +704,14 @@ describe('orch init: trust boundary', () => {
 
 describe('orch init --check: same baseline as a real job', () => {
   /** Start a job from `cwd` as `orch factory start` does and return the policy it trusts. */
-  function trusted(store: Store, cwd: string) {
+  /** `base`: without one a job gets origin's default branch, not the checked-out one (ticket 0726). */
+  function trusted(store: Store, cwd: string, base?: string) {
     const r = startJob(store, {
       title: 'Parity',
       description: 'Test request',
       session: SESSION,
       cwd,
+      base,
     });
     const wt = worktreeOf(getJob(store.db, r.job.id));
     if (!wt) throw new Error('job has no worktree');
@@ -756,14 +778,14 @@ describe('orch init --check: same baseline as a real job', () => {
       gitIn(clone, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'no policy here');
       gitIn(clone, 'push', '-q', '-u', 'origin', 'release');
       expect(checkReadiness(clone)).toMatchObject({ status: 'missing', ready: false });
-      expect(trusted(store, clone).policy.commands).toEqual([]);
+      expect(trusted(store, clone, 'release').policy.commands).toEqual([]);
       // Re-adding it locally is still not what origin/release has.
       commitFile(clone, 'factory.json', NOOP_POLICY);
       expect(checkReadiness(clone)).toMatchObject({
         status: 'unpushed',
         baseRef: 'origin/release',
       });
-      expect(trusted(store, clone).policy.commands).toEqual([]);
+      expect(trusted(store, clone, 'release').policy.commands).toEqual([]);
     } finally {
       store.cleanup();
     }

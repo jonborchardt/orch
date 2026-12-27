@@ -134,7 +134,7 @@ const WEEK_MS = 7 * 86_400_000;
 
 /** A checkout's readiness for the factory, as dispatch judges it. */
 const readinessOf = (repo: { root: string; currentBranch: string }) =>
-  checkReadiness(repo.root, undefined, repo.currentBranch, repo.root);
+  checkReadiness(repo.root, undefined, repo.currentBranch, repo.root, repo.currentBranch);
 
 /**
  * One row's checkout, controller scope, and readiness. Without a `jobCheckouts` entry the

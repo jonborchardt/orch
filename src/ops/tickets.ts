@@ -362,8 +362,9 @@ function checkoutProblem(
 export function jobCheckoutsOf(store: Store): Readonly<Record<string, string>> {
   try {
     return loadConfig(store).jobCheckouts;
-  } catch {
-    return {};
+  } catch (err) {
+    if (err instanceof ValidationError) return {};
+    throw err;
   }
 }
 
@@ -409,11 +410,11 @@ export function repoProblemOf(
     return problem(key);
   };
   return (t) => {
-    const set = t.repo === undefined ? undefined : jobCheckouts[t.repo];
-    const p = set ?? t.repoPath;
+    const jobCheckout = t.repo === undefined ? undefined : jobCheckouts[t.repo];
+    const p = jobCheckout ?? t.repoPath;
     // A setting is judged against its identity, so it is remembered apart from a recorded path.
-    const memo = set === undefined ? p : `${t.repo ?? ''} = ${p}`;
-    if (!seen.has(memo)) seen.set(memo, check(p, set === undefined ? undefined : t.repo));
+    const memo = jobCheckout === undefined ? p : `${t.repo ?? ''} = ${p}`;
+    if (!seen.has(memo)) seen.set(memo, check(p, jobCheckout === undefined ? undefined : t.repo));
     return seen.get(memo) ?? null;
   };
 }
@@ -1621,7 +1622,7 @@ export function adoptTicket(
     );
   }
   const files = statusLines(root);
-  // The base a job for this repository gets (`jobRepository`): the primary checkout's branch.
+  // The base a job for this repository gets (`jobRepository`): origin's default branch.
   const base = baseRef(root, jobRepository(root).base);
   const ahead = base === undefined ? 0 : commitsAhead(root, base);
   if (files.length === 0 && ahead === 0) {
@@ -1930,8 +1931,9 @@ export function ticketJobRequest(
 ): TicketJobRequest {
   const ticket = getLinkedTicket(store.db, parseTicketId(ticketId));
   const key = ticketKey(ticket.id);
-  const set = target === undefined ? loadConfig(store).jobCheckouts[ticket.repo] : undefined;
-  let path = set ?? ticket.repoPath;
+  const jobCheckout =
+    target === undefined ? loadConfig(store).jobCheckouts[ticket.repo] : undefined;
+  let path = jobCheckout ?? ticket.repoPath;
   if (target !== undefined) {
     // The ticket decides the repository; a caller standing anywhere else is told where to go.
     if (!ticketIsAt(ticket, target)) {
@@ -1950,7 +1952,11 @@ export function ticketJobRequest(
           `within ${String(DISPATCH_REPO_CHECK_BUDGET_MS / 1000)} s. Nothing was created.`,
       );
     }
-    const problem = checkoutProblem(path, set === undefined ? undefined : ticket.repo, found);
+    const problem = checkoutProblem(
+      path,
+      jobCheckout === undefined ? undefined : ticket.repo,
+      found,
+    );
     if (problem !== null) {
       throw new ValidationError(
         `Ticket ${key} cannot be started: ${problem}. Nothing was created.`,

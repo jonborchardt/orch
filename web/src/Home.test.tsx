@@ -81,6 +81,7 @@ const RUNNER: RunnerStatus = {
       next: 'Run the job through the factory, then take the next ready ticket.',
       maxJobsInFlight: 1,
       maxJobsInFlightIgnored: null,
+      base: null,
     },
   ],
   last: null,
