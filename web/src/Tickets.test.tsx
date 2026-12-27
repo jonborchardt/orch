@@ -710,7 +710,7 @@ describe('ticket list', () => {
       within(screen.getByLabelText('Origin'))
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['Any', 'person', 'agent', 'orch']);
+    ).toEqual(['Any (8)', 'person (1)', 'agent (1)', 'orch (1)']);
     // A row with no recorded origin shows only under Any.
     expect(ids()).toContain('8');
     pick('Origin', 'person');
@@ -725,6 +725,73 @@ describe('ticket list', () => {
     await table();
     expect(screen.getByLabelText('Origin')).toHaveValue('agent');
     expect(ids()).toEqual(['1']);
+  });
+
+  it('every filter option reads the rows it would give, the others kept (ticket 0746 AC1)', async () => {
+    mount('#/tickets');
+    await table();
+    await waitFor(() => {
+      expect(db.gets).toContain('/api/tickets/areas');
+    });
+    const options = (label: string) => [...screen.getByLabelText<HTMLSelectElement>(label).options];
+    await waitFor(() => {
+      expect(options('Area').map((o) => o.textContent)).toContain('other (0)');
+    });
+    pick('Show', 'all');
+    for (const label of ['Repository', 'Priority', 'Area', 'Type', 'Origin']) {
+      for (const { value, textContent } of options(label)) {
+        pick(label, value);
+        expect(/ \((\d+)\)$/.exec(textContent)?.[1]).toBe(String(ids().length));
+      }
+      pick(label, '');
+    }
+    // A row with no recorded origin shows only under Any.
+    expect(options('Origin').map((o) => o.textContent)).toEqual([
+      'Any (9)',
+      'person (0)',
+      'agent (0)',
+      'orch (0)',
+    ]);
+  });
+
+  it('Show and Repository count across each other; Search changes no number (ticket 0746 AC2)', async () => {
+    mount('#/tickets');
+    await table();
+    const labels = (label: string) =>
+      [...screen.getByLabelText<HTMLSelectElement>(label).options].map((o) => o.textContent);
+    const today = labels('Show');
+    expect(today).toEqual([
+      'current (8)',
+      'ready (2)',
+      'blocked (1)',
+      'in-progress (5)',
+      'done (1)',
+      'dropped (0)',
+      'duplicate (0)',
+      'all (9)',
+    ]);
+    expect(labels('Repository')).toEqual(['All repositories (8)', `${ALPHA} (7)`, `${BETA} (1)`]);
+    pick('Show', 'ready');
+    expect(labels('Repository')).toEqual(['All repositories (2)', `${ALPHA} (2)`, `${BETA} (0)`]);
+    pick('Show', 'current');
+    pick('Repository', BETA);
+    expect(labels('Show')).toEqual([
+      'current (1)',
+      'ready (0)',
+      'blocked (1)',
+      'in-progress (0)',
+      'done (0)',
+      'dropped (0)',
+      'duplicate (0)',
+      'all (1)',
+    ]);
+    pick('Repository', '');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), {
+      target: { value: 'race' },
+    });
+    expect(ids()).toEqual(['1']);
+    expect(labels('Show')).toEqual(today);
+    expect(labels('Repository')).toEqual(['All repositories (8)', `${ALPHA} (7)`, `${BETA} (1)`]);
   });
 
   it('changes a priority from the row with its revision, then shows the order the server gives', async () => {

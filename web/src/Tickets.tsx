@@ -483,6 +483,13 @@ export function TicketsPage({
   const set = (k: keyof TicketFilters) => (v: string) => {
     onFilters({ ...filters, [k]: v });
   };
+  // An option's number is the rows it would give with every other dropdown kept and no search.
+  const count = (k: Exclude<keyof TicketFilters, 'text'>, v: string, label = v) => {
+    const f = { ...filters, text: '', [k]: v };
+    return `${label} (${String(tickets.filter((t) => shown(t, f.show) && matches(t, f)).length)})`;
+  };
+  const counted = (k: Exclude<keyof TicketFilters, 'text' | 'show'>, vs: readonly string[]) =>
+    vs.map((v) => ({ value: v, label: count(k, v) }));
   const labels = repoLabels(tickets.map((t) => t.repo));
   const repoIds = [...new Set(tickets.map((t) => t.repo))].sort();
   /** One ticket write; a refusal is kept until dismissed, and the queue is re-read either way. */
@@ -547,7 +554,7 @@ export function TicketsPage({
           onChange={set('show')}
           options={SHOWS.map((s) => ({
             value: s,
-            label: `${s} (${String(tickets.filter((t) => shown(t, s)).length)})`,
+            label: count('show', s),
           }))}
           width={150}
         />
@@ -555,32 +562,40 @@ export function TicketsPage({
           label="Repository"
           value={filters.repo}
           onChange={set('repo')}
-          options={repoIds}
-          all="All repositories"
+          options={counted('repo', repoIds)}
+          all={count('repo', '', 'All repositories')}
           width={160}
         />
         <Pick
           label="Priority"
           value={filters.priority}
           onChange={set('priority')}
-          options={PRIORITIES}
-          all="Any"
+          options={counted('priority', PRIORITIES)}
+          all={count('priority', '', 'Any')}
           width={90}
         />
         <Pick
           label="Area"
           value={filters.area}
           onChange={set('area')}
-          options={[...new Set([...areas.map((a) => a.name), ...tickets.map((t) => t.area)])]}
-          all="Any"
+          options={counted('area', [
+            ...new Set([...areas.map((a) => a.name), ...tickets.map((t) => t.area)]),
+          ])}
+          all={count('area', '', 'Any')}
         />
-        <Pick label="Type" value={filters.type} onChange={set('type')} options={TYPES} all="Any" />
+        <Pick
+          label="Type"
+          value={filters.type}
+          onChange={set('type')}
+          options={counted('type', TYPES)}
+          all={count('type', '', 'Any')}
+        />
         <Pick
           label="Origin"
           value={filters.origin}
           onChange={set('origin')}
-          options={ORIGINS}
-          all="Any"
+          options={counted('origin', ORIGINS)}
+          all={count('origin', '', 'Any')}
         />
         <Button
           variant="outlined"

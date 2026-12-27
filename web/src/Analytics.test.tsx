@@ -25,6 +25,8 @@ import { theme } from './theme.ts';
 
 configure({ asyncUtilTimeout: 10_000 });
 
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+
 const RUNS: RunsView = {
   total: 5,
   completed: 3,
@@ -85,6 +87,15 @@ const RUNS: RunsView = {
       tokens: null,
       tokenJobs: 0,
     },
+  ],
+  // Five jobs (Total jobs): alpha has one unfinished, one finished 2 and one 20 days ago; beta
+  // one finished 1 day ago and one finished at an unrecorded time.
+  jobs: [
+    { repo: 'github.com/acme/alpha', finishedAt: null },
+    { repo: 'github.com/acme/alpha', finishedAt: daysAgo(2) },
+    { repo: 'github.com/acme/alpha', finishedAt: daysAgo(20) },
+    { repo: 'github.com/acme/beta', finishedAt: daysAgo(1) },
+    { repo: 'github.com/acme/beta', finishedAt: null },
   ],
   headline: {
     unattended: { n: 0, of: 0, rate: null },
@@ -667,6 +678,41 @@ describe('Runs filters in the URL (ticket 0516)', () => {
     expect(screen.getByLabelText('Repository')).toHaveValue('');
     pick('Period', '');
     expect(window.location.hash).toBe('#/runs');
+  });
+
+  it('Repository and Period options count the jobs the page counts (ticket 0746 AC4)', async () => {
+    const BETA = 'github.com/acme/beta';
+    const labels = (label: string) =>
+      within(screen.getByLabelText(label))
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+    serve([ALPHA, BETA, 'github.com/acme/empty']);
+    mount('#/runs');
+    const table = await screen.findByRole('table', { name: 'Runs' });
+    const total = within(table).getByRole('rowheader', { name: 'Total jobs' }).nextElementSibling;
+    expect(total?.textContent).toBe('5');
+    await waitFor(() => {
+      expect(labels('Repository')).toEqual([
+        'All repositories (5)',
+        `${ALPHA} (3)`,
+        `${BETA} (2)`,
+        'github.com/acme/empty (0)',
+      ]);
+    });
+    expect(labels('Period')).toEqual(['All history (5)', 'Last 7 days (2)', 'Last 30 days (3)']);
+    pick('Period', '7');
+    await waitFor(() => {
+      expect(labels('Repository')).toEqual([
+        'All repositories (2)',
+        `${ALPHA} (1)`,
+        `${BETA} (1)`,
+        'github.com/acme/empty (0)',
+      ]);
+    });
+    pick('Repository', ALPHA);
+    await waitFor(() => {
+      expect(labels('Period')).toEqual(['All history (3)', 'Last 7 days (1)', 'Last 30 days (2)']);
+    });
   });
 
   it('a bad period or unknown repo falls back; a failed repo list keeps the repo (AC5)', async () => {
