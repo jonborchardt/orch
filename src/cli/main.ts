@@ -6,6 +6,7 @@ import { runtimePaths } from '../core/paths.ts';
 import { packageInfo } from '../core/paths.ts';
 import type { Store } from '../storage/client.ts';
 import { openStoreWithBackup } from '../ops/backup.ts';
+import { isPathLike, resolveRepoArg } from '../ops/repo.ts';
 import { BACKUP_HELP, runBackup } from './backup.ts';
 import { CHECKOUT_HELP, runCheckout } from './checkout.ts';
 import { formatChecks, runDoctor } from './doctor.ts';
@@ -31,7 +32,7 @@ import {
 } from '../ops/tickets.ts';
 import { mailWatermark, reportJobMail } from '../ops/mail.ts';
 import { RECOVER_HELP, runRecover } from './recover.ts';
-import { formatRepoPause, REPO_HELP, runRepo } from './repo.ts';
+import { formatRepoList, formatRepoPause, REPO_HELP, runRepo } from './repo.ts';
 import { formatAdopt, formatTicketList, runTicket, TICKET_HELP } from './ticket.ts';
 import { RUN_COMMANDS, RUN_HELP, runRunner } from './run.ts';
 import { runUi, UI_HELP } from './ui.ts';
@@ -53,17 +54,20 @@ Commands:
   start [repo]           Run the factory controller in the foreground: take ready tickets (of
                          every repository, or only this one), run each job with /factory in a
                          headless Claude Code session, merge verified work, continue
-  start --repo <path>    The same for the repository at <path>; one controller per repository
-                         may run at a time, each in its own terminal
+  start --repo <alias|path>
+                         The same for the repository at <path>, or with that alias (such as
+                         orch start --repo my-app; orch repo list shows every alias); one
+                         controller per repository may run at a time, each in its own terminal
   do <ticket-id>         The same for exactly one ticket
   stop [next]            Stop the controller now (the job is kept, never cancelled), or with
-                         next: after the current ticket (--repo <path>: that repository's)
+                         next: after the current ticket (--repo <alias|path>: that repository's)
   status                 Each controller, its ticket and job, and what happens next
   resume                 Continue an interrupted controller session (orch start --help)
   factory <subcommand>   The primary interface: start, resume, dispatch, and list factory
                          jobs for the /factory skill (orch factory --help)
   ticket <subcommand>    The global ticket queue: add, list, ready, show, edit, start, done,
                          dependencies (orch ticket --help)
+  repo list              Every repository orch knows, with the short alias --repo accepts
   repo pause|resume [<repo>]
                          Pause a repository: none of its open tickets is started until it is
                          resumed; work in progress continues (orch repo --help)
@@ -153,6 +157,21 @@ async function withStore<T>(json: boolean, fn: (store: Store) => T): Promise<T> 
     store.close();
   }
 }
+
+/** The commands whose handlers read the global --repo. */
+const RESOLVES_REPO = new Set([
+  'factory',
+  'gh',
+  'init',
+  'job',
+  'metrics',
+  'resume',
+  'start',
+  'stop',
+  'ticket',
+  'verify',
+  'worktree',
+]);
 
 export async function main(argv: string[]): Promise<number> {
   let parsed;
@@ -306,6 +325,17 @@ export async function main(argv: string[]): Promise<number> {
       return o.help ? 0 : 2;
     }
 
+    if (o.repo !== undefined && RESOLVES_REPO.has(command) && !isPathLike(o.repo)) {
+      // A bare name: an alias first (decision 2026-12-27-repository-aliases), once, for every
+      // handler that reads --repo.
+      const store = openStoreWithBackup();
+      try {
+        o.repo = resolveRepoArg(store, o.repo, process.cwd());
+      } finally {
+        store.close();
+      }
+    }
+
     switch (command) {
       case 'doctor': {
         const checks = runDoctor();
@@ -375,7 +405,10 @@ export async function main(argv: string[]): Promise<number> {
       }
       case 'repo': {
         const result = await withStore(json, (store) => runRepo(store, rest, process.cwd()));
-        print(json ? result : formatRepoPause(result), json);
+        print(
+          json ? result : Array.isArray(result) ? formatRepoList(result) : formatRepoPause(result),
+          json,
+        );
         return 0;
       }
       case 'worktree':

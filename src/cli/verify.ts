@@ -23,7 +23,7 @@ export interface VerifyOptions {
 
 export const VERIFY_HELP = `Usage: orch verify <job-id> [--token <t>]
        orch verify show <job-id>
-       orch verify history [--repo <path|identity|name>] [--test <text>] [--days <N>]
+       orch verify history [--repo <alias|path|identity>] [--test <text>] [--days <N>]
        orch verify backfill
 
   <job-id>        Run every verification command from the effective policy (factory.json at the

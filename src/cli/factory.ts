@@ -38,7 +38,7 @@ export interface FactoryOptions {
 export const FACTORY_HELP = `Usage: orch factory <command> [options]
 
   start   (--title <t> --description <d> | --issue <ref> [--title <t>] [--description <d>])
-          [--ticket <id>] [--repo <path>] [--base <branch>] [--max-rounds <n>]
+          [--ticket <id>] [--repo <alias|path>] [--base <branch>] [--max-rounds <n>]
           [--session <name>] [--ui|--no-ui]
                               Create, claim, and give a worktree to a new job; print the plan + token.
                               A job needs a non-blank description: --description, or one fetched
@@ -47,13 +47,13 @@ export const FACTORY_HELP = `Usage: orch factory <command> [options]
                               the same transaction (refused while the ticket is blocked or already
                               has an unfinished job); its title and body are the defaults
   dispatch (--title <t> --description <d> | --issue <ref> | --ticket <id>) [--title <t>]
-          [--description <d>] [--repo <path>] [--base <branch>] [--max-rounds <n>]
+          [--description <d>] [--repo <alias|path>] [--base <branch>] [--max-rounds <n>]
           [--session <name>]
                               Create an unclaimed job for another (or this) repository;
                               /factory <id> in a session or orch do <ticket> runs it.
                               Refused unless the repository's factory.json is ready. Nothing is
                               claimed, no worktree is made, no session is started.
-  list [--repo <path|identity>]
+  list [--repo <alias|path|identity>]
                               One row per job: stage, status, action (human/resume/wait/none),
                               PR, age, title; --json adds owner, session, resume command
   next <id> [--ui|--no-ui]    What to do now (read-only): step, agents (with models), artifacts,
@@ -70,7 +70,7 @@ export const FACTORY_HELP = `Usage: orch factory <command> [options]
   check-readonly <id> --fingerprint <f>
                               Exit 1 if the worktree changed since the plan was taken
   config                      Effective role -> model configuration and its file location
-  config merge enable|disable|status [--repo <path>]
+  config merge enable|disable|status [--repo <alias|path>]
                               Whether orch job merge may merge PRs of that repository (default:
                               this one) without a human click. Off until enabled; stored per
                               repository identity in your own factory.json, never in a repository.
@@ -79,7 +79,7 @@ export const FACTORY_HELP = `Usage: orch factory <command> [options]
                               run tickets to a ready PR and stop there for a person's Merge on
                               the dashboard. Also shows
                               the repository's readiness grade (orch init --check), as advice
-  config base-merge-ci enable|disable|status [--repo <path>]
+  config base-merge-ci enable|disable|status [--repo <alias|path>]
                               Whether a job of that repository (default: this one) is pushed
                               without a new orch verify run after a clean base merge that brought
                               in only orch's own verified merges and touched none of the job's
@@ -199,7 +199,7 @@ export function runFactory(
         !['enable', 'disable', 'status'].includes(action ?? '')
       ) {
         throw new UsageError(
-          'Usage: orch factory config [merge|base-merge-ci enable|disable|status [--repo <path>]]',
+          'Usage: orch factory config [merge|base-merge-ci enable|disable|status [--repo <alias|path>]]',
         );
       }
       return (id === 'merge' ? mergeOptIn : baseMergeCiOptIn)(

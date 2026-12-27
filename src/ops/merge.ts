@@ -70,7 +70,12 @@ import {
   verifiedMergeCommits,
 } from '../storage/jobs.ts';
 import type { Job } from '../storage/schema.ts';
-import { getTicket, type MergeSource, type TicketMergeOutcome } from '../storage/tickets.ts';
+import {
+  getTicket,
+  type MergeSource,
+  recordRepoAlias,
+  type TicketMergeOutcome,
+} from '../storage/tickets.ts';
 import { listIntegrations } from '../storage/verification.ts';
 import { ticketKey } from '../core/tickets.ts';
 import { inferCauses } from './causes.ts';
@@ -205,13 +210,19 @@ export function setMergeAuthorization(
   path: string,
   enabled: boolean,
 ): MergeAuthorization {
-  return writeMergeRepos(store, identityAt(path), enabled);
+  return writeMergeRepos(store, identityAt(path), enabled, jobRepository(path).repo.root);
 }
 
+/**
+ * Write the opt-in `key` for `repo`. Enabling also gives the repository its alias, with `checkout`
+ * (decision 2026-12-27-repository-aliases); after the file, so a failed alias write is assigned
+ * by the next read's backfill.
+ */
 function writeMergeRepos(
   store: Store,
   repo: string,
   enabled: boolean,
+  checkout: string | null,
   key: 'mergeRepos' | 'baseMergeCiRepos' = 'mergeRepos',
 ): MergeAuthorization {
   const repos = new Set(loadConfig(store)[key]); // also validates the file
@@ -221,6 +232,7 @@ function writeMergeRepos(
   const raw = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as object) : {};
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify({ ...raw, [key]: [...repos].sort() }, null, 2)}\n`);
+  if (enabled) recordRepoAlias(store, repo, checkout);
   return { repo, enabled, file };
 }
 
@@ -267,7 +279,7 @@ export function baseMergeCiOptIn(
     }
     if (required.length === 0) return refuse(`GitHub requires no checks on ${base}`);
   }
-  return writeMergeRepos(store, identity, action === 'enable', 'baseMergeCiRepos');
+  return writeMergeRepos(store, identity, action === 'enable', repo.root, 'baseMergeCiRepos');
 }
 
 /**
@@ -287,10 +299,10 @@ export function setMergeForRepository(
         `${identity} has no checkout here, so it cannot be opted in; run orch factory config merge enable --repo <path> in a clone of it.`,
       );
     }
-    return writeMergeRepos(store, identity, false);
+    return writeMergeRepos(store, identity, false, null);
   }
   requireIdentityAt(candidate, identity);
-  return writeMergeRepos(store, identity, enabled);
+  return writeMergeRepos(store, identity, enabled, candidate);
 }
 
 /** `orch factory config merge <action>`: the opt-in, with the readiness grade beside it. */
