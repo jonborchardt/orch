@@ -156,6 +156,7 @@ const idle = (over: Partial<RunnerStatus> = {}): RunnerStatus => ({
   parked: [],
   notTaken: [],
   questions: [],
+  jobCheckouts: [],
   ...over,
 });
 const controller = (over: Partial<ControllerStatus> = {}): ControllerStatus => ({

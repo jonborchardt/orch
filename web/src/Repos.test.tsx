@@ -43,6 +43,7 @@ const repo = (identity: string, over: Partial<RepoRow> = {}): RepoRow => ({
   identity,
   checkout: `/src/${identity.split('/').at(-1) ?? ''}`,
   checkoutReason: null,
+  jobCheckout: null,
   slotKeys: [],
   tickets: { ready: 0, inProgress: 0, blocked: 0 },
   prs: [],
@@ -74,6 +75,7 @@ const OVERVIEW: ReposOverview = {
     repo('github.com/acme/alpha', { slotKeys: ['ka'], flake: { flaky: 1, runs: 4 } }),
     repo('github.com/acme/beta', {
       slotKeys: ['kb'],
+      jobCheckout: { path: '/clones/beta', refused: null },
       readiness: {
         status: 'ready',
         ready: true,
@@ -83,6 +85,7 @@ const OVERVIEW: ReposOverview = {
     }),
     repo('github.com/acme/gamma', {
       checkout: 'C:\\My Repos\\gamma',
+      jobCheckout: { path: '/clones/gone', refused: 'does not exist' },
       tickets: { ready: 2, inProgress: 1, blocked: 3 },
       prs: [
         {
@@ -117,6 +120,7 @@ const runnerWith = (controllers: ControllerStatus[]): RunnerStatus => ({
   parked: [],
   notTaken: [],
   questions: [],
+  jobCheckouts: [],
 });
 
 let runner: RunnerStatus;
@@ -229,6 +233,14 @@ describe('Repos table', () => {
     expect(within(beta).getByText('ready')).toBeInTheDocument();
     expect(beta).toHaveTextContent('behind origin/main. Next: git pull --ff-only (optional)');
     expect(await rowOf('github.com/acme/alpha')).not.toHaveTextContent('Next:');
+    // The checkout the user's jobCheckouts names, or why it is refused (ticket 0731).
+    expect((await rowOf('github.com/acme/alpha')).querySelector('[data-job-checkout]')).toBeNull();
+    expect(beta.querySelector('[data-job-checkout]')).toHaveTextContent(
+      'Jobs are created from /clones/beta',
+    );
+    expect(gamma.querySelector('[data-job-checkout]')).toHaveTextContent(
+      'No ticket job is created: jobCheckouts names /clones/gone, which does not exist',
+    );
     // The model table moved to the Agents page (ticket 0513).
     expect(screen.queryByRole('table', { name: 'Models' })).toBeNull();
   });

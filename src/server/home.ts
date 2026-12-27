@@ -11,9 +11,15 @@ import { choiceLinks, needsHuman, policyDrift } from '../ops/actions.ts';
 import { loadConfig } from '../ops/factory.ts';
 import { checkReadiness } from '../ops/init.ts';
 import { mergeAuthorized } from '../ops/merge.ts';
-import { repoCheckout, repoScope, scopesOverlap } from '../ops/repo.ts';
+import {
+  jobCheckoutStatuses,
+  jobRepository,
+  repoCheckout,
+  repoScope,
+  scopesOverlap,
+} from '../ops/repo.ts';
 import { runnerSlots } from '../ops/runner-state.ts';
-import { finishOptions, listTickets, ticketFinish } from '../ops/tickets.ts';
+import { finishOptions, listTickets, REPO_CHECK_BUDGET_MS, ticketFinish } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
 import { eventsByJob, latestEventsByJob } from '../storage/events.ts';
 import { acceptanceEntries, listJobs } from '../storage/jobs.ts';
@@ -131,7 +137,31 @@ const WEEK_MS = 7 * 86_400_000;
  * readiness reuse what `repoCheckout` resolved. A checkout that stops answering Git makes only its
  * own row say so; the other rows are still read.
  */
-function readCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: string) {
+function readCheckout(
+  recorded: Parameters<typeof repoCheckout>[0],
+  identity: string,
+  jobCheckout: string | undefined,
+) {
+  const row = recordedCheckout(recorded, identity);
+  if (jobCheckout === undefined) return { ...row, jobCheckout: null };
+  const [status] = jobCheckoutStatuses({ [identity]: jobCheckout }, REPO_CHECK_BUDGET_MS);
+  const shown = { path: jobCheckout, refused: status?.refused ?? null };
+  if (shown.refused !== null) return { ...row, jobCheckout: shown };
+  try {
+    // Jobs come from this checkout, so the row's readiness is its, as dispatch judges it.
+    const { repo } = jobRepository(jobCheckout);
+    return {
+      ...row,
+      jobCheckout: shown,
+      readiness: checkReadiness(repo.root, undefined, repo.currentBranch, repo.root),
+    };
+  } catch (err) {
+    const refused = `did not answer Git: ${err instanceof Error ? err.message : String(err)}`;
+    return { ...row, jobCheckout: { ...shown, refused } };
+  }
+}
+
+function recordedCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: string) {
   try {
     const { checkout, reason, repo, scope } = repoCheckout(recorded, identity);
     return {
@@ -152,8 +182,8 @@ function readCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: st
 }
 
 /**
- * The Repos tab: one row per repository identity among tickets, jobs, `mergeRepos`, and paused
- * repositories (so a paused one can always be resumed). Runs Git
+ * The Repos tab: one row per repository identity among tickets, jobs, `mergeRepos`,
+ * `jobCheckouts`, and paused repositories (so a paused one can always be resumed). Runs Git
  * for each repository (checkout, scope, readiness), so it is read on demand, never polled.
  */
 export function reposOverview(store: Store, at = Date.now(), caches?: ReadCaches): ReposOverview {
@@ -167,6 +197,7 @@ export function reposOverview(store: Store, at = Date.now(), caches?: ReadCaches
       ...tickets.map((t) => t.repo),
       ...jobs.map((j) => j.repo),
       ...config.mergeRepos,
+      ...Object.keys(config.jobCheckouts),
       ...paused,
     ]),
   ].sort();
@@ -184,10 +215,10 @@ export function reposOverview(store: Store, at = Date.now(), caches?: ReadCaches
 
   const rows = identities.map((identity): RepoRow => {
     // Each checkout's Git reads are reused for REPO_READ_TTL_MS with the server's caches.
-    const { checkout, reason, scope, readiness } = through(
+    const { checkout, reason, scope, readiness, jobCheckout } = through(
       caches?.repo,
       `checkout:${identity}`,
-      () => readCheckout(recorded, identity),
+      () => readCheckout(recorded, identity, config.jobCheckouts[identity]),
     );
     const slotKeys =
       scope === null
@@ -211,6 +242,7 @@ export function reposOverview(store: Store, at = Date.now(), caches?: ReadCaches
       identity,
       checkout,
       checkoutReason: reason,
+      jobCheckout,
       slotKeys,
       tickets: {
         ready: mine.filter((t) => t.ready).length,

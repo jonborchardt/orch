@@ -16,6 +16,7 @@ const IDLE: RunnerStatus = {
   parked: [],
   notTaken: [],
   questions: [],
+  jobCheckouts: [],
 };
 const T0 = Date.parse('2026-11-26T10:00:00.000Z');
 const REFRESH = 4000;

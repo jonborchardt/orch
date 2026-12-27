@@ -18,7 +18,9 @@ import type { Stage, Status } from '../core/workflow.ts';
 import {
   checkoutIdentity,
   commonGitDir,
+  commonGitDirWithin,
   describeRepo,
+  normalizeRemote,
   primaryCheckout,
   remoteHead,
   type RepoInfo,
@@ -355,6 +357,61 @@ export function requireIdentityAt(path: string, identity: string): void {
       `The checkout ${displayPath(path)} is now ${now}, not ${identity}; nothing was changed.`,
     );
   }
+}
+
+/**
+ * Why the user's `jobCheckouts` entry `path` cannot be the checkout the ticket jobs of `identity`
+ * are created from, or null when it can: the one rule for that setting (decision
+ * 2026-12-26-job-checkout-setting). `found` is what the caller's own bounded lookup
+ * (`commonGitDirWithin`) said about `path`; undefined is "not a repository". The path must be a
+ * clone of the repository, by remote identity: a linked worktree shares its primary checkout's
+ * `origin`, and `jobRepository` resolves it to that checkout when the job is created. A refused
+ * setting is never replaced by the ticket's recorded checkout.
+ */
+export function jobCheckoutRefusal(
+  identity: string,
+  path: string,
+  found: string | undefined,
+): string | null {
+  if (!existsSync(path)) return 'does not exist';
+  if (found === undefined) return 'is not a Git repository';
+  // The configured URL, as `describeRepo` reads it; one Git run.
+  const url = tryGit(path, 'config', '--get', 'remote.origin.url');
+  const remote = url ? normalizeRemote(url) : undefined;
+  if (remote === identity) return null;
+  return `is ${remote === undefined ? 'a repository without an origin' : `a clone of ${remote}`}, not of ${identity}`;
+}
+
+/** A refusal as one clause for a ticket's block reason or a dispatch error. */
+export const jobCheckoutRefused = (identity: string, path: string, reason: string): string =>
+  `the "jobCheckouts" setting for ${identity} names ${displayPath(path)}, which ${reason} (correct it in the user's factory.json)`;
+
+/** One `jobCheckouts` entry as `orch status` and the Repos tab show it. */
+export interface JobCheckoutStatus {
+  /** The repository identity the entry is for. */
+  repo: string;
+  /** The checkout its ticket jobs are created from, as written in the user's file. */
+  path: string;
+  /** Why the entry is refused (`jobCheckoutRefusal`, or Git did not answer); null when it is used. */
+  refused: string | null;
+}
+
+/** Every `jobCheckouts` entry with its refusal, by identity; each lookup is bounded by `timeoutMs`. */
+export function jobCheckoutStatuses(
+  setting: Readonly<Record<string, string>>,
+  timeoutMs: number,
+  lookup: typeof commonGitDirWithin = commonGitDirWithin,
+): JobCheckoutStatus[] {
+  return Object.entries(setting)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([repo, path]) => {
+      const found = existsSync(path) ? lookup(path, timeoutMs) : undefined;
+      const refused =
+        typeof found === 'object'
+          ? 'did not answer Git in time'
+          : jobCheckoutRefusal(repo, path, found);
+      return { repo, path, refused };
+    });
 }
 
 export interface JobFilter {

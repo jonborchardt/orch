@@ -114,7 +114,13 @@ import { mergeAuthorized, mergeJob } from './merge.ts';
 import { mergedHead } from './merge-view.ts';
 import { changedFiles } from './overlap.ts';
 import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts';
-import { runnerScope, scopesOverlap, ticketRunnerScope } from './repo.ts';
+import {
+  type JobCheckoutStatus,
+  jobCheckoutStatuses,
+  runnerScope,
+  scopesOverlap,
+  ticketRunnerScope,
+} from './repo.ts';
 import {
   acquireRunnerLock,
   appendSessionEvidence,
@@ -150,6 +156,7 @@ import {
   finishLines,
   listTickets,
   openQuestions,
+  REPO_CHECK_BUDGET_MS,
   type TicketSummary,
   showTicket,
   ticketFinish,
@@ -3471,6 +3478,21 @@ export interface RunnerStatus {
    * from the ticket store, never from session state. Display only.
    */
   questions: TicketSummary[];
+  /**
+   * The user's `jobCheckouts`: per repository, the checkout its ticket jobs are created from and
+   * why that entry is refused, if it is. Empty when nothing is configured or the file is invalid.
+   */
+  jobCheckouts: JobCheckoutStatus[];
+}
+
+/** `RunnerStatus.jobCheckouts`: an invalid `factory.json` is reported where it is used, not here. */
+function jobCheckoutsOf(store: Store, lookup?: CheckoutLookup): JobCheckoutStatus[] {
+  try {
+    // ponytail: each entry gets the whole budget; share it if people configure many repositories.
+    return jobCheckoutStatuses(loadConfig(store).jobCheckouts, REPO_CHECK_BUDGET_MS, lookup);
+  } catch {
+    return [];
+  }
 }
 
 /** A job parked on other tickets, as `orch status` shows it. */
@@ -3737,5 +3759,6 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
     parked: parkedOf(store, recorded),
     notTaken: notTakenOf(store, slots),
     questions: questionsOf(store, null, reads.lookup),
+    jobCheckouts: jobCheckoutsOf(store, reads.lookup),
   };
 }

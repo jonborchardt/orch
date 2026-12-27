@@ -148,6 +148,13 @@ export function formatStatus(s: RunnerStatus): string {
     );
   }
   if (s.build?.stale) lines.push(`build       ${s.build.message}`);
+  // The user's jobCheckouts: where each repository's ticket jobs are created, or why not.
+  for (const c of s.jobCheckouts) {
+    lines.push(
+      `jobs from   ${c.repo}: ${displayPath(c.path)}` +
+        (c.refused === null ? '' : ` (refused: it ${c.refused}; no ticket job is created)`),
+    );
+  }
   // What waits for a person comes first, with a link per choice; the internal detail follows.
   const waiting = s.waiting.flatMap((w) => [
     `needs you   ${ticketKey(w.ticketId)}: ${w.needed}`,

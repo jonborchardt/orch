@@ -270,7 +270,7 @@ every Summary chip scanned filled and outlined (`MuiChip` in `web/src/theme.ts`;
 the row gives an outlined chip the text colour itself, since its chips sit on the page background).
 
 **Repos** (`#/repos`, `web/src/Repos.tsx`) has one row per repository identity among ticket repos,
-job repos, the user's `mergeRepos`, and paused repositories, from `GET /api/repos/overview` (`reposOverview` in
+job repos, the user's `mergeRepos` and `jobCheckouts`, and paused repositories, from `GET /api/repos/overview` (`reposOverview` in
 `src/server/home.ts`). It runs Git for every repository, so it loads when the section opens and
 from its Refresh button, never on a poll; the server reuses each repository's checkout and
 readiness for `REPO_READ_TTL_MS` (30 s), so a Refresh within that time shows them as they were.
@@ -279,6 +279,12 @@ Each row's controller comes from the shared runner poll. A row shows:
 - its checkout: the newest ticket's or job's recorded path that still exists, is a Git
   repository, and resolves to the identity (`repoCheckout` in `src/ops/repo.ts`), else why there
   is none;
+- when the user's `jobCheckouts` names a checkout for it, "Jobs are created from <path>", or
+  why that entry is refused and no ticket job is created (`jobCheckoutRefusal` in
+  `src/ops/repo.ts`, decision
+  [2026-12-26-job-checkout-setting](decisions/2026-12-26-job-checkout-setting.md)); the row's
+  `factory.json` readiness is then that checkout's. `GET /api/runner` carries the same entries as
+  `jobCheckouts`;
 - its controller: the runner poll's entry whose `key` is one of the row's `slotKeys` (the slots
   `scopesOverlap` matches with the row's scope), with its ticket, job, and stop requests, else
   `idle`. While the whole-queue controller has an open slot, a leading **Every repository** row
