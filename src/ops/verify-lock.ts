@@ -3,7 +3,8 @@
  * file created exclusively (`wx`) holding the holder's PID and job; a waiter polls with a
  * synchronous sleep inside its own command, and takes over a lock whose holder is no longer
  * running. While it waits, a waiter keeps a queue entry (`<queueDir>/<job>.<pid>.json`) so other
- * processes can show it as queued.
+ * processes can show it as queued, and waiters are served in the order of their entries: `since`,
+ * then `pid` (decision 2026-12-26-verify-lock-serves-waiters-in-order).
  */
 import {
   mkdirSync,
@@ -12,9 +13,10 @@ import {
   rmSync,
   statSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 export interface LockHolder {
   pid: number;
@@ -31,7 +33,7 @@ export interface VerifyQueueState {
   since: string;
   /** The job holding the lock, when known (this job when running). */
   holderJobId: string | null;
-  /** Live waiters that began waiting earlier; a hint, not a promise (any waiter may go next). */
+  /** Live waiters served before this one (earlier `since`, ties by `pid`); 0 when running. */
   ahead: number;
 }
 
@@ -40,8 +42,12 @@ export interface LockOptions {
   jobId?: string | undefined;
   /** Where a waiter records its queue entry; none is written without it. */
   queueDir?: string | undefined;
-  /** Called once, when the lock is found held by a live process. */
-  onWait?: ((holder: LockHolder | undefined) => void) | undefined;
+  /**
+   * Called once, when this process starts waiting: the lock is held by a live process (`holder`),
+   * or it is free and an earlier live waiter goes first. `ahead` is its place: the live waiters
+   * served before it.
+   */
+  onWait?: ((holder: LockHolder | undefined, ahead: number) => void) | undefined;
   /** Called on every poll while waiting. */
   onPoll?: (() => void) | undefined;
   pollMs?: number | undefined;
@@ -49,6 +55,12 @@ export interface LockOptions {
 
 /** An unreadable lock this old was left by a holder that died while writing it. */
 const UNPARSEABLE_GRACE_MS = 10_000;
+
+/**
+ * A queue entry not touched for this long has no waiter behind it, whatever its PID says (a dead
+ * waiter's PID may be another process by now). A waiter touches its entry on every poll.
+ */
+const WAITER_GRACE_MS = 60_000;
 
 /** Block this thread for `ms` milliseconds (the CLI is one-shot; nothing else needs the loop). */
 export function sleep(ms: number): void {
@@ -117,9 +129,37 @@ export function acquireVerifyLock(file: string, opts: LockOptions = {}): VerifyL
     opts.queueDir && opts.jobId
       ? join(opts.queueDir, `${opts.jobId}.${String(process.pid)}.json`)
       : undefined;
+  const name = entry ? basename(entry) : '';
   let notified = false;
+  /** When this process joined the queue; undefined until its entry is written. */
+  let since: string | undefined;
+  const write = (path: string, at: string): void => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ pid: process.pid, jobId: opts.jobId, since: at }));
+  };
+  /**
+   * Live waiters served before this process, removing entries nobody keeps. Without an entry of
+   * its own yet, every live waiter is before it: it asked earlier.
+   */
+  const ahead = (): number => {
+    if (!opts.queueDir) return 0;
+    const others = liveEntries(opts.queueDir, true).filter((e) => e.name !== name);
+    if (!entry) return 0; // no place in the queue to order by
+    const me = since === undefined ? undefined : { since, pid: process.pid };
+    return others.filter((e) => me === undefined || before(e, me)).length;
+  };
   try {
     for (;;) {
+      if (entry && since !== undefined) {
+        // Heartbeat: touching keeps the content whole for a reader; a deleted entry is restored.
+        try {
+          const t = new Date();
+          utimesSync(entry, t, t);
+        } catch {
+          write(entry, since);
+        }
+      }
+      const place = ahead();
       const acquired = Date.now();
       const acquiredAt = new Date(acquired).toISOString();
       // `startedAt` is the acquisition time, so the text differs per attempt: release compares
@@ -130,26 +170,29 @@ export function acquireVerifyLock(file: string, opts: LockOptions = {}): VerifyL
         requestedAt,
         jobId: opts.jobId ?? null,
       });
-      try {
-        writeFileSync(file, mine, { flag: 'wx' });
-        const waiters = opts.queueDir
-          ? liveEntries(opts.queueDir).filter((e) => e.pid !== process.pid).length
-          : 0;
-        const release = () => {
-          if (read(file)?.text === mine) unlinkSync(file);
-        };
-        return Object.assign(release, {
-          requestedAt,
-          acquiredAt,
-          waitedMs: Math.max(0, acquired - requested),
-          waiters,
-        });
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      // Only the first in order creates the lock; anyone may clear a dead holder's.
+      if (place === 0) {
+        try {
+          writeFileSync(file, mine, { flag: 'wx' });
+          const waiters = opts.queueDir
+            ? liveEntries(opts.queueDir).filter((e) => e.pid !== process.pid).length
+            : 0;
+          const release = () => {
+            if (read(file)?.text === mine) unlinkSync(file);
+          };
+          return Object.assign(release, {
+            requestedAt,
+            acquiredAt,
+            waitedMs: Math.max(0, acquired - requested),
+            waiters,
+          });
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        }
       }
       const found = read(file);
-      if (found === undefined) continue;
-      if (stale(file, found.holder)) {
+      if (found === undefined && place === 0) continue;
+      if (found && stale(file, found.holder)) {
         // ponytail: re-read then unlink leaves a tiny window in which two waiters both judge one
         // dead holder stale and the second removes the first's fresh lock; the cost is two runs at
         // once, never wrong evidence. A reused PID keeps a dead holder looking alive: delete the file.
@@ -165,11 +208,10 @@ export function acquireVerifyLock(file: string, opts: LockOptions = {}): VerifyL
       if (!notified) {
         notified = true;
         if (entry) {
-          mkdirSync(dirname(entry), { recursive: true });
-          const since = new Date().toISOString();
-          writeFileSync(entry, JSON.stringify({ pid: process.pid, jobId: opts.jobId, since }));
+          since = new Date().toISOString();
+          write(entry, since);
         }
-        opts.onWait?.(found.holder);
+        opts.onWait?.(found?.holder, ahead());
       }
       opts.onPoll?.();
       sleep(opts.pollMs ?? 1000);
@@ -179,24 +221,58 @@ export function acquireVerifyLock(file: string, opts: LockOptions = {}): VerifyL
   }
 }
 
-/** Live queue entries (a dead waiter's entry is ignored). */
-function liveEntries(queueDir: string): { pid: number; jobId: string; since: string }[] {
+interface QueueEntry {
+  name: string;
+  pid: number;
+  jobId: string;
+  since: string;
+}
+
+/** The one order of the queue: who asked first (`since`), ties by `pid`. */
+function before(a: { since: string; pid: number }, b: { since: string; pid: number }): boolean {
+  return a.since < b.since || (a.since === b.since && a.pid < b.pid);
+}
+
+/**
+ * Live queue entries: the PID is running and the waiter touched the file within the grace. With
+ * `remove`, the files of the others are deleted (a fresh file that does not parse is being
+ * written, and is left alone).
+ */
+function liveEntries(queueDir: string, remove = false): QueueEntry[] {
   let names: string[];
   try {
     names = readdirSync(queueDir);
   } catch {
     return [];
   }
-  const out: { pid: number; jobId: string; since: string }[] = [];
+  const out: QueueEntry[] = [];
   for (const name of names) {
+    const path = join(queueDir, name);
+    let fresh: boolean;
     try {
-      const e = JSON.parse(readFileSync(join(queueDir, name), 'utf8')) as Record<string, unknown>;
-      const { pid, jobId, since } = e;
+      fresh = Date.now() - statSync(path).mtimeMs <= WAITER_GRACE_MS;
+    } catch {
+      continue; // removed meanwhile
+    }
+    let e: QueueEntry | undefined;
+    try {
+      const { pid, jobId, since } = JSON.parse(readFileSync(path, 'utf8')) as Record<
+        string,
+        unknown
+      >;
       if (typeof pid === 'number' && typeof jobId === 'string' && typeof since === 'string') {
-        if (alive(pid)) out.push({ pid, jobId, since });
+        e = { name, pid, jobId, since };
       }
     } catch {
       /* removed meanwhile, or partly written */
+    }
+    if (e && fresh && alive(e.pid)) out.push(e);
+    else if (remove && (e || !fresh)) {
+      try {
+        rmSync(path, { force: true });
+      } catch {
+        /* held open by another process; the next poll removes it */
+      }
     }
   }
   return out;
@@ -220,14 +296,12 @@ export function verifyQueueState(
     return { state: 'running', since: holder.startedAt, holderJobId: jobId, ahead: 0 };
   }
   const entries = liveEntries(queueDir);
-  const mine = entries
-    .filter((e) => e.jobId === jobId)
-    .sort((a, b) => a.since.localeCompare(b.since))[0];
+  const mine = entries.filter((e) => e.jobId === jobId).sort((a, b) => (before(a, b) ? -1 : 1))[0];
   if (!mine) return null;
   return {
     state: 'queued',
     since: mine.since,
     holderJobId: holder?.jobId ?? null,
-    ahead: entries.filter((e) => e.since < mine.since).length,
+    ahead: entries.filter((e) => before(e, mine)).length,
   };
 }
