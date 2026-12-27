@@ -189,6 +189,24 @@ export function remoteHead(
   return out === '' ? null : (out.split(/\s+/)[0] ?? null);
 }
 
+/**
+ * The branch origin's `HEAD` names: asked from origin (`git ls-remote --symref origin HEAD`,
+ * bounded and prompt-free like `remoteHead`), else, when origin did not answer or names no
+ * branch, the local `refs/remotes/origin/HEAD`. Undefined when neither names one.
+ */
+export function originDefaultBranch(cwd: string, timeoutMs = 15_000): string | undefined {
+  const r = spawnTool('git', ['ls-remote', '--symref', 'origin', 'HEAD'], {
+    cwd,
+    timeout: timeoutMs,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  });
+  const asked =
+    r.status === 0 ? /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(r.stdout)?.[1] : undefined;
+  if (asked !== undefined) return asked;
+  const local = tryGit(cwd, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD');
+  return local?.startsWith('origin/') ? local.slice('origin/'.length) : undefined;
+}
+
 export function refExists(repoRoot: string, ref: string): boolean {
   return tryGit(repoRoot, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`) !== undefined;
 }

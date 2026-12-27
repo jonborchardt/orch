@@ -235,7 +235,8 @@ export function baseMergeCiOptIn(
   path: string,
   action: 'enable' | 'disable' | 'status',
 ): MergeAuthorization {
-  const { repo, base } = jobRepository(path);
+  const target = jobRepository(path);
+  const { repo } = target;
   const identity = identityAt(path);
   if (action === 'status') {
     return {
@@ -248,6 +249,8 @@ export function baseMergeCiOptIn(
     const refuse = (why: string): never => {
       throw new ValidationError(`base-merge-ci is not enabled for ${identity}: ${why}.`);
     };
+    // Read here, not above: `status` and `disable` never ask origin for its default branch.
+    const { base } = target;
     const ref = baseRef(repo.root, base);
     const sha = ref ? tryGit(repo.root, 'rev-parse', `${ref}^{commit}`) : undefined;
     if (!sha) return refuse(`the base branch ${base} was not found`);
