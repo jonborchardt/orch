@@ -562,14 +562,20 @@ function knownAliases(store: Store): RepoAlias[] {
   return backfillRepoAliases(store, [...config.mergeRepos, ...config.baseMergeCiRepos]);
 }
 
+type RecordedRows = Parameters<typeof repoCheckout>[0];
+
+function recordedRows(store: Store): RecordedRows {
+  return [...allTickets(store.db), ...listJobs(store.db)];
+}
+
 /**
  * The checkout of an aliased repository: the newest recorded one (`repoCheckout`), else the one
  * stored with the alias when it still is a repository; null when neither.
  */
-function aliasCheckout(store: Store, a: RepoAlias): string | null {
+function aliasCheckout(rows: RecordedRows, a: RepoAlias): string | null {
   let found: string | null = null;
   try {
-    found = repoCheckout([...allTickets(store.db), ...listJobs(store.db)], a.repo).checkout;
+    found = repoCheckout(rows, a.repo).checkout;
   } catch {
     // A checkout that does not answer Git: fall back to the stored one.
   }
@@ -579,10 +585,11 @@ function aliasCheckout(store: Store, a: RepoAlias): string | null {
 
 /** `orch repo list`: every known repository with its alias and checkout. */
 export function listRepoAliases(store: Store): RepoAliasRow[] {
+  const rows = recordedRows(store);
   return knownAliases(store).map((a) => ({
     alias: a.alias,
     repo: a.repo,
-    checkout: aliasCheckout(store, a),
+    checkout: aliasCheckout(rows, a),
   }));
 }
 
@@ -612,7 +619,7 @@ export function resolveRepoArg(
       here = undefined;
     }
     if (here?.repo === hit.repo) return here.repoPath;
-    return aliasCheckout(store, hit) ?? hit.repo;
+    return aliasCheckout(recordedRows(store), hit) ?? hit.repo;
   }
   if (existsSync(resolve(cwd, value)) || aliases.some((a) => a.repo === value)) return value;
   const known = aliases.map((a) => `${a.alias} (${a.repo})`).join(', ');

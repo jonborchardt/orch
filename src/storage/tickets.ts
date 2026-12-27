@@ -943,7 +943,7 @@ export function repoAliasList(db: Db): RepoAlias[] {
   return db
     .select()
     .from(repoAliases)
-    .orderBy(asc(repoAliases.assignedAt), sql`rowid`)
+    .orderBy(sql`rowid`)
     .all();
 }
 
@@ -985,7 +985,6 @@ function unaliased(
   configured: readonly string[],
 ): { repo: string; repoPath: string | null }[] {
   const have = new Set(repoAliasList(db).map((a) => a.repo));
-  const seen = new Map<string, { at: string; repoPath: string | null }>();
   const rows = [
     ...db
       .select({ repo: tickets.repo, repoPath: tickets.repoPath, at: tickets.createdAt })
@@ -998,18 +997,15 @@ function unaliased(
       .all()
       .map((r) => ({ ...r, repoPath: null })),
   ];
-  for (const r of rows) {
-    const was = seen.get(r.repo);
-    if (!have.has(r.repo) && (was === undefined || r.at < was.at)) {
-      seen.set(r.repo, { at: r.at, repoPath: r.repoPath });
-    }
+  const recorded: { repo: string; repoPath: string | null }[] = [];
+  const seen = new Set<string>();
+  for (const r of rows.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))) {
+    if (have.has(r.repo) || seen.has(r.repo)) continue;
+    seen.add(r.repo);
+    recorded.push({ repo: r.repo, repoPath: r.repoPath });
   }
-  const recorded = [...seen].sort(([, a], [, b]) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const fromConfig = [...new Set(configured)].filter((r) => !have.has(r) && !seen.has(r)).sort();
-  return [
-    ...recorded.map(([repo, { repoPath }]) => ({ repo, repoPath })),
-    ...fromConfig.map((repo) => ({ repo, repoPath: null })),
-  ];
+  return [...recorded, ...fromConfig.map((repo) => ({ repo, repoPath: null }))];
 }
 
 /**
@@ -1018,11 +1014,12 @@ function unaliased(
  * Idempotent; writes only when something is missing. Returns every alias.
  */
 export function backfillRepoAliases(store: Store, configured: readonly string[]): RepoAlias[] {
-  if (unaliased(store.db, configured).length > 0) {
+  const missing = unaliased(store.db, configured);
+  if (missing.length > 0) {
     store.db.transaction(
       (tx) => {
         const ts = now();
-        for (const r of unaliased(tx, configured)) assignRepoAlias(tx, r.repo, r.repoPath, ts);
+        for (const r of missing) assignRepoAlias(tx, r.repo, r.repoPath, ts);
       },
       { behavior: 'immediate' },
     );
