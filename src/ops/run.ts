@@ -154,6 +154,7 @@ import {
 import {
   type CheckoutLookup,
   finishLines,
+  jobCheckoutsOf,
   listTickets,
   openQuestions,
   REPO_CHECK_BUDGET_MS,
@@ -3485,16 +3486,6 @@ export interface RunnerStatus {
   jobCheckouts: JobCheckoutStatus[];
 }
 
-/** `RunnerStatus.jobCheckouts`: an invalid `factory.json` is reported where it is used, not here. */
-function jobCheckoutsOf(store: Store, lookup?: CheckoutLookup): JobCheckoutStatus[] {
-  try {
-    // ponytail: each entry gets the whole budget; share it if people configure many repositories.
-    return jobCheckoutStatuses(loadConfig(store).jobCheckouts, REPO_CHECK_BUDGET_MS, lookup);
-  } catch {
-    return [];
-  }
-}
-
 /** A job parked on other tickets, as `orch status` shows it. */
 export interface ParkedJob {
   ticketId: number;
@@ -3759,6 +3750,8 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
     parked: parkedOf(store, recorded),
     notTaken: notTakenOf(store, slots),
     questions: questionsOf(store, null, reads.lookup),
-    jobCheckouts: jobCheckoutsOf(store, reads.lookup),
+    // An invalid `factory.json` is reported where it is used, not here.
+    // ponytail: each entry gets the whole budget; share it if people configure many repositories.
+    jobCheckouts: jobCheckoutStatuses(jobCheckoutsOf(store), REPO_CHECK_BUDGET_MS, reads.lookup),
   };
 }

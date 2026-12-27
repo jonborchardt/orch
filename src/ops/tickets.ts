@@ -359,7 +359,7 @@ function checkoutProblem(
 }
 
 /** The user's `jobCheckouts`; none when the file does not load, which dispatch reports (`bad-config`). */
-function jobCheckoutsOf(store: Store): Readonly<Record<string, string>> {
+export function jobCheckoutsOf(store: Store): Readonly<Record<string, string>> {
   try {
     return loadConfig(store).jobCheckouts;
   } catch {
