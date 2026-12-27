@@ -440,8 +440,10 @@ function ReposTable({
                   <TableCell data-readiness>
                     {row.readiness === null ? (
                       // A refused jobCheckouts entry is a fact to fix, not a check that could not run;
-                      // the job-checkout caption gives the reason (ticket 0738).
-                      row.jobCheckout?.refused ? (
+                      // the job-checkout caption gives the reason (ticket 0738). A job checkout that
+                      // did not answer Git is a check that could not run, so it stays Unavailable.
+                      row.jobCheckout?.refused &&
+                      !row.jobCheckout.refused.startsWith('did not answer Git') ? (
                         <Chip
                           label="not ready"
                           color="warning"

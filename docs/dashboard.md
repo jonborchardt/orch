@@ -284,7 +284,7 @@ Each row's controller comes from the shared runner poll. A row shows:
   `src/ops/repo.ts`, decision
   [2026-12-26-job-checkout-setting](decisions/2026-12-26-job-checkout-setting.md)); the row's
   `factory.json` readiness is then that checkout's, and not ready while the entry is refused
-  (never the recorded checkout's). `GET /api/runner` carries the same entries as
+  (never the recorded checkout's), or unavailable when that checkout did not answer Git. `GET /api/runner` carries the same entries as
   `jobCheckouts`;
 - its controller: the runner poll's entry whose `key` is one of the row's `slotKeys` (the slots
   `scopesOverlap` matches with the row's scope), with its ticket, job, and stop requests, else
