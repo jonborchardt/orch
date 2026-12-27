@@ -142,9 +142,8 @@ export function acquireVerifyLock(file: string, opts: LockOptions = {}): VerifyL
    * its own yet, every live waiter is before it: it asked earlier.
    */
   const ahead = (): number => {
-    if (!opts.queueDir) return 0;
-    const others = liveEntries(opts.queueDir, true).filter((e) => e.name !== name);
     if (!entry) return 0; // no place in the queue to order by
+    const others = liveEntries(dirname(entry), true).filter((e) => e.name !== name);
     const me = since === undefined ? undefined : { since, pid: process.pid };
     return others.filter((e) => me === undefined || before(e, me)).length;
   };
