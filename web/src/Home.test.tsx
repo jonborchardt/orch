@@ -90,6 +90,7 @@ const RUNNER: RunnerStatus = {
   parked: [],
   notTaken: [],
   questions: [],
+  jobCheckouts: [],
 };
 
 let home: HomeView;

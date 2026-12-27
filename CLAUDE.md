@@ -48,6 +48,12 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   that names agents and models. `ops/repo.ts` is the only place that decides whether a path is a
   job's repository: by Git common directory for the job's own checkout and worktrees, by remote
   identity for another clone. Never compare `describeRepo().identity` to `job.repo` elsewhere.
+  It also holds the one rule for the user's `jobCheckouts` (the checkout a repository's ticket
+  jobs are created from, read only from the user's `factory.json`, edited by hand):
+  `jobCheckoutRefusal`, applied by `ticketJobRequest` and `repoProblemOf` in `ops/tickets.ts` and
+  by `jobCheckoutStatuses` for the status surfaces. A refused entry never falls back to the
+  ticket's recorded checkout, and no command, flag, or route writes the setting (decision
+  [2026-12-26-job-checkout-setting](docs/decisions/2026-12-26-job-checkout-setting.md)).
 - A `question` ticket's brief and options are one pure rule, `questionState` and
   `questionOptions` in `core/question.ts`, stored as the latest `ticket.brief` event and shown
   by `questionLines` in `ops/tickets.ts` on the text surfaces and from the same fields on the

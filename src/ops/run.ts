@@ -115,9 +115,12 @@ import { mergedHead } from './merge-view.ts';
 import { changedFiles } from './overlap.ts';
 import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts';
 import {
+  checkoutForJobs,
   describeBase,
   type NewJobBase,
   newJobBase,
+  type JobCheckoutStatus,
+  jobCheckoutStatuses,
   runnerScope,
   scopesOverlap,
   ticketRunnerScope,
@@ -155,8 +158,10 @@ import {
 import {
   type CheckoutLookup,
   finishLines,
+  jobCheckoutsOf,
   listTickets,
   openQuestions,
+  REPO_CHECK_BUDGET_MS,
   type TicketSummary,
   showTicket,
   ticketFinish,
@@ -1682,7 +1687,9 @@ async function begin(run: Run, e: Entry): Promise<void> {
     // Said once per repository, before its first job is created: a wrong base shows here.
     if (!run.basesSaid.has(ticket.repoPath)) {
       run.basesSaid.add(ticket.repoPath);
-      const base = newJobBase(ticket.repoPath);
+      const base = newJobBase(
+        checkoutForJobs(jobCheckoutsOf(store), ticket.repo, ticket.repoPath).path,
+      );
       if (base !== null) run.log(`  base: new jobs get ${describeBase(base)}`);
     }
     while (job === undefined) {
@@ -3492,6 +3499,11 @@ export interface RunnerStatus {
    * from the ticket store, never from session state. Display only.
    */
   questions: TicketSummary[];
+  /**
+   * The user's `jobCheckouts`: per repository, the checkout its ticket jobs are created from and
+   * why that entry is refused, if it is. Empty when nothing is configured or the file is invalid.
+   */
+  jobCheckouts: JobCheckoutStatus[];
 }
 
 /** A job parked on other tickets, as `orch status` shows it. */
@@ -3778,5 +3790,8 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
     parked: parkedOf(store, recorded),
     notTaken: notTakenOf(store, slots),
     questions: questionsOf(store, null, reads.lookup),
+    // An invalid `factory.json` is reported where it is used, not here.
+    // ponytail: each entry gets the whole budget; share it if people configure many repositories.
+    jobCheckouts: jobCheckoutStatuses(jobCheckoutsOf(store), REPO_CHECK_BUDGET_MS, reads.lookup),
   };
 }

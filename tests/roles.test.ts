@@ -342,6 +342,35 @@ describe('maxJobsInFlight (ticket 0289)', () => {
   });
 });
 
+describe('jobCheckouts (ticket 0731)', () => {
+  // An absolute path on the platform the test runs on.
+  const path = process.cwd();
+
+  it('accepts identity -> absolute path; absent is an empty map', () => {
+    expect(parseConfig(undefined).jobCheckouts).toEqual({});
+    expect(parseConfig({}).jobCheckouts).toEqual({});
+    const value = { 'github.com/acme/alpha': path };
+    expect(parseConfig({ jobCheckouts: value }).jobCheckouts).toEqual(value);
+  });
+
+  it('rejects a non-object, an empty identity, and a value that is not an absolute path', () => {
+    for (const value of [
+      path,
+      [path],
+      null,
+      { '': path },
+      { 'github.com/acme/alpha': '' },
+      { 'github.com/acme/alpha': 'relative/clone' },
+      { 'github.com/acme/alpha': 3 },
+    ]) {
+      expect(() => parseConfig({ jobCheckouts: value })).toThrow(ValidationError);
+      expect(() => parseConfig({ jobCheckouts: value })).toThrow(
+        'factory.json: "jobCheckouts" must be',
+      );
+    }
+  });
+});
+
 describe('maxChildren (ticket 0485)', () => {
   const at = (n: number) => ({ 'github.com/o/a': n });
 

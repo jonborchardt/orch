@@ -898,12 +898,20 @@ export interface RepoPr {
   ci: CiView;
 }
 
-/** One row of the Repos tab: a repository identity known from tickets, jobs, `mergeRepos`, or a pause. */
+/**
+ * One row of the Repos tab: a repository identity known from tickets, jobs, `mergeRepos`,
+ * `jobCheckouts`, or a pause.
+ */
 export interface RepoRow {
   identity: string;
   /** The row's checkout (`repoCheckout`); null with `checkoutReason` when there is none. */
   checkout: string | null;
   checkoutReason: string | null;
+  /**
+   * The checkout the user's `jobCheckouts` names for it, which its ticket jobs are created from,
+   * and why that entry is refused (then no ticket job is created); null when none is set.
+   */
+  jobCheckout: { path: string; refused: string | null } | null;
   /**
    * The keys of every controller slot that overlaps this repository (`scopesOverlap`), the
    * unscoped slot excluded: the row's controller is the runner poll's entry with one of them.
@@ -911,7 +919,7 @@ export interface RepoRow {
   slotKeys: string[];
   tickets: { ready: number; inProgress: number; blocked: number };
   prs: RepoPr[];
-  /** `checkReadiness` on the checkout; null without one. */
+  /** `checkReadiness` on the job checkout when one is set and usable, else on the checkout; null without one. */
   readiness: { status: string; ready: boolean; detail: string; next: string | null } | null;
   autoMerge: boolean;
   /** Paused (`orch repo pause`): its open tickets are blocked; work in progress continues. */
