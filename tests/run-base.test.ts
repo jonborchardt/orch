@@ -6,8 +6,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { formatStatus } from '../src/cli/run.ts';
-import { runnerScope } from '../src/ops/repo.ts';
-import { runnerStatus, startSession, statusBase } from '../src/ops/run.ts';
+import { newJobBase, runnerScope } from '../src/ops/repo.ts';
+import { runnerStatus, startSession } from '../src/ops/run.ts';
 import { type RunnerSession, writeSession } from '../src/ops/runner-state.ts';
 import { gitIn } from './helpers.ts';
 import { clone, DEAD_PID, idle, jobsOf, launcher, quick, store, ticket } from './run-fixture.ts';
@@ -59,7 +59,7 @@ describe('the base new jobs get, with the checkout on a side branch', () => {
       gitIn(clone, 'checkout', '-q', '-b', 'side');
     }
     interrupted(clone);
-    const status = runnerStatus(store, { base: statusBase });
+    const status = runnerStatus(store, { base: newJobBase });
     expect(status.controllers[0]?.base).toEqual({
       branch: 'main',
       source: 'origin',
@@ -74,6 +74,6 @@ describe('the base new jobs get, with the checkout on a side branch', () => {
 
   it('a whole-queue controller has no base', () => {
     interrupted(null);
-    expect(runnerStatus(store, { base: statusBase }).controllers[0]?.base).toBeNull();
+    expect(runnerStatus(store, { base: newJobBase }).controllers[0]?.base).toBeNull();
   });
 });

@@ -258,7 +258,9 @@ export function checkReadiness(
   const checkIds = (p: VerificationPolicy): string[] =>
     p.commands.map((c) => `${c.id}${c.required ? '' : ' (optional)'}`);
   const commit = `git add ${POLICY_FILE} && git commit -m "Add factory verification policy"`;
-  const workingTreePolicy = (): VerificationPolicy | Readiness => {
+  // The checkout's policy; replaced by the trusted one off base or when only behind origin.
+  let policy: VerificationPolicy | undefined;
+  if (!offBase) {
     if (!existsSync(file)) {
       return at(
         'missing',
@@ -266,13 +268,12 @@ export function checkReadiness(
         'Run orch init --command ... to create it.',
       );
     }
-    let parsed: VerificationPolicy;
     try {
-      parsed = parsePolicyText(readFileSync(file, 'utf8'));
+      policy = parsePolicyText(readFileSync(file, 'utf8'));
     } catch (err) {
       return at('invalid', (err as Error).message, `Fix ${POLICY_FILE} and commit the correction.`);
     }
-    base.checks = checkIds(parsed);
+    base.checks = checkIds(policy);
     if (tryGit(root, 'check-ignore', '-q', POLICY_FILE) !== undefined) {
       return at(
         'ignored',
@@ -283,12 +284,7 @@ export function checkReadiness(
     if (tryGit(root, 'status', '--porcelain', '--', POLICY_FILE) !== '') {
       return at('uncommitted', `${POLICY_FILE} has uncommitted changes.`, commit);
     }
-    return parsed;
-  };
-  // The checkout's policy; replaced by the trusted one off base or when only behind origin.
-  const local = offBase ? undefined : workingTreePolicy();
-  if (local !== undefined && 'status' in local) return local;
-  let policy = local;
+  }
   // Exactly what a job on this base does: its worktree starts at baseRef (origin/<branch> as
   // last fetched, else the local branch), and `effectivePolicy` reads factory.json at the merge
   // base, which for a new job is that commit.

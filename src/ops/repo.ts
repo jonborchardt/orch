@@ -98,10 +98,13 @@ function defaultBase(repo: RepoInfo): NewJobBase {
   };
 }
 
-/** `defaultBase` for the repository containing `path`; null when it is not one or Git fails. */
-export function newJobBase(path: string): NewJobBase | null {
+/**
+ * `defaultBase` for the repository containing `path`; null for no path, a path that is not in
+ * one, or when Git fails.
+ */
+export function newJobBase(path: string | null): NewJobBase | null {
   try {
-    return existsSync(path) && findProjectRoot(path) !== undefined
+    return path !== null && existsSync(path) && findProjectRoot(path) !== undefined
       ? defaultBase(jobRepository(path).repo)
       : null;
   } catch {

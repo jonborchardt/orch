@@ -19,10 +19,9 @@ import {
   runnerStatus,
   type RunSummary,
   startSession,
-  statusBase,
   stopSession,
 } from '../ops/run.ts';
-import { describeBase } from '../ops/repo.ts';
+import { describeBase, newJobBase } from '../ops/repo.ts';
 import { formatSummary } from '../ops/run-report.ts';
 import { questionSections } from '../ops/tickets.ts';
 import { openStoreWithBackup } from '../ops/backup.ts';
@@ -243,7 +242,7 @@ async function runOnce(
   try {
     if (command === 'status') {
       noMore(arg);
-      const status = runnerStatus(store, { base: statusBase });
+      const status = runnerStatus(store, { base: newJobBase });
       return { text: formatStatus(status), data: status, exitCode: 0 };
     }
     if (command === 'stop') {

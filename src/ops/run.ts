@@ -3723,14 +3723,10 @@ export interface StatusReads {
   drift?: typeof policyDrift | undefined;
   /**
    * `ControllerStatus.base` for a controller's checkout (null: the whole queue). Only
-   * `orch status` passes it (`statusBase`); it asks origin, so `GET /api/runner` never does.
+   * `orch status` passes it (`newJobBase`); it asks origin, so `GET /api/runner` never does.
    */
   base?: ((checkout: string | null) => NewJobBase | null) | undefined;
 }
-
-/** The `StatusReads.base` of `orch status`. */
-export const statusBase = (checkout: string | null): NewJobBase | null =>
-  checkout === null ? null : newJobBase(checkout);
 
 /**
  * `orch status`: every open controller slot with the job row of its ticket in flight, the
