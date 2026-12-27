@@ -109,6 +109,7 @@ const OVERVIEW: ReposOverview = {
     repo('github.com/acme/ghost', {
       checkout: null,
       checkoutReason: 'no ticket or job records a checkout of it',
+      jobCheckout: { path: '/clones/slow', refused: 'did not answer Git in time' },
       autoMerge: true,
       paused: true,
       readiness: null,
@@ -227,10 +228,16 @@ describe('Repos table', () => {
     expect(gamma.querySelector('[data-phase="ci-running"]')).not.toBeNull();
     expect(within(gamma).getByText('idle')).toBeInTheDocument();
     expect(await rowOf('github.com/acme/alpha')).toHaveTextContent('1 of 4 runs');
-    expect(gamma).toHaveTextContent('Unavailable');
-    expect(await rowOf('github.com/acme/delta')).toHaveTextContent(
-      'No checkout: no recorded checkout of it exists here any more',
-    );
+    // A refused jobCheckouts entry reads not ready; no checkout at all reads Unavailable (ticket 0738).
+    expect(gamma.querySelector('[data-readiness]')).not.toHaveTextContent('Unavailable');
+    expect(gamma.querySelector('[data-readiness]')).toHaveTextContent('not ready');
+    const delta = await rowOf('github.com/acme/delta');
+    expect(delta).toHaveTextContent('No checkout: no recorded checkout of it exists here any more');
+    expect(delta.querySelector('[data-readiness]')).toHaveTextContent('Unavailable');
+    // A job checkout that did not answer Git could not be checked: still Unavailable.
+    const ghost = await rowOf('github.com/acme/ghost');
+    expect(ghost.querySelector('[data-readiness]')).toHaveTextContent('Unavailable');
+    expect(ghost.querySelector('[data-readiness]')).not.toHaveTextContent('not ready');
     // A ready row says more only when it has a next step: behind origin (ticket 0533).
     const beta = await rowOf('github.com/acme/beta');
     expect(within(beta).getByText('ready')).toBeInTheDocument();

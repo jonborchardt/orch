@@ -384,6 +384,10 @@ function ReposTable({
               // In flight the button stays enabled and focused; its label and name say it waits.
               const busy = pausing.has(row.identity);
               const verb = busy ? doing(!row.paused) : row.paused ? 'Resume' : 'Pause';
+              // A refused jobCheckouts entry is a fact to fix, so readiness reads not ready (ticket
+              // 0738); a checkout that did not answer Git is a check that could not run: Unavailable.
+              const refused = row.jobCheckout?.refused;
+              const jobCheckoutNotReady = !!refused && !refused.startsWith('did not answer Git');
               return (
                 <TableRow key={row.identity} data-repo={row.identity}>
                   <TableCell>
@@ -437,9 +441,18 @@ function ReposTable({
                           </Stack>
                         ))}
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-readiness>
                     {row.readiness === null ? (
-                      UNAVAILABLE
+                      jobCheckoutNotReady ? (
+                        <Chip
+                          label="not ready"
+                          color="warning"
+                          variant="outlined"
+                          sx={{ color: 'text.primary' }}
+                        />
+                      ) : (
+                        UNAVAILABLE
+                      )
                     ) : (
                       <>
                         <Chip
