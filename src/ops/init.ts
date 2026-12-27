@@ -222,13 +222,15 @@ export interface Readiness {
  * names the branch a job would start from; it defaults to the checked-out branch. A `branch` that
  * is not the one checked out (a detached HEAD counts) is judged by its committed policy alone:
  * the working-tree `factory.json` is not consulted. `root` is the top level of `repo ?? cwd`
- * when the caller already knows it (the Repos tab), saving a Git run.
+ * and `checkedOut` its current branch when the caller already knows them (the Repos tab), saving
+ * the Git runs that would ask again.
  */
 export function checkReadiness(
   cwd: string,
   repo?: string,
   branch?: string,
   root = findProjectRoot(repo ?? cwd),
+  checkedOut?: string,
 ): Readiness {
   const where = repo ?? cwd;
   const base: Readiness = {
@@ -253,7 +255,7 @@ export function checkReadiness(
   // Off base: a job would start from a branch that is not checked out here, so nothing it uses
   // comes from the working tree; only the policy committed at that branch is judged (decision
   // 2026-12-26-new-job-base-is-origin-default-branch).
-  const checkedOut = describeRepo(root).currentBranch;
+  checkedOut ??= describeRepo(root).currentBranch;
   const offBase = branch !== undefined && branch !== checkedOut;
   const checkIds = (p: VerificationPolicy): string[] =>
     p.commands.map((c) => `${c.id}${c.required ? '' : ' (optional)'}`);
