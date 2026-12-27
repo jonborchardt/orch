@@ -437,9 +437,20 @@ function ReposTable({
                           </Stack>
                         ))}
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-readiness>
                     {row.readiness === null ? (
-                      UNAVAILABLE
+                      // A refused jobCheckouts entry is a fact to fix, not a check that could not run;
+                      // the job-checkout caption gives the reason (ticket 0738).
+                      row.jobCheckout?.refused ? (
+                        <Chip
+                          label="not ready"
+                          color="warning"
+                          variant="outlined"
+                          sx={{ color: 'text.primary' }}
+                        />
+                      ) : (
+                        UNAVAILABLE
+                      )
                     ) : (
                       <>
                         <Chip
