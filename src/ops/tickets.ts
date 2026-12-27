@@ -1931,11 +1931,7 @@ export function ticketJobRequest(
 ): TicketJobRequest {
   const ticket = getLinkedTicket(store.db, parseTicketId(ticketId));
   const key = ticketKey(ticket.id);
-  const { path: jobPath, setting } =
-    target === undefined
-      ? checkoutForJobs(loadConfig(store).jobCheckouts, ticket.repo, ticket.repoPath)
-      : { path: ticket.repoPath, setting: undefined };
-  let path = jobPath;
+  let path: string;
   if (target !== undefined) {
     // The ticket decides the repository; a caller standing anywhere else is told where to go.
     if (!ticketIsAt(ticket, target)) {
@@ -1947,6 +1943,8 @@ export function ticketJobRequest(
     }
     path = target;
   } else {
+    const chosen = checkoutForJobs(loadConfig(store).jobCheckouts, ticket.repo, ticket.repoPath);
+    path = chosen.path;
     const found = existsSync(path) ? lookup(path, DISPATCH_REPO_CHECK_BUDGET_MS) : undefined;
     if (typeof found === 'object') {
       throw new CheckoutTimeoutError(
@@ -1954,7 +1952,7 @@ export function ticketJobRequest(
           `within ${String(DISPATCH_REPO_CHECK_BUDGET_MS / 1000)} s. Nothing was created.`,
       );
     }
-    const problem = checkoutProblem(path, setting, found);
+    const problem = checkoutProblem(path, chosen.setting, found);
     if (problem !== null) {
       throw new ValidationError(
         `Ticket ${key} cannot be started: ${problem}. Nothing was created.`,
