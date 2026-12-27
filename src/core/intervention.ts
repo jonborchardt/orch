@@ -38,6 +38,7 @@ export const CAUSE_CLASSES = {
   'orch-rebuilt': 'recoverable',
   'regression-not-deterministic': 'recoverable',
   'already-delivered': 'recoverable',
+  'artifact-write-denied': 'recoverable',
   'orch-defect': 'system-defect',
   github: 'external',
   'ci-provider': 'external',

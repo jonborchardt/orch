@@ -530,6 +530,20 @@ describe('skill', () => {
       expect(text, agent).toContain('`cause: regression-not-deterministic`');
     }
   });
+
+  it('retries a reviewer or the approver without its file once, then escalates (ticket 0693)', () => {
+    const raw = readFileSync(join(skillDir, 'SKILL.md'), 'utf8');
+    const norm = (s: string) => s.replace(/\s+/g, ' ');
+    const retry = norm(
+      raw.split(/\r?\n\s*\r?\n/).find((p) => norm(p).includes('applies to every review round')) ??
+        '',
+    );
+    expect(retry).toContain('and to approve');
+    expect(retry).toContain('launch that one agent again once');
+    expect(retry).toContain('--cause artifact-write-denied');
+    expect(retry).toContain('denied twice');
+    expect(retry).toContain("Never write, copy, or paste another agent's file");
+  });
 });
 
 describe('orch install with the real skill and agents', () => {

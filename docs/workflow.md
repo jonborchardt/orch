@@ -934,7 +934,11 @@ arguments are derived in this order (`runnerArgsFor` in `src/core/roles.ts`): th
 `repoAllowedTools`, each rule skipped when already allowed, inserted after the last value of the
 base's `--allowedTools` group (a base without one gets `--allowedTools` and the additions
 appended). `runnerClaudeArgs` replaces only the default list: the additions still apply on top of
-it. A rule is a non-empty string that never starts with `-`, so it cannot become a flag.
+it. A rule is a non-empty string that never starts with `-`, so it cannot become a flag. After
+these arguments the controller always adds `--add-dir <the job's artifact directory>`, so the
+agents' Writes of their result files there are not left to auto mode's judgement (decision
+2026-12-26-artifact-dir-is-a-working-dir); it is not an `--allowedTools` rule and
+`orch init --check` does not list it.
 
 `orch init --check` prints the effective list for the repository (`allowed`) and, when the policy
 is ready, every check executable that list does not cover (`uncovered`): covered means a `Bash`,
