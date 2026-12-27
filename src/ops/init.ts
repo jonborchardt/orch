@@ -36,7 +36,7 @@ import {
   policyFingerprint,
   type VerificationPolicy,
 } from '../core/verification.ts';
-import { baseRef, describeRepo } from '../git/repo.ts';
+import { baseRef, describeRepo, remoteExists } from '../git/repo.ts';
 import { git, tryGit } from '../git/run.ts';
 import { mergeAssurance, type MergeAssurance } from '../core/workflow.ts';
 import { pruneWorktrees, removeWorktree } from '../git/worktree.ts';
@@ -300,7 +300,9 @@ export function checkReadiness(
     return at(
       'no-base-branch',
       `${why}; a job started here has no base branch to read its policy from.`,
-      'Check out a branch with commits (or push it to origin) and run the check again.',
+      currentBranch !== 'HEAD' && remoteExists(root)
+        ? `Run git fetch origin (origin may have a ${currentBranch} this clone never fetched), or check out a branch with commits (or push it to origin), and run the check again.`
+        : 'Check out a branch with commits (or push it to origin) and run the check again.',
     );
   }
   base.baseRef = ref;
