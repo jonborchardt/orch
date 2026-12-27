@@ -571,7 +571,7 @@ function recordedRows(store: Store): RecordedRows {
 
 /**
  * The checkout of an aliased repository: the newest recorded one (`repoCheckout`), else the one
- * stored with the alias when it still is a repository; null when neither.
+ * stored with the alias while it is still the same repository (same identity); null when neither.
  */
 function aliasCheckout(rows: RecordedRows, a: RepoAlias): string | null {
   let found: string | null = null;
@@ -582,7 +582,13 @@ function aliasCheckout(rows: RecordedRows, a: RepoAlias): string | null {
   }
   if (found !== null || a.repoPath === null) return found;
   // Only while it still is this repository: a re-cloned folder or a changed remote is not it.
-  const here = repositoryAt(a.repoPath);
+  let here: ReturnType<typeof repositoryAt>;
+  try {
+    here = repositoryAt(a.repoPath);
+  } catch {
+    // A folder that does not answer Git (a worktree of a bare repository): not a checkout.
+    here = undefined;
+  }
   return here?.repo === a.repo ? here.repoPath : null;
 }
 
@@ -600,8 +606,8 @@ export function listRepoAliases(store: Store): RepoAliasRow[] {
  * The one rule for a `--repo` value (decision 2026-12-27-repository-aliases). A path (absolute,
  * with a separator, or a leading dot) is returned unchanged. A bare name that is an alias (case
  * ignored) is that repository: as `identity`, its identity; else the cwd's checkout when the cwd
- * is in it, else `aliasCheckout`, else its identity (as `path`, a ValidationError: the
- * controller commands need a checkout). Any other bare name is returned unchanged
+ * is in it, else `aliasCheckout`, else its identity (as `path`, a ValidationError: every command
+ * but the read-only filters needs a checkout). Any other bare name is returned unchanged
  * when it is an existing path relative to `cwd` or exactly a known identity; else NotFoundError
  * listing the aliases.
  */

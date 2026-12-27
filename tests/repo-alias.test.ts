@@ -260,15 +260,21 @@ describe('--repo <alias> on the CLI', () => {
   });
 });
 
-describe('--repo <alias> of a controller command without a checkout', () => {
+describe('--repo <alias> of a command that needs a checkout, without one', () => {
   it('names the alias and its identity, and exits non-zero', () => {
     const home = tempDir();
     const outside = tempDir();
     const { clone } = makeRepoWithOrigin('git@github.com:acme/lost.git');
     expect(orch(home, clone, ['ticket', 'add', 'Lost']).code).toBe(0);
     rmSync(clone, { recursive: true, force: true });
-    for (const command of ['start', 'stop', 'resume']) {
-      const r = orch(home, outside, [command, '--repo', 'lost']);
+    for (const command of [
+      ['start'],
+      ['stop'],
+      ['resume'],
+      ['ticket', 'add', 'Other'],
+      ['factory', 'config', 'merge', 'status'],
+    ]) {
+      const r = orch(home, outside, [...command, '--repo', 'lost']);
       expect([command, r.code]).toEqual([command, 1]);
       expect(r.err).toContain('The alias lost is github.com/acme/lost');
       expect(r.err).toContain('no checkout on this machine');

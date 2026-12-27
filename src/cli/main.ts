@@ -330,9 +330,15 @@ export async function main(argv: string[]): Promise<number> {
       // handler that reads --repo.
       const store = openStoreWithBackup();
       try {
-        // The controller commands need a checkout, never an identity (`path`).
-        const controller = command === 'start' || command === 'stop' || command === 'resume';
-        o.repo = resolveRepoArg(store, o.repo, process.cwd(), controller ? 'path' : 'checkout');
+        // Only the read-only filters take an identity; every other command needs a checkout.
+        const sub = rest[0] ?? '';
+        const filter =
+          command === 'metrics' ||
+          command === 'verify' ||
+          (command === 'factory' && sub === 'list') ||
+          (command === 'job' && sub === 'list') ||
+          (command === 'ticket' && ['list', 'order', 'ready', 'blocked', 'next'].includes(sub));
+        o.repo = resolveRepoArg(store, o.repo, process.cwd(), filter ? 'checkout' : 'path');
       } finally {
         store.close();
       }

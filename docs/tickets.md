@@ -69,7 +69,8 @@ matched exactly:
   alias's identity;
 - anything else must be an identity in full that is already known: the `repo` of a ticket or a
   job, an entry of `mergeRepos` or `baseMergeCiRepos`, or a paused repository. Anything else
-  exits 3, lists the known aliases, and writes nothing.
+  exits 3 and writes nothing, listing the known aliases for an unknown bare name and the known
+  identities for an unknown identity.
 
 A ticket still recorded under a stale identity (its remote was added or re-pointed after it was
 filed) is not held until its identity is refreshed: `orch ticket edit <id> --repo <path>`. Both

@@ -15,7 +15,9 @@ flag, or route writes one.
 `resolveRepoArg` in `src/ops/repo.ts` is the one rule for a `--repo` value. A path (absolute, with
 a separator, or a leading dot) passes unchanged. A bare name that is an alias is its repository:
 the cwd's checkout when the cwd is in it, else the newest recorded checkout that still exists
-(`repoCheckout`), else the checkout stored with the alias, else its identity; `orch repo
+(`repoCheckout`), else the checkout stored with the alias while its identity is still that repository, else its
+identity (a command that needs a checkout, every one but the read-only filters, refuses it by
+naming the alias and identity instead); `orch repo
 pause|resume` takes the identity itself. Any other bare name passes unchanged when it is an
 existing path relative to the cwd or exactly a known identity, and otherwise exits 3 listing the
 aliases. `src/cli/main.ts` resolves the global `--repo` once before dispatch, so every command
