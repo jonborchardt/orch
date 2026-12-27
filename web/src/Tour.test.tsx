@@ -126,6 +126,7 @@ const POPULATED: Record<string, unknown> = {
     parked: [],
     notTaken: [],
     questions: [],
+    jobCheckouts: [],
   },
   '/api/home': {
     needs: [

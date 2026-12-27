@@ -143,7 +143,8 @@ proposal from the dashboard ([an example policy](docs/workflow.md#verification-e
 Optional: `"authority": "ci"` when GitHub's CI runs the full suite (with `"preReviewChecks"`
 naming a faster workflow's checks that review waits for instead), and a `humanReview` command,
 your own script, that leaves a head it flags to Merge on the dashboard. The merge opt-in and every
-other setting (models, permissions, CI overlap, `maxChildren`) live in your own
+other setting (models, permissions, CI overlap, `maxChildren`, `jobCheckouts` naming the clone a
+repository's jobs are created from) live in your own
 `<config>/factory.json`, never in a repository; `orch repo pause` keeps `orch` off a repository's
 new work. The readiness grade and every setting:
 [docs/operations.md](docs/operations.md#configuring-a-repository).

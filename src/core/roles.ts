@@ -3,6 +3,7 @@
  * assignments are data here and overridable from <config>/factory.json, never spread through code.
  */
 import { createHash } from 'node:crypto';
+import { isAbsolute } from 'node:path';
 
 import { ValidationError } from './errors.ts';
 import { classifyPath } from './sensitive.ts';
@@ -109,6 +110,14 @@ export interface FactoryConfig {
    * missing identity is 1. Only from the user's file.
    */
   maxChildren: Record<string, InFlightLimit>;
+  /**
+   * The checkout a repository's ticket jobs are created from, by repository identity: an absolute
+   * path, whatever checkout the ticket recorded. Only the shape is checked here; whether the path
+   * is a clone of that repository is decided where it is used (`jobCheckoutRefusal` in
+   * `ops/repo.ts`). A missing identity uses the ticket's recorded checkout. Only from the user's
+   * file, edited by hand (decision 2026-12-26-job-checkout-setting).
+   */
+  jobCheckouts: Record<string, string>;
 }
 
 /** A value of `maxJobsInFlight` or `maxChildren`: 4 is the upper bound of both. */
@@ -142,6 +151,7 @@ export const DEFAULT_CONFIG: FactoryConfig = {
   repoAllowedTools: {},
   maxJobsInFlight: {},
   maxChildren: {},
+  jobCheckouts: {},
 };
 
 /** Tool rules: non-empty strings that never start with "-", so a rule cannot become a flag. */
@@ -320,6 +330,19 @@ export function parseConfig(raw: unknown): FactoryConfig {
           );
         }
         config[key] = Object.fromEntries(entries) as Record<string, InFlightLimit>;
+        break;
+      }
+      case 'jobCheckouts': {
+        const entries =
+          typeof value === 'object' && value !== null && !Array.isArray(value)
+            ? Object.entries(value as Record<string, unknown>)
+            : null;
+        if (!entries?.every(([id, p]) => id !== '' && typeof p === 'string' && isAbsolute(p))) {
+          throw new ValidationError(
+            'factory.json: "jobCheckouts" must be an object of repository identity -> absolute path of a checkout',
+          );
+        }
+        config.jobCheckouts = Object.fromEntries(entries) as Record<string, string>;
         break;
       }
       default:

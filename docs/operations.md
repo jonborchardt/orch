@@ -1265,6 +1265,22 @@ how to turn it on and off are in
 repository's `maxJobsInFlight`, absent is 1) is how many of those tickets may have a Claude
 session at once: opt-in, honoured only by `orch start --repo <path>`, and described in
 [maxChildren](#several-claude-sessions-on-one-repository-maxchildren).
+`"jobCheckouts"` (keyed by repository identity, an absolute path; on Windows write forward
+slashes, `"D:/clones/my-app"`) names the checkout that repository's ticket jobs are
+created from, for example a dedicated clone that stays on `main` while you work in another:
+
+```json
+{ "jobCheckouts": { "github.com/acme/my-app": "D:/clones/my-app" } }
+```
+
+`orch start`, `orch do`, and `orch factory dispatch --ticket` then create the job there whatever
+checkout the ticket was filed from; an explicit `--repo` still wins, and tickets keep their
+recorded checkout. The path must be a clone of that repository (its `origin` is the identity). If
+it does not exist, is not a Git repository, or is a clone of something else, the entry is refused:
+no ticket job of the repository is created (never in the recorded checkout instead), its open
+tickets are blocked with the reason, and `orch status` shows it on a `jobs from` line. You edit
+the key by hand; no command writes it (decision
+[2026-12-26-job-checkout-setting](decisions/2026-12-26-job-checkout-setting.md)).
 A Windows
 `claude.cmd` shim is refused, because the prompt cannot be passed through `cmd.exe` safely.
 Details and an example: [workflow.md](workflow.md#claude-code-configuration).

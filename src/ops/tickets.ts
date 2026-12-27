@@ -120,7 +120,17 @@ import {
 } from '../git/seed.ts';
 import { type AcceptanceView, acceptanceView } from './acceptance.ts';
 import { buildReceipt, type Receipt, receiptMarkdown, receiptSummary } from './receipt.ts';
-import { inRepositoryAt, jobRepository, repositoryAt } from './repo.ts';
+// A cycle with factory.ts (which imports this module): `loadConfig` is used only inside a
+// function, never while the modules load.
+import { loadConfig } from './factory.ts';
+import {
+  checkoutForJobs,
+  inRepositoryAt,
+  jobCheckoutRefusal,
+  jobCheckoutRefused,
+  jobRepository,
+  repositoryAt,
+} from './repo.ts';
 import { runnerSlots } from './runner-state.ts';
 import { policyAt } from './verify.ts';
 
@@ -334,27 +344,58 @@ export interface RepoProblem {
 }
 
 /**
- * Why a ticket's recorded checkout cannot be used here, memoized per distinct `repoPath` for one
- * call. The call's Git lookups share `REPO_CHECK_BUDGET_MS`, so one hung checkout cannot stall a
- * polled ticket list; a timed-out or unchecked checkout blocks its tickets, never readies them.
- * `lookup` and `now` exist for tests.
+ * Why the checkout a ticket's job would be created from cannot be used; null when it can. That
+ * checkout is `path`: the user's `jobCheckouts` entry for `identity` when `identity` is given
+ * (refused by `jobCheckoutRefusal`, never replaced by the recorded one), else the ticket's
+ * recorded checkout. `found` is the caller's bounded lookup of `path`.
+ */
+function checkoutProblem(
+  path: string,
+  identity: string | undefined,
+  found: string | undefined,
+): string | null {
+  if (identity === undefined) return found === undefined ? missingCheckout(path) : null;
+  const reason = jobCheckoutRefusal(identity, path, found);
+  return reason === null ? null : jobCheckoutRefused(identity, path, reason);
+}
+
+/** The user's `jobCheckouts`; none when the file does not load, which dispatch reports (`bad-config`). */
+export function jobCheckoutsOf(store: Store): Readonly<Record<string, string>> {
+  try {
+    return loadConfig(store).jobCheckouts;
+  } catch (err) {
+    if (err instanceof ValidationError) return {};
+    throw err;
+  }
+}
+
+/**
+ * Why the checkout a ticket's job would be created from cannot be used here: the user's
+ * `jobCheckouts` entry for the ticket's repository when there is one, else its recorded
+ * `repoPath`; memoized per distinct checkout for one call. The call's Git lookups share
+ * `REPO_CHECK_BUDGET_MS`, so one hung checkout cannot stall a polled ticket list; a timed-out or
+ * unchecked checkout blocks its tickets, never readies them. `lookup` and `now` exist for tests.
  */
 export function repoProblemOf(
   lookup: typeof commonGitDirWithin = commonGitDirWithin,
   now: () => number = Date.now,
-): (t: Pick<Ticket, 'repoPath'>) => RepoProblem | null {
+  jobCheckouts: Readonly<Record<string, string>> = {},
+): (t: Pick<Ticket, 'repoPath'> & { repo?: string }) => RepoProblem | null {
   const seen = new Map<string, RepoProblem | null>();
   const start = now();
   const timedOut = (p: string): RepoProblem => ({
     detail: `its repository checkout ${displayPath(p)} did not answer Git in time (checked again ${String(REPO_TIMEOUT_TTL_MS / 1000)} s after the timeout)`,
     checkout: p,
   });
-  const check = (p: string): RepoProblem | null => {
+  const check = (p: string, identity: string | undefined): RepoProblem | null => {
     const until = timedOutUntil.get(p);
     if (until !== undefined && now() < until) return timedOut(p);
     timedOutUntil.delete(p);
-    const missing = { detail: missingCheckout(p) };
-    if (!existsSync(p)) return missing;
+    const problem = (found: string | undefined): RepoProblem | null => {
+      const detail = checkoutProblem(p, identity, found);
+      return detail === null ? null : { detail };
+    };
+    if (!existsSync(p)) return problem(undefined);
     const remaining = REPO_CHECK_BUDGET_MS - (now() - start);
     if (remaining <= 0) {
       return {
@@ -367,11 +408,14 @@ export function repoProblemOf(
       timedOutUntil.set(p, now() + REPO_TIMEOUT_TTL_MS);
       return timedOut(p);
     }
-    return key === undefined ? missing : null;
+    return problem(key);
   };
   return (t) => {
-    if (!seen.has(t.repoPath)) seen.set(t.repoPath, check(t.repoPath));
-    return seen.get(t.repoPath) ?? null;
+    const { path: p, setting } = checkoutForJobs(jobCheckouts, t.repo, t.repoPath);
+    // A setting is judged against its identity, so it is remembered apart from a recorded path.
+    const memo = setting === undefined ? p : `${setting} = ${p}`;
+    if (!seen.has(memo)) seen.set(memo, check(p, setting));
+    return seen.get(memo) ?? null;
   };
 }
 
@@ -388,7 +432,7 @@ function views(
 ): TicketView[] {
   const byId = new Map(all.map((t) => [t.id, t]));
   const active = activeJobsByTicket(store.db);
-  const repoCheck = repoProblemOf(lookup);
+  const repoCheck = repoProblemOf(lookup, undefined, jobCheckoutsOf(store));
   const paused = pausedRepos(store.db);
   return all.map((t) => {
     const activeJob = active.get(t.id) ?? null;
@@ -1873,8 +1917,10 @@ export interface TicketJobRequest {
 /**
  * What a job for `ticketId` is created from. `target` is where the caller wants the job (an
  * explicit --repo, or the session's cwd): it must be the ticket's repository. Without one the
- * ticket's recorded checkout is used. The claim itself happens in `createJob`'s transaction.
- * The recorded checkout gets `DISPATCH_REPO_CHECK_BUDGET_MS` and never the list's timeout memo; a
+ * checkout the user's `jobCheckouts` names for the ticket's repository is used, else the ticket's
+ * recorded checkout; a refused setting creates nothing (decision
+ * 2026-12-26-job-checkout-setting). The claim itself happens in `createJob`'s transaction.
+ * That checkout gets `DISPATCH_REPO_CHECK_BUDGET_MS` and never the list's timeout memo; a
  * timeout is a `CheckoutTimeoutError`. `lookup` exists for tests.
  */
 export function ticketJobRequest(
@@ -1885,7 +1931,7 @@ export function ticketJobRequest(
 ): TicketJobRequest {
   const ticket = getLinkedTicket(store.db, parseTicketId(ticketId));
   const key = ticketKey(ticket.id);
-  let path = ticket.repoPath;
+  let path: string;
   if (target !== undefined) {
     // The ticket decides the repository; a caller standing anywhere else is told where to go.
     if (!ticketIsAt(ticket, target)) {
@@ -1897,6 +1943,8 @@ export function ticketJobRequest(
     }
     path = target;
   } else {
+    const chosen = checkoutForJobs(loadConfig(store).jobCheckouts, ticket.repo, ticket.repoPath);
+    path = chosen.path;
     const found = existsSync(path) ? lookup(path, DISPATCH_REPO_CHECK_BUDGET_MS) : undefined;
     if (typeof found === 'object') {
       throw new CheckoutTimeoutError(
@@ -1904,9 +1952,10 @@ export function ticketJobRequest(
           `within ${String(DISPATCH_REPO_CHECK_BUDGET_MS / 1000)} s. Nothing was created.`,
       );
     }
-    if (found === undefined) {
+    const problem = checkoutProblem(path, chosen.setting, found);
+    if (problem !== null) {
       throw new ValidationError(
-        `Ticket ${key} cannot be started: ${missingCheckout(path)}. Nothing was created.`,
+        `Ticket ${key} cannot be started: ${problem}. Nothing was created.`,
       );
     }
   }

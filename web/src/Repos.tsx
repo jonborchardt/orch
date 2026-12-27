@@ -401,6 +401,18 @@ function ReposTable({
                       {row.checkout ??
                         (row.checkoutReason ? `No checkout: ${row.checkoutReason}` : 'No checkout')}
                     </Typography>
+                    {row.jobCheckout && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: 'block' }}
+                        data-job-checkout
+                      >
+                        {row.jobCheckout.refused === null
+                          ? `Jobs are created from ${row.jobCheckout.path}`
+                          : `No ticket job is created: jobCheckouts names ${row.jobCheckout.path}, which ${row.jobCheckout.refused}`}
+                      </Typography>
+                    )}
                   </TableCell>
                   <TableCell>
                     <ControllerCell c={c ?? whole} />
