@@ -175,7 +175,6 @@ describe('without an origin to ask', () => {
       const base = newJobBase(repo);
       expect(base).toEqual({ branch: 'side', source: 'checkout', checkedOut: 'side' });
       const line = base === null ? '' : describeBase(base);
-      expect(line).not.toContain('origin names');
       expect(line).toBe('side, the checked-out branch (no origin default branch to use)');
     } finally {
       rmSync(repo, { recursive: true, force: true });
