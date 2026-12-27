@@ -115,7 +115,7 @@ export function newJobBase(path: string | null): NewJobBase | null {
 /** `NewJobBase` in one phrase, for the controller's log and `orch status`. */
 export function describeBase(b: NewJobBase): string {
   if (b.source === 'checkout') {
-    return `${b.branch}, the checked-out branch (origin names no default branch)`;
+    return `${b.branch}, the checked-out branch (no origin default branch to use)`;
   }
   const elsewhere = b.checkedOut === b.branch ? '' : ` (${b.checkedOut} is checked out)`;
   return `${b.branch}, origin's default branch${elsewhere}`;

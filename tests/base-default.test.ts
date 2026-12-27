@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { dispatchJob } from '../src/ops/dispatch.ts';
-import { jobRepository, newJobBase } from '../src/ops/repo.ts';
+import { checkReadiness } from '../src/ops/init.ts';
+import { describeBase, jobRepository, newJobBase } from '../src/ops/repo.ts';
 import { listJobs } from '../src/storage/jobs.ts';
 import { createTicket } from '../src/storage/tickets.ts';
 import {
@@ -119,6 +120,16 @@ describe('dispatch from a checkout on a side branch', () => {
   });
 });
 
+describe('origin renamed its default branch and the clone never fetched it', () => {
+  it('refuses with no-base-branch, names git fetch origin, and creates nothing (ticket 0735)', () => {
+    // Made on the bare side, so the clone has neither origin/trunk nor a local trunk.
+    gitIn(bare, 'branch', 'trunk', 'main');
+    gitIn(bare, 'symbolic-ref', 'HEAD', 'refs/heads/trunk');
+    expect(() => dispatch()).toThrow(/\(no-base-branch\).*git fetch origin/s);
+    expect(listJobs(store.db)).toEqual([]);
+  });
+});
+
 describe('the default branch has no policy yet', () => {
   it('refuses with unconfigured, naming origin/main, and creates nothing (AC2)', () => {
     const empty = tempDir('orch-bare-');
@@ -154,6 +165,32 @@ describe('without an origin to ask', () => {
       } finally {
         rmSync(repo, { recursive: true, force: true });
       }
+    }
+  });
+
+  it('words the checkout base without implying an origin exists (ticket 0735)', () => {
+    const repo = makeRepo();
+    try {
+      gitIn(repo, 'checkout', '-q', '-b', 'side');
+      const base = newJobBase(repo);
+      expect(base).toEqual({ branch: 'side', source: 'checkout', checkedOut: 'side' });
+      const line = base === null ? '' : describeBase(base);
+      expect(line).not.toContain('origin names');
+      expect(line).toBe('side, the checked-out branch (no origin default branch to use)');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('does not suggest git fetch origin for a missing branch without an origin (ticket 0735)', () => {
+    const repo = makeRepo();
+    try {
+      commitFile(repo, 'factory.json', NOOP_POLICY);
+      const r = checkReadiness(repo, undefined, 'absent');
+      expect(r.status).toBe('no-base-branch');
+      expect(r.next).not.toContain('git fetch origin');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
     }
   });
 });
