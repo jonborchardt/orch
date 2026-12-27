@@ -26,7 +26,10 @@ export interface LaunchInput {
   /** Working directory: the job's worktree. */
   cwd: string;
   prompt: string;
-  /** Permission arguments (`runnerArgsFor`: `runnerClaudeArgs` plus the allowed-tool additions). */
+  /**
+   * Permission arguments (`runnerArgsFor`: `runnerClaudeArgs` plus the allowed-tool additions),
+   * then `--add-dir <the job's artifact directory>`.
+   */
   args: readonly string[];
   /** Display name of the session. */
   name: string;
@@ -160,7 +163,7 @@ export function launchClaude(input: LaunchInput): ClaudeChild {
         'Install the native Claude Code build (claude.exe) and put it first on PATH.',
     );
   }
-  // --name ends the variadic --allowedTools list, so orch's own flags and the prompt follow it.
+  // --name ends the variadic --allowedTools and --add-dir lists, so orch's own flags and the prompt follow it.
   // stream-json in print mode needs --verbose.
   const args = [
     ...(shim ? [shim] : []),

@@ -109,9 +109,10 @@ describe('cause codes and classes (AC1)', () => {
       'external',
       'unknown',
     ]);
-    expect(CAUSES).toHaveLength(26);
+    expect(CAUSES).toHaveLength(27);
     expect(CAUSE_CLASSES['regression-not-deterministic']).toBe('recoverable');
     expect(CAUSE_CLASSES['already-delivered']).toBe('recoverable');
+    expect(CAUSE_CLASSES['artifact-write-denied']).toBe('recoverable');
     for (const c of CAUSES) expect(INTERVENTION_CLASSES).toContain(CAUSE_CLASSES[c]);
     expect(Object.values(CAUSE_CLASSES)).not.toContain('unnecessary');
     expect(CAUSE_CLASSES['product-decision']).toBe('inherently-human');
@@ -155,6 +156,9 @@ describe('reasons (AC2)', () => {
       'regression-not-deterministic',
     );
     expect(blockedCause({ cause: 'already-delivered', reason: 'x' })).toBe('already-delivered');
+    expect(blockedCause({ cause: 'artifact-write-denied', reason: 'x' })).toBe(
+      'artifact-write-denied',
+    );
   });
 
   it('CI escalation outcomes', () => {
@@ -275,7 +279,7 @@ describe('linking (AC7)', () => {
     expect(out[0]).toMatchObject({ cause: 'unknown', class: 'unknown' });
   });
 
-  it.each(['regression-not-deterministic', 'already-delivered'] as const)(
+  it.each(['regression-not-deterministic', 'already-delivered', 'artifact-write-denied'] as const)(
     'a stop recorded with --cause %s is attributed to it, not unknown',
     (cause) => {
       const out = attribute([

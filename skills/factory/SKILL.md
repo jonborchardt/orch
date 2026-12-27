@@ -317,6 +317,8 @@ and the cause is then `unknown`. A guess is worse than `unknown`. When an agent 
 - `regression-not-deterministic`: a `bug` ticket's regression gate cannot be met because the
   failure is not deterministic (flaky, load-dependent); a person retypes the ticket.
 - `already-delivered`: another ticket already merged the ticket's work.
+- `artifact-write-denied`: a reviewer or the approver finished twice without writing its result
+  file (see "A reviewer or the approver without its file").
 - `orch-defect`: `orch` itself refused or recorded something wrongly.
 - `github`: GitHub could not be read or refused an operation.
 - `ci-provider`: the CI service is down or never finishes.
@@ -403,6 +405,17 @@ each declined finding with its reason. A simplify that changes nothing is valid,
 `orch verify` returns the build's still-valid run (`reused: true`) instead of running again. `orch` refuses to
 complete the stage without both files, and the review round judges the commit `simplify.md` was
 registered against.
+
+### A reviewer or the approver without its file
+
+This applies to every review round and to approve. When a reviewer or `factory-approver` has
+finished and its artifact file (`round-N/review-<name>.md`, `decision.md`) does not exist, or its
+modification time is older than that agent's launch (not written by this run), launch that one
+agent again once, as a fresh subagent with the same prompt. If the file is still missing or still
+not written by the second run, escalate with
+`orch job transition <id> escalate --cause artifact-write-denied --reason "<file>: the agent's write was denied twice" --token <t>`.
+Never write, copy, or paste another agent's file yourself, not even from its reply; the agent that
+owns a file writes it. Other agents are not retried by this rule.
 
 ### Review rounds
 

@@ -802,7 +802,14 @@ function runChild(run: Run, e: Entry, job: Job): LiveChild {
     ORCH_JOB: job.id,
   };
   delete env['ORCH_TOKEN'];
-  const args = runnerArgsFor(loadConfig(store), job.repo);
+  // The job's artifact directory as a working directory, so the agents' Writes there are not left
+  // to the auto-mode classifier (ticket 0693, decision 2026-12-26-artifact-dir-is-a-working-dir).
+  // Appended last: launchClaude's `--name` ends the variadic `--add-dir`.
+  const args = [
+    ...runnerArgsFor(loadConfig(store), job.repo),
+    '--add-dir',
+    jobArtifactDir(job.id, store.paths),
+  ];
   // The conversation's id is fixed up front and tied to the job before the child starts, so the
   // Session tab reads its transcript from the first minute.
   const sessionId = randomUUID();

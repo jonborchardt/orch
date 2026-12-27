@@ -114,6 +114,12 @@ export const TEMPLATES: Partial<Record<Cause, CorrectiveTemplate>> = {
       'for closing without a job stopping on it.',
     fix: 'question',
   },
+  'artifact-write-denied': {
+    wanted:
+      'A reviewer or approver writes its own result file in the job artifact directory on its ' +
+      'first or second run, so no job stops for a missing review or decision file.',
+    fix: 'question',
+  },
   'orch-defect': {
     wanted:
       'The stop codes behind this cause are states orch should not reach; each is fixed where it arises.',
