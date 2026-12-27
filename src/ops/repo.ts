@@ -569,6 +569,15 @@ function recordedRows(store: Store): RecordedRows {
   return [...allTickets(store.db), ...listJobs(store.db)];
 }
 
+/** The repository at `path`; undefined when the folder does not answer Git (not a checkout). */
+function checkoutAt(path: string): ReturnType<typeof repositoryAt> {
+  try {
+    return repositoryAt(path);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The checkout of an aliased repository: the newest recorded one (`repoCheckout`), else the one
  * stored with the alias while it is still the same repository (same identity); null when neither.
@@ -582,13 +591,7 @@ function aliasCheckout(rows: RecordedRows, a: RepoAlias): string | null {
   }
   if (found !== null || a.repoPath === null) return found;
   // Only while it still is this repository: a re-cloned folder or a changed remote is not it.
-  let here: ReturnType<typeof repositoryAt>;
-  try {
-    here = repositoryAt(a.repoPath);
-  } catch {
-    // A folder that does not answer Git (a worktree of a bare repository): not a checkout.
-    here = undefined;
-  }
+  const here = checkoutAt(a.repoPath);
   return here?.repo === a.repo ? here.repoPath : null;
 }
 
@@ -622,13 +625,7 @@ export function resolveRepoArg(
   const hit = aliases.find((a) => a.alias === value.toLowerCase());
   if (hit !== undefined) {
     if (as === 'identity') return hit.repo;
-    let here: ReturnType<typeof repositoryAt>;
-    try {
-      here = repositoryAt(cwd);
-    } catch {
-      // The cwd's checkout does not answer Git: it is not the one to prefer.
-      here = undefined;
-    }
+    const here = checkoutAt(cwd);
     if (here?.repo === hit.repo) return here.repoPath;
     const checkout = aliasCheckout(recordedRows(store), hit);
     if (checkout !== null) return checkout;
