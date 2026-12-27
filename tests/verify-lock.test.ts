@@ -66,6 +66,7 @@ describe('verify lock', () => {
     }
     const r = await child;
     expect(r.err).toContain('waiting for another verification to finish (job job-holder, pid');
+    expect(r.err).toContain(', 0 queued ahead of this one; checks run one at a time.');
     expect(queueOf(c.id)).toBeNull();
     expect(entries()).toEqual([]);
     expect(r.code).toBe(0);
@@ -179,6 +180,13 @@ describe('verify lock', () => {
     const c = start(store, clone);
     const lock = verifyLockPath(store.paths);
     writeFileSync(lock, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+    // One live waiter asked before this run: the notice says the place (ticket 0732).
+    const earlier = join(verifyQueueDir(store.paths), `job-earlier.${String(process.pid)}.json`);
+    mkdirSync(dirname(earlier), { recursive: true });
+    writeFileSync(
+      earlier,
+      JSON.stringify({ pid: process.pid, jobId: 'job-earlier', since: '2026-11-19T00:00:00.000Z' }),
+    );
     let notice = '';
     let queued: unknown = null;
     const r = verifyJob(
@@ -191,12 +199,13 @@ describe('verify lock', () => {
           notice = m;
           queued = queueOf(c.id);
           rmSync(lock); // the holder finishes
+          rmSync(earlier); // and the earlier waiter has had its turn
         },
       },
     );
     expect(r.status).toBe('passed');
-    expect(notice).toMatch(/\(pid \d+\)/);
-    expect(queued).toMatchObject({ state: 'queued', holderJobId: null });
+    expect(notice).toMatch(/\(pid \d+\), 1 queued ahead of this one; checks run one at a time\./);
+    expect(queued).toMatchObject({ state: 'queued', holderJobId: null, ahead: 1 });
     expect(entries()).toEqual([]);
   });
 
