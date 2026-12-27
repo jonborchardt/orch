@@ -89,6 +89,7 @@ beforeEach(() => {
         completedPerHour: null,
         trust: { full: NO_TRUST, fast: NO_TRUST },
         tickets: [],
+        jobs: [],
         headline,
       };
       const body = url.startsWith('/api/runs') ? runs : ['github.com/acme/alpha'];

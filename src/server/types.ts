@@ -590,6 +590,11 @@ export interface RunsView {
   trust: { full: TrustRow; fast: TrustRow };
   /** One row per merged ticket, newest merge (the merged job's finish) first. */
   tickets: MergedTicketRow[];
+  /**
+   * Every job of every repository (the request's `repo` does not narrow it), for the Repository
+   * and Period counts: its identity and finish time, null when unfinished or unrecorded.
+   */
+  jobs: { repo: string; finishedAt: string | null }[];
   /** The only part the route's `since` and `until` narrow. */
   headline: RunsHeadline;
 }

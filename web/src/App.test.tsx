@@ -2896,13 +2896,61 @@ describe('Board grid: columns, sort, filter, row archive', () => {
     await waitFor(() => {
       expect(ids()).toHaveLength(4);
     });
-    // The Repository select narrows server-side; the text filter applies on top.
-    data.rows = rows.filter((r) => r.repo === 'gamma');
-    await choose('Repository', 'gamma');
+    // The Repository select narrows the whole board; the text filter applies on top.
+    await choose('Repository', /^gamma \(/);
     fireEvent.change(filter, { target: { value: 'delta' } });
     await waitFor(() => {
       expect(ids()).toEqual(['job-00000004']);
     });
+  });
+
+  it('Repository and Show count across each other, never the Filter text (ticket 0746 AC3)', async () => {
+    const first = Promise.withResolvers<undefined>();
+    hold.board = first.promise;
+    const f = mockFetch();
+    mount();
+    const labels = (name: string) =>
+      [...screen.getByRole<HTMLSelectElement>('combobox', { name }).options].map(
+        (o) => o.textContent,
+      );
+    // Before the first board response neither dropdown shows a number.
+    expect(labels('Repository')).toEqual(['All repositories']);
+    expect(labels('Show')[0]).toBe('current');
+    hold = {};
+    first.resolve(undefined);
+    await screen.findByRole('table', { name: 'Factory jobs' });
+    const ALPHA = 'github.com/acme/alpha';
+    const BETA = 'github.com/acme/beta';
+    expect(labels('Repository')).toEqual([
+      'All repositories (4)',
+      `${ALPHA} (1)`,
+      `${BETA} (1)`,
+      'gamma (2)',
+    ]);
+    await show('needs human');
+    expect(labels('Repository')).toEqual([
+      'All repositories (1)',
+      `${ALPHA} (0)`,
+      `${BETA} (0)`,
+      'gamma (1)',
+    ]);
+    await show('current');
+    await choose('Repository', /^gamma \(/);
+    // Picking a repository narrows the board client-side; Show counts only its rows.
+    expect(ids()).toEqual(['job-00000003', 'job-00000004']);
+    expect(labels('Show').slice(0, 3)).toEqual(['current (2)', 'active (0)', 'needs human (1)']);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter' }), {
+      target: { value: 'Delta' },
+    });
+    expect(ids()).toEqual(['job-00000004']);
+    expect(labels('Show')[0]).toBe('current (2)');
+    expect(labels('Repository')[0]).toBe('All repositories (4)');
+    // The board is read whole; the client narrows it.
+    const boardReads = (f.mock.calls as [string][])
+      .map(([u]) => u)
+      .filter((u) => u.startsWith('/api/jobs?') || u === '/api/jobs');
+    expect(boardReads.length).toBeGreaterThan(0);
+    expect(boardReads.every((u) => u === '/api/jobs')).toBe(true);
   });
 
   it('labels each job with its repository when the board spans several, Repository column hidden', async () => {
@@ -2947,8 +2995,7 @@ describe('Board grid: columns, sort, filter, row archive', () => {
     mount();
     await screen.findByRole('table', { name: 'Factory jobs' });
     expect(document.querySelectorAll('[data-repo-label]')).toHaveLength(4);
-    data.rows = rows.filter((r) => r.repo === 'gamma');
-    await choose('Repository', 'gamma');
+    await choose('Repository', /^gamma \(/);
     await waitFor(() => {
       expect(ids()).toEqual(['job-00000003', 'job-00000004']);
     });
@@ -4862,9 +4909,9 @@ describe('Job detail: Events tab (ticket 0018)', () => {
   it('filters by type, with a count per type and All types by default (AC7)', async () => {
     const table = await open();
     const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Type' });
-    expect(select).toHaveDisplayValue('All types');
+    expect(select).toHaveDisplayValue(`All types (${String(events.length)})`);
     expect([...select.options].map((o) => o.textContent)).toEqual([
-      'All types',
+      'All types (7)',
       'branch.pushed (1)',
       'ci.observed (2)',
       'job.note (1)',
@@ -4876,7 +4923,7 @@ describe('Job detail: Events tab (ticket 0018)', () => {
       'ci, round 1',
       'build, round 1',
     ]);
-    await choose('Type', 'All types');
+    await choose('Type', /^All types/);
     expect(bodyRows(table)).toHaveLength(events.length);
   });
 });
@@ -6790,7 +6837,7 @@ describe('Deep links (ticket 0007)', () => {
     window.addEventListener('hashchange', changes);
     await choose('Show', /^failed/);
     expect(window.location.hash).toBe('#/jobs?show=failed');
-    await choose('Repository', 'gamma');
+    await choose('Repository', /^gamma \(/);
     expect(window.location.hash).toBe('#/jobs?show=failed&repo=gamma');
     fireEvent.click(screen.getByRole('button', { name: /need human$/ }));
     expect(window.location.hash).toBe('#/jobs?show=needs-human&repo=gamma');
@@ -6798,7 +6845,7 @@ describe('Deep links (ticket 0007)', () => {
     expect(brand()).toHaveAttribute('href', '#/');
     // Clearing every setting writes exactly #/jobs.
     fireEvent.click(screen.getByRole('button', { name: /need human$/ }));
-    await choose('Repository', 'All repositories');
+    await choose('Repository', /^All repositories/);
     expect(window.location.hash).toBe('#/jobs');
     expect(jobsNav()).toHaveAttribute('href', '#/jobs');
     expect(window.history.length).toBe(length);
@@ -6904,7 +6951,7 @@ describe('Deep links (ticket 0007)', () => {
     mockFetch();
     mount();
     await board();
-    await choose('Repository', 'gamma');
+    await choose('Repository', /^gamma \(/);
     fireEvent.change(filter(), { target: { value: 'delta' } });
     fireEvent.blur(filter());
     fireEvent.click(screen.getByRole('button', { name: 'Updated' }));

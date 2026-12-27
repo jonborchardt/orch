@@ -908,7 +908,7 @@ function EventsTab({ events }: { events: JobDetailView['events'] }) {
         label="Type"
         value={type}
         onChange={setPicked}
-        all="All types"
+        all={`All types (${String(events.length)})`}
         options={[...counts]
           .sort(([a], [b]) => a.localeCompare(b))
           .map(([t, n]) => ({ value: t, label: `${t} (${String(n)})` }))}
