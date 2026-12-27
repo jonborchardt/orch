@@ -23,7 +23,7 @@ existing path relative to the cwd or exactly a known identity, and otherwise exi
 aliases. `src/cli/main.ts` resolves the global `--repo` once before dispatch, so every command
 gets it; `orch repo list` shows alias, identity, and checkout.
 
-**Why.** `orch start --repo e:/github2/orch` is long to type from another directory, and the last
+**Why.** `orch start --repo ~/src/orch` is long to type from another directory, and the last
 segment matching `repoFilter` already did was unstable: a second `*/orch` made `--repo orch` an
 error. A stored, numbered alias stays the same name for the same repository, which is also why a
 pause may now be named by one: decision 2026-12-09-pause-stops-only-new-work refused a last segment
