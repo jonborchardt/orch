@@ -83,7 +83,7 @@ test('filters by repository and status', async ({ page }) => {
   await page.getByLabel('Show').selectOption('needs human');
   await expect(table.getByRole('row')).toHaveCount(2);
   await expect(table.getByText('Rate limiting for public API')).toBeVisible();
-  await page.getByLabel('Repository').selectOption({ label: 'All repositories' });
+  await page.getByLabel('Repository').selectOption({ value: '' });
   await page.getByLabel('Show').selectOption('cancelled');
   await expect(table.getByRole('row')).toHaveCount(2);
   await expect(table.getByText('Migrate to pnpm')).toBeVisible();

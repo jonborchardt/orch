@@ -289,15 +289,20 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
       other
         ? null
         : () =>
-            Promise.all([fetchBoard(repo || undefined), fetchRepos()]).then(([rows, repos]) => ({
+            // The whole board: Repository's counts need every repository's rows.
+            Promise.all([fetchBoard(), fetchRepos()]).then(([rows, repos]) => ({
               rows,
               repos,
               now: Date.now(),
             })),
-    [other, repo],
+    [other],
   );
   const board = usePolled(fetcher, refreshMs);
-  const rows = board.data?.rows ?? null;
+  const allRows = board.data?.rows ?? null;
+  const rows = useMemo(
+    () => allRows?.filter((r) => !repo || r.repo === repo) ?? null,
+    [allRows, repo],
+  );
   const repos = board.data?.repos ?? [];
   const now = board.data?.now ?? 0;
   // A repository the loaded list does not have (a stale or edited link) means All repositories.
@@ -330,6 +335,11 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
       ) as Record<StatusFilter, number>),
     [rows],
   );
+  // Repository's numbers: the rows each would give under the current Show, before the text.
+  const repoCount = (r: string, label = r) =>
+    allRows
+      ? `${label} (${String(allRows.filter((x) => (!r || x.repo === r) && matches(x, status)).length)})`
+      : label;
   // The tab title; JobDetail is its only writer on a job page, so the board poll behind it
   // never puts a count there.
   const needHuman = counts?.['needs human'] ?? 0;
@@ -477,8 +487,8 @@ export function App({ refreshMs = 4000 }: { refreshMs?: number }) {
               onChange={(v) => {
                 change({ repo: v });
               }}
-              options={repos}
-              all="All repositories"
+              options={repos.map((r) => ({ value: r, label: repoCount(r) }))}
+              all={repoCount('', 'All repositories')}
               width={180}
             />
             <Pick

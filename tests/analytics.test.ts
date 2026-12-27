@@ -151,8 +151,38 @@ describe('GET /api/runs', () => {
       completedPerHour: 4 / 9,
       trust: { full: { ...NO_TRUST, finishedJobs: 5, escalationRate: 0 }, fast: NO_TRUST },
       tickets: [],
+      jobs: expect.any(Array) as unknown,
       headline: { ...NO_HEADLINE, timeToMerge: { ...NO_DIST, of: 4 } },
     });
+  });
+
+  it("lists every repository's jobs with their finish times, whatever the repo (ticket 0746)", async () => {
+    seedRuns();
+    const BETA = 'github.com/acme/beta';
+    seedJob({ status: 'completed', repo: BETA, createdAt: at(0), completedAt: at(2 * HOUR) });
+    const ALPHA = 'github.com/acme/alpha';
+    const expected = [
+      { repo: ALPHA, finishedAt: at(HOUR) },
+      { repo: ALPHA, finishedAt: at(3 * HOUR) },
+      // Completed with no recorded finish, failed, and pending: no finish time.
+      { repo: ALPHA, finishedAt: null },
+      { repo: ALPHA, finishedAt: at(9 * HOUR) },
+      { repo: ALPHA, finishedAt: at(10 * HOUR) },
+      { repo: ALPHA, finishedAt: null },
+      { repo: ALPHA, finishedAt: null },
+      { repo: BETA, finishedAt: at(2 * HOUR) },
+    ];
+    const sorted = (xs: RunsView['jobs']) =>
+      [...xs].sort((a, b) =>
+        `${a.repo}${a.finishedAt ?? ''}`.localeCompare(`${b.repo}${b.finishedAt ?? ''}`),
+      );
+    const all = await json<RunsView>('/api/runs');
+    expect(sorted(all.jobs)).toEqual(sorted(expected));
+    // Total jobs counts the same jobs.
+    expect(all.total).toBe(expected.length);
+    const beta = await json<RunsView>(`/api/runs?repo=${BETA}&since=${at(5 * HOUR)}`);
+    expect(beta.total).toBe(1);
+    expect(sorted(beta.jobs)).toEqual(sorted(expected));
   });
 
   it('reports nulls, never 0 or NaN, on an empty store (AC2)', async () => {
@@ -167,6 +197,7 @@ describe('GET /api/runs', () => {
       completedPerHour: null,
       trust: { full: NO_TRUST, fast: NO_TRUST },
       tickets: [],
+      jobs: [],
       // Ticket 0269 AC2: a rate without a denominator is null.
       headline: NO_HEADLINE,
     });

@@ -57,7 +57,7 @@ import { listCheckouts } from '../ops/checkout.ts';
 import { configPath, loadConfig, planJob } from '../ops/factory.ts';
 import { gradedReadiness } from '../ops/init.ts';
 import { mergeView, receiptFailure } from '../ops/merge-view.ts';
-import { type Metrics, metrics } from '../ops/metrics.ts';
+import { finishedAt, type Metrics, metrics } from '../ops/metrics.ts';
 import {
   humanReviewStatus,
   shownSkip,
@@ -313,10 +313,12 @@ export function runs(
   window: { since?: string | undefined; until?: string | undefined } = {},
   caches?: ReadCaches,
 ): RunsView {
-  const jobs = listJobs(store.db, { repo });
+  // Every repository's jobs: the dashboard's filter counts need them whatever `repo` is.
+  const all = listJobs(store.db);
+  const jobs = repo ? all.filter((j) => j.repo === repo) : all;
   const eventsOf = latestEventsByJob(
     store.db,
-    jobs.map((j) => j.id),
+    all.map((j) => j.id),
     ['job.completed', 'job.cancelled', 'job.blocked', 'job.reworked'],
   );
   const completed = jobs.filter((j) => j.status === 'completed');
@@ -344,6 +346,13 @@ export function runs(
     completedPerHour:
       completed.length > 0 && Number.isFinite(hours) && hours > 0 ? completed.length / hours : null,
     ...trust(store, jobs, eventsOf),
+    jobs: all.map((j) => {
+      const t = finishedAt(j, [...(eventsOf.get(j.id)?.values() ?? [])]);
+      return {
+        repo: j.repo,
+        finishedAt: t === null || Number.isNaN(t) ? null : new Date(t).toISOString(),
+      };
+    }),
     headline: headline(
       window.since === undefined && window.until === undefined
         ? m

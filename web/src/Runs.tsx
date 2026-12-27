@@ -469,15 +469,26 @@ export function RunsPage({
     if (unknownRepo) onFilters({ repo: '' });
   }, [unknownRepo]);
   // The window slides: `since` is taken at each request, and is a parameter, never a shown value.
-  const fetcher = useCallback(
-    () =>
-      fetchRuns(
-        repo || undefined,
-        days ? new Date(Date.now() - Number(days) * DAY_MS).toISOString() : undefined,
-      ),
-    [repo, days],
-  );
+  // The request's time is kept so the Period counts use the same `since` it sent.
+  const fetcher = useCallback(() => {
+    const at = Date.now();
+    const since = (d: string) => new Date(at - Number(d) * DAY_MS).toISOString();
+    return fetchRuns(repo || undefined, days ? since(days) : undefined).then((v) => ({
+      ...v,
+      since,
+    }));
+  }, [repo, days]);
   const { data, error } = usePolled(fetcher, refreshMs);
+  // A job counts for all history if it is the repository's (Total jobs), for a period if it
+  // finished inside it (the headline's cohort); no number before the first answer.
+  const count = (r: string, d: string, label: string) => {
+    if (!data) return label;
+    const n = data.jobs.filter(
+      (j) =>
+        (!r || j.repo === r) && (!d || (j.finishedAt !== null && j.finishedAt >= data.since(d))),
+    ).length;
+    return `${label} (${String(n)})`;
+  };
   const rows: [string, string][] = data
     ? [
         ['Total jobs', String(data.total)],
@@ -504,8 +515,8 @@ export function RunsPage({
           onChange={(v) => {
             onFilters({ repo: v });
           }}
-          options={repos ?? []}
-          all="All repositories"
+          options={(repos ?? []).map((r) => ({ value: r, label: count(r, days, r) }))}
+          all={count('', days, 'All repositories')}
           width={180}
         />
         <Pick
@@ -515,8 +526,8 @@ export function RunsPage({
           onChange={(v) => {
             onFilters({ days: v });
           }}
-          options={PERIODS}
-          all="All history"
+          options={PERIODS.map((p) => ({ value: p.value, label: count(repo, p.value, p.label) }))}
+          all={count(repo, '', 'All history')}
         />
       </Box>
       {data && <Headline headline={data.headline} />}

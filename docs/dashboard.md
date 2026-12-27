@@ -41,7 +41,12 @@ or at once on blur; a ticket page takes only `?finish=`), Runs in `#/runs?repo=&
 Usage in `#/usage?range=168|720` (hours; 24 is the default). On every page an unknown value
 falls back to its default and is dropped from the URL, a repository (or a Tickets area) the
 loaded data does not have resets once it has loaded (a failed Runs repository list resets
-nothing), and the section tab links to the page with its current filters. The job counts, the job filters, and the
+nothing), and the section tab links to the page with its current filters. Every filter dropdown
+(Tickets: Show, Repository, Priority, Area, Type, Origin; Jobs: Repository, Show; Runs: Repository,
+Period; a job's Events: Type) reads `name (N)` on each option, its "All" / "Any" option included:
+N is the rows the page would show with that option picked and every other dropdown kept, so a
+dropdown's own choice never changes its own numbers and the search text changes none; an option
+with no rows stays as `(0)`, and no option has a number until the page's data has loaded. The job counts, the job filters, and the
 board's error alert show only in Jobs; a section
 polls only what it shows, so the ticket queue is not read while Jobs is open and the job board
 rests while any other section is. Usage does not poll its own data: it loads on open, on a range
@@ -350,7 +355,10 @@ days) sends `since`, taken at each request; the route also accepts `until`, and 
 instant with 400 as `GET /api/metrics` does. The period applies to the headline and the incident tables only, by when a job
 finished; the repository applies to the whole view. The two rates `metrics()` has only as counts
 (repeat build visits over build visits, failed verification runs over runs) are divided on the
-server; the client computes no value. A rate shows its counts, a duration whose samples were not
+server; the client computes no metric (it only counts jobs for the two selects' option labels:
+under all history the repository's jobs, as Total jobs, and under a period those that finished in
+it, from `jobs` on the response, every repository's jobs with their finish times whatever `repo`
+is). A rate shows its counts, a duration whose samples were not
 all recorded shows "n of m" after it, and a value with nothing to measure reads "Unavailable".
 Each label's tooltip, on hover or focus, is its definition from the response, the same sentence as
 in [metrics.md](metrics.md#headline-metrics-dashboard).
@@ -594,7 +602,8 @@ unarchived job), `active`, `needs human`, `running`, `stale`, `failed` (failed o
 summary chips (`n running`, `n stale`, `n need human`, `n failed`, `n idle`) are toggle buttons for
 the matching Show option and carry its count; pressing the pressed chip again returns to `current`.
 Counts are taken from the selected repository's jobs, before the text filter, and are left off until
-the first response arrives. The page refreshes every few seconds while visible. The first load of
+the first response arrives; the board reads every repository's jobs and narrows to the chosen one
+in the client, so Repository's options count each repository under the current Show. The page refreshes every few seconds while visible. The first load of
 the board or a job's detail shows a progress bar; after that a thin `Refreshing` bar in a fixed slot
 under the app bar shows while a poll is in flight. Archived jobs (see **Archive** below) are left
 out of every filter except `archived`, which shows only them, each marked with an `archived` chip.
@@ -759,8 +768,8 @@ and short ref for `session.attached`, the outcome and code for `runner.*`; any o
 its short scalar fields, and an event with nothing to summarise reads `payload`. The summary is
 the handle of a collapsed expander (a native `<details>`) holding the raw payload as
 pretty-printed JSON, which scrolls sideways inside its own cell. A **Type** select above the
-table offers `All types` (the default, which hides nothing) and each type present with its count
-(`stage.completed (4)`); choosing one shows only those rows. Nothing is dropped or merged: under
+table offers `All types (N)` (the default, which hides nothing; N is every loaded event) and each
+type present with its count (`stage.completed (4)`); choosing one shows only those rows. Nothing is dropped or merged: under
 `All types` there is one row per loaded event.
 
 The **Session** tab, after Events, shows what the job's Claude Code session and its subagents are
