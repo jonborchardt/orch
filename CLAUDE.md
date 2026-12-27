@@ -50,9 +50,9 @@ npm run web:dev          # Vite dev server for web/, proxying /api to a running 
   identity for another clone. Never compare `describeRepo().identity` to `job.repo` elsewhere.
   It also holds the one rule for the user's `jobCheckouts` (the checkout a repository's ticket
   jobs are created from, read only from the user's `factory.json`, edited by hand):
-  `jobCheckoutRefusal`, applied by `ticketJobRequest` and `repoProblemOf` in `ops/tickets.ts`. A
-  refused entry never falls back to the ticket's recorded checkout, and no command, flag, or
-  route writes the setting (decision
+  `jobCheckoutRefusal`, applied by `ticketJobRequest` and `repoProblemOf` in `ops/tickets.ts` and
+  by `jobCheckoutStatuses` for the status surfaces. A refused entry never falls back to the
+  ticket's recorded checkout, and no command, flag, or route writes the setting (decision
   [2026-12-26-job-checkout-setting](docs/decisions/2026-12-26-job-checkout-setting.md)).
 - A `question` ticket's brief and options are one pure rule, `questionState` and
   `questionOptions` in `core/question.ts`, stored as the latest `ticket.brief` event and shown

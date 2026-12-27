@@ -132,44 +132,49 @@ export function home(store: Store, dashboardStale: boolean, caches?: ReadCaches)
 
 const WEEK_MS = 7 * 86_400_000;
 
+/** A checkout's readiness for the factory, as dispatch judges it. */
+const readinessOf = (repo: { root: string; currentBranch: string }) =>
+  checkReadiness(repo.root, undefined, repo.currentBranch, repo.root);
+
 /**
- * One row's checkout, controller scope, and readiness, describing the repository once: scope and
- * readiness reuse what `repoCheckout` resolved. A checkout that stops answering Git makes only its
- * own row say so; the other rows are still read.
+ * One row's checkout, controller scope, and readiness. Without a `jobCheckouts` entry the
+ * readiness is the recorded checkout's, reusing what `repoCheckout` resolved. With one it is the
+ * job checkout's, since ticket jobs are created there: null when the entry is refused, never the
+ * recorded checkout's. A checkout that stops answering Git makes only its own row say so; the
+ * other rows are still read.
  */
 function readCheckout(
   recorded: Parameters<typeof repoCheckout>[0],
   identity: string,
   jobCheckout: string | undefined,
 ) {
-  const row = recordedCheckout(recorded, identity);
-  if (jobCheckout === undefined) return { ...row, jobCheckout: null };
+  const own = jobCheckout === undefined;
+  const row = recordedCheckout(recorded, identity, own);
+  if (own) return { ...row, jobCheckout: null };
   const [status] = jobCheckoutStatuses({ [identity]: jobCheckout }, REPO_CHECK_BUDGET_MS);
   const shown = { path: jobCheckout, refused: status?.refused ?? null };
   if (shown.refused !== null) return { ...row, jobCheckout: shown };
   try {
-    // Jobs come from this checkout, so the row's readiness is its, as dispatch judges it.
-    const { repo } = jobRepository(jobCheckout);
-    return {
-      ...row,
-      jobCheckout: shown,
-      readiness: checkReadiness(repo.root, undefined, repo.currentBranch, repo.root),
-    };
+    return { ...row, jobCheckout: shown, readiness: readinessOf(jobRepository(jobCheckout).repo) };
   } catch (err) {
     const refused = `did not answer Git: ${err instanceof Error ? err.message : String(err)}`;
     return { ...row, jobCheckout: { ...shown, refused } };
   }
 }
 
-function recordedCheckout(recorded: Parameters<typeof repoCheckout>[0], identity: string) {
+/** The recorded checkout and its scope; its readiness only when `withReadiness`, else null. */
+function recordedCheckout(
+  recorded: Parameters<typeof repoCheckout>[0],
+  identity: string,
+  withReadiness: boolean,
+) {
   try {
     const { checkout, reason, repo, scope } = repoCheckout(recorded, identity);
     return {
       checkout,
       reason,
       scope,
-      readiness:
-        repo === null ? null : checkReadiness(repo.root, undefined, repo.currentBranch, repo.root),
+      readiness: repo === null || !withReadiness ? null : readinessOf(repo),
     };
   } catch (err) {
     return {

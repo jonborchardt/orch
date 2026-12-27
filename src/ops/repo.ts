@@ -403,7 +403,7 @@ export function jobCheckoutStatuses(
   lookup: typeof commonGitDirWithin = commonGitDirWithin,
 ): JobCheckoutStatus[] {
   return Object.entries(setting)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .sort(([a], [b]) => a.localeCompare(b))
     .map(([repo, path]) => {
       const found = existsSync(path) ? lookup(path, timeoutMs) : undefined;
       const refused =

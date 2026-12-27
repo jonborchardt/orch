@@ -211,4 +211,17 @@ describe('Repos overview', () => {
       readiness: null,
     });
   });
+
+  it('a refused entry never shows the recorded checkout as ready', () => {
+    filed();
+    const gone = join(tempDir(), 'gone');
+    setting({ [ALPHA]: gone });
+    const row = reposOverview(store).rows.find((r) => r.identity === ALPHA);
+    // A is intact and ready, but no ticket job is created: the row must not say ready.
+    same(row?.checkout ?? '', a);
+    expect(row).toMatchObject({
+      jobCheckout: { path: gone, refused: 'does not exist' },
+      readiness: null,
+    });
+  });
 });
