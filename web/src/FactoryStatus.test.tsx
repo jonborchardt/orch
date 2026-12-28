@@ -243,10 +243,14 @@ it('keeps a long Last session ended reason on one line, the full sentence in a f
   const line = within(must()).getByText(/^Last session ended/);
   expect(line).not.toHaveAttribute('title');
   expect(line).toHaveAttribute('tabindex', '0');
+  // ticket 0758: the tooltip describes the line; a <p> must not carry aria-label
+  expect(line).not.toHaveAttribute('aria-label');
   act(() => {
     line.focus();
   });
   await advance(1000);
+  expect(line).not.toHaveAttribute('aria-label');
+  expect(line).toHaveAttribute('aria-describedby', screen.getByRole('tooltip').id);
   expect(screen.getByRole('tooltip')).toHaveTextContent(
     `Last session ended ${ago(at, T0)}: ${reason} (0 of 1 attempted tickets done, all repositories).`,
     { normalizeWhitespace: false },
