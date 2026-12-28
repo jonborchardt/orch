@@ -19,15 +19,19 @@ const HOME: HomeView = {
       ref: 'job-0000000a',
       title: 'Choose a way',
       href: '#/jobs/job-0000000a',
+      ticket: '0007',
+      prUrl: null,
       text: 'The job needs a decision from a person: pick "Resume" or "Cancel".',
       choices: [
         {
           label: 'Resume',
           effect: 'the job goes back',
           link: 'http://127.0.0.1:7410/#/jobs/job-0000000a?choose=0',
+          command: null,
         },
-        { label: 'Accept delivery', effect: 'closed', link: null },
+        { label: 'Accept delivery', effect: 'closed', link: null, command: null },
       ],
+      remaining: [],
       finish: [],
     },
     {
@@ -36,8 +40,11 @@ const HOME: HomeView = {
       ref: 'job-0000000b',
       title: 'Workflow change',
       href: '#/jobs/job-0000000b',
+      ticket: '0008',
+      prUrl: 'https://github.com/acme/beta/pull/8',
       text: "merge job job-0000000b's PR with Merge on the dashboard (orch ui)",
       choices: [],
+      remaining: [],
       finish: [],
     },
     {
@@ -46,9 +53,31 @@ const HOME: HomeView = {
       ref: '0007',
       title: 'Merged with boxes left',
       href: '#/tickets/0007',
+      ticket: '0007',
+      prUrl: null,
       text: 'merged, not closed',
       choices: [],
-      finish: [{ label: 'They are done, close', href: '#/tickets/0007?finish=close' }],
+      remaining: ['Run the installer'],
+      finish: [
+        {
+          label: 'They are done, close',
+          href: '#/tickets/0007?finish=close',
+          command: 'orch ticket done 0007 --tick-all',
+        },
+      ],
+    },
+    {
+      kind: 'question',
+      repo: 'github.com/acme/gamma',
+      ref: '0009',
+      title: 'Which port?',
+      href: '#/tickets/0009',
+      ticket: '0009',
+      prUrl: null,
+      text: 'Pick the port the dashboard uses.',
+      choices: [],
+      remaining: [],
+      finish: [],
     },
   ],
   dashboardStale: false,
@@ -90,6 +119,7 @@ const RUNNER: RunnerStatus = {
   parked: [],
   notTaken: [],
   questions: [],
+  needs: [],
   jobCheckouts: [],
 };
 
@@ -176,6 +206,7 @@ describe('Home', () => {
       'needs-human',
       'person-merge',
       'ticket',
+      'question',
     ]);
     // A choice link opens on this dashboard's own port; an unavailable choice has no link.
     expect(within(list).getByRole('link', { name: 'Resume' })).toHaveAttribute(
@@ -194,6 +225,12 @@ describe('Home', () => {
       '#/tickets/0007?finish=close',
     );
     expect(within(list).getAllByText('github.com/acme/alpha')).toHaveLength(2);
+    // A question waiting on you (ticket 0755): its label and a link to its ticket page.
+    expect(items[3]).toHaveTextContent('question');
+    expect(within(list).getByRole('link', { name: '0009 Which port?' })).toHaveAttribute(
+      'href',
+      '#/tickets/0009',
+    );
     // AC3: the shared Factory status box and the build warning, unchanged, on Home.
     const box = screen.getByRole('region', { name: 'Factory status' });
     expect(box.querySelector('[data-controller="github.com/acme/alpha"]')).toHaveTextContent(

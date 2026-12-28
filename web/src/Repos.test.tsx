@@ -124,6 +124,7 @@ const runnerWith = (controllers: ControllerStatus[]): RunnerStatus => ({
   parked: [],
   notTaken: [],
   questions: [],
+  needs: [],
   jobCheckouts: [],
 });
 

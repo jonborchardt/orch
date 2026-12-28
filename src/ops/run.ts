@@ -65,7 +65,7 @@ import {
   launchClaude,
   type LaunchInput,
 } from '../integrations/claude-session.ts';
-import type { TokenCounts } from '../server/types.ts';
+import type { NeedsItem, TokenCounts } from '../server/types.ts';
 import { listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import {
@@ -112,6 +112,7 @@ import { otherChildRepos } from './load.ts';
 import { mailWatermark, reportJobMail, reportRunMail } from './mail.ts';
 import { mergeAuthorized, mergeJob } from './merge.ts';
 import { mergedHead } from './merge-view.ts';
+import { needsYou } from './needs.ts';
 import { changedFiles } from './overlap.ts';
 import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts';
 import {
@@ -3500,6 +3501,11 @@ export interface RunnerStatus {
    */
   questions: TicketSummary[];
   /**
+   * Everything waiting for a person across every repository (`needsYou`): the same list as
+   * Home's Needs you. Display only.
+   */
+  needs: NeedsItem[];
+  /**
    * The user's `jobCheckouts`: per repository, the checkout its ticket jobs are created from and
    * why that entry is refused, if it is. Empty when nothing is configured or the file is invalid.
    */
@@ -3790,6 +3796,7 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
     parked: parkedOf(store, recorded),
     notTaken: notTakenOf(store, slots),
     questions: questionsOf(store, null, reads.lookup),
+    needs: needsYou(store, { drift: reads.drift, lookup: reads.lookup }),
     // An invalid `factory.json` is reported where it is used, not here.
     // ponytail: each entry gets the whole budget; share it if people configure many repositories.
     jobCheckouts: jobCheckoutStatuses(jobCheckoutsOf(store), REPO_CHECK_BUDGET_MS, reads.lookup),

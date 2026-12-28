@@ -28,6 +28,7 @@ const KIND = {
   'person-merge': { label: 'merge by a person', color: 'warning' },
   'accept-policy': { label: 'accept policy', color: 'warning' },
   ticket: { label: 'ticket', color: 'default' },
+  question: { label: 'question', color: 'warning' },
 } as const satisfies Record<NeedsItem['kind'], { label: string; color: string }>;
 
 /** The hash of a `chooseLink`, so the link opens on whatever port this dashboard runs. */

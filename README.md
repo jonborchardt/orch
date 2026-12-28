@@ -156,7 +156,8 @@ orch ticket add "Fix verification race" --priority P1 --area core   # for the cw
 orch ticket ready         # what can be worked on now, in order, every repository
 orch start                # every repository's ready tickets, best first, one at a time
 orch do 85                # one ticket: start its job, continue it, or merge it
-orch status               # what needs you (a link per choice), controller, ticket, job, what happens next
+orch status               # what needs you (a link per choice), controller, ticket, job, what happens next,
+                          # and Waiting on you: Home's Needs you list, each item with its command or link
 orch stop next            # finish the current ticket, start no other, exit
 orch ui                   # dashboard at http://127.0.0.1:4777/
 ```
