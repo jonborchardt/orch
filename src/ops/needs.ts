@@ -167,10 +167,7 @@ export function needsYou(store: Store, reads: NeedsReads = {}): NeedsItem[] {
       href: `#/tickets/${q.key}`,
       ticket: q.key,
       prUrl: null,
-      text:
-        q.brief === null
-          ? 'Its brief is missing, so nothing says what you must decide.'
-          : (q.brief.needs ?? 'See the boxes waiting on you.'),
+      text: q.blockedBy.find((b) => b.kind === 'question')?.detail ?? '',
     });
   }
   return needs;

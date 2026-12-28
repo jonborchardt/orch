@@ -225,7 +225,7 @@ describe('needsYou (AC1)', () => {
       ticket: key('Ask'),
       prUrl: null,
       href: `#/tickets/${key('Ask')}`,
-      text: 'say yes or no',
+      text: 'a question is a decision to make, not executable work; waits on you: say yes or no',
     });
   });
 });
