@@ -12,9 +12,9 @@ export interface InitOptions {
   run?: boolean;
 }
 
-export const INIT_HELP = `Usage: orch init [--repo <path>] --command "<id>=<executable> [args...]" [--command ...]
-       orch init [--repo <path>] --from-package-json [--command ...]
-       orch init [--repo <path>] --check [--run]
+export const INIT_HELP = `Usage: orch init [--repo <alias|path>] --command "<id>=<executable> [args...]" [--command ...]
+       orch init [--repo <alias|path>] --from-package-json [--command ...]
+       orch init [--repo <alias|path>] --check [--run]
 
   Writes factory.json at the root of the current (or --repo) Git repository with the verification
   checks you name, then tells you how to review and commit it. Nothing is executed or committed;

@@ -23,11 +23,11 @@ export interface WorktreeOptions {
 
 export const WORKTREE_HELP = `Usage: orch worktree <command> <job-id> [options]
 
-  create <id> [--repo <clone>]        Create (or confirm) the job's isolated worktree and branch
+  create <id> [--repo <alias|clone>]  Create (or confirm) the job's isolated worktree and branch
   show <id>                           Inspect: branch, HEAD, dirty files, commits vs base
-  adopt <id> --path <dir> [--repo <clone>]
+  adopt <id> --path <dir> [--repo <alias|clone>]
                                       Record an existing worktree of the same repository
-  remove <id> [--repo <clone>]        Remove the worktree directory (refused if dirty; branch kept)
+  remove <id> [--repo <alias|clone>]  Remove the worktree directory (refused if dirty; branch kept)
   integrate <id>                      Merge the base branch into the job branch (aborts on conflict)
 
 Mutating commands need --token (or $ORCH_TOKEN); --revision <n> rejects stale state.

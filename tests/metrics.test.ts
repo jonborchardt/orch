@@ -424,7 +424,8 @@ describe('orch metrics', () => {
     const text = orch(store.home, cwd, args);
     const data = json<Metrics>(orch(store.home, cwd, [...args, '--json']));
     expect(text.code).toBe(0);
-    expect(data).toEqual(metrics(store, { until: at(120), repo: 'alpha' }));
+    // The alias resolves before the handler: to the identity, as no recorded checkout exists.
+    expect(data).toEqual(metrics(store, { until: at(120), repo: 'github.com/acme/alpha' }));
     expect(text.out.trimEnd()).toBe(formatMetrics(data));
     expect(text.out).toContain('Unattended completion: 2 of 7 (28.6%)');
     expect(text.out).toContain('Creation to merge: median 1.0h, P90 1.8h (7 of 7)');

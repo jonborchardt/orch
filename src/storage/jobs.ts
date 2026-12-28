@@ -116,6 +116,7 @@ import { assertMayWait, ticketKey } from '../core/tickets.ts';
 import {
   activeJobOf,
   addWaitDependencies,
+  assignRepoAlias,
   claimTicketForJob,
   getTicket,
   type MergeSource,
@@ -175,6 +176,7 @@ export function createJob(store: Store, input: CreateJobInput): Job {
   const mode = input.mode ?? 'full';
   const job = store.db.transaction(
     (tx) => {
+      assignRepoAlias(tx, input.repo, input.repoPath, ts);
       // The ticket's acceptance items as they are now: later ticket edits never change this job's.
       let declared: ItemSpec[] = [];
       if (input.ticketId !== undefined) {
@@ -1152,7 +1154,7 @@ export function setRepo(
   auth: Auth,
   input: { repo: string; repoPath: string },
 ): Job {
-  return mutate(store, id, auth, (job, tx) => {
+  return mutate(store, id, auth, (job, tx, ts) => {
     if (job.repo === input.repo) return { patch: {}, events: [] };
     const branchOwner = job.branch
       ? tx
@@ -1166,6 +1168,7 @@ export function setRepo(
         `Branch ${job.branch ?? ''} already belongs to job ${branchOwner.id} in ${input.repo}.`,
       );
     }
+    assignRepoAlias(tx, input.repo, input.repoPath, ts);
     return {
       patch: { repo: input.repo, repoPath: input.repoPath },
       events: [{ type: 'repo.repointed', payload: { from: job.repo, to: input.repo } }],

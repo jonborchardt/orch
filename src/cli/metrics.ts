@@ -26,7 +26,7 @@ import { UNKNOWN_CAUSE } from '../ops/repeat-causes.ts';
 import type { Store } from '../storage/client.ts';
 import { oneOf } from './args.ts';
 
-export const METRICS_HELP = `Usage: orch metrics [--repo <path|identity|name>] [--since <date>] [--until <date>]
+export const METRICS_HELP = `Usage: orch metrics [--repo <alias|path|identity>] [--since <date>] [--until <date>]
                     [--type ${TICKET_TYPES.join('|')}] [--mode ${JOB_MODES.join('|')}]
                     [--build <commit prefix>] [--max-in-flight 1|2|3|4] [--json]
 
