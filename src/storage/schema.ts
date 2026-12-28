@@ -478,6 +478,23 @@ export const repoPauses = sqliteTable('repo_pauses', {
   pausedAt: text().notNull(),
 });
 
+/**
+ * A repository's short alias, by identity (decision 2026-12-27-repository-aliases): assigned once
+ * by `assignRepoAlias` in storage/tickets.ts, its only writer, and never changed. `repoPath` is
+ * the checkout seen when it was assigned (null when none was).
+ */
+export const repoAliases = sqliteTable(
+  'repo_aliases',
+  {
+    repo: text().primaryKey(),
+    alias: text().notNull(),
+    repoPath: text(),
+    assignedAt: text().notNull(),
+  },
+  (t) => [uniqueIndex('repo_aliases_alias_idx').on(t.alias)],
+);
+export type RepoAlias = typeof repoAliases.$inferSelect;
+
 export type VerificationRun = typeof verificationRuns.$inferSelect;
 export type VerificationFailure = typeof verificationFailures.$inferSelect;
 export type VerificationCheck = typeof verificationChecks.$inferSelect;

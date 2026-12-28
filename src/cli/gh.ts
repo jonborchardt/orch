@@ -27,8 +27,8 @@ export interface GhOptions {
 
 export const GH_HELP = `Usage: orch gh <command> [options]
 
-  repo [--repo <path>]                GitHub repository for a checkout (identity, default branch)
-  issue <ref> [--repo <path>]         Show an issue (#N, N, or URL) of the checkout's repository
+  repo [--repo <alias|path>]          GitHub repository for a checkout (identity, default branch)
+  issue <ref> [--repo <alias|path>]   Show an issue (#N, N, or URL) of the checkout's repository
   push <job-id>                       Push the job branch to origin (sets upstream; never force).
                                       "skipped" in the output names the run that stands when the
                                       head is pushed without a local run of its own (base-merge-ci)

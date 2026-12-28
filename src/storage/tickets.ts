@@ -4,7 +4,7 @@
  * appends history. Ticket numbers come from SQLite's AUTOINCREMENT, so concurrent CLI processes
  * never share or reuse one. Tickets are never deleted.
  */
-import { and, asc, desc, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 
 import { NotFoundError, OwnershipError, ValidationError, WorkflowError } from '../core/errors.ts';
 import {
@@ -57,11 +57,14 @@ import {
   now,
   TERMINAL_STATUSES,
 } from '../core/workflow.ts';
+import { repoAlias } from '../core/repo-alias.ts';
 import type { Db, Store } from './client.ts';
 import {
   events,
   type Job,
   jobs,
+  type RepoAlias,
+  repoAliases,
   repoPauses,
   type Ticket,
   ticketAreas,
@@ -368,6 +371,7 @@ function insertTicket(tx: Db, input: CreateTicketInput, ts: string): LinkedTicke
   );
   requireTickets(tx, dependsOn, 'depends-on');
   requireTickets(tx, related, 'related');
+  assignRepoAlias(tx, input.repo, input.repoPath, ts);
   const row = tx
     .insert(tickets)
     .values({
@@ -921,10 +925,109 @@ export function pausedRepos(db: Db): Set<string> {
 /** Pause or resume the repository `repo` (an identity); the only writer. Idempotent. */
 export function setRepoPaused(store: Store, repo: string, paused: boolean): void {
   if (paused) {
-    store.db.insert(repoPauses).values({ repo, pausedAt: now() }).onConflictDoNothing().run();
+    store.db.transaction(
+      (tx) => {
+        const ts = now();
+        assignRepoAlias(tx, repo, null, ts);
+        tx.insert(repoPauses).values({ repo, pausedAt: ts }).onConflictDoNothing().run();
+      },
+      { behavior: 'immediate' },
+    );
   } else {
     store.db.delete(repoPauses).where(eq(repoPauses.repo, repo)).run();
   }
+}
+
+/** Every repository alias, in assignment order. */
+export function repoAliasList(db: Db): RepoAlias[] {
+  return db
+    .select()
+    .from(repoAliases)
+    .orderBy(sql`rowid`)
+    .all();
+}
+
+/**
+ * Give the identity `repo` its alias unless it has one (decision 2026-12-27-repository-aliases),
+ * inside the caller's transaction that records the identity. The only writer of `repo_aliases`.
+ */
+export function assignRepoAlias(tx: Db, repo: string, repoPath: string | null, ts: string): void {
+  const rows = tx
+    .select({ repo: repoAliases.repo, alias: repoAliases.alias })
+    .from(repoAliases)
+    .all();
+  if (rows.some((r) => r.repo === repo)) return;
+  tx.insert(repoAliases)
+    .values({
+      repo,
+      alias: repoAlias(
+        repo,
+        rows.map((r) => r.alias),
+      ),
+      repoPath,
+      assignedAt: ts,
+    })
+    .run();
+}
+
+/** `assignRepoAlias` in its own transaction, for an identity recorded outside the database. */
+export function recordRepoAlias(store: Store, repo: string, repoPath: string | null): void {
+  store.db.transaction(
+    (tx) => {
+      assignRepoAlias(tx, repo, repoPath, now());
+    },
+    {
+      behavior: 'immediate',
+    },
+  );
+}
+
+/** Identities recorded in the database or `configured` that have no alias, in assignment order. */
+function unaliased(
+  db: Db,
+  configured: readonly string[],
+): { repo: string; repoPath: string | null }[] {
+  const have = new Set(repoAliasList(db).map((a) => a.repo));
+  const rows = [
+    ...db
+      .select({ repo: tickets.repo, repoPath: tickets.repoPath, at: tickets.createdAt })
+      .from(tickets)
+      .all(),
+    ...db.select({ repo: jobs.repo, repoPath: jobs.repoPath, at: jobs.createdAt }).from(jobs).all(),
+    ...db
+      .select({ repo: repoPauses.repo, at: repoPauses.pausedAt })
+      .from(repoPauses)
+      .all()
+      .map((r) => ({ ...r, repoPath: null })),
+  ];
+  const recorded: { repo: string; repoPath: string | null }[] = [];
+  const seen = new Set<string>();
+  for (const r of rows.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))) {
+    if (have.has(r.repo) || seen.has(r.repo)) continue;
+    seen.add(r.repo);
+    recorded.push({ repo: r.repo, repoPath: r.repoPath });
+  }
+  const fromConfig = [...new Set(configured)].filter((r) => !have.has(r) && !seen.has(r)).sort();
+  return [...recorded, ...fromConfig.map((repo) => ({ repo, repoPath: null }))];
+}
+
+/**
+ * Give every known repository without an alias one: the database's identities, oldest first,
+ * then the user's `configured` opt-in identities (`mergeRepos`, `baseMergeCiRepos`) sorted.
+ * Idempotent; writes only when something is missing. Returns every alias.
+ */
+export function backfillRepoAliases(store: Store, configured: readonly string[]): RepoAlias[] {
+  const missing = unaliased(store.db, configured);
+  if (missing.length > 0) {
+    store.db.transaction(
+      (tx) => {
+        const ts = now();
+        for (const r of missing) assignRepoAlias(tx, r.repo, r.repoPath, ts);
+      },
+      { behavior: 'immediate' },
+    );
+  }
+  return repoAliasList(store.db);
 }
 
 /**

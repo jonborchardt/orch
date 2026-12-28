@@ -148,11 +148,11 @@ describe('verification failure history', () => {
       'No recorded failing test matches --test "no such test" in the last 30 day(s).',
     );
     expect(cli('--repo', 'alpha', '--test', 'nope', '--days', '7').out.trim()).toBe(
-      'No recorded failing test matches --test "nope" in the last 7 day(s) for --repo alpha.',
+      `No recorded failing test matches --test "nope" in the last 7 day(s) for --repo ${clone}.`,
     );
     const unknown = cli('--repo', 'no-such-repo');
     expect(unknown.code).toBe(3);
-    expect(unknown.err).toContain("No job's repository matches --repo no-such-repo");
+    expect(unknown.err).toContain('No repository has the alias no-such-repo');
     expect(unknown.out).not.toContain('No failing tests recorded');
     expect(() => failureHistory(store, { repo: 'no-such-repo' })).toThrow(NotFoundError);
     for (const days of ['0', 'soon']) {

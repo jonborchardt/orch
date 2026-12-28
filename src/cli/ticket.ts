@@ -88,7 +88,7 @@ export const TICKET_HELP = `Usage: orch ticket <command> [options]
 One global queue for every repository. A ticket belongs to a repository; ids, priorities, and
 order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
 
-  add <title> [--repo <path>] [--type ${TICKET_TYPES.join('|')}] [--area <a>]
+  add <title> [--repo <alias|path>] [--type ${TICKET_TYPES.join('|')}] [--area <a>]
       [--priority ${PRIORITIES.join('|')}] [--effort ${EFFORTS.join('|')}] [--classified auto|user]
       [--depends-on <ids>] [--related <ids>] [--body <md> | --body-file <file|->]
       [--from-job <job> [--role <name>]] [--not-duplicate-of <ids>]
@@ -129,7 +129,7 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
   ready [filters]             The open tickets nothing stands in the way of, in that order
   blocked [filters]           The open tickets that are not ready, each with its reasons
   next [filters]              The first ready ticket (JSON: {"ticket": null} when there is none)
-      filters: [--repo <path|identity|name>] [--status <s>] [--priority <p>] [--area <a>]
+      filters: [--repo <alias|path|identity>] [--status <s>] [--priority <p>] [--area <a>]
                [--type <t>] [--origin ${TICKET_ORIGINS.join('|')}] [--limit <n>] [--offset <n>]
                status is one of ${TICKET_STATUSES.join(', ')}
   show <id>                   The ticket, its origin, body, dependents, jobs, and assets; an
@@ -150,7 +150,7 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
   history <id> [--limit <n>]  Its append-only history, oldest first
   jobs <id>                   Every job that worked on it
   edit <id> [--title <t>] [--type <t>] [--area <a>] [--priority <p>] [--effort <d>]
-      [--classified auto|user] [--body <md> | --body-file <file|->] [--repo <path>]
+      [--classified auto|user] [--body <md> | --body-file <file|->] [--repo <alias|path>]
       [--rank <n|none>] [--note <n>]
                               --body-file - reads the Markdown body from stdin; --rank sets the
                               explicit place in the order (lowest first), none unranks; --note
@@ -169,7 +169,7 @@ order are global. Ids are numbers (85, 0085, #85 all name the same ticket).
                               --tick-all ticks every unticked box in the same write, --tick-met
                               only those a question's brief records as met (refused with none)
   split <id> [--boxes <n,...>] [--hold] [--tick-met] [--area <a>] [--priority <p>]
-      [--repo <path>] [--note <n>]
+      [--repo <alias|path>] [--note <n>]
                               Move unticked boxes (numbered 1..n in body order; all without
                               --boxes) to a new follow-up ticket and close this one as done.
                               --hold files the follow-up as a question, which no controller

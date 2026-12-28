@@ -11,8 +11,9 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
 
-import { ValidationError } from '../core/errors.ts';
+import { NotFoundError, ValidationError } from '../core/errors.ts';
 import { displayPath, canonicalPath, findProjectRoot } from '../core/paths.ts';
 import type { Stage, Status } from '../core/workflow.ts';
 import {
@@ -29,7 +30,9 @@ import {
 import { tryGit } from '../git/run.ts';
 import type { Store } from '../storage/client.ts';
 import { type Auth, listJobs, setRepo } from '../storage/jobs.ts';
-import type { Job } from '../storage/schema.ts';
+import type { Job, RepoAlias } from '../storage/schema.ts';
+import { allTickets, backfillRepoAliases } from '../storage/tickets.ts';
+import { loadConfig } from './factory.ts';
 
 /** Canonical common Git directory of `path`, or undefined when it is not inside a repository. */
 export function localRepoKey(path: string): string | undefined {
@@ -342,15 +345,24 @@ export interface RepoCheckout {
  * The checkout of a dashboard repository row (ticket 0258): the newest ticket's or job's
  * recorded path that still exists and is a Git repository, when it resolves to `identity`. The
  * Start command and the auto-merge switch both use it; the merge switch checks the identity
- * again when it writes.
+ * again when it writes. `createdAt` has millisecond resolution: on a tie the later ticket (the
+ * higher numeric id) is newer; other ties keep the input order (`listJobs` is newest first).
  */
 export function repoCheckout(
-  rows: readonly { repo: string; repoPath: string; createdAt: string }[],
+  rows: readonly { repo: string; repoPath: string; createdAt: string; id?: number | string }[],
   identity: string,
 ): RepoCheckout {
   const paths = rows
     .filter((r) => r.repo === identity)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+    .sort((a, b) =>
+      a.createdAt < b.createdAt
+        ? 1
+        : a.createdAt > b.createdAt
+          ? -1
+          : typeof a.id === 'number' && typeof b.id === 'number'
+            ? b.id - a.id
+            : 0,
+    )
     .map((r) => r.repoPath);
   let candidate: string | null = null;
   let commonDir = '';
@@ -538,4 +550,106 @@ export function inRepositoryAt(path: string): (row: { repo: string; repoPath: st
  */
 export function ghCwd(job: Pick<Job, 'worktreePath' | 'repoPath'>): string {
   return job.worktreePath && existsSync(job.worktreePath) ? job.worktreePath : job.repoPath;
+}
+
+/** A bare word is a name even when a directory of that name happens to sit in the cwd. */
+export const isPathLike = (value: string): boolean =>
+  isAbsolute(value) || value.startsWith('.') || /[\\/]/.test(value);
+
+/** One known repository as `orch repo list` shows it. */
+export interface RepoAliasRow {
+  alias: string;
+  /** The identity (`tickets.repo`, `jobs.repo`). */
+  repo: string;
+  /** Its checkout (`aliasCheckout`); null when none exists here. */
+  checkout: string | null;
+}
+
+// ops/factory.ts imports this module too; the cycle is safe because both only call at run time.
+/** Every alias, after the backfill gave each known repository one (decision 2026-12-27-repository-aliases). */
+function knownAliases(store: Store): RepoAlias[] {
+  const config = loadConfig(store);
+  return backfillRepoAliases(store, [...config.mergeRepos, ...config.baseMergeCiRepos]);
+}
+
+type RecordedRows = Parameters<typeof repoCheckout>[0];
+
+function recordedRows(store: Store): RecordedRows {
+  return [...allTickets(store.db), ...listJobs(store.db)];
+}
+
+/** The repository at `path`; undefined when the folder does not answer Git (not a checkout). */
+function checkoutAt(path: string): ReturnType<typeof repositoryAt> {
+  try {
+    return repositoryAt(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The checkout of an aliased repository: the newest recorded one (`repoCheckout`), else the one
+ * stored with the alias while it is still the same repository (same identity); null when neither.
+ */
+function aliasCheckout(rows: RecordedRows, a: RepoAlias): string | null {
+  let found: string | null = null;
+  try {
+    found = repoCheckout(rows, a.repo).checkout;
+  } catch {
+    // A checkout that does not answer Git: fall back to the stored one.
+  }
+  if (found !== null || a.repoPath === null) return found;
+  // Only while it still is this repository: a re-cloned folder or a changed remote is not it.
+  const here = checkoutAt(a.repoPath);
+  return here?.repo === a.repo ? here.repoPath : null;
+}
+
+/** `orch repo list`: every known repository with its alias and checkout. */
+export function listRepoAliases(store: Store): RepoAliasRow[] {
+  const rows = recordedRows(store);
+  return knownAliases(store).map((a) => ({
+    alias: a.alias,
+    repo: a.repo,
+    checkout: aliasCheckout(rows, a),
+  }));
+}
+
+/**
+ * The one rule for a `--repo` value (decision 2026-12-27-repository-aliases). A path (absolute,
+ * with a separator, or a leading dot) is returned unchanged. A bare name that is an alias (case
+ * ignored) is that repository: as `identity`, its identity; else the cwd's checkout when the cwd
+ * is in it, else `aliasCheckout`, else its identity (as `path`, a ValidationError: every command
+ * but the read-only filters needs a checkout). Any other bare name is returned unchanged
+ * when it is an existing path relative to `cwd` or exactly a known identity; else NotFoundError
+ * listing the aliases.
+ */
+export function resolveRepoArg(
+  store: Store,
+  value: string,
+  cwd: string,
+  as: 'checkout' | 'identity' | 'path' = 'checkout',
+): string {
+  if (isPathLike(value)) return value;
+  const aliases = knownAliases(store);
+  const hit = aliases.find((a) => a.alias === value.toLowerCase());
+  if (hit !== undefined) {
+    if (as === 'identity') return hit.repo;
+    const here = checkoutAt(cwd);
+    if (here?.repo === hit.repo) return here.repoPath;
+    const checkout = aliasCheckout(recordedRows(store), hit);
+    if (checkout !== null) return checkout;
+    if (as === 'path') {
+      throw new ValidationError(
+        `The alias ${hit.alias} is ${hit.repo}, which has no checkout on this machine; ` +
+          'pass a path inside a clone of it, or run from one.',
+      );
+    }
+    return hit.repo;
+  }
+  if (existsSync(resolve(cwd, value)) || aliases.some((a) => a.repo === value)) return value;
+  const known = aliases.map((a) => `${a.alias} (${a.repo})`).join(', ');
+  throw new NotFoundError(
+    `No repository has the alias ${value}; nothing was changed. Known aliases: ${known || 'none yet'}. ` +
+      'See orch repo list, or pass a path inside a checkout.',
+  );
 }

@@ -96,10 +96,10 @@ export interface JobOptions {
 
 export const JOB_HELP = `Usage: orch job <command> [options]
 
-  create    --title <t> --description <d> [--issue <ref>] [--repo <path>] [--base <branch>]
+  create    --title <t> --description <d> [--issue <ref>] [--repo <alias|path>] [--base <branch>]
             [--max-rounds <n>]              --description is required and non-blank; --issue
                                             only records the reference (never fetched)
-  list      [--repo <path|identity>] [--status <s>] [--stage <s>]
+  list      [--repo <alias|path|identity>] [--status <s>] [--stage <s>]
   show <id>                                 a job waiting in needs-human also prints its brief:
                                             what was asked, each ticket box with its status, why
                                             it stopped, and every choice
@@ -167,7 +167,7 @@ export const JOB_HELP = `Usage: orch job <command> [options]
             the verdict is read from round-<n>/review-<name>.md, which must agree
   review record <id> --reviewer <name> --carry --token <t>
             record the previous round's PASS as this round's, when the carry rule holds at HEAD
-  repo <id> [--repo <path>] --token <t>     confirm the checkout's current remote identity
+  repo <id> [--repo <alias|path>] --token <t>     confirm the checkout's current remote identity
   supersede <id> --by <new-id> --session <name> [--force]
             record that <new-id> replaced <id> (same repository; both histories are kept)
   merge <id> [--session <name>] [--force]
