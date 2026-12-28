@@ -592,6 +592,7 @@ without a person (decision
 | `ci-pending`           | its job is in `ci` and the newest CI read is not `base-failing`                        |
 | `base-failing`         | its job is in `ci` and the newest CI read is `pending` (base or re-run checks running) |
 | `claimed`, `ownership` | a lease with a future expiry holds its job                                             |
+| `waiting-on-ticket`    | its job still waits and a live lease holds an unfinished job of a ticket it waits on   |
 | any other code         | never; nor a ticket whose attempts are spent, or one of a suspended repository         |
 
 Before each answer the controller reads CI once, as the job's owner through `orch gh ci`'s own

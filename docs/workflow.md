@@ -706,9 +706,10 @@ ticket by itself (decision 2026-11-24-default-needs-human-choices). A ticket pas
 another ticket of the session ended `done` after it, since that merge may have fixed the base; not
 before a further `done` (decision 2026-11-28-base-failures-wait-not-escalate). Before a queue
 session ends for an empty queue it waits, at most 60 minutes in a row and reading CI once per
-tick, for a passed-over ticket whose CI is still running or whose job a live lease holds, and
-takes it again once its job left `ci` or the lease ended (decision
-2026-12-01-controller-waits-for-self-clearing-work,
+tick, for a passed-over ticket whose CI is still running or whose job a live lease holds, or whose
+parked job waits on a ticket another session's live lease is working, and takes it again once its
+job left `ci`, the lease ended, or the job no longer waits (decisions
+2026-12-01-controller-waits-for-self-clearing-work, 2026-12-27-parked-jobs-need-no-person,
 [operations.md](operations.md#waiting-before-the-queue-ends)). A ticket passed
 over as `waiting-on-ticket` (its job's ticket depends on an unfinished ticket: `orch job wait`, or
 a dependency a person added) is checked before every pick and taken again once its job no longer
