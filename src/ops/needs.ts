@@ -31,10 +31,14 @@ export interface NeedsReads {
 
 const jobHref = (id: string) => `#/jobs/${id}`;
 
-/** The open questions waiting on a person; never throws, so it never stops a read. */
-function personQuestions(store: Store, lookup: CheckoutLookup | undefined): TicketSummary[] {
+/** The open questions of `repo` (every repository's for null); never throws, so it never stops a report. */
+export function questionsOf(
+  store: Store,
+  repo: string | null,
+  lookup?: CheckoutLookup,
+): TicketSummary[] {
   try {
-    return openQuestions(store, null, { lookup }).filter((q) => q.waits === 'person');
+    return openQuestions(store, repo, { lookup });
   } catch {
     return [];
   }
@@ -155,7 +159,7 @@ export function needsYou(store: Store, reads: NeedsReads = {}): NeedsItem[] {
     });
   }
 
-  for (const q of personQuestions(store, reads.lookup)) {
+  for (const q of questionsOf(store, null, reads.lookup).filter((x) => x.waits === 'person')) {
     item({
       kind: 'question',
       repo: q.repo,

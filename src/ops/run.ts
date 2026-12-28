@@ -112,7 +112,7 @@ import { otherChildRepos } from './load.ts';
 import { mailWatermark, reportJobMail, reportRunMail } from './mail.ts';
 import { mergeAuthorized, mergeJob } from './merge.ts';
 import { mergedHead } from './merge-view.ts';
-import { needsYou } from './needs.ts';
+import { needsYou, questionsOf } from './needs.ts';
 import { changedFiles } from './overlap.ts';
 import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts';
 import {
@@ -161,7 +161,6 @@ import {
   finishLines,
   jobCheckoutsOf,
   listTickets,
-  openQuestions,
   REPO_CHECK_BUDGET_MS,
   type TicketSummary,
   showTicket,
@@ -2727,15 +2726,6 @@ function summarize(
     suspended: suspendedRepos(session),
     questions: questionsOf(store, session.mode === 'queue' ? session.repo : null),
   };
-}
-
-/** The open questions of `repo` (every repository's for null); never throws, so it never stops a report. */
-function questionsOf(store: Store, repo: string | null, lookup?: CheckoutLookup): TicketSummary[] {
-  try {
-    return openQuestions(store, repo, { lookup });
-  } catch {
-    return [];
-  }
 }
 
 /** The waiting jobs among `results`, once per job. */
