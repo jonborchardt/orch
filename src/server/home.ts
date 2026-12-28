@@ -3,13 +3,10 @@
  * repository, and one row per known repository. Display only; every rule is an existing one in
  * `ops/` or `core/`, and nothing here writes.
  */
-import { awaitingStep, awaitingText, unaccepted } from '../core/acceptance.ts';
 import { through } from '../core/memo.ts';
-import { ticketKey } from '../core/tickets.ts';
-import { personMergeStep, TERMINAL_STATUSES } from '../core/workflow.ts';
-import { choiceLinks, needsHuman, policyDrift } from '../ops/actions.ts';
 import { loadConfig } from '../ops/factory.ts';
 import { checkReadiness } from '../ops/init.ts';
+import { needsYou } from '../ops/needs.ts';
 import { mergeAuthorized } from '../ops/merge.ts';
 import {
   jobCheckoutStatuses,
@@ -19,115 +16,23 @@ import {
   scopesOverlap,
 } from '../ops/repo.ts';
 import { runnerSlots } from '../ops/runner-state.ts';
-import { finishOptions, listTickets, REPO_CHECK_BUDGET_MS, ticketFinish } from '../ops/tickets.ts';
+import { listTickets, REPO_CHECK_BUDGET_MS } from '../ops/tickets.ts';
 import type { Store } from '../storage/client.ts';
-import { eventsByJob, latestEventsByJob } from '../storage/events.ts';
-import { acceptanceEntries, listJobs } from '../storage/jobs.ts';
+import { eventsByJob } from '../storage/events.ts';
+import { listJobs } from '../storage/jobs.ts';
 import { pausedRepos } from '../storage/tickets.ts';
 import { listRuns } from '../storage/verification.ts';
 import { board } from './api.ts';
 import type { ReadCaches } from './read-cache.ts';
-import type { HomeView, NeedsItem, RepoRow, ReposOverview } from './types.ts';
+import type { HomeView, RepoRow, ReposOverview } from './types.ts';
 
-const jobHref = (id: string) => `#/jobs/${id}`;
-
-/**
- * Home's Needs you list, in this order, each job once: needs-human jobs with their choices,
- * completed jobs whose acceptance items wait for a person, completed jobs whose PR only a person may merge, jobs waiting on an accepted policy, then
- * in-progress tickets no job is working on.
- */
+/** Home: what waits for a person (`needsYou`, the same list `orch status` prints). */
 export function home(store: Store, dashboardStale: boolean, caches?: ReadCaches): HomeView {
   // A job's policy drift runs its plan (Git): reused for JOB_READ_TTL_MS with the server's caches.
-  const drift = caches?.drift ?? policyDrift;
-  const all = listJobs(store.db);
-  const jobs = all.filter((j) => j.archivedAt === null);
-  const needs: NeedsItem[] = [];
-  const seen = new Set<string>();
-  const item = (i: Omit<NeedsItem, 'choices' | 'finish'> & Partial<NeedsItem>) => {
-    if (seen.has(i.ref)) return;
-    seen.add(i.ref);
-    needs.push({ choices: [], finish: [], ...i });
+  return {
+    needs: needsYou(store, { drift: caches?.drift, lookup: caches?.lookup }),
+    dashboardStale,
   };
-  const base = (j: (typeof jobs)[number]) => ({
-    repo: j.repo,
-    ref: j.id,
-    title: j.title,
-    href: jobHref(j.id),
-  });
-
-  for (const j of jobs) {
-    const view = needsHuman(store, j, undefined, drift);
-    if (view === null) continue;
-    item({ kind: 'needs-human', ...base(j), text: view.needed, choices: choiceLinks(j.id, view) });
-  }
-
-  const rows = new Map(board(store, {}, caches).map((r) => [r.id, r]));
-  const completed = jobs.filter((j) => j.status === 'completed' && j.prState !== 'merged');
-  // From the items' own state, so it shows whether or not a controller ever stopped on the job.
-  for (const j of completed) {
-    const left = unaccepted(acceptanceEntries(store.db, j, j.ciHead));
-    if (left.length === 0 || j.supersededBy !== null) continue;
-    item({
-      kind: 'awaiting-acceptance',
-      ...base(j),
-      href: `${jobHref(j.id)}?panel=acceptance`,
-      text: `${awaitingText(left)}: ${awaitingStep(left)}; the merge waits until then.`,
-    });
-  }
-  const stops = latestEventsByJob(
-    store.db,
-    completed.map((j) => j.id),
-    ['runner.stopped'],
-  );
-  for (const j of completed) {
-    if (rows.get(j.id)?.blocker?.kind !== 'stopped') continue;
-    const { code, reason } = stops.get(j.id)?.get('runner.stopped')?.payload ?? {};
-    // That stop is stale once every item is accepted (the card above shows the ones still left).
-    if (code === 'awaiting-acceptance') continue;
-    const key = j.ticketId === null ? '?' : ticketKey(j.ticketId);
-    const step =
-      typeof code === 'string'
-        ? personMergeStep(code, j.id, key, typeof reason === 'string' ? reason : undefined)
-        : null;
-    if (step !== null) item({ kind: 'person-merge', ...base(j), text: step });
-  }
-
-  for (const j of jobs) {
-    if (TERMINAL_STATUSES.includes(j.status) || seen.has(j.id) || !drift(store, j).required)
-      continue;
-    item({
-      kind: 'accept-policy',
-      ...base(j),
-      text: 'Its factory.json changed: accept the new verification policy, or rework the job.',
-    });
-  }
-
-  for (const t of listTickets(store, { status: 'in-progress' }, { lookup: caches?.lookup })
-    .tickets) {
-    if (t.activeJob !== null) continue;
-    const last = all.find((j) => j.ticketId === t.id);
-    const state =
-      last?.prState === 'merged'
-        ? 'merged, not closed'
-        : last?.status === 'completed'
-          ? 'awaiting integration'
-          : 'in progress';
-    const left = ticketFinish(store, t.id);
-    const finish = left === null ? [] : finishOptions(t.id, left);
-    item({
-      kind: 'ticket',
-      repo: t.repo,
-      ref: t.key,
-      title: t.title,
-      href: `#/tickets/${t.key}`,
-      text: state,
-      finish: finish.map((o) => ({
-        label: o.label,
-        href: `#/tickets/${t.key}${o.finish === null ? '' : `?finish=${o.finish}`}`,
-      })),
-    });
-  }
-  return { needs, dashboardStale };
 }
 
 const WEEK_MS = 7 * 86_400_000;

@@ -73,6 +73,7 @@ describe('formatStatus build line', () => {
     parked: [],
     notTaken: [],
     questions: [],
+    needs: [],
     jobCheckouts: [],
   });
   const build = {

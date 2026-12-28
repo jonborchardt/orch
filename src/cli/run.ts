@@ -21,6 +21,7 @@ import {
   startSession,
   stopSession,
 } from '../ops/run.ts';
+import { choiceLine } from '../ops/actions.ts';
 import { describeBase, newJobBase } from '../ops/repo.ts';
 import { formatSummary } from '../ops/run-report.ts';
 import { questionSections } from '../ops/tickets.ts';
@@ -175,9 +176,35 @@ export function formatStatus(s: RunnerStatus): string {
     (n) => `not taken   ticket ${ticketKey(n.ticketId)} (job ${n.jobId}): ${n.reason}`,
   );
   // Open questions of every repository, whatever the controllers are doing.
-  return [...waiting, ...parked, ...notTaken, ...lines, ...questionSections(s.questions)].join(
-    '\n',
-  );
+  return [
+    ...waiting,
+    ...parked,
+    ...notTaken,
+    ...lines,
+    ...needsSection(s.needs),
+    ...questionSections(s.questions),
+  ].join('\n');
+}
+
+/** `orch status`'s Waiting on you: each `needsYou` item's fields as computed, nothing derived. */
+function needsSection(needs: RunnerStatus['needs']): string[] {
+  if (needs.length === 0) return [];
+  return [
+    '',
+    `Waiting on you (${String(needs.length)})`,
+    ...needs.flatMap((n) => [
+      `${n.kind}  ${n.ref} ${n.title} (${n.repo})`,
+      ...[
+        ...(n.ticket === null ? [] : [`ticket ${n.ticket}`]),
+        ...(n.prUrl === null ? [] : [`PR ${n.prUrl}`]),
+        n.text,
+        ...n.choices.map(choiceLine),
+        ...n.remaining.map((r) => `[ ] ${r}`),
+        ...n.finish.map((f) => (f.command === null ? f.label : `${f.label}: ${f.command}`)),
+        ...(n.kind === 'question' ? [`orch ticket show ${n.ref}`] : []),
+      ].map((l) => `     ${l}`),
+    ]),
+  ];
 }
 
 /**

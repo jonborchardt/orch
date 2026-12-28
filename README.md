@@ -158,7 +158,8 @@ orch start                # every repository's ready tickets, best first, one at
 orch start --repo my-app  # only that repository's, from any directory: --repo takes its alias
 orch repo list            # every repository orch knows, with its alias (github.com/o/my-app is my-app)
 orch do 85                # one ticket: start its job, continue it, or merge it
-orch status               # what needs you (a link per choice), controller, ticket, job, what happens next
+orch status               # what needs you (a link per choice), controller, ticket, job, what happens next,
+                          # and Waiting on you: Home's Needs you list, each item with its command or link
 orch stop next            # finish the current ticket, start no other, exit
 orch ui                   # dashboard at http://127.0.0.1:4777/
 ```

@@ -262,7 +262,10 @@ A job goes to `needs-human` when it reaches a decision the code will not make fo
 approver escalated, the last allowed review round still counts a blocking finding, CI fails for a reason that is not
 the code. The job waits; nothing is lost. You will see it in three places:
 
-- `orch status` lists each waiting job first, with what is needed and one link per choice;
+- `orch status` lists each waiting job first, with what is needed and one link per choice, and
+  a **Waiting on you** section with everything else that waits for you: PRs only a person may
+  merge, acceptance items to decide, merged tickets with boxes left (and `orch ticket done`),
+  and open questions, each with its command or dashboard link;
 - the summary `orch start` or `orch do` prints when it ends has the same lines, and the command
   exits with status 1;
 - the dashboard's job page shows a **Needs you** block at the top.
