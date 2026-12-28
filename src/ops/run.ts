@@ -3759,6 +3759,8 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
           ...session.results,
         ],
   );
+  // Read once: listed whole under `questions`, and the person's ones under `needs`.
+  const questions = questionsOf(store, null, reads.lookup);
   const controllers = slots
     .filter(slotOpen)
     .map((s) => controllerStatus(store, s, reads.base))
@@ -3785,8 +3787,8 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
     waiting: waitingOf(store, recorded, reads.drift),
     parked: parkedOf(store, recorded),
     notTaken: notTakenOf(store, slots),
-    questions: questionsOf(store, null, reads.lookup),
-    needs: needsYou(store, { drift: reads.drift, lookup: reads.lookup }),
+    questions,
+    needs: needsYou(store, { drift: reads.drift, lookup: reads.lookup, questions }),
     // An invalid `factory.json` is reported where it is used, not here.
     // ponytail: each entry gets the whole budget; share it if people configure many repositories.
     jobCheckouts: jobCheckoutStatuses(jobCheckoutsOf(store), REPO_CHECK_BUDGET_MS, reads.lookup),

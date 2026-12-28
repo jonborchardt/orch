@@ -23,10 +23,12 @@ import {
 } from './tickets.ts';
 
 /** The dashboard's cached reads (decision 2026-12-13-dashboard-read-caches); `orch status` passes none. */
-export interface NeedsReads {
+interface NeedsReads {
   /** A job's policy drift runs its plan (Git). */
   drift?: typeof policyDrift | undefined;
   lookup?: CheckoutLookup | undefined;
+  /** Every open question, when the caller already read them (`runnerStatus`); else read here. */
+  questions?: TicketSummary[] | undefined;
 }
 
 const jobHref = (id: string) => `#/jobs/${id}`;
@@ -159,7 +161,8 @@ export function needsYou(store: Store, reads: NeedsReads = {}): NeedsItem[] {
     });
   }
 
-  for (const q of questionsOf(store, null, reads.lookup).filter((x) => x.waits === 'person')) {
+  const questions = reads.questions ?? questionsOf(store, null, reads.lookup);
+  for (const q of questions.filter((x) => x.waits === 'person')) {
     item({
       kind: 'question',
       repo: q.repo,
