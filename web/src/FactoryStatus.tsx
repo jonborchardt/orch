@@ -147,7 +147,13 @@ export function FactoryStatus({
             </Stack>
           )}
           {runner.last && (
-            <Typography variant="body2" color="text.secondary">
+            // One line however long the reason; the whole sentence is the tooltip (ticket 0757).
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              noWrap
+              title={`Last session ended ${runner.last.at}: ${runner.last.reason} (${String(runner.last.completed)} of ${String(runner.last.attempted)} attempted tickets done, ${runner.last.scope}).`}
+            >
               Last session ended <time dateTime={runner.last.at}>{ago(runner.last.at, now)}</time>:{' '}
               {runner.last.reason} ({String(runner.last.completed)} of{' '}
               {String(runner.last.attempted)} attempted tickets done, {runner.last.scope}).

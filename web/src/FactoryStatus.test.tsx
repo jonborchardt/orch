@@ -228,3 +228,26 @@ it('lists both tickets and jobs of a controller with two in flight (ticket 0352)
   expect(r).toHaveTextContent('stop requested: after these tickets');
   expect(r).toHaveTextContent(sentence);
 });
+
+it('keeps a long Last session ended reason on one line, the full sentence in its title (ticket 0757)', async () => {
+  const reason = `32 unchecked checklist item(s) remain: ${'preserve the existing budgets; '.repeat(150)}`;
+  const at = new Date(T0 - 60_000).toISOString();
+  next = () =>
+    Promise.resolve({
+      ...IDLE,
+      last: { scope: 'all repositories', at, reason, completed: 0, attempted: 1 },
+    });
+  render(<Header />);
+  await advance(0);
+  const line = within(must()).getByText(/^Last session ended/);
+  expect(line).toHaveAttribute(
+    'title',
+    `Last session ended ${at}: ${reason} (0 of 1 attempted tickets done, all repositories).`,
+  );
+  const style = getComputedStyle(line);
+  expect([style.whiteSpace, style.overflow, style.textOverflow]).toEqual([
+    'nowrap',
+    'hidden',
+    'ellipsis',
+  ]);
+});

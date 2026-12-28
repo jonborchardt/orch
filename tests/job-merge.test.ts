@@ -538,6 +538,9 @@ describe('the ticket', () => {
     expect(r.reason).toContain(
       'Ticket 0001 stays in-progress: 2 unchecked checklist item(s) remain',
     );
+    expect(r.ticket?.reason).toBe(
+      '2 unchecked checklist item(s) remain (first: "rerun the import on staging"); finish ticket 0001',
+    );
     // The merge itself is recorded; the ticket was never marked done.
     expect(getJob(store.db, job.id).prState).toBe('merged');
     expect(ticketEvents(t, 'ticket.completed')).toEqual([]);
@@ -559,6 +562,21 @@ describe('the ticket', () => {
     });
     expect(status(t)).toBe('done');
     expect(merges()).toHaveLength(1);
+  });
+
+  it('keeps the reason short with many long boxes: the count, the first box cut, the ticket (ticket 0757)', () => {
+    const long = (n: number) => `item ${String(n)} ${'preserve the existing budgets '.repeat(20)}`;
+    const items = Array.from({ length: 32 }, (_, i) => long(i + 1).trim());
+    const t = ticket(`## What\n\n${items.map((i) => `- [ ] ${i}`).join('\n')}\n`);
+    const r = merge(completed({ ticket: t }));
+    const reason = r.ticket?.reason ?? '';
+    expect(reason).toMatch(
+      /^32 unchecked checklist item\(s\) remain \(first: "item 1 preserve the existing[^"\n]*…"\); finish ticket 0001$/,
+    );
+    expect(reason.length).toBeLessThan(200);
+    expect(reason).not.toContain('item 2 ');
+    expect(r.ticket?.remaining).toEqual(items);
+    expect(ticketEvents(t, 'ticket.job-merged')[0]?.payload).toMatchObject({ remaining: items });
   });
 
   it('closes once a deferred box left the body, and the follow-up that depends on it is ready', () => {

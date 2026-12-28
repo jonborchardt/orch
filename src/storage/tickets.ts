@@ -1321,6 +1321,16 @@ export interface TicketMergeOutcome {
 }
 
 /**
+ * Why a merge left the ticket open for its boxes: the count, the first box on one short line, and
+ * the ticket to finish (ticket 0757). The full list stays in `remaining`.
+ */
+function uncheckedReason(remaining: string[], key: string): string {
+  const first = (remaining[0] ?? '').replace(/\s+/g, ' ').trim();
+  const cut = first.length > 60 ? `${first.slice(0, 59).trimEnd()}…` : first;
+  return `${String(remaining.length)} unchecked checklist item(s) remain (first: "${cut}"); finish ticket ${key}`;
+}
+
+/**
  * Inside the transaction that records a job's merge: close the job's ticket when the merge was
  * verified (or a refresh found it: a person chose to merge, so `verified: false` is recorded on
  * the ticket instead of keeping it open), the job was not superseded, no other job is working on
@@ -1362,7 +1372,7 @@ export function settleTicketForMerge(
         : other !== null
           ? `job ${other} is still working on the ticket`
           : remaining.length > 0
-            ? `${String(remaining.length)} unchecked checklist item(s) remain: ${remaining.join('; ')}`
+            ? uncheckedReason(remaining, ticketKey(ticketId))
             : null;
   const evidence = {
     job: m.job.id,
