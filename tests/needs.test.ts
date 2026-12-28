@@ -205,6 +205,7 @@ describe('needsYou (AC1)', () => {
       new RegExp(`#/jobs/${id('Choose a way')}\\?choose=\\d$`),
     );
     for (const c of human?.choices ?? []) expect(c).toHaveProperty('command');
+    expect(human?.choices.map((c) => c.recommended)).toEqual(human?.choices.map((_, n) => n === 0));
 
     // (d) the remaining boxes and the command that closes it
     const merged = needs.find((n) => n.kind === 'ticket' && n.ref === key('Merged'));
@@ -248,6 +249,9 @@ describe('one read model for Home and orch status (AC2 to AC4)', () => {
     expect(section).toContain('Merge on the dashboard');
     expect(section).toContain(`orch job accept ${id('Report')} <item>`);
     expect(section).toMatch(new RegExp(`#/jobs/${id('Choose a way')}\\?choose=\\d`));
+    // The escalation's recommended choice keeps its marker.
+    const first = byRef(runnerStatus(store).needs, id('Choose a way'))?.choices[0]?.label ?? '?';
+    expect(section).toContain(`     ${first} (recommended): `);
     expect(section).toContain('     [ ] run the installer');
     expect(section).toContain(`orch ticket done ${key('Merged')} --tick-all`);
     expect(section).toContain(`     orch ticket show ${key('Ask')}`);

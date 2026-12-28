@@ -198,7 +198,7 @@ function needsSection(needs: RunnerStatus['needs']): string[] {
         ...(n.ticket === null ? [] : [`ticket ${n.ticket}`]),
         ...(n.prUrl === null ? [] : [`PR ${n.prUrl}`]),
         n.text,
-        ...n.choices.map((c) => choiceLine({ ...c, recommended: false })),
+        ...n.choices.map(choiceLine),
         ...n.remaining.map((r) => `[ ] ${r}`),
         ...n.finish.map((f) => (f.command === null ? f.label : `${f.label}: ${f.command}`)),
         ...(n.kind === 'question' ? [`orch ticket show ${n.ref}`] : []),

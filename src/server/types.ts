@@ -868,10 +868,10 @@ export interface HealthView {
 export interface NeedsItem {
   /**
    * `needs-human`: a job waits on a choice. `awaiting-acceptance`: a completed job's PR waits for
-   * a person to accept its acceptance items (the href opens the panel). `person-merge`: a completed job's PR only a person may
-   * merge. `accept-policy`: a job's changed factory.json waits to be accepted. `ticket`: an
-   * in-progress ticket no job is working on. `question`: an open question ticket waiting on the
-   * person.
+   * a person to accept its acceptance items (the href opens the panel). `person-merge`: a
+   * completed job's PR only a person may merge. `accept-policy`: a job's changed factory.json
+   * waits to be accepted. `ticket`: an in-progress ticket no job is working on. `question`: an
+   * open question ticket waiting on the person.
    */
   kind:
     | 'needs-human'
@@ -892,8 +892,17 @@ export interface NeedsItem {
   prUrl: string | null;
   /** The needed sentence, the merge step, the ticket's state, or what the question needs. */
   text: string;
-  /** For `needs-human`: each choice, with `chooseLink` and its command when available now. */
-  choices: { label: string; effect: string; link: string | null; command: string | null }[];
+  /**
+   * For `needs-human`: each choice, with `chooseLink` and its command when available now, and
+   * whether the brief recommends it.
+   */
+  choices: {
+    label: string;
+    effect: string;
+    link: string | null;
+    recommended: boolean;
+    command: string | null;
+  }[];
   /** For `ticket`: the unticked boxes of a merged ticket (`ticketFinish`); empty otherwise. */
   remaining: string[];
   /**

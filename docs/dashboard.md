@@ -124,26 +124,27 @@ gate, merge, or controller reads one.
 **Home** (`#/`, `web/src/Home.tsx`) is the landing view. Its **Needs you** list comes from
 `GET /api/home` (`home` in `src/server/home.ts`, read-only, polled like the other sections) and
 names each item's repository. The list is `needsYou` in `src/ops/needs.ts`, the same read model
-`orch status` prints as **Waiting on you** and `GET /api/runner` carries as `needs` (ticket
-0755); each item also carries its `ticket` key, the job's `prUrl`, `remaining` (a merged
-ticket's unticked boxes), each choice's and each `finish` entry's `command`. In this order, each job once: every unarchived `needs-human` job
-with its `needed` sentence and one link per choice (`choiceLinks`; an unavailable choice has no
-link, and a link opens this dashboard's own port; when the installed orch cannot parse the
-worktree's factory.json, `needed` says so first and `accept-policy` is unavailable); every unarchived completed job with an open
-PR and an acceptance item not accepted for its verified head (`awaiting acceptance`, linking to
-the job page at its panel, `?panel=acceptance`; from the items' own state, with or without a
-controller stop; when an item has evidence to decide, the text adds the panel's URL and
-`orch job accept <job> <item>` / `orch job reject <job> <item> --note "<why>"`); every unarchived completed job whose PR is not
+`orch status` prints as **Waiting on you** and `GET /api/runner` carries as `needs` (ticket 0755);
+each item also carries its `ticket` key, the job's `prUrl`, `remaining` (a merged ticket's unticked
+boxes), each choice's `recommended` flag and `command`, and each `finish` entry's `command`. In this
+order, each job once: every unarchived `needs-human` job with its `needed` sentence and one link per
+choice (`choiceLinks`; an unavailable choice has no link, and a link opens this dashboard's own
+port; when the installed orch cannot parse the worktree's factory.json, `needed` says so first and
+`accept-policy` is unavailable); every unarchived completed job with an open PR and an acceptance
+item not accepted for its verified head (`awaiting acceptance`, linking to the job page at its
+panel, `?panel=acceptance`; from the items' own state, with or without a controller stop; when an
+item has evidence to decide, the text adds the panel's URL and `orch job accept <job> <item>` /
+`orch job reject <job> <item> --note "<why>"`); every unarchived completed job whose PR is not
 merged and whose blocker is the controller's `runner.stopped` with a code `personMergeStep` gives a
 step for (for example `workflow-changed`), with that step; every unfinished job that may
-`accept-policy` (`policyDrift`, which reads the job's plan from Git: reused for
-`JOB_READ_TTL_MS`, 10 s, until the job row changes); and every `in-progress` ticket no unfinished job works on, with
+`accept-policy` (`policyDrift`, which reads the job's plan from Git: reused for `JOB_READ_TTL_MS`,
+10 s, until the job row changes); and every `in-progress` ticket no unfinished job works on, with
 `awaiting integration`, `merged, not closed`, or `in progress` from its newest job, plus the
-`finishOptions` entries when its PR merged with boxes left (a `?finish=` link per way to finish;
-a step after the merge links to the ticket page); then every open question ticket waiting on the
-person (`question`, linking to the ticket page, with what its brief needs). Empty, it reads "Nothing needs you." The
-Factory status box and Installed build warning above it are the shared ones every section except
-the Tour shows.
+`finishOptions` entries when its PR merged with boxes left (a `?finish=` link per way to finish; a
+step after the merge links to the ticket page); then every open question ticket waiting on the
+person (`question`, linking to the ticket page, with what its brief needs). Empty, it reads "Nothing
+needs you." The Factory status box and Installed build warning above it are the shared ones every
+section except the Tour shows.
 When `orch ui` starts, the server records the modification time of `web/dist/index.html`; while
 the file is newer, `dashboardStale` is true and Home warns that this server is older than the web
 build and that `orch ui` should be restarted (no file, no warning). Home also links README,

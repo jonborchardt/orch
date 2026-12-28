@@ -75,13 +75,7 @@ export function needsYou(store: Store, reads: NeedsReads = {}): NeedsItem[] {
   for (const j of jobs) {
     const view = needsHuman(store, j, undefined, drift);
     if (view === null) continue;
-    const choices = choiceLinks(j.id, view).map(({ label, effect, link, command }) => ({
-      label,
-      effect,
-      link,
-      command,
-    }));
-    item({ kind: 'needs-human', ...base(j), text: view.needed, choices });
+    item({ kind: 'needs-human', ...base(j), text: view.needed, choices: choiceLinks(j.id, view) });
   }
 
   const completed = jobs.filter((j) => j.status === 'completed' && j.prState !== 'merged');
@@ -101,7 +95,7 @@ export function needsYou(store: Store, reads: NeedsReads = {}): NeedsItem[] {
       text: `${awaitingText(left)}: ${awaitingStep(left)}; the merge waits until then.${how}`,
     });
   }
-  // The board row's blocker: a completed job is never parked, and reads only its events.
+  // `blockerOf` over the job's own events, the board's rule: a completed job is never parked.
   const events = latestEventsByJob(
     store.db,
     completed.map((j) => j.id),
@@ -128,7 +122,9 @@ export function needsYou(store: Store, reads: NeedsReads = {}): NeedsItem[] {
     item({
       kind: 'accept-policy',
       ...base(j),
-      text: 'Its factory.json changed: accept the new verification policy, or rework the job.',
+      text:
+        'Its factory.json changed: accept the new verification policy on the dashboard ' +
+        '(orch ui, Accept policy), or rework the job.',
     });
   }
 
