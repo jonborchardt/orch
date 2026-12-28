@@ -69,12 +69,14 @@ export interface PassedOver {
   /** The job row's `prState` and `ciHead` when the result was recorded; null when not recorded. */
   ended: { prState: string | null; ciHead: string | null } | null;
   /**
-   * The result's job now, with whether it waits on another ticket and how many of its acceptance
-   * items a person has not accepted; null for no job.
+   * The result's job now, with whether it waits on another ticket, whether some ticket it waits on
+   * has an unfinished job a live lease holds, and how many of its acceptance items a person has not
+   * accepted; null for no job.
    */
   job:
     | (Pick<Job, 'stage' | 'status' | 'ownerSession' | 'leaseExpiresAt' | 'prState' | 'ciHead'> & {
         waits: boolean;
+        dependencyLeased: boolean;
         unaccepted: number;
       })
     | null;
@@ -170,7 +172,8 @@ export function retake(f: PassedOver, ciWaitSeconds = CI_PENDING_RETAKE_SECONDS)
 /**
  * What a passed-over ticket that `retake` leaves alone waits for when that changes without a
  * person, or null (decision 2026-12-01-controller-waits-for-self-clearing-work): CI still running
- * for a job in ci, or a live lease on its job. `ciOutcome` is the outcome of the job's newest CI
+ * for a job in ci, a live lease on its job, or, for a job parked on another ticket, a live lease
+ * on that ticket's job (decision 2026-12-27-parked-jobs-need-no-person). `ciOutcome` is the outcome of the job's newest CI
  * observation; a red base with nothing running (`base-failing`) is never waited for.
  */
 export function waitsFor(f: PassedOver & { ciOutcome: string | null }): string | null {
@@ -188,6 +191,10 @@ export function waitsFor(f: PassedOver & { ciOutcome: string | null }): string |
       return inCi && f.ciOutcome !== BASE_FAILING ? 'CI checks' : null;
     case BASE_FAILING:
       return inCi && f.ciOutcome === 'pending' ? 'the base branch checks' : null;
+    case WAITING_ON_TICKET:
+      return job.waits && job.dependencyLeased
+        ? "another session's lease on a ticket it waits on"
+        : null;
     default:
       return null;
   }

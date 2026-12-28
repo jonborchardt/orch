@@ -2048,9 +2048,18 @@ function passedOver(store: Store, session: RunnerSession): PassedEntry[] {
   const jobFacts = (jobId: string | null): PassedOver['job'] => {
     if (jobId === null) return null;
     const job = getJob(store.db, jobId); // job rows are never deleted
+    const deps = waitingOn(store.db, job);
     return {
       ...job,
-      waits: waitingOn(store.db, job).length > 0,
+      waits: deps.length > 0,
+      dependencyLeased: deps.some((id) =>
+        ticketJobs(store.db, id).some(
+          (j) =>
+            !TERMINAL_STATUSES.includes(j.status) &&
+            j.ownerSession !== null &&
+            !leaseExpired(j, at),
+        ),
+      ),
       unaccepted: unaccepted(ciEntries(store, job)).length,
     };
   };
