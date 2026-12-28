@@ -155,6 +155,8 @@ new work. The readiness grade and every setting:
 orch ticket add "Fix verification race" --priority P1 --area core   # for the cwd's repository
 orch ticket ready         # what can be worked on now, in order, every repository
 orch start                # every repository's ready tickets, best first, one at a time
+orch start --repo my-app  # only that repository's, from any directory: --repo takes its alias
+orch repo list            # every repository orch knows, with its alias (github.com/o/my-app is my-app)
 orch do 85                # one ticket: start its job, continue it, or merge it
 orch status               # what needs you (a link per choice), controller, ticket, job, what happens next,
                           # and Waiting on you: Home's Needs you list, each item with its command or link

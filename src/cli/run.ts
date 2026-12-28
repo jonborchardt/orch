@@ -29,8 +29,8 @@ import { openStoreWithBackup } from '../ops/backup.ts';
 
 export const RUN_COMMANDS = ['start', 'do', 'stop', 'status', 'resume'] as const;
 
-export const RUN_HELP = `Usage: orch start [repo | --repo <path>] | do <ticket-id> [--fast] | stop [next] [--repo <path>]
-     | status | resume [--force] [--repo <path>]
+export const RUN_HELP = `Usage: orch start [repo | --repo <alias|path>] | do <ticket-id> [--fast] | stop [next] [--repo <alias|path>]
+     | status | resume [--force] [--repo <alias|path>]
 
 The factory controller: a foreground process that takes ready tickets from the global queue, runs
 each one's job with the /factory skill in a headless Claude Code session (claude -p), reads CI,
@@ -47,8 +47,9 @@ whole queue runs alone.
                   not be finished (blocked, a retry budget spent): it reports that ticket and
                   stops rather than start unrelated work
   start repo      The same, only for the repository containing the current directory
-  start --repo <path>
-                  The same, only for the repository containing <path>. Run one per repository,
+  start --repo <alias|path>
+                  The same, only for the repository containing <path>, or with that alias
+                  (orch repo list shows every repository's alias). Run one per repository,
                   in two terminals, to work two repositories at once. Only a repository-scoped
                   start (start repo, start --repo) honours maxJobsInFlight and maxChildren above
                   1 (both opt-in, in your factory.json, default 1): a whole-queue start and do
@@ -66,7 +67,7 @@ whole queue runs alone.
   stop            End the current execution now: the Claude session is terminated and the job is
                   kept as it is (never cancelled) for orch resume. With no controller alive,
                   discards an interrupted session instead
-  stop [next] --repo <path>
+  stop [next] --repo <alias|path>
                   The same for that repository's controller. Without --repo, stop acts on the
                   one live controller, else on the one interrupted session; with several it
                   lists them and exits 2
@@ -76,9 +77,9 @@ whole queue runs alone.
   resume          Continue an interrupted session: same scope, same ticket and job, same stop
                   request. Refused while the Claude process of the dead controller may still be
                   running (--force: that PID is another program now). With several interrupted
-                  sessions, --repo <path> names the one
+                  sessions, --repo <alias|path> names the one
 
-The merge opt-in (orch factory config merge enable --repo <path>) decides only whether orch
+The merge opt-in (orch factory config merge enable --repo <alias|path>) decides only whether orch
 merges: without it the controller runs the ticket to a ready PR with CI passing and stops at
 needs-human / not-authorized, leaving the merge to a person's Merge on the dashboard. Only a merge
 of the CI-verified head that closes the ticket counts as done.
@@ -90,7 +91,7 @@ export interface RunCliOptions {
   force?: boolean | undefined;
   /** `orch do --fast` only. */
   fast?: boolean | undefined;
-  /** `--repo <path>` of start, stop, and resume: the controller of that repository. */
+  /** `--repo <alias|path>` of start, stop, and resume: the controller of that repository. */
   repo?: string | undefined;
 }
 
@@ -282,7 +283,7 @@ async function runOnce(
     if (command === 'stop') {
       noMore(extra);
       if (arg !== undefined && arg !== 'next') {
-        throw new UsageError(`Usage: orch stop [next] [--repo <path>]\n\n${RUN_HELP}`);
+        throw new UsageError(`Usage: orch stop [next] [--repo <alias|path>]\n\n${RUN_HELP}`);
       }
       const which = arg === 'next' ? 'next' : 'now';
       const stopped = stopSession(store, which, undefined, undefined, o.repo);
@@ -319,7 +320,9 @@ async function runOnce(
           throw new UsageError(`Usage: orch start [repo]\n\n${RUN_HELP}`);
         }
         if (arg === 'repo' && o.repo !== undefined) {
-          throw new UsageError(`Give orch start repo or --repo <path>, not both\n\n${RUN_HELP}`);
+          throw new UsageError(
+            `Give orch start repo or --repo <alias|path>, not both\n\n${RUN_HELP}`,
+          );
         }
         // `startSession` resolves the path to its repository's controller slot (`runnerScope`).
         const repo =

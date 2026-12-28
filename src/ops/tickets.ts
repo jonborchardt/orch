@@ -126,6 +126,7 @@ import { loadConfig } from './factory.ts';
 import {
   checkoutForJobs,
   inRepositoryAt,
+  isPathLike,
   jobCheckoutRefusal,
   jobCheckoutRefused,
   jobRepository,
@@ -504,10 +505,6 @@ function viewOf(store: Store, id: number, lookup?: CheckoutLookup): TicketView {
   if (!found) throw new NotFoundError(`No ticket ${ticketKey(id)}`);
   return found;
 }
-
-/** A bare word is a name even when a directory of that name happens to sit in the cwd. */
-const isPathLike = (value: string): boolean =>
-  isAbsolute(value) || value.startsWith('.') || /[\\/]/.test(value);
 
 /**
  * `--repo`: a path (absolute, or with a separator or a leading dot) selects that repository
