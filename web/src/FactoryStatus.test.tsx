@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { RunnerStatus } from '../../src/server/types.ts';
 import { FactoryStatus } from './FactoryStatus.tsx';
+import { ago } from './format.ts';
 import { usePolled } from './polled.tsx';
 
 const IDLE: RunnerStatus = {
@@ -229,7 +230,7 @@ it('lists both tickets and jobs of a controller with two in flight (ticket 0352)
   expect(r).toHaveTextContent(sentence);
 });
 
-it('keeps a long Last session ended reason on one line, the full sentence in its title (ticket 0757)', async () => {
+it('keeps a long Last session ended reason on one line, the full sentence in a focus tooltip (ticket 0757)', async () => {
   const reason = `32 unchecked checklist item(s) remain: ${'preserve the existing budgets; '.repeat(150)}`;
   const at = new Date(T0 - 60_000).toISOString();
   next = () =>
@@ -240,9 +241,15 @@ it('keeps a long Last session ended reason on one line, the full sentence in its
   render(<Header />);
   await advance(0);
   const line = within(must()).getByText(/^Last session ended/);
-  expect(line).toHaveAttribute(
-    'title',
-    `Last session ended ${at}: ${reason} (0 of 1 attempted tickets done, all repositories).`,
+  expect(line).not.toHaveAttribute('title');
+  expect(line).toHaveAttribute('tabindex', '0');
+  act(() => {
+    line.focus();
+  });
+  await advance(1000);
+  expect(screen.getByRole('tooltip')).toHaveTextContent(
+    `Last session ended ${ago(at, T0)}: ${reason} (0 of 1 attempted tickets done, all repositories).`,
+    { normalizeWhitespace: false },
   );
   const style = getComputedStyle(line);
   expect([style.whiteSpace, style.overflow, style.textOverflow]).toEqual([

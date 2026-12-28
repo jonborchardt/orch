@@ -3,7 +3,7 @@
  * `GET /api/runner` poll, with when it last answered. There is no control and no Retry here; the
  * Repos tab files stop requests, and controllers are started and resumed from the CLI.
  */
-import { Alert, Box, Chip, Link, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Chip, Link, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 
 import type { ControllerStatus, RunnerStatus } from '../../src/server/types.ts';
@@ -14,6 +14,21 @@ import { statusColor, weight } from './theme.ts';
 
 const RUNNER_COLOR = { running: statusColor.running, interrupted: 'warning' } as const;
 const ROW_SX = { alignItems: 'center', flexWrap: 'wrap', overflowWrap: 'anywhere' } as const;
+
+/**
+ * The last session's sentence on one line however long the reason; the whole sentence is a
+ * tooltip that opens on hover and on keyboard focus (ticket 0757).
+ */
+function LastSession({ last, when }: { last: NonNullable<RunnerStatus['last']>; when: string }) {
+  const rest = `${last.reason} (${String(last.completed)} of ${String(last.attempted)} attempted tickets done, ${last.scope}).`;
+  return (
+    <Tooltip title={`Last session ended ${when}: ${rest}`}>
+      <Typography variant="body2" color="text.secondary" noWrap tabIndex={0} data-last-session>
+        Last session ended <time dateTime={last.at}>{when}</time>: {rest}
+      </Typography>
+    </Tooltip>
+  );
+}
 
 /** One controller: its state, scope, each ticket in flight with its job, stop requests, and what it does next. */
 function ControllerLine({ c }: { c: ControllerStatus }) {
@@ -146,19 +161,7 @@ export function FactoryStatus({
               ))}
             </Stack>
           )}
-          {runner.last && (
-            // One line however long the reason; the whole sentence is the tooltip (ticket 0757).
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              noWrap
-              title={`Last session ended ${runner.last.at}: ${runner.last.reason} (${String(runner.last.completed)} of ${String(runner.last.attempted)} attempted tickets done, ${runner.last.scope}).`}
-            >
-              Last session ended <time dateTime={runner.last.at}>{ago(runner.last.at, now)}</time>:{' '}
-              {runner.last.reason} ({String(runner.last.completed)} of{' '}
-              {String(runner.last.attempted)} attempted tickets done, {runner.last.scope}).
-            </Typography>
-          )}
+          {runner.last && <LastSession last={runner.last} when={ago(runner.last.at, now)} />}
           {at && !warn && (
             <Typography variant="caption" component="p" color="text.secondary">
               Updated {at}

@@ -1321,13 +1321,13 @@ export interface TicketMergeOutcome {
 }
 
 /**
- * Why a merge left the ticket open for its boxes: the count, the first box on one short line, and
- * the ticket to finish (ticket 0757). The full list stays in `remaining`.
+ * Why a merge left the ticket open for its boxes: the count, the ticket to finish, then the first
+ * box on one short line (ticket 0757). The full list stays in `remaining`.
  */
 function uncheckedReason(remaining: string[], key: string): string {
   const first = (remaining[0] ?? '').replace(/\s+/g, ' ').trim();
-  const cut = first.length > 60 ? `${first.slice(0, 59).trimEnd()}…` : first;
-  return `${String(remaining.length)} unchecked checklist item(s) remain (first: "${cut}"); finish ticket ${key}`;
+  const cut = first.length > 40 ? `${first.slice(0, 39).trimEnd()}…` : first;
+  return `${String(remaining.length)} unchecked checklist item(s) remain; finish ticket ${key} (first: "${cut}")`;
 }
 
 /**
