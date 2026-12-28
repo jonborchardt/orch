@@ -15,21 +15,6 @@ import { statusColor, weight } from './theme.ts';
 const RUNNER_COLOR = { running: statusColor.running, interrupted: 'warning' } as const;
 const ROW_SX = { alignItems: 'center', flexWrap: 'wrap', overflowWrap: 'anywhere' } as const;
 
-/**
- * The last session's sentence on one line however long the reason; the whole sentence is a
- * tooltip that opens on hover and on keyboard focus (ticket 0757).
- */
-function LastSession({ last, when }: { last: NonNullable<RunnerStatus['last']>; when: string }) {
-  const rest = `${last.reason} (${String(last.completed)} of ${String(last.attempted)} attempted tickets done, ${last.scope}).`;
-  return (
-    <Tooltip title={`Last session ended ${when}: ${rest}`}>
-      <Typography variant="body2" color="text.secondary" noWrap tabIndex={0} data-last-session>
-        Last session ended <time dateTime={last.at}>{when}</time>: {rest}
-      </Typography>
-    </Tooltip>
-  );
-}
-
 /** One controller: its state, scope, each ticket in flight with its job, stop requests, and what it does next. */
 function ControllerLine({ c }: { c: ControllerStatus }) {
   // One ticket in flight is `current`, shown as it always was; two are listed in admission order.
@@ -114,6 +99,13 @@ export function FactoryStatus({
   const hung = error === null && updatedAt !== null && now - updatedAt > 3 * refreshMs;
   const retries = `retries every ${String(refreshMs / 1000)} s.`;
   const warn = error !== null || hung;
+  // The last session's sentence stays on one line; the whole of it is a tooltip on hover and
+  // keyboard focus (ticket 0757).
+  const last = runner?.last;
+  const lastWhen = last ? ago(last.at, now) : '';
+  const lastRest = last
+    ? `${last.reason} (${String(last.completed)} of ${String(last.attempted)} attempted tickets done, ${last.scope}).`
+    : '';
   return (
     // While warning, the Alert is the frame; the outer border would double it.
     <Paper
@@ -161,7 +153,13 @@ export function FactoryStatus({
               ))}
             </Stack>
           )}
-          {runner.last && <LastSession last={runner.last} when={ago(runner.last.at, now)} />}
+          {last && (
+            <Tooltip title={`Last session ended ${lastWhen}: ${lastRest}`}>
+              <Typography variant="body2" color="text.secondary" noWrap tabIndex={0}>
+                Last session ended <time dateTime={last.at}>{lastWhen}</time>: {lastRest}
+              </Typography>
+            </Tooltip>
+          )}
           {at && !warn && (
             <Typography variant="caption" component="p" color="text.secondary">
               Updated {at}
