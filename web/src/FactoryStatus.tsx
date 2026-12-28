@@ -154,7 +154,9 @@ export function FactoryStatus({
             </Stack>
           )}
           {last && (
-            <Tooltip title={`Last session ended ${lastWhen}: ${lastRest}`}>
+            // describeChild: the tooltip describes the line (a <p> must not carry aria-label). A
+            // node title, not a string, so MUI adds no native title to the closed line.
+            <Tooltip describeChild title={<>{`Last session ended ${lastWhen}: ${lastRest}`}</>}>
               <Typography variant="body2" color="text.secondary" noWrap tabIndex={0}>
                 Last session ended <time dateTime={last.at}>{lastWhen}</time>: {lastRest}
               </Typography>
