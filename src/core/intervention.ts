@@ -97,7 +97,6 @@ const STOP_CAUSES: Record<string, Cause> = {
   'reland-refused': 'merge-conflict',
   'reopen-refused': 'merge-conflict',
   'ticket-open': 'ticket-finish',
-  'waiting-on-ticket': 'dependency-wait',
   'orch-rebuilt': 'orch-rebuilt',
   'no-pr': 'orch-defect',
   'not-completed': 'orch-defect',
@@ -144,9 +143,10 @@ export const UNKNOWN_STOP_CODES: readonly string[] = [
 
 /**
  * Stop codes that hand nothing to a person: `attributeInterventions` reads a `runner.stopped`
- * with one as if it were absent (decision 2026-12-08-ticket-open-and-base-failing-causes).
+ * with one as if it were absent (decisions 2026-12-08-ticket-open-and-base-failing-causes and
+ * 2026-12-27-parked-jobs-need-no-person: a job parked on another ticket continues by itself).
  */
-export const NOT_COUNTED_STOP_CODES: readonly string[] = ['base-failing'];
+export const NOT_COUNTED_STOP_CODES: readonly string[] = ['base-failing', 'waiting-on-ticket'];
 const notCounted = (code: unknown): boolean =>
   typeof code === 'string' && NOT_COUNTED_STOP_CODES.includes(code);
 

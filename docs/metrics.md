@@ -115,7 +115,7 @@ factory could in principle clear), `unnecessary` (no code yet: no rule identifie
 | `spec-challenge-budget`        | `recoverable`      | the spec challenger's third `CHANGES` (the plan's escalate command)                                                                                                                                                                  |
 | `ci-not-reported`              | `recoverable`      | a `reconcileCi` escalation with outcome `dropped`, `infrastructure`, or `none`                                                                                                                                                       |
 | `merge-conflict`               | `recoverable`      | stop codes `conflict`, `second-conflict`, `base-moving`, `reland-refused`, `reopen-refused`                                                                                                                                          |
-| `dependency-wait`              | `recoverable`      | stop code `waiting-on-ticket`                                                                                                                                                                                                        |
+| `dependency-wait`              | `recoverable`      | `--cause dependency-wait`: a session escalated to wait on something `orch job wait` cannot name                                                                                                                                      |
 | `orch-rebuilt`                 | `recoverable`      | stop code `orch-rebuilt`, unless the stop was handed off (a later `runner.handoff` names it)                                                                                                                                         |
 | `regression-not-deterministic` | `recoverable`      | `--cause regression-not-deterministic`: a `bug` ticket's regression gate cannot be met because the failure is not deterministic (flaky, load-dependent); a person retypes the ticket                                                 |
 | `already-delivered`            | `recoverable`      | `--cause already-delivered`: another ticket already merged the ticket's work                                                                                                                                                         |
@@ -147,11 +147,12 @@ of a constant reason (exact match), else `unknown`.
   and a later action by an actor other than the controller is an intervention of its own. Inside
   an open escalation it joins the evidence like any `runner.stopped`. The `runner.handoff` event
   itself is never evidence or a resolution and changes no link.
-- A `runner.stopped` with code `base-failing` is read as if it were absent, inside an escalation
-  or not: it opens no intervention, joins no evidence, and changes no link. The job waits for a
-  green base and no person is needed (decision
-  [2026-12-08-ticket-open-and-base-failing-causes](decisions/2026-12-08-ticket-open-and-base-failing-causes.md)).
-  The table above still counts it as `runner-stopped:base-failing`.
+- A `runner.stopped` with code `base-failing` or `waiting-on-ticket` is read as if it were absent,
+  inside an escalation or not: it opens no intervention, joins no evidence, and changes no link.
+  The job waits for a green base, or for another ticket, and continues without a person (decisions
+  [2026-12-08-ticket-open-and-base-failing-causes](decisions/2026-12-08-ticket-open-and-base-failing-causes.md),
+  [2026-12-27-parked-jobs-need-no-person](decisions/2026-12-27-parked-jobs-need-no-person.md)).
+  The table above still counts it as `runner-stopped:<code>`.
 - An action by an actor other than the controller that joins nothing is an intervention with its
   action's cause and no resolution. The controller's own actions are never interventions.
 

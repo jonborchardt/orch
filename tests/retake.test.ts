@@ -27,6 +27,7 @@ const job = (o: Partial<NonNullable<PassedOver['job']>> = {}): NonNullable<Passe
   prState: 'ready',
   ciHead: 'a'.repeat(40),
   waits: false,
+  dependencyLeased: false,
   unaccepted: 0,
   ...o,
 });
@@ -300,7 +301,6 @@ describe('the wait rule', () => {
     expect(waits({ outcome: SKIPPED, attempts: 0, job: null })).toBeNull();
     expect(waits({ outcome: 'needs-human', code: 'not-authorized', job: held })).toBeNull();
     for (const code of [
-      WAITING_ON_TICKET,
       'github-refused',
       'merge-no-answer',
       'no-progress',
@@ -315,6 +315,21 @@ describe('the wait rule', () => {
     }
     // A record without a code is its outcome.
     expect(waits({ job: held })).toBeNull();
+  });
+
+  it('waiting-on-ticket: while it waits and a live lease holds a ticket it waits on', () => {
+    const parked = (o: Partial<NonNullable<PassedOver['job']>>) =>
+      waits({ code: WAITING_ON_TICKET, job: job({ stage: 'spec', ...o }) });
+    expect(parked({ waits: true, dependencyLeased: true })).toBe(
+      "another session's lease on a ticket it waits on",
+    );
+    // It no longer waits (retake takes it), or no dependency's job is held: a person's work.
+    expect(parked({ waits: false, dependencyLeased: true })).toBeNull();
+    expect(parked({ waits: true, dependencyLeased: false })).toBeNull();
+    expect(waits({ code: WAITING_ON_TICKET, job: null })).toBeNull();
+    const f = { code: WAITING_ON_TICKET, job: job({ waits: true, dependencyLeased: true }) };
+    expect(waits({ ...f, attempts: MAX_ATTEMPTS - 1 })).not.toBeNull();
+    expect(waits({ ...f, attempts: MAX_ATTEMPTS })).toBeNull();
   });
 
   it('never once the attempts of its code are spent', () => {

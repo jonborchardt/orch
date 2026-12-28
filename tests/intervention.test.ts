@@ -52,7 +52,6 @@ const STOPS: Record<string, string> = {
   'reland-refused': 'merge-conflict',
   'reopen-refused': 'merge-conflict',
   'ticket-open': 'ticket-finish',
-  'waiting-on-ticket': 'dependency-wait',
   'orch-rebuilt': 'orch-rebuilt',
   'no-pr': 'orch-defect',
   'not-completed': 'orch-defect',
@@ -428,7 +427,7 @@ describe('a rebuild stop handed to the new build (ticket 0415)', () => {
   });
 });
 
-describe('ticket-open and base-failing stops (ticket 0417)', () => {
+describe('ticket-open, base-failing, and waiting-on-ticket stops (tickets 0417, 0754)', () => {
   const stop = (code: string, stage = 'ci') => ev('runner.stopped', { code, stage }, RUNNER);
   const resumed = () => ev('job.resumed', { to: 'build' }, 'dashboard');
 
@@ -439,29 +438,38 @@ describe('ticket-open and base-failing stops (ticket 0417)', () => {
     ]);
   });
 
-  it('a lone base-failing stop is no intervention', () => {
-    expect(attribute([stop('base-failing')])).toEqual([]);
-  });
+  // A job parked on another ticket continues by itself, like a red base (ticket 0754).
+  for (const code of ['base-failing', WAITING_ON_TICKET]) {
+    it(`a lone ${code} stop is no intervention`, () => {
+      expect(attribute([stop(code)])).toEqual([]);
+    });
 
-  it('outside an escalation a base-failing stop changes nothing', () => {
-    const conflict = stop('conflict');
-    const base = stop('base-failing');
-    const r = resumed();
-    const out = attribute([conflict, base, r]);
-    expect(out).toEqual(attribute([conflict, r]));
-    expect(out).toHaveLength(1);
-    expect(out[0]).toMatchObject({ cause: 'merge-conflict', evidence: [conflict.id, r.id] });
-    expect(out[0]?.resolution?.id).toBe(r.id);
-    // With no earlier stop, the person's action is its own intervention, as without it.
-    expect(attribute([base, r])).toEqual(attribute([r]));
-  });
+    it(`outside an escalation a ${code} stop changes nothing`, () => {
+      const conflict = stop('conflict');
+      const base = stop(code);
+      const r = resumed();
+      const out = attribute([conflict, base, r]);
+      expect(out).toEqual(attribute([conflict, r]));
+      expect(out).toHaveLength(1);
+      expect(out[0]).toMatchObject({ cause: 'merge-conflict', evidence: [conflict.id, r.id] });
+      expect(out[0]?.resolution?.id).toBe(r.id);
+      // With no earlier stop, the person's action is its own intervention, as without it.
+      expect(attribute([base, r])).toEqual(attribute([r]));
+    });
 
-  it('inside an escalation a base-failing stop is not linked as evidence', () => {
-    const block = ev('job.blocked', { from: 'ci', reason: 'x', cause: 'product-decision' });
-    const base = stop('base-failing');
-    const r = resumed();
-    const out = attribute([block, base, r]);
-    expect(out).toEqual(attribute([block, r]));
-    expect(out[0]?.evidence).toEqual([block.id, r.id]);
+    it(`inside an escalation a ${code} stop is not linked as evidence`, () => {
+      const block = ev('job.blocked', { from: 'ci', reason: 'x', cause: 'product-decision' });
+      const base = stop(code);
+      const r = resumed();
+      const out = attribute([block, base, r]);
+      expect(out).toEqual(attribute([block, r]));
+      expect(out[0]?.evidence).toEqual([block.id, r.id]);
+    });
+  }
+
+  it('a parked job is not counted, a dependency-wait escalation still is', () => {
+    expect(NOT_COUNTED_STOP_CODES).toContain(WAITING_ON_TICKET);
+    expect(stopCause(WAITING_ON_TICKET)).not.toBe('dependency-wait');
+    expect(blockedCause({ reason: 'x', cause: 'dependency-wait' })).toBe('dependency-wait');
   });
 });

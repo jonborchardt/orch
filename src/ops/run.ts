@@ -87,7 +87,7 @@ import {
   renewLease,
 } from '../storage/jobs.ts';
 import type { Event, Job } from '../storage/schema.ts';
-import { getTicket, ticketJobs, waitingOn } from '../storage/tickets.ts';
+import { activeJobOf, getTicket, ticketJobs, waitingOn } from '../storage/tickets.ts';
 import {
   briefLines,
   type ChoiceLink,
@@ -2048,9 +2048,16 @@ function passedOver(store: Store, session: RunnerSession): PassedEntry[] {
   const jobFacts = (jobId: string | null): PassedOver['job'] => {
     if (jobId === null) return null;
     const job = getJob(store.db, jobId); // job rows are never deleted
+    const deps = waitingOn(store.db, job);
     return {
       ...job,
-      waits: waitingOn(store.db, job).length > 0,
+      waits: deps.length > 0,
+      dependencyLeased: deps.some((id) => {
+        const active = activeJobOf(store.db, id);
+        if (active === null) return false;
+        const j = getJob(store.db, active);
+        return j.ownerSession !== null && !leaseExpired(j, at);
+      }),
       unaccepted: unaccepted(ciEntries(store, job)).length,
     };
   };
