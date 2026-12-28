@@ -566,8 +566,11 @@ describe('acceptance on Home and in the Tickets queue', () => {
         ref: JOB,
         title: 'Shows a screen',
         href: `#/jobs/${JOB}?panel=acceptance`,
+        ticket: '0001',
+        prUrl: null,
         text: '1 item awaits acceptance (a1 pending): look at each and accept or reject it; the merge waits until then.',
         choices: [],
+        remaining: [],
         finish: [],
       },
     ];

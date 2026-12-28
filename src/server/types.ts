@@ -861,30 +861,55 @@ export interface HealthView {
   total: Record<string, number | null>;
 }
 
-/** One thing that waits for a person, on Home's Needs you list (ticket 0258). */
+/**
+ * One thing that waits for a person, on Home's Needs you list (ticket 0258) and `orch status`'s
+ * Waiting on you (ticket 0755), both from `needsYou` in ops/needs.ts.
+ */
 export interface NeedsItem {
   /**
    * `needs-human`: a job waits on a choice. `awaiting-acceptance`: a completed job's PR waits for
-   * a person to accept its acceptance items (the href opens the panel). `person-merge`: a completed job's PR only a person may
-   * merge. `accept-policy`: a job's changed factory.json waits to be accepted. `ticket`: an
-   * in-progress ticket no job is working on.
+   * a person to accept its acceptance items (the href opens the panel). `person-merge`: a
+   * completed job's PR only a person may merge. `accept-policy`: a job's changed factory.json
+   * waits to be accepted. `ticket`: an in-progress ticket no job is working on. `question`: an
+   * open question ticket waiting on the person.
    */
-  kind: 'needs-human' | 'awaiting-acceptance' | 'person-merge' | 'accept-policy' | 'ticket';
+  kind:
+    | 'needs-human'
+    | 'awaiting-acceptance'
+    | 'person-merge'
+    | 'accept-policy'
+    | 'ticket'
+    | 'question';
   repo: string;
   /** The job id, or the ticket's zero-padded key. */
   ref: string;
   title: string;
   /** The dashboard hash of the job or ticket. */
   href: string;
-  /** The needed sentence, the merge step, or the ticket's state. */
+  /** The ticket's zero-padded key; null for a job with no ticket. */
+  ticket: string | null;
+  /** The job's PR URL (for a ticket, its newest job's); null when there is none. */
+  prUrl: string | null;
+  /** The needed sentence, the merge step, the ticket's state, or what the question needs. */
   text: string;
-  /** For `needs-human`: each choice, with `chooseLink` when it is available now. */
-  choices: { label: string; effect: string; link: string | null }[];
+  /**
+   * For `needs-human`: each choice, with `chooseLink` and its command when available now, and
+   * whether the brief recommends it.
+   */
+  choices: {
+    label: string;
+    effect: string;
+    link: string | null;
+    recommended: boolean;
+    command: string | null;
+  }[];
+  /** For `ticket`: the unticked boxes of a merged ticket (`ticketFinish`); empty otherwise. */
+  remaining: string[];
   /**
    * For a merged ticket with boxes left: each `finishOptions` entry, with its `?finish=` hash (a
-   * step links to the ticket page).
+   * step links to the ticket page) and its command (null for a step).
    */
-  finish: { label: string; href: string }[];
+  finish: { label: string; href: string; command: string | null }[];
 }
 
 /** `GET /api/home`: what needs a person across every repository, and whether `orch ui` is stale. */

@@ -65,7 +65,7 @@ import {
   launchClaude,
   type LaunchInput,
 } from '../integrations/claude-session.ts';
-import type { TokenCounts } from '../server/types.ts';
+import type { NeedsItem, TokenCounts } from '../server/types.ts';
 import { listArtifacts } from '../storage/artifacts.ts';
 import type { Store } from '../storage/client.ts';
 import {
@@ -112,6 +112,7 @@ import { otherChildRepos } from './load.ts';
 import { mailWatermark, reportJobMail, reportRunMail } from './mail.ts';
 import { mergeAuthorized, mergeJob } from './merge.ts';
 import { mergedHead } from './merge-view.ts';
+import { needsYou, questionsOf } from './needs.ts';
 import { changedFiles } from './overlap.ts';
 import { type LimitRecord, limitRecord, neededFallbacks } from './model-limit.ts';
 import {
@@ -160,7 +161,6 @@ import {
   finishLines,
   jobCheckoutsOf,
   listTickets,
-  openQuestions,
   REPO_CHECK_BUDGET_MS,
   type TicketSummary,
   showTicket,
@@ -2735,15 +2735,6 @@ function summarize(
   };
 }
 
-/** The open questions of `repo` (every repository's for null); never throws, so it never stops a report. */
-function questionsOf(store: Store, repo: string | null, lookup?: CheckoutLookup): TicketSummary[] {
-  try {
-    return openQuestions(store, repo, { lookup });
-  } catch {
-    return [];
-  }
-}
-
 /** The waiting jobs among `results`, once per job. */
 function waitingOf(
   store: Store,
@@ -3507,6 +3498,11 @@ export interface RunnerStatus {
    */
   questions: TicketSummary[];
   /**
+   * Everything waiting for a person across every repository (`needsYou`): the same list as
+   * Home's Needs you. Display only.
+   */
+  needs: NeedsItem[];
+  /**
    * The user's `jobCheckouts`: per repository, the checkout its ticket jobs are created from and
    * why that entry is refused, if it is. Empty when nothing is configured or the file is invalid.
    */
@@ -3770,6 +3766,8 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
           ...session.results,
         ],
   );
+  // Read once: listed whole under `questions`, and the person's ones under `needs`.
+  const questions = questionsOf(store, null, reads.lookup);
   const controllers = slots
     .filter(slotOpen)
     .map((s) => controllerStatus(store, s, reads.base))
@@ -3796,7 +3794,8 @@ export function runnerStatus(store: Store, reads: StatusReads = {}): RunnerStatu
     waiting: waitingOf(store, recorded, reads.drift),
     parked: parkedOf(store, recorded),
     notTaken: notTakenOf(store, slots),
-    questions: questionsOf(store, null, reads.lookup),
+    questions,
+    needs: needsYou(store, { drift: reads.drift, lookup: reads.lookup, questions }),
     // An invalid `factory.json` is reported where it is used, not here.
     // ponytail: each entry gets the whole budget; share it if people configure many repositories.
     jobCheckouts: jobCheckoutStatuses(jobCheckoutsOf(store), REPO_CHECK_BUDGET_MS, reads.lookup),
