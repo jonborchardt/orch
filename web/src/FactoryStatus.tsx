@@ -3,7 +3,7 @@
  * `GET /api/runner` poll, with when it last answered. There is no control and no Retry here; the
  * Repos tab files stop requests, and controllers are started and resumed from the CLI.
  */
-import { Alert, Box, Chip, Link, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Chip, Link, Paper, Stack, Tooltip, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 
 import type { ControllerStatus, RunnerStatus } from '../../src/server/types.ts';
@@ -99,6 +99,13 @@ export function FactoryStatus({
   const hung = error === null && updatedAt !== null && now - updatedAt > 3 * refreshMs;
   const retries = `retries every ${String(refreshMs / 1000)} s.`;
   const warn = error !== null || hung;
+  // The last session's sentence stays on one line; the whole of it is a tooltip on hover and
+  // keyboard focus (ticket 0757).
+  const last = runner?.last;
+  const lastWhen = last ? ago(last.at, now) : '';
+  const lastRest = last
+    ? `${last.reason} (${String(last.completed)} of ${String(last.attempted)} attempted tickets done, ${last.scope}).`
+    : '';
   return (
     // While warning, the Alert is the frame; the outer border would double it.
     <Paper
@@ -146,12 +153,12 @@ export function FactoryStatus({
               ))}
             </Stack>
           )}
-          {runner.last && (
-            <Typography variant="body2" color="text.secondary">
-              Last session ended <time dateTime={runner.last.at}>{ago(runner.last.at, now)}</time>:{' '}
-              {runner.last.reason} ({String(runner.last.completed)} of{' '}
-              {String(runner.last.attempted)} attempted tickets done, {runner.last.scope}).
-            </Typography>
+          {last && (
+            <Tooltip title={`Last session ended ${lastWhen}: ${lastRest}`}>
+              <Typography variant="body2" color="text.secondary" noWrap tabIndex={0}>
+                Last session ended <time dateTime={last.at}>{lastWhen}</time>: {lastRest}
+              </Typography>
+            </Tooltip>
           )}
           {at && !warn && (
             <Typography variant="caption" component="p" color="text.secondary">
